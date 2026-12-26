@@ -1,6 +1,8 @@
 package services
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"lazy-balancer-v2/internal/db"
@@ -228,5 +230,160 @@ func TestSecurityScenarioView_tcpSupportedSet(t *testing.T) {
 		if s == models.SecurityScenarioGeo {
 			t.Fatalf("TCP 站点的「不支持项」仍含地域访问限制: %v", view.Sites[0].Unsupported)
 		}
+	}
+}
+
+// TestSecurityScenarioApplySiteOverrides 站点级配置：继承全局，可覆盖开关。
+//   - 存储：intent.sites[站点].enabled 只记与全局不同的项；无覆盖的站点不写 enabled；scale 键保留。
+//   - 应用：每站点用「全局开关叠站点覆盖」决定绑定；被全局关闭、站点强制开的场景照常绑定。
+//   - TCP 不支持的仍跳过并提示。
+func TestSecurityScenarioApplySiteOverrides(t *testing.T) {
+	scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_so_a", "http", "so-a.test")
+	seedScenarioSite(t, 2, "lb_so_b", "http", "so-b.test")
+	seedScenarioSite(t, 3, "lb_so_tcp", "tcp", "")
+
+	// 全局：地域关；站点 A 强制开地域，站点 B 跟随全局；A 同时保留手动规模。
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled = map[string]bool{
+		models.SecurityScenarioWebAttack: true, models.SecurityScenarioSensitiveFiles: true,
+		models.SecurityScenarioThreatIntel: true, models.SecurityScenarioFalsePositive: true, models.SecurityScenarioListLinkage: true,
+		models.SecurityScenarioCC: true,
+	}
+	intent.Params = map[string]json.RawMessage{}
+	intent.Sites = map[string]json.RawMessage{
+		"lb_so_a": json.RawMessage(`{"scale":"business","enabled":{"geo":true}}`),
+		"lb_so_b": json.RawMessage(`{"scale":"personal","enabled":{"cc":false}}`),
+	}
+	res, err := ApplySecurityScenarios(intent, false, 7)
+	if err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+
+	// 目标：A 绑定地域（全局关、站点强制开）；B 不绑定地域（跟随全局）。
+	boundA := scenarioBoundPolicyIDs(t, "lb_so_a")
+	geoRows := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioGeo)
+	if len(geoRows) == 0 {
+		t.Fatalf("地域场景在站点 A 强制开，应有托管策略行")
+	}
+	if !boundA[int64(geoRows[0])] {
+		t.Fatalf("站点 A 强制开地域，应绑定地域托管策略（bound=%v）", boundA)
+	}
+	if scenarioBoundPolicyIDs(t, "lb_so_b")[int64(geoRows[0])] {
+		t.Fatalf("站点 B 跟随全局（地域关），不应绑定地域托管策略")
+	}
+
+	// 目标：B 强制关 CC（全局开）→ B 不绑任何 CC 策略；A 照常绑。
+	for id := range scenarioBoundPolicyIDs(t, "lb_so_b") {
+		if row := scenarioPolicyRowByID(t, id); row.ScenarioKey == models.SecurityScenarioCC {
+			t.Fatalf("站点 B 强制关 CC，不应绑定 CC 策略 #%d", id)
+		}
+	}
+	ccBound := false
+	for id := range boundA {
+		if scenarioPolicyRowByID(t, id).ScenarioKey == models.SecurityScenarioCC {
+			ccBound = true
+		}
+	}
+	if !ccBound {
+		t.Fatalf("站点 A 跟随全局（CC 开），应绑定 CC 策略")
+	}
+
+	// 回归：规范化保留 scale 与 enabled 两键，且不把无覆盖的站点写成 enabled:{}。
+	stored, err := LoadSecurityScenarioIntent()
+	if err != nil {
+		t.Fatalf("load intent: %v", err)
+	}
+	var a struct {
+		Scale   string          `json:"scale"`
+		Enabled map[string]bool `json:"enabled"`
+	}
+	if err := json.Unmarshal(stored.Sites["lb_so_a"], &a); err != nil {
+		t.Fatalf("站点 A 条目形状: %v", err)
+	}
+	if a.Scale != "business" || !a.Enabled["geo"] {
+		t.Fatalf("站点 A 条目应保留 scale 与 enabled 差异项: %s", stored.Sites["lb_so_a"])
+	}
+	// 回归：TCP 站点即使被强制开内容防护也不绑定（不支持），并给提示。
+	intent.Sites["lb_so_tcp"] = json.RawMessage(`{"enabled":{"webAttack":true}}`)
+	res, err = ApplySecurityScenarios(intent, false, 7)
+	if err != nil {
+		t.Fatalf("apply with tcp override: %v", err)
+	}
+	for id := range scenarioBoundPolicyIDs(t, "lb_so_tcp") {
+		if row := scenarioPolicyRowByID(t, id); row.ScenarioKey == models.SecurityScenarioWebAttack {
+			t.Fatalf("TCP 站点不支持内容防护，强制开也不应绑定")
+		}
+	}
+	if !scenarioHasNotice(res, ScenarioNoticeUnsupportedSite) {
+		t.Fatalf("TCP 站点强制开不支持的场景应给 unsupported_site 提示")
+	}
+
+	// 畸形：未知场景键 → 参数无效；空覆盖 → 条目清掉 enabled。
+	bad := models.DefaultSecurityScenarioIntent()
+	bad.Sites = map[string]json.RawMessage{"lb_so_a": json.RawMessage(`{"enabled":{"nope":true}}`)}
+	if _, err := ApplySecurityScenarios(bad, false, 7); err == nil {
+		t.Fatalf("未知场景键应报参数无效")
+	}
+	bad.Sites = map[string]json.RawMessage{"lb_so_a": json.RawMessage(`{"enabled":{}}`)}
+	if _, err := ApplySecurityScenarios(bad, false, 7); err != nil {
+		t.Fatalf("空覆盖应被接受: %v", err)
+	}
+	stored, _ = LoadSecurityScenarioIntent()
+	if strings.Contains(string(stored.Sites["lb_so_a"]), "enabled") {
+		t.Fatalf("空覆盖不应留下 enabled 键: %s", stored.Sites["lb_so_a"])
+	}
+}
+
+// TestSecurityScenarioApplyGeoMode 地域访问的两种模式：拦截所选（deny）/ 仅允许所选（allow）。
+// 模板照设置项的 mode 写策略；缺省仍是拦截所选；regions 照常生效；未知模式拒。
+func TestSecurityScenarioApplyGeoMode(t *testing.T) {
+	scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_geo_mode", "http", "geo-mode.test")
+
+	geoRow := func(t *testing.T) *models.SecurityPolicy {
+		t.Helper()
+		rows := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioGeo)
+		if len(rows) == 0 {
+			t.Fatalf("地域场景启用后应有托管策略行")
+		}
+		return scenarioPolicyRowByID(t, rows[0])
+	}
+
+	// 回归：缺省 = 拦截所选（deny），地区 = 默认。
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled = map[string]bool{models.SecurityScenarioGeo: true}
+	if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
+		t.Fatalf("apply default: %v", err)
+	}
+	if row := geoRow(t); row.GeoIPMode != "deny" {
+		t.Fatalf("缺省模式应为 deny，得到 %q", row.GeoIPMode)
+	}
+
+	// 目标：仅允许所选（allow）落到托管策略。
+	intent.Params = map[string]json.RawMessage{
+		models.SecurityScenarioGeo: json.RawMessage(`{"mode":"allow","regions":["中国"]}`),
+	}
+	if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
+		t.Fatalf("apply allow: %v", err)
+	}
+	row := geoRow(t)
+	if row.GeoIPMode != "allow" {
+		t.Fatalf("模式应为 allow，得到 %q", row.GeoIPMode)
+	}
+	var regions []string
+	if err := json.Unmarshal(row.GeoIPCountries, &regions); err != nil || len(regions) != 1 || regions[0] != "中国" {
+		t.Fatalf("地区清单应为 [中国]，得到 %s", row.GeoIPCountries)
+	}
+	// allow 模式的地区清单为空 = 全拒，写侧必须拦下。
+	intent.Params[models.SecurityScenarioGeo] = json.RawMessage(`{"mode":"allow","regions":[]}`)
+	if _, err := ApplySecurityScenarios(intent, false, 7); err == nil {
+		t.Fatalf("allow 模式地区清单为空应报参数无效（否则等于全拒）")
+	}
+
+	// 畸形：未知模式。
+	intent.Params[models.SecurityScenarioGeo] = json.RawMessage(`{"mode":"whatever","regions":["中国"]}`)
+	if _, err := ApplySecurityScenarios(intent, false, 7); err == nil {
+		t.Fatalf("未知模式应报参数无效")
 	}
 }

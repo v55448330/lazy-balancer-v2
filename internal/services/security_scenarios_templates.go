@@ -805,7 +805,9 @@ func scenarioThreatIntelTemplate(observation bool) models.SecurityPolicy {
 	return p
 }
 
-// scenarioGeoTemplate 地域拦截 = 种子形态（deny + 海外），regions 设置可覆盖。
+// scenarioGeoTemplate 地域访问：两种模式——拦截所选（deny，缺省，地区默认海外）/
+// 仅允许所选（allow，名单外一律拦截）。regions 与 mode 两个设置项可覆盖。
+// allow 模式下地区清单不得为空：引擎对空名单按恒拒处理，等于把站点关死，写侧拦下。
 func scenarioGeoTemplate(intent models.SecurityScenarioIntent) ([]models.SecurityPolicy, error) {
 	p := scenarioBasePolicy(db.SecurityScenarioPolicyNameGeo, models.PolicyTypeStage1)
 	// 观察模式无只记录形态（GeoIP 预检在策略引擎之外）：不下发拦截开关。
@@ -819,8 +821,17 @@ func scenarioGeoTemplate(intent models.SecurityScenarioIntent) ([]models.Securit
 	if ok && len(raw) > 0 {
 		var params struct {
 			Regions []string `json:"regions"`
+			Mode    string   `json:"mode"`
 		}
 		if err := json.Unmarshal(raw, &params); err != nil {
+			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioGeo}}
+		}
+		switch params.Mode {
+		case "", "deny":
+			p.GeoIPMode = "deny"
+		case "allow":
+			p.GeoIPMode = "allow"
+		default:
 			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioGeo}}
 		}
 		if len(params.Regions) > 0 {
@@ -834,6 +845,8 @@ func scenarioGeoTemplate(intent models.SecurityScenarioIntent) ([]models.Securit
 				return nil, err
 			}
 			p.GeoIPCountries = encoded
+		} else if p.GeoIPMode == "allow" {
+			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioGeo}}
 		}
 	}
 	return []models.SecurityPolicy{p}, nil

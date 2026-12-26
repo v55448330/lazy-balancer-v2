@@ -552,6 +552,44 @@ func scenarioSiteScale(site scenarioSite, intent models.SecurityScenarioIntent, 
 
 // ---- 意图规范化 ----
 
+// scenarioSiteParams 意图里一个站点的条目：规模手动覆盖 + 开关覆盖（只记与全局不同的项）。
+// Scale / Enabled 为空时省略键，形状稳定。
+type scenarioSiteParams struct {
+	Scale   string          `json:"scale,omitempty"`
+	Enabled map[string]bool `json:"enabled,omitempty"`
+}
+
+// scenarioUnknownKey 返回集合里第一个不在目录里的场景键；全部合法时 found=false。
+func scenarioUnknownKey(keys map[string]bool) (key string, found bool) {
+	for key = range keys {
+		if _, known := SecurityScenarioCatalogByKey(key); !known {
+			return key, true
+		}
+	}
+	return "", false
+}
+
+// scenarioSiteEnabledFor 站点实际生效的开关集合 = 全局开关叠上该站点的覆盖。
+func scenarioSiteEnabledFor(intent models.SecurityScenarioIntent, caddyID string, global map[string]bool) map[string]bool {
+	out := global
+	raw, ok := intent.Sites[caddyID]
+	if !ok || len(raw) == 0 {
+		return out
+	}
+	var params scenarioSiteParams
+	if err := json.Unmarshal(raw, &params); err != nil || len(params.Enabled) == 0 {
+		return out
+	}
+	out = make(map[string]bool, len(global))
+	for k, v := range global {
+		out[k] = v
+	}
+	for k, v := range params.Enabled {
+		out[k] = v
+	}
+	return out
+}
+
 // normalizeScenarioIntent 应用入口的意图规范化与校验：目录键封闭（未知场景
 // 键/参数键报错）、站点规模覆盖仅认四档、范围排除项去空白去重、模式与强度
 // 经既有单源校验。
@@ -582,27 +620,35 @@ func normalizeScenarioIntent(input models.SecurityScenarioIntent) (models.Securi
 			return intent, err
 		}
 	}
-	// 站点规模手动覆盖：形状 {"scale": 档位}；空 caddy_id 或缺 scale 的条目
-	// 无语义，丢弃（规范化后统一重编码，形状稳定）。
+	// 站点级条目：形状 {"scale": 档位, "enabled": {场景键: 开关}}。
+	//   scale = 规模手动覆盖（可缺省）；
+	//   enabled = 开关覆盖，只记与全局不同的项（继承语义：不写 = 跟随全局）。
+	// 空 caddy_id、既无 scale 又无有效覆盖的条目无语义，丢弃（规范化后统一重编码，形状稳定）。
 	for caddyID, raw := range intent.Sites {
 		if strings.TrimSpace(caddyID) == "" {
 			delete(intent.Sites, caddyID)
 			continue
 		}
 		var params struct {
-			Scale string `json:"scale"`
+			Scale   string          `json:"scale"`
+			Enabled map[string]bool `json:"enabled"`
 		}
 		if err := json.Unmarshal(raw, &params); err != nil {
 			return intent, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{caddyID}}
 		}
-		if params.Scale == "" {
+		if params.Scale != "" {
+			if _, err := SecurityScenarioScaleProfileFor(params.Scale, 1); err != nil {
+				return intent, err
+			}
+		}
+		if key, found := scenarioUnknownKey(params.Enabled); found {
+			return intent, &ValidationError{Key: "security.scenarioKeyUnknown", Args: []any{key}}
+		}
+		if params.Scale == "" && len(params.Enabled) == 0 {
 			delete(intent.Sites, caddyID)
 			continue
 		}
-		if _, err := SecurityScenarioScaleProfileFor(params.Scale, 1); err != nil {
-			return intent, err
-		}
-		intent.Sites[caddyID], _ = json.Marshal(map[string]string{"scale": params.Scale})
+		intent.Sites[caddyID], _ = json.Marshal(scenarioSiteParams{Scale: params.Scale, Enabled: params.Enabled})
 	}
 	if intent.Scope != nil {
 		cleaned := make([]string, 0, len(intent.Scope.Excluded))
@@ -1064,11 +1110,27 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 	effective := scenarioEffectiveEnabled(intent)
 	plan := &scenarioPlan{bindKeys: map[string]bool{}}
 
-	// 全局策略模板：构建即校验（mode/强度/参数在此报错）。
+	// 全局策略模板：构建即校验（mode/强度/参数在此报错）。需要建行的场景 =
+	// 全局启用 ∪ 任一范围内站点强制启用（站点级覆盖，scenarioSiteEnabledFor）。
+	inScopeSites := make([]*scenarioSite, 0, len(state.sites))
+	for i := range state.sites {
+		if state.inScope(state.sites[i], intent) {
+			inScopeSites = append(inScopeSites, &state.sites[i])
+		}
+	}
 	templatesByKey := map[string][]models.SecurityPolicy{}
 	for _, entry := range securityScenarioCatalog {
 		if !effective[entry.Key] {
-			continue
+			forced := false
+			for _, site := range inScopeSites {
+				if scenarioSiteEnabledFor(intent, site.CaddyID, effective)[entry.Key] {
+					forced = true
+					break
+				}
+			}
+			if !forced {
+				continue
+			}
 		}
 		templates, err := scenarioTemplateForEnabled(entry.Key, intent, strength, effective)
 		if err != nil {
@@ -1208,15 +1270,17 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		}
 	}
 
-	// ④ 绑定：范围内站点绑定启用场景的托管行。
+	// ④ 绑定：范围内站点绑定启用场景的托管行。每站点用「全局开关叠站点覆盖」
+	// （scenarioSiteEnabledFor）：全局关、站点强制开的场景照常绑定。
 	for _, site := range inScope {
 		siteScale, _, _, err := scenarioSiteScale(*site, intent, state.requests, state.nodes)
 		if err != nil {
 			return nil, err
 		}
+		siteEffective := scenarioSiteEnabledFor(intent, site.CaddyID, effective)
 		for _, entry := range securityScenarioCatalog {
 			key := entry.Key
-			if !effective[key] {
+			if !siteEffective[key] {
 				continue
 			}
 			if scenarioSiteIsTCP(site) && !entry.SupportsTCP {
