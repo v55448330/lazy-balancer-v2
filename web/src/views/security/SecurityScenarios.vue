@@ -24,13 +24,25 @@
       </template>
     </el-alert>
 
+    <!-- 未应用提示条（DS-SN-3）：页头下方、随滚动保持可见（2026-12-27 用户裁定：
+         放顶上更合理）。变更项数 + 预览并应用 + 放弃；只改本地意图的变更才出现。 -->
+    <div v-if="changeCount > 0" class="scenario-apply-bar">
+      <span class="scenario-apply-bar-text">{{ t('app.security.scenarios.bar.text', { n: changeCount }) }}</span>
+      <el-tooltip :disabled="!isReadOnly" :show-after="200" :content="readOnlyMessage">
+        <div class="scenario-apply-bar-actions">
+          <el-button size="default" :disabled="applying" @click="discardChanges">{{ t('app.security.scenarios.bar.discard') }}</el-button>
+          <el-button size="default" type="primary" :loading="applying" :disabled="isReadOnly" @click="previewApply">{{ t('app.security.scenarios.bar.preview') }}</el-button>
+        </div>
+      </el-tooltip>
+    </div>
+
     <!-- 三个页签（DS-SN-1）：整段替换下方卡网格。 -->
     <el-tabs v-model="activeTab" class="scenario-tabs">
       <el-tab-pane v-for="tab in SCENARIO_TAB_IDS" :key="tab" :label="scenarioTabLabel(tab)" :name="tab" />
     </el-tabs>
 
     <!-- :key 使切换页签时整段重建（不同页签的卡不共用实例，DS-SN-1）。
-         卡上的开关/设置/更多只改本地意图（DS-SN-3）。 -->
+         卡上的开关/设置/允许自定义只改本地意图（DS-SN-3）。 -->
     <div v-loading="loading" class="scenario-grid" :key="activeTab">
       <ScenarioCard
         v-for="entry in catalogForTab(activeTab)"
@@ -56,17 +68,6 @@
       @scale-auto="(site) => clearSiteScale(site.caddy_id)"
       @scope="(site, on) => toggleSiteScope(site.caddy_id, on)"
     />
-
-    <!-- 底部未应用提示条（DS-SN-3）：变更项数 + 预览并应用 + 放弃。 -->
-    <div v-if="changeCount > 0" class="scenario-apply-bar">
-      <span class="scenario-apply-bar-text">{{ t('app.security.scenarios.bar.text', { n: changeCount }) }}</span>
-      <el-tooltip :disabled="!isReadOnly" :show-after="200" :content="readOnlyMessage">
-        <div class="scenario-apply-bar-actions">
-          <el-button size="default" :disabled="applying" @click="discardChanges">{{ t('app.security.scenarios.bar.discard') }}</el-button>
-          <el-button size="default" type="primary" :loading="applying" :disabled="isReadOnly" @click="previewApply">{{ t('app.security.scenarios.bar.preview') }}</el-button>
-        </div>
-      </el-tooltip>
-    </div>
 
     <ScenarioStrengthDialog v-model:visible="strengthVisible" :levels="view?.strength_levels ?? []" :level="intent.strength" :overrides="intent.strength_overrides" @save="applyStrength" />
     <ScenarioSettingsDialog v-model:visible="settingsVisible" v-if="settingsEntry" :entry="settingsEntry" :params="settingsParams" @save="applySettings" />
@@ -295,7 +296,11 @@ onUnmounted(() => {
 .scenario-strength-entry { display: flex; align-items: center; gap: var(--sp-8); }
 .scenario-strength-current { font-size: var(--fs-body); color: var(--text-secondary); }
 .scenario-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: var(--page-gap); }
+/* 吸顶：滚动容器是 el-main，页头不固定，贴容器顶部即可（DS-SN-3）。 */
 .scenario-apply-bar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
   display: flex;
   align-items: center;
   justify-content: space-between;

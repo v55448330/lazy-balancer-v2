@@ -3,8 +3,9 @@
 // 条款 → 断言映射：
 //   DS-SN-2 卡形态五要素           → test 1（开关 + 场景名 + 一句说明 + 状态标签 + 操作）
 //   DS-SN-2 状态标签 DS-TG-8 族    → test 2（boolTone 动态色调；已自定义 warning 叠加）
-//   DS-SN-2 设置/更多操作区        → test 3（设置仅 settings 非空；更多恒在；
-//                                     允许自定义可勾选；恢复标准仅已自定义时出现）
+//   DS-SN-2 操作区                 → test 3（允许自定义 = 卡上复选框、每张卡恒在，
+//                                     无「更多」下拉；设置仅 settings 非空；
+//                                     恢复标准 = 按钮、仅已自定义时出现）
 //   DS-SN-2 卡上无强度信息         → test 4（无 site_count / rule_count / policy_ids）
 //   DS-SN-3 开关与放弃只改本地意图  → test 5（resetScenario 走恢复标准接口+重读；
 //                                     开关/允许自定义只写 intent；放弃不调写接口）
@@ -28,7 +29,8 @@ test('DS-SN-2 卡形态五要素：开关、场景名、说明、状态标签、
   assert.match(card, /\{\{ name \}\}/, '场景名经 scenarioNameLabel 计算')
   assert.match(card, /class="scenario-card-desc">\{\{ desc \}\}/, '一句说明')
   assert.match(card, /<StatusTag :tone="boolTone\(state\?\.enabled\)"[\s\S]*?statusEnabled/)
-  assert.match(card, /scenario-card-foot[\s\S]*?@click="emit\('open-settings'\)"[\s\S]*?el-dropdown/, '操作区 = 设置 + 更多')
+  assert.match(card, /<el-checkbox[\s\S]*?@change="emit\('toggle-customize'\)"/, '操作区含「允许自定义」复选框')
+  assert.match(card, /scenario-card-foot[\s\S]*?@click="emit\('open-settings'\)"/, '操作区含「设置」')
   // 判别自检：没有状态标签的合成卡必须被同一判据判红
   const noStatus = card.replace(/<StatusTag :tone="boolTone[\s\S]*?<\/StatusTag>/, '')
   assert.doesNotMatch(noStatus, /<StatusTag :tone="boolTone\(state\?\.enabled\)"/)
@@ -42,16 +44,20 @@ test('DS-SN-2 状态三态：已启用/未启用随绑定事实，已自定义 w
   assert.doesNotMatch(card, /:tone="[^"]*\?[^"]*'(?:success|warning|info|danger|primary)'/)
 })
 
-test('DS-SN-2 操作区：设置仅 settings 非空，更多恒在，恢复标准仅已自定义', () => {
+test('DS-SN-2 操作区：允许自定义 = 卡上复选框（恒在、无「更多」下拉），设置仅 settings 非空，恢复标准 = 按钮仅已自定义', () => {
   const card = code(CARD)
+  // 允许自定义是复选框，不带 v-if（每张卡恒在），受写权限约束。
+  assert.match(card, /<el-checkbox :model-value="customizeAllowed" :disabled="busy \|\| !canWrite"[^>]*@change="emit\('toggle-customize'\)"/, '允许自定义 = 复选框，每张卡恒在')
+  assert.doesNotMatch(card, /<el-checkbox v-if=/, '允许自定义复选框不得带条件渲染')
+  assert.doesNotMatch(card, /<el-dropdown/, '「更多」下拉已取消（2026-12-27 用户裁定）')
   assert.match(card, /<el-button v-if="entry\.settings\.length > 0" size="small"[^>]*@click="emit\('open-settings'\)"/, '设置仅 settings 非空时渲染')
-  assert.match(card, /<el-dropdown trigger="click" placement="bottom-end"/, '更多下拉每张卡恒在')
-  assert.match(card, /<el-dropdown-item command="customize" :disabled="!canWrite">/)
-  assert.match(card, /<el-icon v-if="customizeAllowed" class="scenario-card-check"><Check \/><\/el-icon>/, '允许自定义开启时带勾选标记')
-  assert.match(card, /<el-dropdown-item v-if="state\?\.customized" command="reset" :disabled="!canWrite">/, '恢复标准仅已自定义时出现')
+  assert.match(card, /<el-button v-if="state\?\.customized" size="small"[^>]*@click="emit\('reset'\)"/, '恢复标准 = 按钮，仅已自定义时出现')
   // 判别自检：无条件渲染的设置按钮（缺少 settings 空判）必须被同一判据判红
   const unconditional = card.replace('v-if="entry.settings.length > 0" ', '')
   assert.doesNotMatch(unconditional, /<el-button v-if="entry\.settings\.length > 0"/)
+  // 判别自检：把复选框换回带 v-if 的形态必须被同一判据判红
+  const conditional = card.replace('<el-checkbox :model-value', '<el-checkbox v-if="entry.key" :model-value')
+  assert.match(conditional, /<el-checkbox v-if=/)
 })
 
 test('DS-SN-2 卡上不出现阈值、规则条数等强度信息', () => {

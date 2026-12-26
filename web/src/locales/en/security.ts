@@ -683,7 +683,6 @@ export default {
      "statusDisabled": "Disabled",
      "statusCustomized": "Customized",
      "settings": "Settings",
-     "more": "More",
      "allowCustomize": "Allow customization",
      "restoreStandard": "Restore standard",
      "restoreDone": "Restored to standard configuration"

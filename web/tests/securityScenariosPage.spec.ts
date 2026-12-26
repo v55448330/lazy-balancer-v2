@@ -4,7 +4,7 @@
 //   DS-SN-1 注册点五处齐全          → test 1（pageIds / App.vue 分发 / 侧栏菜单与
 //                                     NAV_ITEMS / 导航词条 zh-en / 页面词条入口）
 //   DS-SN-1 页面骨架                 → test 2（PageHeader + 强度入口、三页签、
-//                                     卡网格 :key 整段替换、底部未应用提示条）
+//                                     卡网格 :key 整段替换、页头下方吸顶的未应用提示条）
 //   DS-SN-3 未保存守卫接线           → test 3（AppLayout.goPage 统一确认 +
 //                                     beforeunload + 放弃重读不调用写接口）
 //
@@ -57,7 +57,7 @@ test('DS-SN-1 注册点五处：页面键、App.vue 分发、侧栏菜单、导�
   assert.equal(enTitle, 'Scenario protection')
 })
 
-test('DS-SN-1 页面骨架：页头强度入口、三页签、卡网格整段替换、底部未应用提示条', () => {
+test('DS-SN-1 页面骨架：页头强度入口、三页签、卡网格整段替换、页头下方吸顶的未应用提示条', () => {
   const page = code(PAGE)
   // 根容器与页头（DS-P 家族由 dsPageSkeleton 钉，这里只钉场景页特有形态）
   assert.match(page, /<div class="page">/)
@@ -71,7 +71,25 @@ test('DS-SN-1 页面骨架：页头强度入口、三页签、卡网格整段替
   assert.match(page, /class="scenario-grid" :key="activeTab"/)
   // 判别自检：去掉 :key 的合成模板必须被同一判据判红
   assert.doesNotMatch(page.replace(':key="activeTab"', ''), /class="scenario-grid" :key="activeTab"/)
-  // 底部未应用提示条：变更项数 + 预览并应用 + 放弃
+  // 未应用提示条在页头下方、页签之前（DS-SN-3 修订：2026-12-27 用户裁定「放顶上更合理」），
+  // 并吸顶保持可见——站点多时滚到底才看得见会漏掉。
+  // 顺序判据：提示条 < 页签 < 卡网格（三者在模板中的出现位置）。
+  const barBeforeTabs = (source: string): boolean => {
+    const barAt = source.indexOf('class="scenario-apply-bar"')
+    const tabsAt = source.indexOf('class="scenario-tabs"')
+    const gridAt = source.indexOf('class="scenario-grid"')
+    return barAt > 0 && tabsAt > barAt && gridAt > tabsAt
+  }
+  assert.ok(barBeforeTabs(page), '提示条须在页头下方、页签之前')
+  // 判别自检：把提示条挪到卡网格之后的合成模板必须被同一判据判红
+  const barBlock = page.slice(page.indexOf('<div v-if="changeCount > 0" class="scenario-apply-bar">'), page.indexOf('<!-- 三个页签'))
+  const movedBar = page.replace(barBlock, '').replace('    <ScenarioSitesTable', barBlock + '    <ScenarioSitesTable')
+  assert.ok(movedBar !== page, '合成模板须真的移动了提示条')
+  assert.equal(barBeforeTabs(movedBar), false)
+  // 吸顶：滚动容器是 el-main 且页头不固定，贴容器顶部 top:0；层级取层级令牌。
+  assert.match(page, /\.scenario-apply-bar\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;[^}]*z-index:\s*var\(--z-sticky\)/, '提示条吸顶')
+  // 判别自检：去掉吸顶的合成样式必须被同一判据判红
+  assert.doesNotMatch(page.replace('  position: sticky;\n', ''), /\.scenario-apply-bar\s*\{[^}]*position:\s*sticky;/)
   assert.match(page, /v-if="changeCount > 0" class="scenario-apply-bar"/)
   assert.match(page, /t\('app\.security\.scenarios\.bar\.text', \{ n: changeCount \}\)/)
   assert.match(page, /t\('app\.security\.scenarios\.bar\.preview'\)/)

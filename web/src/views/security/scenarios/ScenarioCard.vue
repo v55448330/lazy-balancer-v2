@@ -13,30 +13,21 @@
     </div>
     <p class="scenario-card-desc">{{ desc }}</p>
     <div class="scenario-card-foot">
-      <!-- 「设置」只在该场景有设置项时出现（DS-SN-2：不渲染占位按钮）。 -->
-      <el-button v-if="entry.settings.length > 0" size="small" :disabled="busy || !canWrite" @click="emit('open-settings')">
-        {{ t('app.security.scenarios.card.settings') }}
-      </el-button>
-      <!-- 「更多」每张卡恒在（DS-SN-2）：允许自定义 = 可勾选菜单项；恢复标准仅在已自定义时出现。 -->
-      <el-dropdown trigger="click" placement="bottom-end" :popper-options="popperViewportSafe" @command="onMenuCommand">
-        <el-button size="small" :disabled="busy">
-          {{ t('app.security.scenarios.card.more') }}
-          <el-icon class="scenario-card-more-icon"><ArrowDown /></el-icon>
+      <!-- 「允许自定义」是复选框，每张卡恒在（DS-SN-2，2026-12-27 用户裁定：
+           菜单项藏得太深）；只改本地意图。 -->
+      <el-checkbox :model-value="customizeAllowed" :disabled="busy || !canWrite" @change="emit('toggle-customize')">
+        {{ t('app.security.scenarios.card.allowCustomize') }}
+      </el-checkbox>
+      <div class="scenario-card-foot-actions">
+        <!-- 「设置」只在该场景有设置项时出现（DS-SN-2：不渲染占位按钮）。 -->
+        <el-button v-if="entry.settings.length > 0" size="small" :disabled="busy || !canWrite" @click="emit('open-settings')">
+          {{ t('app.security.scenarios.card.settings') }}
         </el-button>
-        <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item command="customize" :disabled="!canWrite">
-              <el-icon v-if="customizeAllowed" class="scenario-card-check"><Check /></el-icon>
-              <span v-else class="scenario-card-check-slot" aria-hidden="true"></span>
-              {{ t('app.security.scenarios.card.allowCustomize') }}
-            </el-dropdown-item>
-            <el-dropdown-item v-if="state?.customized" command="reset" :disabled="!canWrite">
-              <span class="scenario-card-check-slot" aria-hidden="true"></span>
-              {{ t('app.security.scenarios.card.restoreStandard') }}
-            </el-dropdown-item>
-          </el-dropdown-menu>
-        </template>
-      </el-dropdown>
+        <!-- 「恢复标准」是按钮，仅在该场景已自定义时出现（DS-SN-2）。 -->
+        <el-button v-if="state?.customized" size="small" :disabled="busy || !canWrite" @click="emit('reset')">
+          {{ t('app.security.scenarios.card.restoreStandard') }}
+        </el-button>
+      </div>
     </div>
   </el-card>
 </template>
@@ -46,10 +37,8 @@
 // 阈值、规则条数等强度信息；所有动作只 emit 给页面（写 intent / 调恢复标准接口）。
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowDown, Check } from '@element-plus/icons-vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { boolTone } from '@/utils/statusTone'
-import { popperViewportSafe } from '@/utils/popper'
 import { scenarioNameLabel } from './scenarioVocabulary.ts'
 import type { SecurityScenarioCatalogEntry, SecurityScenarioState } from '@/api/securityScenarios'
 
@@ -83,11 +72,6 @@ const desc = computed(() => {
 const onToggle = (on: string | number | boolean): void => {
   emit('toggle', on === true)
 }
-
-const onMenuCommand = (command: string | number | object): void => {
-  if (command === 'customize') emit('toggle-customize')
-  else if (command === 'reset') emit('reset')
-}
 </script>
 
 <style scoped>
@@ -104,9 +88,7 @@ const onMenuCommand = (command: string | number | object): void => {
 .scenario-card-name { font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); min-width: 0; }
 .scenario-card-tags { display: inline-flex; gap: var(--sp-4); margin-left: auto; flex: none; }
 .scenario-card-desc { margin: 0; font-size: var(--fs-body); line-height: var(--lh-snug); color: var(--text-secondary); }
-.scenario-card-foot { margin-top: auto; display: flex; justify-content: flex-end; align-items: center; gap: var(--sp-8); }
-.scenario-card-more-icon { margin-left: var(--sp-4); }
-/* 菜单项勾选标记占位：未勾选项留同宽空位，两行菜单文字左缘对齐。 */
-.scenario-card-check-slot { display: inline-block; width: 14px; }
-.scenario-card-check { width: 14px; margin-right: 0; }
+/* 底部操作行：「允许自定义」复选框靠左，按钮靠右。 */
+.scenario-card-foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: var(--sp-8); }
+.scenario-card-foot-actions { display: flex; align-items: center; gap: var(--sp-8); }
 </style>

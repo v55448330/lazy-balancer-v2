@@ -683,7 +683,6 @@ export default {
      "statusDisabled": "未启用",
      "statusCustomized": "已自定义",
      "settings": "设置",
-     "more": "更多",
      "allowCustomize": "允许自定义",
      "restoreStandard": "恢复标准",
      "restoreDone": "已恢复标准配置"
