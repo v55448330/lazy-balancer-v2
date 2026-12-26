@@ -670,7 +670,7 @@ func (e *Engine) Register(d Descriptor) error {
 	}
 	// Daemon 不进周期 tick——EnabledFn 在调度面永不消费
 	//（静默忽略）。挂 EnabledFn 会让注册方误以为业务门生效，注册期响亮拒绝；
-	// 常驻业务门归 Run 体首行（autoban 形态，见 docs/task-engine-standard.md §4）。
+	// 常驻业务门归 Run 体首行（autoban 形态，见任务引擎标准 §4）。
 	if d.Kind == KindDaemon && d.EnabledFn != nil {
 		return fmt.Errorf("taskengine: %s 为常驻任务，EnabledFn 不参与调度（Daemon 不进 tick，静默忽略）——业务门须内置到 Run 体", d.ID)
 	}
@@ -2115,7 +2115,7 @@ func (e *Engine) tick() {
 			// 排程感知：槽缓存驱动，到点才触发 Run（中间零执行零落行零日志）；
 			// in-flight 不重入。槽闭包（生产=DB 直读）降频求值——槽远期/已消费
 			// 时按重评地板周期求值，到期前导窗内每 tick 求值（见下方求值门）。
-			// 固有边界（裁定见 docs/task-engine-standard.md「定时」节）：DB 全
+			// 固有边界（见任务引擎标准「定时」节）：DB 全
 			// 不可读时 NextSlotFn fail-closed 零值槽 → 永不到期 → 零落行——
 			// 任务历史无 failed 行（没有执行就没有记录），可观测性由应用日志
 			// 的排程读取失败 WARN 承担；「槽未推进+本轮 failed」退避兜底

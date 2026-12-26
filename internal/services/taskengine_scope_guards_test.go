@@ -1,13 +1,13 @@
 package services
 
-// taskengine_scope_guards_test.go —— 任务引擎标准 v2.2 §0.6 机器守卫钉测：
+// taskengine_scope_guards_test.go —— 任务引擎标准 §0.6 机器守卫钉测：
 //
 // ①注册表断言：常驻（Daemon）任务的 Run 体必须经 taskengine.RunTicker 驱动，
 //   或命中下方机器可查登记表（§0.2 形态②自管理阻塞循环）。登记表为常量清单，
-//   与标准文档 §2/§6.4 逐字同步——新增常驻任务未登记即红。
+//   与 docs/task-engine-registry.md 逐字同步——新增常驻任务未登记即红。
 // ②静态扫描：internal/{services,handlers,db,middleware} 的生产 .go 文件中
 //   time.NewTicker / time.AfterFunc 命中必须带 //scope-exempt: <类别> 标注，
-//   类别必须属于词表（与文档 §6.4 标注词表同步）；零命中同样判红（扫描路径
+//   类别必须属于词表（与登记表的标注词表同步）；零命中同样判红（扫描路径
 //   失效不得空转放行）。
 // ③空载体契约：钩子未接线的 runtime daemon 以空载体阻塞至 ctx 停止——零
 //   task_runs 噪音、不烧异常退出自愈预算（不得「立即净返回」触发
@@ -28,8 +28,12 @@ import (
 // guardRepoRoot 守卫的仓库根（本文件位于 internal/services，测试 cwd=包目录）。
 const guardRepoRoot = "../.."
 
-// scopeExemptCategories scope-exempt 类别词表（机器可查常量清单；与标准文档
-// §6.4 标注词表逐字同步——文档缺词或标注用词表外类别均判红）。
+// taskEngineRegistryRel 任务引擎登记表（仓库相对路径）：标准中必须与代码逐字同步的部分
+// （任务计数、常驻阻塞循环登记、标注词表）。守卫读取它；标准全文不随公开仓分发。
+const taskEngineRegistryRel = "docs/task-engine-registry.md"
+
+// scopeExemptCategories scope-exempt 类别词表（机器可查常量清单；与登记表
+// 标注词表逐字同步——登记表缺词或标注用词表外类别均判红）。
 var scopeExemptCategories = []string{
 	"daemon-run-body-loop",       // §0.2 形态②：daemon Run 体自管理阻塞循环（ctx 取消即退）
 	"engine-reconciler",          // §6.4 引擎附属对账循环（代际停机 + 有界排空）
@@ -172,16 +176,24 @@ func TestGuard_DaemonRunsUseRunTickerOrRegisteredLoop(t *testing.T) {
 		}
 	}
 
-	// 文档同步：登记锚点与标注词表必须出现在标准文档（§2/§6.4）。
-	doc := guardReadRepoFile(t, filepath.Join("docs", "task-engine-standard.md"))
-	for _, anchor := range []string{"runIngestionLoop", "masterSyncServingLoop", "startRoleReconciler"} {
+	// 登记表同步：登记的任务 ID、循环函数与标注词表必须都出现在登记表（第 2、3 节）。
+	doc := guardReadRepoFile(t, taskEngineRegistryRel)
+	anchors := []string{"startRoleReconciler"}
+	for id, loc := range daemonBlockingLoopRegistry {
+		fn := loc
+		if i := strings.LastIndexByte(loc, ':'); i >= 0 {
+			fn = loc[i+1:]
+		}
+		anchors = append(anchors, id, fn)
+	}
+	for _, anchor := range anchors {
 		if !strings.Contains(doc, anchor) {
-			t.Errorf("标准文档缺登记锚点 %s——登记表与文档失同步", anchor)
+			t.Errorf("登记表缺 %s——登记表与代码失同步", anchor)
 		}
 	}
 	for _, cat := range scopeExemptCategories {
 		if !strings.Contains(doc, cat) {
-			t.Errorf("标准文档 §6.4 标注词表缺类别 %s", cat)
+			t.Errorf("登记表第 3 节标注词表缺类别 %s", cat)
 		}
 	}
 }
@@ -256,7 +268,7 @@ func guardCheckCategory(t *testing.T, cat, path string, line int) {
 	t.Errorf("%s:%d scope-exempt 类别 %q 不在词表（允许：%v）", rel, line, cat, scopeExemptCategories)
 }
 
-// TestGuard_DescribeAllMatchesStandardSection2 注册全集与标准文档 §2 计数对照
+// TestGuard_DescribeAllMatchesStandardSection2 注册全集与登记表第 1 节计数对照
 // （全集逐项对账由 expectedTaskKinds 钉测承载，此处只钉「文档口径=注册表」）。
 func TestGuard_DescribeAllMatchesStandardSection2(t *testing.T) {
 	te := newWireTestEngine(t)
@@ -281,10 +293,10 @@ func TestGuard_DescribeAllMatchesStandardSection2(t *testing.T) {
 			t.Errorf("已并入子步骤的任务 %s 不应仍注册于引擎", merged)
 		}
 	}
-	doc := guardReadRepoFile(t, filepath.Join("docs", "task-engine-standard.md"))
+	doc := guardReadRepoFile(t, taskEngineRegistryRel)
 	for _, heading := range []string{"任务清单（18 注册任务", "定时（5）", "常驻（9）", "循环（2）", "触发（2）"} {
 		if !strings.Contains(doc, heading) {
-			t.Errorf("标准文档 §2 缺 %q——注册表与文档计数失同步", heading)
+			t.Errorf("登记表第 1 节缺 %q——注册表与登记表计数失同步", heading)
 		}
 	}
 }
