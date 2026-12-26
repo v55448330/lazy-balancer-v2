@@ -1381,6 +1381,8 @@
   "security.customRuleCondTargetInvalid": "Condition %d has an invalid target: %q (choose from uri, args, body, headers, user_agent, method, client_ip)",
   "security.customRuleCondOperatorInvalidSet": "Condition %d has an invalid operator: %q (request method / source IP only support in / not_in)",
   "security.customRuleCondIpListIdsNotClientIp": "Condition %d: ip_list_ids is only supported when target=client_ip",
+  "security.customRuleCondPatternRegexMacro": "Condition %d: the regex pattern contains a %%{...} macro; the WAF expands it to a variable value at runtime (an unset variable expands to an empty string and widens matching); rewrite it as a literal without macros",
+  "security.customRulePatternRegexMacro": "The regex pattern contains a %%{...} macro; the WAF expands it to a variable value at runtime (an unset variable expands to an empty string and widens matching); rewrite it as a literal without macros",
   "security.customRuleCondMethodRequired": "Condition %d: select at least one request method",
   "security.customRuleCondMethodNotAllowed": "Condition %d: request method %q is not an allowed choice",
   "security.customRuleCondIpListIdInvalid": "Condition %d: invalid IP list id",

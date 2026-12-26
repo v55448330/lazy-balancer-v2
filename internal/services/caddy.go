@@ -3858,7 +3858,10 @@ func responseSecurityHeadersHandlerWithTiming(rule SingleRuleConfig, hideServer 
 	return map[string]interface{}{"handler": "headers", "response": response}, nil
 }
 
-const securityInterruption403Expression = "({http.error.status_code} == 403 && {http.error.message} == 'interruption triggered')"
+// coraza 中断消息自 v3.8.2 起带归因（"interruption triggered by rule <id>
+// (<action>)"），前缀匹配同时承接新旧文本；非 WAF 的 403 错误消息不以该
+// 前缀开头，不会被误捕（求值门禁见 caddy_error_route_expr_test.go）。
+const securityInterruption403Expression = "({http.error.status_code} == 403 && {http.error.message}.startsWith('interruption triggered'))"
 
 // newDefaultSecurityHeaderErrorRoute 只安装即时安全头，不写自定义响应正文；
 // Caddy 随后仍走内置默认 403 响应。无启用安全头时调用方不得创建本路由。
@@ -4698,7 +4701,7 @@ func buildBlockPageAttributionRoute(synthetic int, content, jsonContent string, 
 		statusCode = 403
 	}
 	matcher := map[string]interface{}{
-		"expression": fmt.Sprintf("({http.error.status_code} == %d && {http.error.message} == 'interruption triggered')", synthetic),
+		"expression": fmt.Sprintf("({http.error.status_code} == %d && {http.error.message}.startsWith('interruption triggered'))", synthetic),
 	}
 	return buildDualBlockPageRoutes(matcher, content, jsonContent, contentType, statusCode, responseMode)
 }

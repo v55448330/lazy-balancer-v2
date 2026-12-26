@@ -81,6 +81,8 @@ func init() {
 	Register("security.customRuleCondTargetInvalid", "条件 %d 的 target 无效：%q（可选：uri、args、body、headers、user_agent、method、client_ip）")
 	Register("security.customRuleCondOperatorInvalidSet", "条件 %d 的 operator 无效：%q（请求方法 / 来源 IP 仅支持 in（属于）、not_in（不属于））")
 	Register("security.customRuleCondIpListIdsNotClientIp", "条件 %d：ip_list_ids 仅 target=client_ip 时支持")
+	Register("security.customRuleCondPatternRegexMacro", "条件 %d：正则匹配内容包含 %%{...} 宏语法，WAF 会在运行期把它展开为变量值（变量未设置时展开为空串，匹配范围意外变宽）；请改写为不含宏的字面量")
+	Register("security.customRulePatternRegexMacro", "正则匹配内容包含 %%{...} 宏语法，WAF 会在运行期把它展开为变量值（变量未设置时展开为空串，匹配范围意外变宽）；请改写为不含宏的字面量")
 	Register("security.customRuleCondMethodRequired", "条件 %d：请至少选择一个请求方法")
 	Register("security.customRuleCondMethodNotAllowed", "条件 %d：请求方法 %q 不在可选范围内")
 	Register("security.customRuleCondIpListIdInvalid", "条件 %d：IP 名单 id 无效")

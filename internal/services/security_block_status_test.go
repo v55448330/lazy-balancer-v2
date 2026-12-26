@@ -395,7 +395,7 @@ func TestMultiPolicy_AttributionRoutes_PerPolicySyntheticCode(t *testing.T) {
 	assertEqual(t, h483["body"], "<html>first-block</html>")
 	assertEqual(t, h483["status_code"], 451)
 	assertEqual(t, routeMatcher(t, attributionByCode["483"])["expression"],
-		"({http.error.status_code} == 483 && {http.error.message} == 'interruption triggered')")
+		"({http.error.status_code} == 483 && {http.error.message}.startsWith('interruption triggered'))")
 	h484 := firstHandler(t, attributionByCode["484"])
 	assertEqual(t, h484["body"], "<html>second-block</html>")
 	assertEqual(t, h484["status_code"], 503)

@@ -2,10 +2,10 @@ module lazy-balancer-v2/wafiplist
 
 go 1.26.0
 
-require github.com/corazawaf/coraza/v3 v3.8.1
+require github.com/corazawaf/coraza/v3 v3.8.2
 
 require (
-	github.com/corazawaf/libinjection-go v0.3.3 // indirect
+	github.com/corazawaf/libinjection-go v0.3.7 // indirect
 	github.com/goccy/go-json v0.10.6 // indirect
 	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/gotnospirit/makeplural v0.0.0-20180622080156-a5f48d94d976 // indirect

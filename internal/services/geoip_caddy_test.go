@@ -379,7 +379,7 @@ func TestGenerateCaddyConfig_geoip_blockPageServesConfiguredStatus(t *testing.T)
 	}
 	// 兜底：host 限定 + 统一 403 interruption 子句
 	assertEqual(t, routeMatcher(t, fallback)["expression"],
-		"({http.error.status_code} == 403 && {http.error.message} == 'interruption triggered')")
+		"({http.error.status_code} == 403 && {http.error.message}.startsWith('interruption triggered'))")
 	fallbackHandler := firstHandler(t, fallback)
 	assertEqual(t, fallbackHandler["status_code"], 451)
 	assertEqual(t, fallbackHandler["body"], "<html>geoip-block</html>")
@@ -389,7 +389,7 @@ func TestGenerateCaddyConfig_geoip_blockPageServesConfiguredStatus(t *testing.T)
 		t.Fatalf("attribution route must not carry host matcher: %#v", routeMatcher(t, attribution))
 	}
 	assertEqual(t, routeMatcher(t, attribution)["expression"],
-		"({http.error.status_code} == 483 && {http.error.message} == 'interruption triggered')")
+		"({http.error.status_code} == 483 && {http.error.message}.startsWith('interruption triggered'))")
 	attrHandler := firstHandler(t, attribution)
 	assertEqual(t, attrHandler["status_code"], 451)
 	assertEqual(t, attrHandler["body"], "<html>geoip-block</html>")

@@ -7,17 +7,22 @@ package services
 // 中断判定跟引擎同判据——只求值引擎会发射的规则，引擎不中断的命中只记录。
 
 import (
+	"bytes"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
 	"net"
 	"net/netip"
 	"regexp"
+	"regexp/syntax"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/tidwall/gjson"
@@ -382,12 +387,12 @@ func siteTestNotSimulated(policies []*models.SecurityPolicy) []string {
 type siteTestPolicyDecision struct {
 	hits       []SiteTestRuleHit // 命中的名单类行（按引擎发射序；空=没命中）
 	blocked    bool              // 其中有中断请求的命中
-	bypassed   bool              // 命中「绕过」名单：本策略的规则只记录不中断，读请求体的条件不求值
+	bypassed   bool              // 命中「绕过」名单：coraza v3.8.2 的 ctl:ruleEngine=Off 是事务终态，本策略其后规则不求值
 	detectOnly bool              // 本策略的规则只记录不中断（策略白名单命中）
 }
 
-// rulesInterrupt 本策略的自定义规则与异常分阈值会不会中断请求：白名单或绕过命中时不会——
-// 引擎不执行本策略规则的中断动作，命中只记录。
+// rulesInterrupt 本策略的自定义规则与异常分阈值会不会中断请求：白名单命中时不会——
+// 引擎不执行本策略规则的中断动作，命中只记录（绕过命中时规则根本不求值，不走这里）。
 func (d siteTestPolicyDecision) rulesInterrupt() bool {
 	return !d.detectOnly && !d.bypassed
 }
@@ -439,9 +444,10 @@ func siteTestPolicyHit(p *models.SecurityPolicy, clientIP, loc string, trustedBy
 			d.hits = append(d.hits, SiteTestRuleHit{Stage: SiteTestStageIPACL, Name: "acl_allow_only"})
 			aclSkipAfter = true
 		case p.IPACLMode == "绕过" && in:
-			// 绕过名单命中：引擎在本策略里不再执行规则的中断动作，且到不了第 2 阶段（链上其它
-			// 策略是独立事务，照常）。同一来源同时在本策略白名单里时，引擎先发信任（仅记录）、
-			// 后发绕过（关闭规则引擎），后写覆盖前写——绕过是终态，两条命中都记录。
+			// 绕过名单命中：coraza v3.8.2 起 ctl:ruleEngine=Off 是事务终态（internal/actions/
+			// ctl.go），本策略里其后任何规则、任何阶段都不再求值（链上其它策略是独立事务，
+			// 照常）。同一来源同时在本策略白名单里时，引擎先发信任（仅记录）、后发绕过（关闭
+			// 规则引擎），后写覆盖前写——绕过是终态，两条命中都记录。
 			d.hits = append(d.hits, SiteTestRuleHit{Stage: SiteTestStageIPACL, Name: "acl_bypass"})
 			d.bypassed = true
 		}
@@ -551,12 +557,13 @@ func ipInEntryRanges(ip string, entries []string) bool {
 // pass=计分（是否拦截由异常分阈值统一裁决，分数不在这里算——阈值裁决见
 // SimulateRuleSecurity）。
 //
-// 命中只记录不中断的三种情形，与引擎一致：策略白名单命中（信任名单 = 全评估、仅记录）；
-// 绕过命中（本策略规则的中断动作不执行，且引擎到不了第 2 阶段——读请求体的条件不求值）；
-// 「检测」模式下读请求体的拦截规则（见 siteTestBodyDetectOnly）。
+// 命中只记录不中断的两种情形，与引擎一致：策略白名单命中（信任名单 = 全评估、仅记录，
+// 见 siteTestBodyDetectOnly 的检测模式细分）；「检测」模式下读请求体的拦截规则。绕过命中
+// 时不求值任何自定义规则：coraza v3.8.2 起 ctl:ruleEngine=Off 是事务终态（internal/actions/
+// ctl.go 的 ruleEngine 文档），绕过规则之后的本策略规则一概不求值、不记录。
 func siteTestCustomRules(p *models.SecurityPolicy, req CustomRuleSampleRequest, body siteTestBody, clientIP string, d siteTestPolicyDecision) (rules []SiteTestRuleHit, interrupt *SiteTestRuleHit, score int, readsBody bool) {
-	// 「全关」模式：引擎不发射自定义规则（只有 IP 控制照常）。
-	if p.Mode == "off" {
+	// 「全关」模式：引擎不发射自定义规则（只有 IP 控制照常）；绕过命中：引擎到 Off 即停。
+	if p.Mode == "off" || d.bypassed {
 		return nil, nil, 0, false
 	}
 	for _, cr := range policyCustomRulesCached(p, db.GetDB()) {
@@ -570,14 +577,11 @@ func siteTestCustomRules(p *models.SecurityPolicy, req CustomRuleSampleRequest, 
 		conds := make([]CustomRuleConditionResult, 0, len(conditions))
 		allHit := true
 		for i, cond := range conditions {
-			hit := false
 			bodyPhase := siteTestConditionAtBodyPhase(cr, orLogic, cond.Target)
-			if !(d.bypassed && bodyPhase) {
-				// 只有真的求值了才算读到请求体：命中绕过名单时引擎到不了第 2 阶段，
-				// 读请求体的条件不求值，结果里不解释它为什么没命中
-				readsBody = readsBody || cond.Target == "body"
-				hit = siteTestConditionHit(cond, req, body, clientIP, bodyPhase)
-			}
+			// 只有真的求值了才算读到请求体：检测模式下读请求体的拦截规则只记录，
+			// 结果里不解释它为什么没中断
+			readsBody = readsBody || cond.Target == "body"
+			hit := siteTestConditionHit(cond, req, body, clientIP, bodyPhase)
 			conds = append(conds, CustomRuleConditionResult{Index: i, Target: cond.Target, Hit: hit})
 			if !hit {
 				allHit = false
@@ -675,7 +679,10 @@ func splitSiteTestIPs(pattern string) []string {
 // starts_with / equals 区分大小写，regex 走 siteTestCompileRegex 与引擎 @rx 同口径，
 // 非法正则 = 不命中）。正则只编译一次——请求体的取值可能有上千个。
 func siteTestTextHit(operator, pattern string, values []string) bool {
-	pattern = strings.TrimSpace(pattern)
+	// 引擎 RuleParser.ParseOperator（coraza v3.8.2 internal/seclang/rule_parser.go）只去操作数
+	// 开头的空白；contains / regex / equals / starts_with（@contains/@rx/@streq/@beginsWith，
+	// keepsTrailingBlank 名单）连结尾空白也保留为模式的一部分。
+	pattern = strings.TrimLeftFunc(pattern, unicode.IsSpace)
 	var matchRegex func(string) bool
 	if operator == "regex" {
 		var ok bool
@@ -706,12 +713,17 @@ func siteTestTextHit(operator, pattern string, values []string) bool {
 	return false
 }
 
-// siteTestCompileRegex 按引擎 @rx（coraza newRX）的同一逻辑编译自定义规则正则：普通 UTF-8
-// 表达式默认前置 (?sm)（多行锚定 + 点匹配换行）；含非 UTF-8 字节转义时走引擎同款二进制
-// 正则分支（rsc.io/binaryregexp，不前置 (?sm) 并按原始字节匹配）。非法正则返回 ok=false。
+// siteTestCompileRegex 按引擎 @rx（coraza newStaticRX）的同一逻辑编译自定义规则正则：
+// 先做两处 PCRE 口径的模式预变换（\s/\S 含垂直制表符、(?i) 仅 ASCII 折叠，见
+// siteTestPCRESpaceClasses / siteTestASCIIFold），再默认前置 (?sm)（多行锚定 + 点匹配
+// 换行）；含字节转义（\xNN / \x{NN} / 八进制，且转义出 ≥0x80 的字节或解码后不是合法
+// UTF-8）时走引擎同款二进制正则分支（rsc.io/binaryregexp）——v3.8.2 起旗标前缀在分支
+// 判定之前，二进制分支同样带 (?sm)，按原始字节匹配。非法正则返回 ok=false。
 func siteTestCompileRegex(pattern string) (func(string) bool, bool) {
-	if siteTestRegexMatchesArbitraryBytes(pattern) {
-		re, err := binaryregexp.Compile(pattern)
+	pattern = siteTestPCRESpaceClasses(pattern)
+	pattern = siteTestASCIIFold(pattern)
+	if siteTestRegexMatchesArbitraryBytes("(?sm)" + pattern) {
+		re, err := binaryregexp.Compile("(?sm)" + pattern)
 		if err != nil {
 			return nil, false
 		}
@@ -724,12 +736,411 @@ func siteTestCompileRegex(pattern string) (func(string) bool, bool) {
 	return re.MatchString, true
 }
 
-// siteTestRegexMatchesArbitraryBytes 检测正则里是否含解码后非合法 UTF-8 的十六进制
-// 字节转义（\xNN / \x{NN}），与 coraza @rx 的 matchesArbitraryBytes 判定同口径。
-func siteTestRegexMatchesArbitraryBytes(expr string) bool {
-	if !strings.Contains(expr, `\x`) {
-		return !utf8.ValidString(expr)
+// ===== 引擎 @rx 的两处 PCRE 口径模式预变换（coraza v3.8.2 rx_space.go / rx_fold.go 移植）=====
+
+const (
+	// Go 的 \s 缺 PCRE \s 里有的垂直制表符：改写后的范围 0x09-0x0D 含 \v。
+	siteTestPCRESpaceRanges    = `\x20\t-\r`
+	siteTestPCRENonSpaceRanges = `\x00-\x08\x0e-\x1f!-\x{10ffff}`
+)
+
+var siteTestPCRESpaceReplacer = func(expr string, inClass bool, upper bool) string {
+	if !inClass {
+		if upper {
+			return `[^` + siteTestPCRESpaceRanges + `]`
+		}
+		return `[` + siteTestPCRESpaceRanges + `]`
 	}
+	if upper {
+		return siteTestPCRENonSpaceRanges
+	}
+	return siteTestPCRESpaceRanges
+}
+
+// siteTestPCRESpaceClasses 改写 \s 与 \S 使其包含垂直制表符。转义反斜杠、\Q...\E 与
+// [:name:] 原样拷贝；改写结果在原文可解析时不可解析则退回原文。
+func siteTestPCRESpaceClasses(expr string) string {
+	if !strings.Contains(expr, `\s`) && !strings.Contains(expr, `\S`) {
+		return expr
+	}
+	var b strings.Builder
+	inClass := false
+	for i := 0; i < len(expr); i++ {
+		c := expr[i]
+		switch {
+		case c == '\\' && i+1 < len(expr):
+			n := expr[i+1]
+			i++
+			switch {
+			case n == 'Q':
+				end := strings.Index(expr[i:], `\E`)
+				if end == -1 {
+					b.WriteString(`\` + expr[i:])
+					i = len(expr)
+				} else {
+					b.WriteString(`\` + expr[i:i+end+2])
+					i += end + 1
+				}
+			case n == 's' || n == 'S':
+				b.WriteString(siteTestPCRESpaceReplacer(expr, inClass, n == 'S'))
+			default:
+				b.WriteByte('\\')
+				b.WriteByte(n)
+			}
+		case c == '[' && !inClass:
+			inClass = true
+			b.WriteByte(c)
+			if i+1 < len(expr) && expr[i+1] == '^' {
+				b.WriteByte('^')
+				i++
+			}
+			if i+1 < len(expr) && expr[i+1] == ']' {
+				b.WriteByte(']')
+				i++
+			}
+		case c == '[' && inClass && i+1 < len(expr) && expr[i+1] == ':':
+			if end := strings.Index(expr[i:], ":]"); end != -1 {
+				b.WriteString(expr[i : i+end+2])
+				i += end + 1
+			} else {
+				b.WriteByte(c)
+			}
+		case c == ']' && inClass:
+			inClass = false
+			b.WriteByte(c)
+		default:
+			b.WriteByte(c)
+		}
+	}
+	out := b.String()
+	if _, err := syntax.Parse(expr, syntax.Perl); err == nil {
+		if _, err := syntax.Parse(out, syntax.Perl); err != nil {
+			return expr
+		}
+	}
+	return out
+}
+
+// siteTestHasUnicodeOrOctalEscape 报告 \p、\P 或 \0-\7 转义；反斜杠转义的字母不算。
+func siteTestHasUnicodeOrOctalEscape(expr string) bool {
+	for i := 0; i+1 < len(expr); i++ {
+		if expr[i] != '\\' {
+			continue
+		}
+		i++
+		if c := expr[i]; c == 'p' || c == 'P' || (c >= '0' && c <= '7') {
+			return true
+		}
+	}
+	return false
+}
+
+// siteTestIsASCIILetter ASCII 字母判定。
+func siteTestIsASCIILetter(c byte) bool { return c|0x20 >= 'a' && c|0x20 <= 'z' }
+
+// siteTestASCIIFold 把 (?i) 表达式改写成只折叠 ASCII 字母（不再使用 i 旗标）：Go 的 (?i)
+// 按 Unicode 折叠（U+212A、U+017F 也算 k、s），PCRE 无 UTF 模式只折叠 A-Z。含 [:^ 形态
+// 或 \p、\P、八进制转义时不改写（保留 Go 折叠）；改写结果在原文可解析时不可解析则退回原文。
+func siteTestASCIIFold(expr string) string {
+	if !strings.Contains(expr, "(?") {
+		return expr
+	}
+	if strings.Contains(expr, "[:^") || siteTestHasUnicodeOrOctalEscape(expr) {
+		return expr
+	}
+	f := &siteTestFolder{expr: expr}
+	for f.i < len(expr) {
+		switch c := expr[f.i]; c {
+		case '\\':
+			f.escape()
+		case '[':
+			f.class()
+		case '(':
+			f.group()
+		case ')':
+			f.pop()
+			f.b.WriteByte(c)
+			f.i++
+		default:
+			f.letter(c)
+			f.i++
+		}
+	}
+	if !f.changed {
+		return expr
+	}
+	out := f.b.String()
+	if _, err := syntax.Parse(expr, syntax.Perl); err == nil {
+		if _, err := syntax.Parse(out, syntax.Perl); err != nil {
+			return expr
+		}
+	}
+	return out
+}
+
+type siteTestFolder struct {
+	expr    string
+	i       int
+	b       strings.Builder
+	fold    bool
+	stack   []bool
+	changed bool
+}
+
+func (f *siteTestFolder) pop() {
+	if n := len(f.stack); n > 0 {
+		f.fold = f.stack[n-1]
+		f.stack = f.stack[:n-1]
+	}
+}
+
+// letter 写入一个字面字节；折叠时写成两字母集合（小写在前）。
+func (f *siteTestFolder) letter(c byte) {
+	if f.fold && siteTestIsASCIILetter(c) {
+		f.b.WriteString("[" + string(c|0x20) + string(c&^0x20) + "]")
+		return
+	}
+	f.b.WriteByte(c)
+}
+
+func (f *siteTestFolder) group() {
+	e := f.expr
+	f.stack = append(f.stack, f.fold)
+	if f.i+1 >= len(e) || e[f.i+1] != '?' {
+		f.b.WriteByte('(')
+		f.i++
+		return
+	}
+	k := f.i + 2
+	if strings.HasPrefix(e[k:], "P<") || strings.HasPrefix(e[k:], "<") {
+		end := strings.IndexByte(e[k:], '>')
+		if end == -1 {
+			end = len(e) - k - 1
+		}
+		f.b.WriteString(e[f.i : k+end+1])
+		f.i = k + end + 1
+		return
+	}
+	for k < len(e) && (e[k] == '-' || siteTestIsASCIILetter(e[k])) {
+		k++
+	}
+	if k >= len(e) || (e[k] != ':' && e[k] != ')') {
+		f.b.WriteString(e[f.i:k])
+		f.i = k
+		return
+	}
+	on, off, _ := strings.Cut(e[f.i+2:k], "-")
+	next := f.fold
+	if strings.Contains(on, "i") {
+		next = true
+	}
+	if strings.Contains(off, "i") {
+		next = false
+	}
+	if next != f.fold || strings.ContainsAny(e[f.i+2:k], "i") {
+		f.changed = true
+	}
+	flags := strings.ReplaceAll(on, "i", "")
+	if off = strings.ReplaceAll(off, "i", ""); off != "" {
+		flags += "-" + off
+	}
+	if e[k] == ')' {
+		f.stack = f.stack[:len(f.stack)-1]
+		f.fold = next
+		if flags != "" {
+			f.b.WriteString("(?" + flags + ")")
+		}
+	} else {
+		f.fold = next
+		f.b.WriteString("(?" + flags + ":")
+	}
+	f.i = k + 1
+}
+
+// siteTestEscapeValue 读 \xHH 或 \x{H...} 的码点（i 在反斜杠上）。
+func siteTestEscapeValue(e string, i int) (v rune, end int, ok bool) {
+	if i+2 >= len(e) {
+		return 0, i, false
+	}
+	if e[i+2] == '{' {
+		c := strings.IndexByte(e[i:], '}')
+		if c == -1 {
+			return 0, i, false
+		}
+		n, err := strconv.ParseUint(e[i+3:i+c], 16, 32)
+		return rune(n), i + c + 1, err == nil
+	}
+	if i+4 > len(e) {
+		return 0, i, false
+	}
+	n, err := strconv.ParseUint(e[i+2:i+4], 16, 8)
+	return rune(n), i + 4, err == nil
+}
+
+func (f *siteTestFolder) escape() {
+	e := f.expr
+	if f.i+1 >= len(e) {
+		f.b.WriteByte('\\')
+		f.i++
+		return
+	}
+	switch n := e[f.i+1]; n {
+	case 'Q':
+		body := e[f.i+2:]
+		end := strings.Index(body, `\E`)
+		next := len(e)
+		if end != -1 {
+			body = body[:end]
+			next = f.i + 2 + end + 2
+		}
+		if !f.fold {
+			f.b.WriteString(e[f.i:next])
+		} else {
+			f.changed = true
+			for _, r := range body {
+				if r < utf8.RuneSelf && siteTestIsASCIILetter(byte(r)) {
+					f.letter(byte(r))
+				} else {
+					f.b.WriteString(regexp.QuoteMeta(string(r)))
+				}
+			}
+		}
+		f.i = next
+	case 'x':
+		v, end, ok := siteTestEscapeValue(e, f.i)
+		if !ok {
+			f.b.WriteString(e[f.i : f.i+2])
+			f.i += 2
+			return
+		}
+		if f.fold && v < utf8.RuneSelf && siteTestIsASCIILetter(byte(v)) {
+			f.changed = true
+			f.letter(byte(v))
+		} else {
+			f.b.WriteString(e[f.i:end])
+		}
+		f.i = end
+	case 'p', 'P':
+		end := f.i + 3
+		if f.i+2 < len(e) && e[f.i+2] == '{' {
+			if c := strings.IndexByte(e[f.i:], '}'); c != -1 {
+				end = f.i + c + 1
+			}
+		}
+		if end > len(e) {
+			end = len(e)
+		}
+		f.b.WriteString(e[f.i:end])
+		f.i = end
+	default:
+		f.b.WriteString(e[f.i : f.i+2])
+		f.i += 2
+	}
+}
+
+// siteTestClassItem 读方括号表达式的一个成员（j 在成员起点）。isSet 表示 \d、\pL 这类
+// 集合转义（无单一码点）。
+func siteTestClassItem(e string, j int) (v rune, end int, isSet bool) {
+	if e[j] != '\\' || j+1 >= len(e) {
+		r, size := utf8.DecodeRuneInString(e[j:])
+		return r, j + size, false
+	}
+	switch n := e[j+1]; n {
+	case 'x':
+		if v, end, ok := siteTestEscapeValue(e, j); ok {
+			return v, end, false
+		}
+		return 0, j + 2, true
+	case 'p', 'P':
+		end := j + 3
+		if j+2 < len(e) && e[j+2] == '{' {
+			if c := strings.IndexByte(e[j:], '}'); c != -1 {
+				end = j + c + 1
+			}
+		}
+		return 0, min(end, len(e)), true
+	case 'd', 'D', 's', 'S', 'w', 'W':
+		return 0, j + 2, true
+	case 'a':
+		return 7, j + 2, false
+	case 'f':
+		return 12, j + 2, false
+	case 'n':
+		return 10, j + 2, false
+	case 'r':
+		return 13, j + 2, false
+	case 't':
+		return 9, j + 2, false
+	case 'v':
+		return 11, j + 2, false
+	default:
+		if siteTestIsASCIILetter(n) {
+			return 0, j + 2, true
+		}
+		return rune(n), j + 2, false
+	}
+}
+
+func (f *siteTestFolder) class() {
+	e := f.expr
+	j := f.i + 1
+	f.b.WriteByte('[')
+	if j < len(e) && e[j] == '^' {
+		f.b.WriteByte('^')
+		j++
+	}
+	var extra strings.Builder
+	for first := true; ; first = false {
+		if j >= len(e) {
+			f.i = j
+			return
+		}
+		if e[j] == ']' && !first {
+			break
+		}
+		if strings.HasPrefix(e[j:], "[:") {
+			if end := strings.Index(e[j:], ":]"); end != -1 {
+				name := e[j : j+end+2]
+				if f.fold && (name == "[:upper:]" || name == "[:lower:]") {
+					name = "[:alpha:]"
+					f.changed = true
+				}
+				f.b.WriteString(name)
+				j += end + 2
+				continue
+			}
+		}
+		lo, end, isSet := siteTestClassItem(e, j)
+		f.b.WriteString(e[j:end])
+		j = end
+		hi := lo
+		if !isSet && j+1 < len(e) && e[j] == '-' && e[j+1] != ']' {
+			var hiSet bool
+			hi, end, hiSet = siteTestClassItem(e, j+1)
+			if hiSet {
+				hi = lo
+			}
+			f.b.WriteString(e[j:end])
+			j = end
+		}
+		if f.fold && !isSet {
+			for _, p := range [...]struct{ from, to, shift rune }{{'a', 'z', -32}, {'A', 'Z', 32}} {
+				if a, z := max(lo, p.from), min(hi, p.to); a <= z {
+					extra.WriteString(string(a+p.shift) + "-" + string(z+p.shift))
+					f.changed = true
+				}
+			}
+		}
+	}
+	f.b.WriteString(extra.String())
+	f.b.WriteByte(']')
+	f.i = j + 1
+}
+
+// siteTestRegexMatchesArbitraryBytes 检测正则是否含指到 ≥0x80 字节的转义、或解码后不是
+// 合法 UTF-8，与 coraza @rx 的 matchesArbitraryBytes（v3.8.2）同口径：字节转义是
+// \xNN、\x{NN}（超过两位是码点不算）与八进制 \ooo。
+func siteTestRegexMatchesArbitraryBytes(expr string) bool {
 	decoded := make([]byte, 0, len(expr))
 	for i := 0; i < len(expr); i++ {
 		c := expr[i]
@@ -741,14 +1152,20 @@ func siteTestRegexMatchesArbitraryBytes(expr string) bool {
 			decoded = append(decoded, expr[i:]...)
 			break
 		}
-		if expr[i+1] != 'x' {
+		if expr[i+1] != 'x' && (expr[i+1] < '0' || expr[i+1] > '7') {
 			decoded = append(decoded, expr[i])
 			continue
 		}
 		sub := expr[i:]
 		advance := 3
-		if len(sub) >= 6 && sub[2] == '{' {
+		if expr[i+1] == 'x' && len(sub) >= 6 && sub[2] == '{' {
 			if end := strings.IndexByte(sub, '}'); end != -1 {
+				if end-3 > 2 {
+					// 超过两位十六进制是码点，不是字节
+					decoded = append(decoded, 'x')
+					i += end
+					continue
+				}
 				sub = `\x` + sub[3:end]
 				advance = end
 			}
@@ -757,6 +1174,9 @@ func siteTestRegexMatchesArbitraryBytes(expr string) bool {
 		if err != nil || mb {
 			decoded = append(decoded, expr[i])
 			continue
+		}
+		if v >= 0x80 {
+			return true
 		}
 		decoded = append(decoded, byte(v))
 		i += advance
@@ -770,6 +1190,7 @@ func siteTestRegexMatchesArbitraryBytes(expr string) bool {
 // 同在 AND 链（第 2 阶段）时另含请求体处理器写入 ARGS_POST 的值。
 func siteTestTextValues(target, headerName string, req CustomRuleSampleRequest, body siteTestBody, bodyPhase bool) []string {
 	uri := strings.TrimSpace(req.URI)
+	uri = siteTestRequestTarget(uri)
 	if uri == "" || !strings.HasPrefix(uri, "/") {
 		uri = "/" + uri
 	}
@@ -795,11 +1216,26 @@ func siteTestTextValues(target, headerName string, req CustomRuleSampleRequest, 
 	return nil
 }
 
-// siteTestQuery 从 URI 取出查询串，与引擎 ProcessURI 同口径：先截断 # 锚点，再取第一个 ? 之后。
-func siteTestQuery(uri string) string {
-	if i := strings.IndexByte(uri, '#'); i >= 0 {
-		uri = uri[:i]
+// siteTestRequestTarget 引擎 ProcessURI 的 # 处理（coraza v3.8.2 transaction.go）：
+// 请求目标里的裸 # 不合法且各服务端读法不一——引擎把它从路径截掉（问号起的查询串原样
+// 拼回）；问号之后的 # 不动，留在查询串里（参数值可以含 #）。
+func siteTestRequestTarget(uri string) string {
+	in := strings.IndexByte(uri, '#')
+	if in < 0 {
+		return uri
 	}
+	if q := strings.IndexByte(uri, '?'); q < 0 {
+		return uri[:in]
+	} else if in < q {
+		return uri[:in] + uri[q:]
+	}
+	return uri
+}
+
+// siteTestQuery 从 URI 取出查询串，与引擎 ProcessURI 同口径：先按引擎规则处理 # 锚点，
+// 再取第一个 ? 之后（# 不再截断查询串）。
+func siteTestQuery(uri string) string {
+	uri = siteTestRequestTarget(uri)
 	if i := strings.IndexByte(uri, '?'); i >= 0 {
 		return uri[i+1:]
 	}
@@ -958,7 +1394,11 @@ func siteTestFormPairs(form string) (names, values []string) {
 		if i := strings.IndexByte(pair, '='); i >= 0 {
 			name, value = pair[:i], pair[i+1:]
 		}
-		names = append(names, siteTestUnescape(name))
+		decoded := siteTestUnescape(name)
+		names = append(names, decoded)
+		if alias := siteTestPHPName(decoded); alias != "" && alias != decoded {
+			names = append(names, alias)
+		}
 		values = append(values, siteTestUnescape(value))
 	}
 	return names, values
@@ -1134,40 +1574,256 @@ func siteTestJSONLeaf(v gjson.Result) string {
 	return v.Raw
 }
 
-// siteTestXMLValues XML 请求体的文本内容与属性值，与引擎的 XML 处理器同口径：宽松解析
-// （未闭合标签自动闭合、HTML 实体可识别、结尾截断容忍）；其余语法错误=处理器报错、整篇
-// 不产出。返回取值与处理器是否报错。
+// errSiteTestNotXMLDocument 与引擎 errNotXMLDocument 同判据：整篇没有根元素，或根元素
+// 外有文本（处理器的「不是 XML 文档」错误——已读到的取值保留，处理器照样报错）。
+var errSiteTestNotXMLDocument = errors.New("body is not an XML document")
+
+// siteTestXMLValues XML 请求体的文本内容与属性值，与引擎的 XML 处理器（coraza v3.8.2
+// bodyprocessors/xml.go readXMLCut → decodeXML）同口径：宽松解析（HTML 实体、自动闭合），
+// 属性值按文档序、文本节点去首尾空白逐条收集；同一元素内被标记切开、且切开处两侧都没有
+// 空白（拼回了一个词）的文本再补一条拼回后的整段（去首尾空白）；节点被注释 / CDATA /
+// 处理指令切开、或以换行开头时，再补一条保留前导空白、去尾空白的原文；属性值里有制表符 /
+// 换行时，按 XML 1.0 3.3.3 的读法（这些空白归一成空格）再收一遍，两种读法并存；深度上限
+// 与 JSON 共用引擎的 SecRequestBodyJsonDepthLimit。整篇没有根元素或根元素外有文本 =
+// 「不是 XML 文档」错误（取值保留）；结尾截断、未闭合标签、未声明实体、非 UTF-8 编码声明
+// 等其余错误 = 处理器报错、整篇不产出。返回取值与处理器是否报错。
 func siteTestXMLValues(body string) ([]string, bool) {
+	attrs, contents, err := siteTestXMLDecode(body)
+	if err == nil {
+		err = siteTestXMLRefsError(body)
+	}
+	if err != nil && !errors.Is(err, errSiteTestNotXMLDocument) {
+		return nil, true
+	}
+	if err == nil && slices.ContainsFunc(attrs, func(v string) bool { return strings.ContainsAny(v, "\t\r\n") }) {
+		normalized, _, nerr := siteTestXMLDecode(siteTestXMLNormalizeSpace(body))
+		if nerr != nil {
+			return nil, true
+		}
+		for i, v := range normalized {
+			if i >= len(attrs) || v != attrs[i] {
+				attrs = append(attrs, v)
+			}
+		}
+	}
+	return append(attrs, contents...), err != nil
+}
+
+// siteTestXMLDecode 引擎 decodeXML 的镜像。cut 恒为假（面板不模拟 SecRequestBodyLimit
+// 截断）：unexpected EOF 一律报错。
+func siteTestXMLDecode(body string) (attrs, contents []string, err error) {
+	type ownText struct {
+		sb      strings.Builder
+		pieces  int
+		tight   bool // 有的切开处两侧都没有空白
+		endsSp  bool
+		hasPrev bool
+	}
+	var open []*ownText
 	dec := xml.NewDecoder(strings.NewReader(body))
 	dec.Strict = false
 	dec.AutoClose = xml.HTMLAutoClose
 	dec.Entity = xml.HTMLEntity
-	var values []string
+	var subsetErr error
+	var sawRoot, textOutside bool
+	// text 与 tokens 记录正在读的文本节点：解码器在注释、CDATA 与处理指令处把它切开。
+	var text strings.Builder
+	var tokens int
+	flushText := func() {
+		j := strings.TrimRightFunc(text.String(), unicode.IsSpace)
+		lead := j[:len(j)-len(strings.TrimLeftFunc(j, unicode.IsSpace))]
+		if j != "" && strings.TrimSpace(j) != "" &&
+			(tokens > 1 || strings.ContainsAny(lead, "\r\n")) &&
+			(len(contents) == 0 || contents[len(contents)-1] != j) {
+			contents = append(contents, j)
+		}
+		text.Reset()
+		tokens = 0
+	}
 	for {
 		token, err := dec.Token()
-		if err != nil && err != io.EOF && !siteTestXMLTruncated(err) {
-			return nil, true
+		if err != nil && err != io.EOF {
+			return nil, nil, err
 		}
 		if token == nil {
-			return values, false
+			break
 		}
 		switch tok := token.(type) {
+		case xml.ProcInst:
+			if tok.Target == "xml" {
+				if err := siteTestCheckXMLDecl(string(tok.Inst)); err != nil {
+					return nil, nil, err
+				}
+			}
 		case xml.StartElement:
+			flushText()
+			sawRoot = true
+			open = append(open, &ownText{})
+			if len(open) > siteTestJSONMaxDepth {
+				return nil, nil, errors.New("max recursion reached while reading xml object")
+			}
 			for _, attr := range tok.Attr {
-				values = append(values, attr.Value)
+				attrs = append(attrs, attr.Value)
+			}
+		case xml.EndElement:
+			flushText()
+			if n := len(open); n > 0 {
+				if o := open[n-1]; o.pieces > 1 && o.tight {
+					if s := strings.TrimSpace(o.sb.String()); contents[len(contents)-1] != s {
+						contents = append(contents, s)
+					}
+				}
+				open = open[:n-1]
 			}
 		case xml.CharData:
-			if c := strings.TrimSpace(string(tok)); c != "" {
-				values = append(values, c)
+			text.Write(tok)
+			tokens++
+			c := strings.TrimSpace(string(tok))
+			if c != "" {
+				contents = append(contents, c)
+				if len(open) == 0 && c != "\ufeff" {
+					textOutside = true
+				}
+			}
+			if n := len(open); n > 0 {
+				o := open[n-1]
+				if len(tok) > 0 {
+					first, _ := utf8.DecodeRune(tok)
+					last, _ := utf8.DecodeLastRune(tok)
+					if o.hasPrev && !o.endsSp && !unicode.IsSpace(first) {
+						o.tight = true
+					}
+					o.endsSp, o.hasPrev = unicode.IsSpace(last), true
+				}
+				o.sb.Write(tok)
+				if c != "" {
+					o.pieces++
+				}
+			}
+		case xml.Directive:
+			// 解码器圈不出内部子集的边界，正文无法按后端 XML 解析器读——引擎拒绝
+			if subsetErr == nil && bytes.IndexByte(tok, '[') != -1 {
+				subsetErr = errors.New("xml: DOCTYPE with an internal subset is not supported")
 			}
 		}
 	}
+	flushText()
+	if subsetErr != nil {
+		return attrs, contents, subsetErr
+	}
+	if !sawRoot || textOutside {
+		return attrs, contents, errSiteTestNotXMLDocument
+	}
+	return attrs, contents, nil
 }
 
-// siteTestXMLTruncated 报错是不是「结尾被截断」——宽松解析只容忍这一种。
-func siteTestXMLTruncated(err error) bool {
-	var serr *xml.SyntaxError
-	return errors.As(err, &serr) && serr.Msg == "unexpected EOF"
+// siteTestCheckXMLDecl 与引擎 checkXMLDecl 同口径：声明只允许编码名 UTF-8（等号两侧允许空白）。
+func siteTestCheckXMLDecl(decl string) error {
+	const blanks = " \t\r\n"
+	for {
+		decl = strings.TrimLeft(decl, blanks)
+		if decl == "" {
+			return nil
+		}
+		name, rest, ok := strings.Cut(decl, "=")
+		if !ok {
+			return errors.New("xml: malformed XML declaration")
+		}
+		name = strings.TrimRight(name, blanks)
+		rest = strings.TrimLeft(rest, blanks)
+		if strings.ContainsAny(name, blanks) || rest == "" || (rest[0] != '"' && rest[0] != '\'') {
+			return errors.New("xml: malformed XML declaration")
+		}
+		value, after, ok := strings.Cut(rest[1:], rest[:1])
+		if !ok {
+			return errors.New("xml: malformed XML declaration")
+		}
+		if name == "encoding" && !strings.EqualFold(value, "utf-8") {
+			return fmt.Errorf("xml: unsupported XML encoding %q, only UTF-8 is supported", value)
+		}
+		decl = after
+	}
+}
+
+// siteTestXMLRefsError 与引擎 checkXMLRefs 同口径：XML 1.0 没有预声明的实体引用（五个
+// 具名实体与字符引用之外）按错误处理；注释、CDATA、处理指令与声明里 & 是普通文本，跳过。
+func siteTestXMLRefsError(b string) error {
+	for i := 0; i < len(b); i++ {
+		switch b[i] {
+		case '<':
+			var end string
+			switch rest := b[i:]; {
+			case strings.HasPrefix(rest, "<!--"):
+				end = "-->"
+			case strings.HasPrefix(rest, "<![CDATA["):
+				end = "]]>"
+			case strings.HasPrefix(rest, "<?"):
+				end = "?>"
+			case strings.HasPrefix(rest, "<!"):
+				end = ">"
+			default:
+				continue
+			}
+			j := strings.Index(b[i+1:], end)
+			if j == -1 {
+				return nil
+			}
+			i += j + len(end)
+		case '&':
+			j := strings.IndexByte(b[i:], ';')
+			if j == -1 {
+				return errors.New("xml: unterminated entity reference")
+			}
+			if !siteTestDeclaredXMLRef(b[i+1 : i+j]) {
+				return errors.New("xml: undeclared entity reference")
+			}
+			i += j
+		}
+	}
+	return nil
+}
+
+// siteTestDeclaredXMLRef 与引擎 declaredXMLRef 同口径：五个预声明具名实体或合法字符引用。
+func siteTestDeclaredXMLRef(name string) bool {
+	switch name {
+	case "lt", "gt", "amp", "apos", "quot":
+		return true
+	}
+	digits, ok := strings.CutPrefix(name, "#x")
+	isHex := func(r rune) bool {
+		return (r >= '0' && r <= '9') || (r >= 'a' && r <= 'f') || (r >= 'A' && r <= 'F')
+	}
+	if !ok {
+		if digits, ok = strings.CutPrefix(name, "#"); !ok {
+			return false
+		}
+		isHex = func(r rune) bool { return r >= '0' && r <= '9' }
+	}
+	return digits != "" && strings.IndexFunc(digits, func(r rune) bool { return !isHex(r) }) == -1
+}
+
+// siteTestXMLNormalizeSpace 引擎 normalizeSpaceReader 的镜像：把 \t \r \n（含 CRLF）归一成
+// 一个空格，其余字节原样。
+func siteTestXMLNormalizeSpace(s string) string {
+	if !strings.ContainsAny(s, "\t\r\n") {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	lastCR := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == '\n' && lastCR {
+			lastCR = false
+			continue
+		}
+		lastCR = c == '\r'
+		if c == '\t' || c == '\r' || c == '\n' {
+			c = ' '
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
 }
 
 // siteTestMultipartValues multipart 请求体里普通字段的名与值（引擎填进 ARGS_POST /
@@ -1187,14 +1843,21 @@ func siteTestMultipartValues(body, contentType string) (items, postValues []stri
 			// 缺边界 / 被截断时返回的是包了一层的 EOF——引擎同样把后者当解析失败
 			return items, postValues, err != io.EOF
 		}
-		if siteTestMultipartIsFile(part.Header.Get("Content-Disposition")) {
+		isFile, readAsField := siteTestMultipartPartClass(part.Header.Get("Content-Disposition"))
+		if isFile && !readAsField {
 			continue
 		}
 		// 字段内容被截断是这里唯一可能的读错误（底层数据在内存里）：引擎同样容忍这一种，
 		// 保留已读到的内容并停止，不算解析失败
 		data, err := io.ReadAll(part)
 		val := string(data)
-		items = append(items, part.FormName(), val)
+		name := part.FormName()
+		items = append(items, name)
+		if alias := siteTestPHPName(name); alias != "" && alias != name {
+			// 引擎对每个参数另收一份 PHP 读法的别名（ARGS_POST 与 ARGS_POST_NAMES 都有）
+			items = append(items, alias)
+		}
+		items = append(items, val)
 		postValues = append(postValues, val)
 		if err != nil {
 			return items, postValues, false
@@ -1202,39 +1865,92 @@ func siteTestMultipartValues(body, contentType string) (items, postValues []stri
 	}
 }
 
-// siteTestMultipartIsFile 这个 multipart 部分是不是文件，按引擎解析文件名的口径（coraza 的
-// originFileName）：解析出文件名就是文件。参数按分号切段，引号内的分号与转义字符不算边界，
-// 参数名不分大小写；filename* 的值去掉成对引号后按「字符集'语言'百分号编码」取文件名，
-// 拆不出三段时退回标准库解析出的 filename；带编号的续段（filename*0=）引擎不重新拼接，
-// 文件名取标准库的解析结果。
-func siteTestMultipartIsFile(disposition string) bool {
+// siteTestMultipartPartClass 这个 multipart 部分是不是文件、以及引擎会不会把内容同时读成
+// 字段值，按引擎解析文件名的口径（coraza v3.8.2 bodyprocessors/multipart.go originFileName
+// + readAsFieldByGo）：解析出文件名就是文件（plain filename 或 filename* 的解码值，后者
+// 优先，解码为空时退回前者）。filename* 按「字符集'语言'百分号编码」拆解；带编号的续段
+// （filename*0=）引擎不重新拼接，文件名取标准库的解析结果。Go 标准库只认 utf-8 / us-ascii
+// 的 filename*：字符集不认、解码出的文件名是空串但有 plain filename、或百分号转义解不开
+// 时，标准库读者会把部分内容读成字段值——引擎两边都收（文件进 FILES，内容同时进
+// ARGS_POST），面板同样把内容并进字段集合。
+func siteTestMultipartPartClass(disposition string) (isFile, readAsField bool) {
 	_, params, err := mime.ParseMediaType(disposition)
 	if err != nil {
 		// 没有 Content-Disposition，或它畸形：拿不到文件名
-		return false
+		return false, false
 	}
 	plain := params["filename"]
 	raw, ok := siteTestMultipartParam(disposition, "filename*")
 	if !ok {
 		if !siteTestMultipartHasContinuation(disposition) {
-			return plain != ""
+			return plain != "", false
 		}
 		if rawPlain, found := siteTestMultipartParam(disposition, "filename"); found {
-			plain = siteTestMultipartUnquote(rawPlain)
+			plain, _ = siteTestMultipartUnquoteParam(rawPlain)
 		}
-		return plain != "" || params["filename"] != ""
+		return plain != "" || params["filename"] != "", false
 	}
-	parts := strings.SplitN(siteTestMultipartUnquote(raw), "'", 3)
+	if unquoted, wasQuoted := siteTestMultipartUnquoteParam(raw); wasQuoted {
+		raw = unquoted
+	}
+	parts := strings.SplitN(raw, "'", 3)
 	if len(parts) != 3 {
-		return plain != ""
+		return plain != "", false
 	}
-	if siteTestPercentDecode(parts[2]) != "" {
-		return true
-	}
+	filename, invalidEscape := siteTestPercentDecodeLenient(parts[2])
+	altFilename := ""
 	if rawPlain, found := siteTestMultipartParam(disposition, "filename"); found {
-		return siteTestMultipartUnquote(rawPlain) != ""
+		if unquoted, wasQuoted := siteTestMultipartUnquoteParam(rawPlain); wasQuoted {
+			rawPlain = unquoted
+		}
+		if rawPlain != "" && rawPlain != filename {
+			altFilename = rawPlain
+		}
 	}
-	return false
+	effective := filename
+	if effective == "" {
+		effective = altFilename
+	}
+	isFile = effective != ""
+	goCharset := strings.EqualFold(parts[0], "utf-8") || strings.EqualFold(parts[0], "us-ascii")
+	hasPlain := siteTestMultipartHasPlainFilename(disposition)
+	readAsField = (goCharset && filename == "" && altFilename != "") ||
+		(!goCharset && filename != "" && !hasPlain) ||
+		(goCharset && invalidEscape && !hasPlain)
+	return isFile, readAsField
+}
+
+// siteTestMultipartHasPlainFilename 与引擎 hasPlainFilename 同口径：有没有非空的 plain
+// filename 参数（引号先按成对引号拆掉）。
+func siteTestMultipartHasPlainFilename(disposition string) bool {
+	raw, ok := siteTestMultipartParam(disposition, "filename")
+	if !ok {
+		return false
+	}
+	if unquoted, wasQuoted := siteTestMultipartUnquoteParam(raw); wasQuoted {
+		raw = unquoted
+	}
+	return raw != ""
+}
+
+// siteTestPHPName 与引擎 urlutil.PHPName 同口径（v3.8.2 起 GET / POST 参数都会另收一份
+// PHP 后端读法的别名）：NUL 截断、去前导空格，首个 [ 之前的段把空格 / 点 / [ 换成 _（[ 打头
+// 返回空串——PHP 直接丢弃）；[ 之后到 ] 保持原样。
+var siteTestPHPNameReplacer = strings.NewReplacer(" ", "_", ".", "_", "[", "_")
+
+func siteTestPHPName(name string) string {
+	if i := strings.IndexByte(name, 0); i >= 0 {
+		name = name[:i]
+	}
+	name = strings.TrimLeft(name, " ")
+	index := strings.IndexByte(name, '[')
+	if index == 0 {
+		return ""
+	}
+	if index < 0 || strings.IndexByte(name[index:], ']') < 0 {
+		return siteTestPHPNameReplacer.Replace(name)
+	}
+	return siteTestPHPNameReplacer.Replace(name[:index]) + name[index:]
 }
 
 // siteTestMultipartParam 取 Content-Disposition 里某个参数的原始值（第一个同名的）。
@@ -1297,34 +2013,41 @@ func siteTestMultipartParams(disposition string, visit func(seg string) bool) {
 	visit(disposition[start:])
 }
 
-// siteTestMultipartUnquote 参数值是成对双引号包起来时去掉引号并还原转义。
-func siteTestMultipartUnquote(s string) string {
+// siteTestMultipartUnquoteParam 参数值是成对双引号包起来时去掉引号；与引擎 unquoteIfQuoted
+// 同口径，只还原 \" 与 \\（其余反斜杠是文件名的一部分，各读取方都保留），第二返回值报告
+// 是否真的带引号。
+func siteTestMultipartUnquoteParam(s string) (string, bool) {
 	if len(s) < 2 || s[0] != '"' || s[len(s)-1] != '"' {
-		return s
+		return s, false
 	}
 	var b strings.Builder
 	for i := 1; i < len(s)-1; i++ {
-		if s[i] == '\\' && i+1 < len(s)-1 {
+		if s[i] == '\\' && i+1 < len(s)-1 && (s[i+1] == '"' || s[i+1] == '\\') {
 			i++
 		}
 		b.WriteByte(s[i])
 	}
-	return b.String()
+	return b.String(), true
 }
 
-// siteTestPercentDecode 百分号解码；写得不完整的转义原样保留。
-func siteTestPercentDecode(s string) string {
+// siteTestPercentDecodeLenient 百分号解码；写得不完整的转义原样保留并报出（引擎的
+// percentDecodeLenient 同口径）。
+func siteTestPercentDecodeLenient(s string) (string, bool) {
 	if !strings.Contains(s, "%") {
-		return s
+		return s, false
 	}
 	var b strings.Builder
+	invalidEscape := false
 	for i := 0; i < len(s); i++ {
 		if s[i] == '%' && i+2 < len(s) && siteTestHexValue(s[i+1]) >= 0 && siteTestHexValue(s[i+2]) >= 0 {
 			b.WriteByte(byte(siteTestHexValue(s[i+1])<<4 | siteTestHexValue(s[i+2])))
 			i += 2
 			continue
 		}
+		if s[i] == '%' {
+			invalidEscape = true
+		}
 		b.WriteByte(s[i])
 	}
-	return b.String()
+	return b.String(), invalidEscape
 }

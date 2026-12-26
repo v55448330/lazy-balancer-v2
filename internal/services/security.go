@@ -19,6 +19,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/corazawaf/coraza/v3/experimental/plugins/macro"
+
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/i18n"
 	"lazy-balancer-v2/internal/models"
@@ -211,8 +213,8 @@ func PolicyHasGeoIP(p *models.SecurityPolicy) bool {
 	return p.GeoIPMode != "off" && len(geoipCountries(p)) > 0
 }
 
-// crsPoolFingerprint：coraza-caddy v2.5.0 的 computePoolKey()
-// = hash(directives + include + crs flag)——directives 只含固定 Include 路径，
+// crsPoolFingerprint：coraza-caddy（v2.7.1 与此前版本一致）的 computePoolKey()
+// = hash(directives + 排序后的 include + crs flag)——directives 只含固定 Include 路径，
 // CRS 文件替换/手动改 zz-user-overrides.conf 后池键不变，新 Caddy 配置 Provision
 // 复用旧 WAF（LoadOrNew refcount++），旧规则静默继续生效直到进程重启。在
 // directives 里嵌内容指纹（CRS 版本 + overrides mtime+size，每次配置生成仅
@@ -414,8 +416,8 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 		return "", nil
 	}
 	// + /新-3:仅存在 body 消费者时开启
-	// 请求体访问——coraza-caddy v2.6.0 的 body 缓冲唯一门控是
-	// RequestBodyAccess(无惰性检查)。消费者精确枚举:
+	// 请求体访问——coraza-caddy（v2.7.1 与此前版本一致）的 body 缓冲唯一门控是
+	// SecRequestBodyAccess（经 tx.IsRequestBodyAccessible 判定，无惰性检查）。消费者精确枚举:
 	//   ① CRS(phase:2 规则集,blocking/detection);
 	//   ② 自定义规则可发射的模式(custom_only)且存在已启用规则(可有 body 目标;
 	//      规则启停经 finishTxApply 重渲染,收紧零滞后)。off 态停放启用规则
@@ -463,8 +465,9 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 	// 2026-09-15 约定:绕过(IP ACL 绕过 模式)保持 ctl:ruleEngine=Off 短路;
 	// 信任名单改 ctl:ruleEngine=DetectionOnly——信任流量全评估不拦但全记录
 	// (动作=检测),不再是「never reach ACL denies」的静默跳过。
-	// v2.3.x：策略名单不再内联展开（配置体积 + coraza 64KiB 单行静默截断
-	// 悬崖），统一投影为 @ipListFast 稳定命名文件（<scope>.txt，写失败=渲染
+	// v2.3.x：策略名单不再内联展开（配置体积 + coraza 64KiB 单行上限，
+	// v3.8.2 起超限即报错的悬崖），统一投影为 @ipListFast 稳定命名文件
+	// （<scope>.txt，写失败=渲染
 	// 报错=保存回滚，fail-closed；内容变化同路径原子换内容=配置字节不变，
 	// 名单写路径得以零 /load 收敛——2026-10-15 热路径改造）。同一策略的信任
 	// 名单文件被 id:3/5、id:2/4 链续段、GeoIP 预检第三续段共用（同 scope =
@@ -871,21 +874,23 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 	sb.WriteString("SecMarker SECURITY_RULES_END\n")
 
 	// 单行护栏（v2.3.x）：coraza seclang 解析器 bufio.Scanner 64KiB 行上限
-	// 且静默截断（scanner.Err() 未检查）——渲染层 fail-loud 兜底。
+	// 在 v3.8.1 及更早版本会静默截断（scanner.Err() 未检查），v3.8.2 起
+	// 改为报错——48KiB 护栏仍保留，超限行在渲染层先行报错并给出建议。
 	if err := assertDirectiveLines(sb.String()); err != nil {
 		return "", err
 	}
 	return sb.String(), nil
 }
 
-// assertDirectiveLines 逐行检查渲染产物：单行超过 48KiB 即报错——coraza
-// seclang 用 bufio.NewScanner（默认 64KiB 行上限）且不检查 scanner.Err()，
-// 超限行与其后全部指令会被静默丢弃（NewWAF 返回 nil）。48KiB 留 16KiB
-// 余量给拼接侧后续追加（msg/status 等尾巴）。
+// assertDirectiveLines 逐行检查渲染产物：单行超过 48KiB 即报错。coraza
+// seclang 的行上限是 bufio.NewScanner 的 64KiB：v3.8.1 及更早版本不检查
+// scanner.Err()，超限行与其后全部指令被静默丢弃（NewWAF 返回 nil）；
+// v3.8.2 起改为显式报错。48KiB 护栏仍保留：超限在渲染层先行失败，并留
+// 16KiB 余量给拼接侧后续追加（msg/status 等尾巴）。
 func assertDirectiveLines(directives string) error {
 	for i, line := range strings.Split(directives, "\n") {
 		if len(line) > 48*1024 {
-			return fmt.Errorf("渲染产物存在超过 48KiB 的单行（第 %d 行，%d 字节）——coraza 单行上限 64KiB 内会被静默截断；请改用“IP 地址列表”引用或拆分策略", i+1, len(line))
+			return fmt.Errorf("渲染产物存在超过 48KiB 的单行（第 %d 行，%d 字节）——coraza v3.8.2 起对超过 64KiB 的单行直接报错；48KiB 护栏让报错先发生在面板侧并给出可操作提示，请改用“IP 地址列表”引用或拆分策略", i+1, len(line))
 		}
 	}
 	return nil
@@ -1168,11 +1173,12 @@ func (e *ValidationError) Error() string {
 // conditionPrefixedKeys 集合类条件的失败原因 → 带条件序号的形态（「条件 N：<原因>」）。
 // 响应只带一层键 + 参数，序号要进模板就得各有一个键；中文母本与外层包裹逐字一致。
 var conditionPrefixedKeys = map[string]string{
-	"security.customRuleMethodRequired":   "security.customRuleCondMethodRequired",
-	"security.customRuleIpListIdInvalid":  "security.customRuleCondIpListIdInvalid",
-	"security.customRuleIpRequired":       "security.customRuleCondIpRequired",
-	"security.customRuleMethodNotAllowed": "security.customRuleCondMethodNotAllowed",
-	"security.customRuleIpInvalid":        "security.customRuleCondIpInvalid",
+	"security.customRuleMethodRequired":    "security.customRuleCondMethodRequired",
+	"security.customRuleIpListIdInvalid":   "security.customRuleCondIpListIdInvalid",
+	"security.customRuleIpRequired":        "security.customRuleCondIpRequired",
+	"security.customRuleMethodNotAllowed":  "security.customRuleCondMethodNotAllowed",
+	"security.customRuleIpInvalid":         "security.customRuleCondIpInvalid",
+	"security.customRulePatternRegexMacro": "security.customRuleCondPatternRegexMacro",
 }
 
 // conditionKeyed 把第 index 条条件的校验失败包成带条件序号的错误：原因是键化错误时换成
@@ -1232,10 +1238,11 @@ func validateConditions(conditions []models.CustomRuleCondition, maxPatternBytes
 				return conditionKeyed(i+1, err)
 			}
 		} else if err := validateCustomRulePattern(cond.Operator, cond.Pattern); err != nil {
-			// 模式内容（空/纯空白、控制字符、尾部反斜杠）与保存/导入侧共用
-			// validateCustomRulePattern 单一实现——集群 apply 等绕过保存校验的路径
-			// 在这里兜底。
-			return fmt.Errorf("条件 %d：%w", i+1, err)
+			// 模式内容（空/纯空白、控制字符、尾部反斜杠、宏展开序列）与保存/导入侧
+			// 共用 validateCustomRulePattern 单一实现——集群 apply 等绕过保存校验的
+			// 路径在这里兜底。键化错误换成带序号的键（conditionKeyed 对普通错误
+			// 的回退包裹与原 fmt.Errorf 逐字一致）。
+			return conditionKeyed(i+1, err)
 		}
 		if maxPatternBytes > 0 {
 			if err := validateCustomRulePatternLength(cond.Pattern); err != nil {
@@ -1731,7 +1738,8 @@ func emitCustomRules(sb *strings.Builder, customRules []models.CustomRule, block
 				// 每个父规则只有一个评分点（跨相位也只此一处），因此命中标记
 				// 无需清除——分支再多相位命中都只让标记保持 1，评分点仍只执行
 				// 一次。（不使用 setvar:!tx.x 移除语法：coraza v3.8.1 对无值
-				// 移除形态在执行期空指针崩溃。）
+				// 移除形态缺空键守卫、有执行期风险；v3.8.2 起守卫为空键跳过，
+				// 写侧仍规避该形态。）
 				sb.WriteString(fmt.Sprintf("SecRule TX:%s \"@eq 1\" \"id:%d,phase:%d,pass,t:none,setvar:tx.inbound_anomaly_score_pl1=+%d\"\n",
 					hitVar, customRuleORScoreEmitID(emitID), scorePhase, cr.Score))
 			}
@@ -4033,10 +4041,21 @@ func validateCustomRulePattern(operator, pattern string) error {
 		return fmt.Errorf(`匹配内容不能包含“反斜杠+双引号”序列：发射时双引号会被转义，前导反斜杠会让引号提前闭合。匹配双引号请直接写“"”；匹配字面反斜杠请用“\\”`)
 	}
 	// coraza 的 @contains/@streq/@beginsWith 会把参数包成 Macro 并做
-	// %{VAR} 宏展开；@rx 不展开。非 regex 运算符里的宏会让规则语义静默
-	// 动态化，畸形宏还会让 NewWAF 拒绝整份配置。
-	if operator != "regex" && containsCorazaMacroSequence(pattern) {
-		return fmt.Errorf("该运算符不支持 %%{...} 宏语法；如需匹配字面量请使用正则运算符并转义 %%")
+	// %{VAR} 宏展开；@rx 自 v3.8.2 起同样展开合法变量宏，且宏没有转义
+	// 形态（%%{ 与 \%{ 都会展开）。宏会让规则语义静默动态化，畸形宏还会
+	// 让 NewWAF 拒绝整份配置；变量未设置时展开为空串，匹配范围意外变宽。
+	if containsCorazaMacroSequence(pattern) {
+		if operator != "regex" {
+			return fmt.Errorf("该运算符不支持 %%{...} 宏语法；请改写为不含宏的字面量")
+		}
+		// 合法变量宏（引擎会展开）在写侧拒绝；非法变量名（如 %{2}）引擎按
+		// 普通正则保留字面量，放行。判定复用引擎的 macro 编译，不自维护
+		// 变量名单（与 rx 运算符的展开判定同一套）。
+		if m, err := macro.NewMacro(pattern); err == nil {
+			if exp, ok := m.(interface{ IsExpandable() bool }); ok && exp.IsExpandable() {
+				return &ValidationError{Key: "security.customRulePatternRegexMacro"}
+			}
+		}
 	}
 	if strings.HasSuffix(pattern, `\`) {
 		if operator == "regex" {

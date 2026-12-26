@@ -24,8 +24,9 @@ package caddygeoip
 //     acquireAuditPipeline）；写路径因此恒有活 drain 消费，不存在「管线已关」
 //     的同步回退分支——上游从不调 AuditLogWriter.Close（见 FlushAuditPipelines）。
 //
-// 时序契约（为什么注入在 drain 侧而非 Write 侧）：coraza-caddy v2.6.2 在 WAF
-// 处理函数入口即 defer tx.ProcessLogging()+tx.Close()，这两个调用在处理函数
+// 时序契约（为什么注入在 drain 侧而非 Write 侧）：coraza-caddy（v2.7.1 与
+// 此前版本一致）在 WAF 处理函数入口即 defer tx.ProcessLogging()+tx.Close()，
+// 这两个调用在处理函数
 // 返回时才执行——即审计 Write 发生在 coraza 中间件返回前的一刻：请求要么已
 // 跑完下游链，要么已被中断（下游链未执行）。据此两类事件的到场状态不同：
 //   - logged/放行事件：SecurityTimingPre 与 SecurityTimingEnd 都在链内、先于

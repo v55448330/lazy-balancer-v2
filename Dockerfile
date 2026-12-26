@@ -74,7 +74,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
       --with github.com/caddyserver/ntlm-transport@v0.1.2 \
       --replace github.com/go-chi/chi/v5=github.com/go-chi/chi/v5@v5.5.0 \
       --replace lazybalancerpro=/app/pro \
-      --with github.com/corazawaf/coraza-caddy/v2@v2.6.2 \
+      --with github.com/corazawaf/coraza-caddy/v2@v2.7.1 \
       --with lazy-balancer-v2/caddygeoip=./caddygeoip \
       --with lazy-balancer-v2/caddydeps=./caddydeps \
       --with lazy-balancer-v2/wafiplist=./wafiplist \

@@ -1595,9 +1595,10 @@ func TestGenerateCaddyConfig_rendersBlockPageErrorRoute_whenBoundPolicyHasBlockP
 	}
 	matcher := routeMatcher(t, route)
 	assertEqual(t, matcher["host"], []string{"blocked.example.test"})
-	// 兜底路由匹配 coraza 缺省 deny（403, message "interruption triggered"）——
-	// 承接预检/无页策略中断；本策略自身 deny 已抬码 483 走归因路由。
-	assertEqual(t, matcher["expression"], "({http.error.status_code} == 403 && {http.error.message} == 'interruption triggered')")
+	// 兜底路由匹配 coraza 中断消息前缀（403；v3.8.2 起文本为
+	// "interruption triggered by rule <id> (<action>)"，前缀匹配同时承接
+	// 旧缺省文本）——承接预检/无页策略中断；本策略自身 deny 已抬码 483 走归因路由。
+	assertEqual(t, matcher["expression"], "({http.error.status_code} == 403 && {http.error.message}.startsWith('interruption triggered'))")
 	handler := firstHandler(t, route)
 	assertEqual(t, handler["handler"], "static_response")
 	assertEqual(t, handler["body"], "<html>branded-block</html>")
@@ -1609,7 +1610,7 @@ func TestGenerateCaddyConfig_rendersBlockPageErrorRoute_whenBoundPolicyHasBlockP
 	if _, hasHost := routeMatcher(t, attrRoute)["host"]; hasHost {
 		t.Fatalf("attribution route must not carry host matcher: %#v", routeMatcher(t, attrRoute))
 	}
-	assertEqual(t, routeMatcher(t, attrRoute)["expression"], "({http.error.status_code} == 483 && {http.error.message} == 'interruption triggered')")
+	assertEqual(t, routeMatcher(t, attrRoute)["expression"], "({http.error.status_code} == 483 && {http.error.message}.startsWith('interruption triggered'))")
 	attrHandler := firstHandler(t, attrRoute)
 	assertEqual(t, attrHandler["body"], "<html>branded-block</html>")
 	assertEqual(t, attrHandler["status_code"], 451)
@@ -1662,7 +1663,7 @@ func TestGenerateCaddyConfig_rendersOneErrorRoutePerRule_whenServerHasMultipleBl
 		t.Fatalf("no error route matched for alpha.example.test: %#v", errorRoutes)
 	}
 	// alpha 兜底：统一 403 WAF 中断子句（首绑定策略页）
-	assertEqual(t, routeMatcher(t, alpha)["expression"], "({http.error.status_code} == 403 && {http.error.message} == 'interruption triggered')")
+	assertEqual(t, routeMatcher(t, alpha)["expression"], "({http.error.status_code} == 403 && {http.error.message}.startsWith('interruption triggered'))")
 	alphaHandler := firstHandler(t, alpha)
 	assertEqual(t, alphaHandler["body"], "<html>alpha-block</html>")
 	assertEqual(t, alphaHandler["status_code"], 451)

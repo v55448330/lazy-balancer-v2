@@ -343,7 +343,7 @@ func TestMultiPolicy_ErrorRoutes_FirstBoundBlockPageAndUnionMatcher(t *testing.T
 	handler := firstHandler(t, blockPageRoute)
 	assertEqual(t, handler["body"], "<html>first-block</html>")
 	assertEqual(t, handler["status_code"], 451)
-	wantExpr := "({http.error.status_code} == 403 && {http.error.message} == 'interruption triggered')"
+	wantExpr := "({http.error.status_code} == 403 && {http.error.message}.startsWith('interruption triggered'))"
 	assertEqual(t, routeMatcher(t, blockPageRoute)["expression"], wantExpr)
 	// 归因路由：逐策略渲染各自拦截页与状态码（483=p1/451，484=p2/503），无 host
 	for code, wantBodyStatus := range map[string][2]interface{}{"483": {"<html>first-block</html>", 451}, "484": {"<html>second-block</html>", 503}} {

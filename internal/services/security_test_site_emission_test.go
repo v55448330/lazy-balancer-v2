@@ -309,13 +309,14 @@ func TestSimulateRuleSecurity_bypassHitNeverInterruptsOwnPolicy(t *testing.T) {
 	req := CustomRuleSampleRequest{Method: "POST", URI: "/admin/x", ClientIP: "203.0.113.9"}
 	bodyReq := CustomRuleSampleRequest{Method: "POST", URI: "/y", ClientIP: "203.0.113.9", Body: "x=evil", Headers: []CustomRuleSampleHeader{{Name: "Content-Type", Value: "application/x-www-form-urlencoded"}}}
 
-	// 第 1 阶段的规则：照样求值，但只记录
+	// 绕过命中：coraza v3.8.2 起 ctl:ruleEngine=Off 是事务终态（internal/actions/ctl.go 的
+	// ruleEngine 文档），本策略里其后任何规则不求值——只剩绕过行。
 	res := mustSimulate(t, ctx, []*models.SecurityPolicy{bypass}, req)
-	if res.Outcome != "detected" || res.Policies[0].Status != SiteTestStatusDetected || len(res.Policies[0].Rules) != 2 {
-		t.Fatalf("绕过命中：本策略的规则不得中断: %+v", res)
+	if res.Outcome != "detected" || res.Policies[0].Status != SiteTestStatusDetected || len(res.Policies[0].Rules) != 1 {
+		t.Fatalf("绕过命中：Off 之后的规则不求值，只剩绕过行: %+v", res)
 	}
-	if r := res.Policies[0].Rules; r[0].Name != "acl_bypass" || !r[1].IsCustom || r[1].Disruptive {
-		t.Fatalf("绕过命中：绕过行在前，第 1 阶段的自定义规则只是记录: %+v", r)
+	if r := res.Policies[0].Rules; r[0].Name != "acl_bypass" {
+		t.Fatalf("绕过命中：只剩绕过行: %+v", r)
 	}
 	// 读请求体的规则：引擎到不了第 2 阶段，不求值
 	res = mustSimulate(t, ctx, []*models.SecurityPolicy{bypass}, bodyReq)
@@ -335,10 +336,10 @@ func TestSimulateRuleSecurity_bypassHitNeverInterruptsOwnPolicy(t *testing.T) {
 		t.Fatalf("绕过只影响本策略，后面的策略照常求值: %+v", res)
 	}
 
-	// 引擎侧对照（真实事务）：第 1 阶段的规则照样求值、不中断；第 2 阶段到不了
+	// 引擎侧对照（真实事务）：绕过命中时 Off 之后的规则不求值（coraza v3.8.2）
 	engineReq := sampleRequest{Method: "POST", URI: "/admin/x", ClientIP: "203.0.113.9"}
-	if interrupted, ids := runPolicyEngine(t, bypass, true, engineReq, ""); interrupted || !matchedRule(ids, 10001) {
-		t.Fatalf("引擎对照：绕过命中时第 1 阶段的自定义规则应被求值且不中断: interrupted=%v ids=%v", interrupted, ids)
+	if interrupted, ids := runPolicyEngine(t, bypass, true, engineReq, ""); interrupted || matchedRule(ids, 10001) {
+		t.Fatalf("引擎对照：绕过命中时第 1 阶段的自定义规则不应被求值（ctl:ruleEngine=Off 即终态）: interrupted=%v ids=%v", interrupted, ids)
 	}
 	engineBody := sampleRequest{Method: "POST", URI: "/y", ClientIP: "203.0.113.9", Body: "x=evil"}
 	if interrupted, ids := runPolicyEngine(t, bypass, true, engineBody, "application/x-www-form-urlencoded"); interrupted || matchedRule(ids, 10003) {
@@ -447,11 +448,11 @@ func TestSimulateRuleSecurity_bypassIsFinalWhenSameIpAlsoWhitelisted(t *testing.
 	if res.Outcome != "detected" || len(res.Policies[0].Rules) != 2 || res.Policies[0].Rules[0].Name != "policy_whitelist" || res.Policies[0].Rules[1].Name != "acl_bypass" {
 		t.Fatalf("绕过是终态：读请求体的规则不得报成命中: %+v", res)
 	}
-	// 第 1 阶段的规则：照样求值、只记录
+	// 绕过命中：Off 之后的规则不求值（coraza v3.8.2），只剩信任行与绕过行
 	res = mustSimulate(t, ctx, []*models.SecurityPolicy{p}, CustomRuleSampleRequest{Method: "POST", URI: "/admin/x", ClientIP: "203.0.113.9"})
 	rows := res.Policies[0].Rules
-	if res.Outcome != "detected" || len(rows) != 3 || rows[1].Name != "acl_bypass" || !rows[2].IsCustom || rows[2].Disruptive {
-		t.Fatalf("绕过命中：第 1 阶段的规则应被求值且不中断: %+v", res)
+	if res.Outcome != "detected" || len(rows) != 2 || rows[0].Name != "policy_whitelist" || rows[1].Name != "acl_bypass" {
+		t.Fatalf("绕过命中：Off 之后的规则不求值，只剩信任与绕过两行: %+v", res)
 	}
 
 	// 对照：同在白名单、不在绕过名单——只走信任（仅记录），读请求体的规则照常求值
@@ -527,7 +528,9 @@ func TestSimulateRuleSecurity_bodyConditionFollowsEngineBodyInspection(t *testin
 	ctx := siteTestCtx(t)
 	p := policyByID(t, 4)
 	multipartValid := "--xyz\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\nevil\r\n--xyz--\r\n"
-	// 文件部分用的是扩展参数 filename*（字符集不是 us-ascii / utf-8）：引擎仍按文件处理
+	// 文件部分用的是扩展参数 filename*（字符集不是 us-ascii / utf-8）：引擎仍按文件处理，
+	// 但 coraza v3.8.2（multipart.go 的 readAsFieldByGo）同时把内容读进字段集合——Go 标准库
+	// 只认 utf-8 / us-ascii 的 filename*，会把这部分当普通字段读
 	multipartFileStar := "--xyz\r\nContent-Disposition: form-data; name=\"f\"; filename*=gb2312''x.bin\r\n\r\nevil\r\n--xyz--\r\n"
 	cases := []struct {
 		name        string
@@ -547,7 +550,7 @@ func TestSimulateRuleSecurity_bodyConditionFollowsEngineBodyInspection(t *testin
 		{"XML", "text/xml", "x=evil", true, ""},
 		{"XML 带参数", "application/xml; charset=utf-8", "<a>evil</a>", true, ""},
 		{"合法 multipart", "multipart/form-data; boundary=xyz", multipartValid, true, ""},
-		{"文件部分不进集合（filename* 扩展参数）", "multipart/form-data; boundary=xyz", multipartFileStar, false, SiteTestRequestBodySkipNoValues},
+		{"文件部分（filename* 未知字符集）内容同时进字段集合", "multipart/form-data; boundary=xyz", multipartFileStar, true, ""},
 		{"缺边界的 multipart", "multipart/form-data; boundary=xyz", "x=evil", false, SiteTestRequestBodySkipNoValues},
 		{"纯文本", "text/plain", "x=evil", false, SiteTestRequestBodySkipNoProcessor},
 		{"不带 Content-Type", "", "x=evil", false, SiteTestRequestBodySkipNoProcessor},
@@ -859,18 +862,20 @@ func TestSimulateRuleSecurity_argsTargetMatchesEngine(t *testing.T) {
 			want:  true,
 		},
 		{
-			name:  "锚点在查询串末尾时截断",
+			// coraza v3.8.2 transaction.go ProcessURI：# 只从路径截掉，问号之后的查询串
+			// 整体保留——锚点成了参数值的一部分
+			name:  "锚点跟在查询串后算参数值的一部分",
 			logic: "and",
 			conds: []models.CustomRuleCondition{{Target: "args", Operator: "equals", Pattern: "pass"}},
 			uri:   "/?k=pass#frag",
-			want:  true,
+			want:  false,
 		},
 		{
-			name:  "锚点在问号之前时没有查询串",
+			name:  "锚点在问号之前时查询串从问号起",
 			logic: "and",
 			conds: []models.CustomRuleCondition{{Target: "args", Operator: "equals", Pattern: "pass"}},
 			uri:   "/p#frag?k=pass",
-			want:  false,
+			want:  true,
 		},
 		{
 			name:        "第1阶段单条件不读表单请求体参数",
@@ -1037,7 +1042,8 @@ func TestSimulateRuleSecurity_argsTargetMatchesEngine(t *testing.T) {
 	}
 }
 
-// 自定义规则正则运算符按引擎 @rx 同口径默认前置 (?sm)（多行锚定 + 点匹配换行），用户
+// 自定义规则正则运算符按引擎 @rx 同口径默认前置 (?sm)（多行锚定 + 点匹配换行），二进制
+// 正则分支同样带该前缀（coraza v3.8.2 rx.go：newBinaryRX 收到的是加了旗标的表达式），用户
 // 在表达式里显式覆写标志（(?-m) / (?-s) / (?i)）照样生效，跨全部文本目标成立。每个
 // 形态都与真实引擎事务对照。
 func TestSimulateRuleSecurity_regexMatchesEngineFlags(t *testing.T) {
@@ -1065,11 +1071,12 @@ func TestSimulateRuleSecurity_regexMatchesEngineFlags(t *testing.T) {
 		{"查询参数解码含换行^$锚定命中", "args", `^evil$`, "/?q=head%0Aevil%0Atail", "", "", true},
 		{"查询参数解码含换行点匹配命中", "args", `a.b`, "/?q=a%0Ab", "", "", true},
 		{"单行URI不因多行标志误伤", "uri", `^/admin$`, "/admin/other", "", "", false},
-		// 非 UTF-8 字节转义触发引擎二进制正则分支（不前置 (?sm)，按原始字节匹配）
-		{"二进制正则分支不默认开启多行", "body", `^evil$|\x80`, "/", `{"k":"head\nevil\ntail"}`, "application/json", false},
-		{"二进制正则分支不默认点匹配换行", "body", `a.b|\xff`, "/", `{"k":"a\nb"}`, "application/json", false},
-		{"二进制正则分支花括号十六进制形态", "body", `^evil$|\x{ff}`, "/", `{"k":"head\nevil\ntail"}`, "application/json", false},
-		{"二进制正则分支双反斜杠触发与引擎同口径", "body", `^evil$|\\x80`, "/", `{"k":"head\nevil\ntail"}`, "application/json", false},
+		// 非 UTF-8 字节转义触发引擎二进制正则分支：v3.8.2 起 (?sm) 前缀在分支判定之前，
+		// 二进制分支同样默认多行 + 点匹配换行，按原始字节匹配
+		{"二进制正则分支默认同样开启多行", "body", `^evil$|\x80`, "/", `{"k":"head\nevil\ntail"}`, "application/json", true},
+		{"二进制正则分支默认点匹配换行", "body", `a.b|\xff`, "/", `{"k":"a\nb"}`, "application/json", true},
+		{"二进制正则分支花括号十六进制形态", "body", `^evil$|\x{ff}`, "/", `{"k":"head\nevil\ntail"}`, "application/json", true},
+		{"二进制正则分支双反斜杠触发与引擎同口径", "body", `^evil$|\\x80`, "/", `{"k":"head\nevil\ntail"}`, "application/json", true},
 		{"二进制正则分支显式写(?sm)照常生效", "body", `(?sm)^evil$|\x80`, "/", `{"k":"head\nevil\ntail"}`, "application/json", true},
 		{"二进制正则分支匹配原始非UTF8字节", "args", `\x80`, "/?q=%80", "", "", true},
 	}
@@ -1101,11 +1108,74 @@ func TestSimulateRuleSecurity_regexMatchesEngineFlags(t *testing.T) {
 	}
 }
 
-// TestSimulateRuleSecurity_textOperatorTrimsPatternLikeEngine 核对四个文本运算符
+// TestSimulateRuleSecurity_regexTransformsMatchEngine 核对引擎 @rx 的两处 PCRE 口径模式
+// 预变换（coraza v3.8.2 rx_space.go / rx_fold.go）：\s、\S 按改写后的字符范围匹配（含
+// 垂直制表符 \x0B）；(?i) 只做 ASCII 折叠（凯尔文 K、长音 s、非 ASCII 字母不折叠，字符
+// 类补反向 ASCII 区间，[[:upper:]]/[[:lower:]] 升格为 [[:alpha:]]），\p/\P/八进制转义与
+// [:^ 形态保留 Go 原生折叠。每个形态都与真实引擎事务对照。
+func TestSimulateRuleSecurity_regexTransformsMatchEngine(t *testing.T) {
+	setupIsolatedDB(t)
+	seedSiteTestSite(t)
+	ctx := siteTestCtx(t)
+
+	cases := []struct {
+		name    string
+		pattern string
+		uri     string
+		want    bool
+	}{
+		// \s / \S：PCRE 口径含垂直制表符（Go 原生 \s 不含、\S 含——改写后两边相反）
+		{"\\s匹配垂直制表符", `a\sb`, "/?q=a%0Bb", true},
+		{"\\S不匹配垂直制表符", `a\Sb`, "/?q=a%0Bb", false},
+		{"字符类内\\s含垂直制表符", `[\s]`, "/?q=%0B", true},
+		{"字符类内\\S排除垂直制表符", `[\S]`, "/?q=%0B", false},
+		{"否定字符类排除垂直制表符", `[^\s]`, "/?q=%0B", false},
+		// 回归：常规空白语义不动
+		{"\\s仍匹配空格", `a\sb`, "/?q=a+b", true},
+		{"\\s不匹配普通字母", `\s`, "/?q=abc", false},
+		{"\\Q内不改写", `\Q\s\E`, "/?q=%5Cs", true},
+		{"转义反斜杠后的s不改写", `\\s`, "/?q=%5Cs", true},
+		{"POSIX类原样保留", `[[:digit:]]`, "/?q=7", true},
+		// (?i)：只做 ASCII 折叠（凯尔文 K = %E2%84%AA，长音 s = %C5%BF）
+		{"(?i)不折叠凯尔文K", `(?i)k`, "/?q=%E2%84%AA", false},
+		{"(?i)不折叠长音s", `(?i)s`, "/?q=%C5%BF", false},
+		{"(?i)非ASCII字面量不折叠", `(?i)é`, "/?q=%C3%89", false},
+		{"(?i)字符类不收凯尔文K", `(?i)[k]`, "/?q=%E2%84%AA", false},
+		{"(?i)字符类ASCII范围补反向区间", `(?i)[a-c]x`, "/?q=Bx", true},
+		{"(?i)POSIX大小写类升格为字母类", `(?i)[[:upper:]]z`, "/?q=az", true},
+		// 回归：ASCII 字母折叠照常
+		{"(?i)ASCII字母照常折叠", `(?i)^evil$`, "/?q=EVIL", true},
+		{"(?i)与\\Q并存按字面折叠", `(?i)\QaB\Ec`, "/?q=%41%62%43", true},
+		// 畸形/边界：\p 与八进制转义保留 Go 原生折叠
+		{"\\p类保留Go折叠", `(?i)\p{Lu}`, "/?q=%E2%84%AA", true},
+		{"八进制转义保留Go折叠", `(?i)\101k`, "/?q=%41%4B", true},
+	}
+
+	for i, c := range cases {
+		ruleID := 800 + i
+		polID := 800 + i
+		rawConds, _ := json.Marshal([]models.CustomRuleCondition{{Target: "args", Operator: "regex", Pattern: c.pattern}})
+		siteTestSeed(t, `INSERT INTO security_custom_rules (id,name,action,condition_logic,conditions) VALUES (?,?,'block','and',?)`,
+			ruleID, c.name, string(rawConds))
+		siteTestSeed(t, `INSERT INTO security_policies (id,name,mode,policy_type,enabled,custom_rules) VALUES (?,?,'blocking','stage3',1,?)`,
+			polID, c.name, "["+strconv.Itoa(ruleID)+"]")
+		p := policyByID(t, polID)
+
+		engineHit, _ := runPolicyEngine(t, p, false, sampleRequest{Method: "GET", URI: c.uri, ClientIP: "203.0.113.9"}, "")
+		res := mustSimulate(t, ctx, []*models.SecurityPolicy{p}, CustomRuleSampleRequest{Method: "GET", URI: c.uri, ClientIP: "203.0.113.9"})
+		panelHit := res.Outcome == "blocked"
+		if panelHit != engineHit || panelHit != c.want {
+			t.Errorf("%s：面板拦截=%v，引擎中断=%v，期望=%v", c.name, panelHit, engineHit, c.want)
+		}
+	}
+}
+
+// TestSimulateRuleSecurity_textOperatorBlankHandlingMatchesEngine 核对四个文本运算符
 // （contains / starts_with / equals / regex）对匹配模式首尾空白的处理与引擎
-// RuleParser.ParseOperator 一致：引擎在反转义引号后对操作数执行 strings.TrimSpace，
-// 保留模式内部空白，且先去空白再进入正则/二进制正则编译。
-func TestSimulateRuleSecurity_textOperatorTrimsPatternLikeEngine(t *testing.T) {
+// RuleParser.ParseOperator（coraza v3.8.2 internal/seclang/rule_parser.go）一致：只去操作数
+// 开头的空白（unicode.IsSpace），四个运算符都在 keepsTrailingBlank 名单里——结尾空白是
+// 模式的一部分，保留；模式内部空白不动。去空白后再进入正则/二进制正则编译。
+func TestSimulateRuleSecurity_textOperatorBlankHandlingMatchesEngine(t *testing.T) {
 	setupIsolatedDB(t)
 	seedSiteTestSite(t)
 	ctx := siteTestCtx(t)
@@ -1119,20 +1189,20 @@ func TestSimulateRuleSecurity_textOperatorTrimsPatternLikeEngine(t *testing.T) {
 		contentType string
 		want        bool
 	}{
-		{"contains前导空格匹配去空白结果", "uri", "contains", " evil", "/evil", "", "", true},
-		{"contains尾随空格匹配去空白结果", "uri", "contains", "evil ", "/evil", "", "", true},
-		{"contains首尾多空格匹配去空白结果", "uri", "contains", "  evil  ", "/evil", "", "", true},
+		{"contains前导空格按引擎去空白后命中", "uri", "contains", " evil", "/evil", "", "", true},
+		{"contains尾随空格保留不命中", "uri", "contains", "evil ", "/evil", "", "", false},
+		{"contains首尾多空格仅去前导不命中", "uri", "contains", "  evil  ", "/evil", "", "", false},
 		{"starts_with前导空格匹配前缀", "uri", "starts_with", " /admin", "/admin/x", "", "", true},
-		{"starts_with尾随空格匹配前缀", "uri", "starts_with", "/admin ", "/admin/x", "", "", true},
-		{"equals首尾空格精确匹配", "uri", "equals", " /exact ", "/exact", "", "", true},
-		{"equals去空白后不匹配带空格的实参值", "args", "equals", " pass", "/?q=+pass", "", "", false},
-		{"regex首尾空格按去空白后编译", "uri", "regex", " ^/evil$ ", "/evil", "", "", true},
-		{"regex首尾空格叠加二进制字节匹配", "args", "regex", ` \x80 `, "/?q=%80", "", "", true},
-		{"regex首尾空格叠加二进制分支不启(?sm)", "body", "regex", ` ^evil$|\x80 `, "/", `{"k":"head\nevil\ntail"}`, "application/json", false},
-		{"Unicode空白按Go TrimSpace同口径去除", "uri", "equals", "\u00a0/evil\u3000", "/evil", "", "", true},
-		{"内部空格保留命中", "args", "equals", " foo bar ", "/?q=foo+bar", "", "", true},
+		{"starts_with尾随空格保留不命中", "uri", "starts_with", "/admin ", "/admin/x", "", "", false},
+		{"equals尾随空格保留不命中", "uri", "equals", " /exact ", "/exact", "", "", false},
+		{"equals去前导空白后不匹配带空格的实参值", "args", "equals", " pass", "/?q=+pass", "", "", false},
+		{"regex尾随空格保留不命中", "uri", "regex", " ^/evil$ ", "/evil", "", "", false},
+		{"regex尾随空格保留不命中（二进制分支）", "args", "regex", ` \x80 `, "/?q=%80", "", "", false},
+		{"regex尾随空格保留仍命中（二进制分支前置(?sm)）", "body", "regex", ` ^evil$|\x80 `, "/", `{"k":"head\nevil\ntail"}`, "application/json", true},
+		{"Unicode空白只去前导（结尾保留）", "uri", "equals", "\u00a0/evil\u3000", "/evil", "", "", false},
+		{"内部空格与结尾空白保留不命中", "args", "equals", " foo bar ", "/?q=foo+bar", "", "", false},
 		{"内部空格保留不误伤无空格值", "args", "equals", " foo bar ", "/?q=foobar", "", "", false},
-		{"首尾空格与引号并存", "args", "contains", ` "evil" `, "/?q=%22evil%22", "", "", true},
+		{"首尾空格与引号并存：引号随空白保留不命中", "args", "contains", ` "evil" `, "/?q=%22evil%22", "", "", false},
 	}
 
 	for i, c := range cases {

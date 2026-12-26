@@ -55,7 +55,7 @@ func TestSecurityHeadersDefault403RouteAndEngine(t *testing.T) {
 			"default_error": map[string]interface{}{
 				"listen": []string{"127.0.0.1:" + strconv.Itoa(port)},
 				"routes": []interface{}{map[string]interface{}{"handle": []interface{}{map[string]interface{}{
-					"handler": "error", "status_code": 403, "error": "interruption triggered",
+					"handler": "error", "status_code": 403, "error": "interruption triggered by rule 949110 (deny)",
 				}}}},
 				"errors": map[string]interface{}{"routes": errorRoutes},
 			},
