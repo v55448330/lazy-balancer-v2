@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { registerModuleHooks } from './_helpers.ts'
+import { code, registerModuleHooks } from './_helpers.ts'
 import { STUB_API } from './_stubs.ts'
 import { APP_UPGRADE_ERROR_FALLBACK } from '../src/utils/appUpgradeErrorKey.ts'
 
@@ -60,12 +60,26 @@ test('启动升级：请求体只有令牌，镜像 / 摘要 / 命令都不从�
   assert.deepEqual(result, respond.data)
 })
 
-test('读取升级状态：GET /system/app-upgrade，静默', async () => {
+test('读取升级状态：GET /system/app-upgrade，静默；last_check 原样透传（含 null）', async () => {
   gets.length = 0
-  respond = respondWith({ status: emptyAppUpgradeStatus(), task_id: 'app-upgrade' })
+  respond = respondWith({ status: emptyAppUpgradeStatus(), task_id: 'app-upgrade', last_check: null })
   const overview = await getAppUpgrade()
   assert.deepEqual(gets, [{ url: '/system/app-upgrade', config: { silent: true } }])
   assert.equal(overview.status.state, 'idle')
+  assert.equal(overview.last_check, null, '没有记录时后端回 null，封装层不得改写成对象或丢弃')
+  const record = { checked_at: '2026-12-26T08:00:00Z', result: 'available', stable_version: 'v2.5.2', beta_version: '', current_version: 'v2.5.1-beta' }
+  respond = respondWith({ status: emptyAppUpgradeStatus(), task_id: 'app-upgrade', last_check: record })
+  const withRecord = await getAppUpgrade()
+  assert.deepEqual(withRecord.last_check, record)
+})
+
+test('last_check 字段形状：与后端 LastCheck 的 JSON 标签一致，result 是封闭联合', () => {
+  const api = code('src/api/appUpgrade.ts')
+  assert.match(api, /export interface AppUpgradeLastCheck \{\s*checked_at: string\s+result: 'latest' \| 'available'\s+stable_version: string\s+beta_version: string\s+current_version: string\s+\}/)
+  assert.match(api, /last_check: AppUpgradeLastCheck \| null/)
+  // 判别自检：把 result 放宽成 string（失去封闭联合）时，同一断言必须失败。
+  const widened = api.replace("result: 'latest' | 'available'", 'result: string')
+  assert.doesNotMatch(widened, /result: 'latest' \| 'available'/, 'discriminant: an open result union must fail the shape contract')
 })
 
 test('空状态：从未升级过的节点渲染用，恒为 idle，事件列表非空数组且每次各一份', () => {

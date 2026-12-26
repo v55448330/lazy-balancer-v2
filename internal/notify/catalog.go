@@ -1,6 +1,6 @@
 package notify
 
-// 事件目录（71 类）——订阅矩阵 UI 与默认订阅的唯一事实源。
+// 事件目录（74 类）——订阅矩阵 UI 与默认订阅的唯一事实源。
 // 每项：事件 ID / 级别 / 默认是否订阅 / 标题与正文模板（中文单源，%s 参数）。
 //
 // 模板参数序契约（发布方必须遵守）：
@@ -92,6 +92,9 @@ const (
 	EvtTaskManualAction       = "task.manual_action"            // 任务手动触发/启停/取消/控制
 	EvtNotifyChannelChanged   = "notify.channel_changed"        // 通知通道 CRUD
 	EvtNotifyRuleChanged      = "notify.rule_changed"           // 通知规则 CRUD
+	EvtUpgradeSucceeded       = "upgrade.succeeded"             // 应用升级成功（升级结果观察补发）
+	EvtUpgradeFailed          = "upgrade.failed"                // 应用升级失败（交接失败/终态失败/回滚）
+	EvtUpgradeAvailable       = "upgrade.available"             // 检查升级发现新版本（默认不订阅）
 )
 
 // catalogEntry 事件目录条目。
@@ -185,6 +188,12 @@ var catalog = []catalogEntry{
 	{EvtTaskManualAction, LevelInfo, false, "任务手动操作", "用户 %s 对任务 %s 执行了 %s"},
 	{EvtNotifyChannelChanged, LevelInfo, false, "通知通道变更", "用户 %s %s了通知通道“%s”"},
 	{EvtNotifyRuleChanged, LevelInfo, false, "通知规则变更", "用户 %s %s了通知规则“%s”"},
+	// upgrade.* 归 catalogGroup 缺省「系统」分组。参数序：succeeded 1=节点
+	// 2=升级前版本 3=新版本；failed 1=节点 2=目标版本 3=原因与后果；
+	// available 1=节点 2=版本列表（正式版在前、测试版在后，没有的不列）。
+	{EvtUpgradeSucceeded, LevelInfo, true, "应用升级成功", "节点 %s 已从 %s 升级到 %s"},
+	{EvtUpgradeFailed, LevelWarn, true, "应用升级失败", "节点 %s 升级到 %s 失败：%s"},
+	{EvtUpgradeAvailable, LevelInfo, false, "发现新版本", "节点 %s 可升级：%s"},
 }
 
 // CatalogLookup 外部目录查询（集群上报端点的目录门——与 Publish 同口径）。

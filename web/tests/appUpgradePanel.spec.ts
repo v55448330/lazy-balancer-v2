@@ -53,10 +53,27 @@ test('AppUpgradePanel keeps real stages and visibility polling, with no stored r
   const summary = section(panel, '<div class="upgrade-summary"', '<FormNote v-if="')
   assert.match(panel, /\.upgrade-summary \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/)
   assert.doesNotMatch(panel, /repeat\(3|upgrade-current-row/)
-  // 升级状态合并为一行，且只在有事可说时出现：任务在途/已有结果。
-  assert.equal((summary.match(/<FormRow\b/g) || []).length, 2, '当前版本 + 升级状态两行；目标版本/阶段/时间不再各占一行')
+  // 当前版本 + 版本检查 + 升级状态三行：版本检查行常驻（没有记录显示「尚未检查」），
+  // 升级状态只在有事可说时出现：任务在途/已有结果。
+  assert.equal((summary.match(/<FormRow\b/g) || []).length, 3, '当前版本 + 版本检查 + 升级状态三行；目标版本/阶段/时间不再各占一行')
   assert.match(summary, /<FormRow v-if="upgradeActivityVisible" :label="t\('app\.settings\.appUpgrade\.stateRow'\)"/)
-  for (const label of ['currentVersion', 'stateRow']) assert.match(summary, new RegExp(`appUpgrade\\.${label}`))
+  for (const label of ['currentVersion', 'check\\.row', 'stateRow']) assert.match(summary, new RegExp(`appUpgrade\\.${label}`))
+  // 版本检查行（改版第 1 项）：状态→色调只经 statusTone，模板不得写三元。
+  assert.match(summary, /<FormRow :label="t\('app\.settings\.appUpgrade\.check\.row'\)">/)
+  assert.match(summary, /<StatusTag :tone="upgradeCheckTone\(lastCheckState\)">\{\{ t\(lastCheckLabelKey\) \}\}<\/StatusTag>/)
+  assert.match(summary, /<span v-if="lastCheckText" class="upgrade-state-text">\{\{ lastCheckText \}\}<\/span>/)
+  assert.doesNotMatch(summary, /\? '/, '版本检查行模板里不写色调/文案三元')
+  // 四种显示状态：没有记录=尚未检查；available 且记录版本仍高于当前=发现新版本；
+  // latest 或记录版本已被升级追平=按已是最新显示（判据复用 reachedUpgradeTarget 单源）。
+  assert.match(panel, /const lastCheckState = computed<'none' \| 'latest' \| 'available'>\(\(\) => \{/)
+  assert.match(panel, /if \(!record\) return 'none'/)
+  assert.match(panel, /record\.result === 'available' && lastCheckNewer\.value\.length > 0 \? 'available' : 'latest'/)
+  assert.match(panel, /const lastCheckLabelKey = computed\(\(\) => `app\.settings\.appUpgrade\.check\.\$\{lastCheckState\.value\}`\)/)
+  assert.match(panel, /lastCheckNewerVersions\(props\.currentVersion, record\.stable_version, record\.beta_version\)/)
+  const supersededAsAvailable = panel.replace("record.result === 'available' && lastCheckNewer.value.length > 0 ? 'available' : 'latest'", "'available'")
+  assert.doesNotMatch(supersededAsAvailable, /record\.result === 'available' && lastCheckNewer\.value\.length > 0/, 'discriminant: treating superseded records as a new version must fail the four-state contract')
+  const missingNone = panel.replace("if (!record) return 'none'\n", '')
+  assert.doesNotMatch(missingNone, /if \(!record\) return 'none'/, 'discriminant: a panel without the no-record branch must fail')
   // 状态行文字（DS-UP-1：状态标签 · 目标版本 x · 时间）合并成一段正文，以「·」分隔，字号取面板
   // 正文令牌——不再靠继承（此前两个裸 span 继承了浏览器默认 16px；2026-12-26 约定修正）。
   assert.match(summary, /<span v-if="upgradeStateText" class="upgrade-state-text">\{\{ upgradeStateText \}\}<\/span>/)
@@ -65,7 +82,17 @@ test('AppUpgradePanel keeps real stages and visibility polling, with no stored r
   // 升级完成后的稳态（DS-UP-1，2026-12-26 约定）：运行版本已是目标版本 → 标签「已是最新版本」、文字只留时间。
   assert.match(panel, /const settledOnTarget = computed\(\(\) =>\s*status\.value\.stage === 'completed' && reachedUpgradeTarget\(props\.currentVersion, status\.value\.target_version \|\| ''\),?\s*\)/)
   assert.match(panel, /if \(settledOnTarget\.value\) return 'latest'/, '稳态标签走 latest 键，不再显示「升级完成」')
-  assert.match(panel, /const upgradeStateText = computed\(\(\) =>\s*settledOnTarget\.value\s*\? upgradeStateTime\.value/, '稳态下状态行文字只剩时间')
+  // 状态行时间加限定语（改版第 1 项）：完成/失败/回滚点名结局，其余（在途等）一律「更新于」；
+  // 稳态下文字只剩限定语与时间。键的映射单源在 utils/appUpgradeStageLabel。
+  assert.match(panel, /const upgradeStateTimeText = computed\(\(\) =>\s*upgradeStateTime\.value\s*\? t\(`app\.settings\.appUpgrade\.stateTime\.\$\{upgradeStateTimeKey\(status\.value\.state\)\}`, \{ time: upgradeStateTime\.value \}\)\s*: ''/)
+  assert.match(panel, /const upgradeStateText = computed\(\(\) =>\s*settledOnTarget\.value\s*\? upgradeStateTimeText\.value/, '稳态下状态行文字只剩限定语与时间')
+  assert.match(panel, /upgradeStateTimeText\.value\]\.filter\(Boolean\)\.join\(' · '\)/)
+  for (const locale of ['zh', 'en']) {
+    const stateTime = section(source(`src/locales/${locale}/settings.ts`), '"stateTime": {', '"shape": {')
+    for (const key of ['completed', 'failed', 'rolled_back', 'updated']) assert.match(stateTime, new RegExp(`"${key}": "[^"]*\\{time\\}"`), `${locale} stateTime.${key} 缺词条或未带 {time} 参数`)
+  }
+  const unmappedTime = panel.replace('upgradeStateTimeKey(status.value.state)', "status.value.state === 'completed' ? 'completed' : 'updated'")
+  assert.doesNotMatch(unmappedTime, /upgradeStateTimeKey\(status\.value\.state\)/, 'discriminant: an inline state→word mapping at the call site must fail the single-source rule')
   for (const locale of ['zh', 'en']) assert.match(code(`src/locales/${locale}/settings.ts`), /"latest": "/, `${locale} 必须有 latest 词条`)
   assert.doesNotMatch(panel, /\.upgrade-state-text \{[^}]*font-size/, '状态行文字不自写字号——正文默认由应用根与表单值列给出（DS-TX-1/2）')
   assert.doesNotMatch(summary, /<span v-if="upgradeTargetVersion">|<span v-if="upgradeStateTime">/, '目标版本与时间不再各占一个未设字号的 span')
@@ -173,6 +200,13 @@ test('checking for upgrades is button-triggered only, and the dialog lists newer
   // 升级按钮只在可升级的页签里，点击发出所选选项（令牌与清单一一对应）。
   const startButton = section(dialog, '<el-button size="default" type="primary"', '</el-button>')
   assert.match(startButton, /:loading="starting"\s+:disabled="disabled || active"\s+@click="emit\('start', option\)"/)
+
+  // 检查结束（成功与失败都）刷新卡片（改版第 1 项）：结论已落盘，「版本检查」行随后端为准。
+  const runCheckTail = section(panel, 'const runCheck = async', 'const start = async')
+  assert.match(runCheckTail, /finally\s*\{\s*checking\.value = false\s*await load\(true\)\s*\}/)
+  const noRefresh = runCheckTail.replace('await load(true)', '')
+  assert.match(runCheckTail, /await load\(true\)/)
+  assert.doesNotMatch(noRefresh, /await load\(true\)/, 'discriminant: a check that never refreshes the panel must fail the refresh contract')
 
   // 判别自检：把触发点改成进页面自动检查、或去掉弹框的 ready 条件，上面的断言必须失败。
   const autoCheck = panel.replace('const runCheck = async', 'const runCheck = async').replace('\n</script>', '\nonMounted(() => { void runCheck() })\n</script>')

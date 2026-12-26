@@ -23,6 +23,14 @@
           <StatusTag v-if="editionLabel" :tone="licenseEditionTone(edition, editionActive)">{{ editionLabel }}</StatusTag>
         </div>
       </FormRow>
+      <!-- 版本检查行：结论来自用户上次点检查时的持久记录；没有记录也占行（「尚未检查」）。
+           记录里的版本之后可能已被升级追平：只有仍高于当前运行版本的才算「发现新版本」。 -->
+      <FormRow :label="t('app.settings.appUpgrade.check.row')">
+        <div class="upgrade-state">
+          <StatusTag :tone="upgradeCheckTone(lastCheckState)">{{ t(lastCheckLabelKey) }}</StatusTag>
+          <span v-if="lastCheckText" class="upgrade-state-text">{{ lastCheckText }}</span>
+        </div>
+      </FormRow>
       <!-- 升级状态只在有事可说时出现：任务在途或已有结果；从未升级时不占行。
            卡片不携带任何版本结论——有无可升级版本只来自用户点「检查升级」（DS-UP-3）。 -->
       <FormRow v-if="upgradeActivityVisible" :label="t('app.settings.appUpgrade.stateRow')">
@@ -71,11 +79,11 @@ import {
   appUpgradeErrorKey, checkAppUpgrade, emptyAppUpgradeStatus, getAppUpgrade, startAppUpgrade,
   type AppUpgradeOverview, type AppUpgradeReleaseOption, type AppUpgradeStatus,
 } from '@/api/appUpgrade'
-import { appUpgradeStageLabel, reachedUpgradeTarget } from '@/utils/appUpgradeStageLabel'
+import { appUpgradeStageLabel, lastCheckNewerVersions, reachedUpgradeTarget, upgradeStateTimeKey } from '@/utils/appUpgradeStageLabel'
 import { formatDate } from '@/utils/date'
 import { toast } from '@/utils/feedback'
 import { mfaAwareSuccess } from '@/utils/api'
-import { licenseEditionTone, upgradeActivityTone } from '@/utils/statusTone'
+import { licenseEditionTone, upgradeActivityTone, upgradeCheckTone } from '@/utils/statusTone'
 
 defineOptions({ name: 'AppUpgradePanel' })
 const props = withDefaults(defineProps<{
@@ -92,7 +100,7 @@ const localizedKey = (value: string): string => appUpgradeStageLabel(value, t, t
 const status = ref<AppUpgradeStatus>(emptyAppUpgradeStatus())
 const overview = ref<AppUpgradeOverview>({
   status: status.value, task_id: 'app-upgrade', downtime_notice_key: 'upgrade.downtimeNotice',
-  runtime_shape: 'unknown', auto_upgrade_allowed: false,
+  runtime_shape: 'unknown', auto_upgrade_allowed: false, last_check: null,
 })
 // 一次「检查升级」的可选版本；只在弹框打开期间有意义，启动或关闭后清空。
 const options = ref<AppUpgradeReleaseOption[]>([])
@@ -124,13 +132,41 @@ const upgradeActivityVisible = computed(() => hasUpgradeActivity.value)
 const upgradeTargetVersion = computed(() => status.value.target_version || '')
 const upgradeStateTime = computed(() => (status.value.updated_at ? formatDate(status.value.updated_at) : ''))
 
-// 状态行文字按 DS-UP-1：「目标版本 x · 时间」合成一段正文；缺哪段就不出现哪段及其分隔点。
-// 已是目标版本的稳态下只剩时间。
+// 状态行时间加限定语：完成/失败/回滚点名结局，其余（在途等）一律「更新于」；键由 utils 单源映射。
+const upgradeStateTimeText = computed(() =>
+  upgradeStateTime.value
+    ? t(`app.settings.appUpgrade.stateTime.${upgradeStateTimeKey(status.value.state)}`, { time: upgradeStateTime.value })
+    : '',
+)
+
+// 状态行文字按 DS-UP-1：「目标版本 x · <限定语> 时间」合成一段正文；缺哪段就不出现哪段及其分隔点。
+// 已是目标版本的稳态下只剩限定语与时间。
 const upgradeStateText = computed(() =>
   settledOnTarget.value
-    ? upgradeStateTime.value
-    : [upgradeTargetVersion.value ? `${t('app.settings.appUpgrade.targetVersion')} ${upgradeTargetVersion.value}` : '', upgradeStateTime.value].filter(Boolean).join(' · '),
+    ? upgradeStateTimeText.value
+    : [upgradeTargetVersion.value ? `${t('app.settings.appUpgrade.targetVersion')} ${upgradeTargetVersion.value}` : '', upgradeStateTimeText.value].filter(Boolean).join(' · '),
 )
+
+// 版本检查行的四种显示：尚未检查（没有记录）；已是最新版本；发现新版本（记录里有仍高于
+// 当前运行版本的版本）；检查后已经升级过（记录版本都不高于当前）按已是最新显示。
+const lastCheck = computed(() => overview.value.last_check ?? null)
+const lastCheckNewer = computed(() => {
+  const record = lastCheck.value
+  return record ? lastCheckNewerVersions(props.currentVersion, record.stable_version, record.beta_version) : []
+})
+const lastCheckState = computed<'none' | 'latest' | 'available'>(() => {
+  const record = lastCheck.value
+  if (!record) return 'none'
+  return record.result === 'available' && lastCheckNewer.value.length > 0 ? 'available' : 'latest'
+})
+const lastCheckLabelKey = computed(() => `app.settings.appUpgrade.check.${lastCheckState.value}`)
+const lastCheckText = computed(() => {
+  const record = lastCheck.value
+  if (!record?.checked_at) return ''
+  const checkedAt = t('app.settings.appUpgrade.check.checkedAt', { time: formatDate(record.checked_at) })
+  if (lastCheckState.value !== 'available') return checkedAt
+  return [lastCheckNewer.value.join(t('app.settings.appUpgrade.check.versionSeparator')), checkedAt].filter(Boolean).join(' · ')
+})
 const upgradeStateLabel = computed(() => localizedKey(displayKey.value))
 
 const load = async (background = false): Promise<void> => {
@@ -174,6 +210,8 @@ const runCheck = async (): Promise<void> => {
     toast.error(`${t('app.settings.appUpgrade.preflightFailed')}：${localizedKey(key)}`)
   } finally {
     checking.value = false
+    // 检查结束（成功与失败都）刷新卡片：结论已落盘，「版本检查」行随后端为准。
+    await load(true)
   }
 }
 

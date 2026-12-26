@@ -44,17 +44,20 @@ func ConfigureAppUpgrade(config appupgrade.Config) (*appupgrade.Service, error) 
 func RunAppUpgradeTask(rc taskengine.RunContext) error {
 	service := CurrentAppUpgradeService()
 	if service == nil {
-		return errors.New(appupgrade.ErrorUpdaterUnavailable)
+		return appUpgradeHandoffFailed("", errors.New(appupgrade.ErrorUpdaterUnavailable))
 	}
 	status, err := service.Status()
 	if err != nil {
-		return err
+		// 目标版本读不到时传空（封装按「未知」占位）。
+		return appUpgradeHandoffFailed(status.TargetVersion, err)
 	}
 	if status.ID == "" {
-		return errors.New(appupgrade.ErrorPlanNotFound)
+		return appUpgradeHandoffFailed(status.TargetVersion, errors.New(appupgrade.ErrorPlanNotFound))
 	}
 	if err := service.Activate(status.ID); err != nil {
-		return err
+		// 交接失败的升级域事件在此即发（原因=稳定键中文母本）；终态失败仍由
+		// 结果观察按状态文件补发，这里不越权判定终态。
+		return appUpgradeHandoffFailed(status.TargetVersion, err)
 	}
 	// 如实按状态边界记录：本任务只把计划与一致性备份落盘并置于「等待更新器接收」；
 	// 守护容器接手（进入 verifying）是下一步，不在这里声称。

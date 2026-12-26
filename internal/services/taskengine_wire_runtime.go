@@ -154,6 +154,9 @@ func registerRuntimeLifecycleTasks(te *taskengine.Engine, taskLoopPrefs map[stri
 			runtimePatrolRearm()
 			logRuntimePatrolStarted()
 			taskengine.RunTicker(rc.Ctx, runtimePatrolTickInterval, nil, func(ctx context.Context) {
+				// 升级结果对账（逐拍；空闲=一个 current 小文件读取）：升级成功后
+				// 旧进程已被替换，成功通知由新进程的 bootstrap 首拍补发。
+				reconcileAppUpgradeOutcomeStep()
 				if err := runtimePatrolTick(ctx); err != nil {
 					TaskLogfWarn(RuntimeConfigRefreshTaskID, "watchdog", "漂移检查未完成: %v", err)
 				}

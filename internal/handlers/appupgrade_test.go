@@ -297,6 +297,41 @@ func TestCheckAppUpgrade_upToDateIsNoNewerVersion(t *testing.T) {
 	}
 }
 
+// TestCheckAppUpgrade_publishesAvailableEvent 检查到可升级版本时发
+// upgrade.available（版本列表正式版在前、测试版在后，没有的不列）。
+func TestCheckAppUpgrade_publishesAvailableEvent(t *testing.T) {
+	h, catalog, _ := setupAppUpgradeHandlerTest(t)
+	catalog.serve(catalog.beta("v2.5.1-beta"), catalog.stable("v2.5.0"))
+	router := newAppUpgradeRouter(h)
+
+	published := capturePublishedEvents(t, func() {
+		code, body, _ := runCheck(t, router)
+		if code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", code, body)
+		}
+	})
+	if published != 1 {
+		t.Fatalf("有可升级版本时发布 %d 条事件, want 1（upgrade.available）", published)
+	}
+}
+
+// TestCheckAppUpgrade_upToDatePublishesNothing 无可升级版本（含已是最新）不发事件。
+func TestCheckAppUpgrade_upToDatePublishesNothing(t *testing.T) {
+	h, catalog, _ := setupAppUpgradeHandlerTest(t)
+	catalog.serve(catalog.stable("v2.4.6"), catalog.beta("v2.4.6-beta"))
+	router := newAppUpgradeRouter(h)
+
+	published := capturePublishedEvents(t, func() {
+		code, _, _ := runCheck(t, router)
+		if code != http.StatusConflict {
+			t.Fatalf("已是最新应按 409 稳定键报告")
+		}
+	})
+	if published != 0 {
+		t.Fatalf("无可升级版本发布 %d 条事件, want 0", published)
+	}
+}
+
 // Given 一次升级启动。
 // When 构造触发审计上下文。
 // Then 审计明细点名目标版本与通道——事后要知道这次装的是哪个版本、哪个通道。
@@ -369,6 +404,60 @@ func TestCheckAppUpgrade_unsignedNewerEntryIsANotReadyOption(t *testing.T) {
 	}
 	if !strings.Contains(body, `"key":"upgrade.checkSignedManifest","status":"failed"`) {
 		t.Fatalf("签名检查项应为 failed: %s", body)
+	}
+}
+
+// Given 节点从未检查过升级。
+// When 读取升级状态。
+// Then last_check 为 null（显式键，不是缺字段）——前端据此显示「尚未检查」。
+//
+// Given 用户点过一次「检查升级」并发现有新版本 / 已是最新。
+// When 再读取升级状态。
+// Then last_check 带出检查时间、结论与当时发现的各通道版本——「版本检查」行以落盘记录为准。
+func TestGetAppUpgrade_includesLastCheckRecord(t *testing.T) {
+	h, catalog, _ := setupAppUpgradeHandlerTest(t)
+	router := newAppUpgradeRouter(h)
+
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/upgrade", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), `"last_check":null`) {
+		t.Fatalf("从未检查过时 last_check 必须是显式的 null: %s", response.Body.String())
+	}
+
+	catalog.serve(catalog.stable("v2.5.0"))
+	if code, body, _ := runCheck(t, router); code != http.StatusOK {
+		t.Fatalf("检查应发现有新版本: status=%d body=%s", code, body)
+	}
+	var available struct {
+		Data struct {
+			LastCheck appupgrade.LastCheck `json:"last_check"`
+		} `json:"data"`
+	}
+	response = httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/upgrade", nil))
+	if err := json.Unmarshal(response.Body.Bytes(), &available); err != nil {
+		t.Fatalf("decode: %v body=%s", err, response.Body.String())
+	}
+	record := available.Data.LastCheck
+	if record.Result != appupgrade.LastCheckResultAvailable || record.StableVersion != "v2.5.0" || record.BetaVersion != "" || record.CurrentVersion != h.cfg.Version || record.CheckedAt == "" {
+		t.Fatalf("有新版本时的检查结论应原样带出: %+v", record)
+	}
+
+	// 目录里只剩不高于当前版本的条目 = 已是最新（空目录按「目录不可用」处理，检查失败不动已有记录）。
+	catalog.serve(catalog.stable("v2.4.6"), catalog.beta("v2.4.6-beta"))
+	if code, _, _ := runCheck(t, router); code != http.StatusConflict {
+		t.Fatalf("没有更高的版本时应以 409 noNewerVersion 报告: status=%d", code)
+	}
+	response = httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/upgrade", nil))
+	if err := json.Unmarshal(response.Body.Bytes(), &available); err != nil {
+		t.Fatalf("decode: %v body=%s", err, response.Body.String())
+	}
+	if record := available.Data.LastCheck; record.Result != appupgrade.LastCheckResultLatest || record.StableVersion != "" || record.CheckedAt == "" {
+		t.Fatalf("已是最新也是一次完成的检查，结论应为 latest 且带检查时间: %+v", record)
 	}
 }
 

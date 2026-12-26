@@ -87,6 +87,14 @@ func (h *Handlers) CheckClusterNodeUpgrade(c *gin.Context) {
 		writeAppUpgradeError(c, err)
 		return
 	}
+	// 替从节点检查到可升级版本同样发 upgrade.available；节点名取认证行标签
+	//（与事件侧 SlaveNodeLabel 同形）。节点恰在本请求中被删除时跳过——
+	// 通知是尽力而为面，不能把从节点的可升级版本安到主节点名下。
+	if len(result.Options) > 0 {
+		if _, label, identErr := h.clusterService.NodeIdentity(c.Request.Context(), nodeID); identErr == nil {
+			publishAppUpgradeAvailable(label, result)
+		}
+	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
 		"current_version": version, "options": result.Options, "active": clusterNodeUpgradeActive(upgrade),
 	}})

@@ -189,7 +189,19 @@ func (s *Service) Check(ctx context.Context) (CheckResult, error) {
 		})
 	}
 	if len(result.Options) == 0 {
+		// 已是最新也是一次完成的检查：落盘 latest 结论，「版本检查」行才有真实的检查时间。
+		s.recordLastCheck(LastCheck{CheckedAt: nowRFC3339(), Result: LastCheckResultLatest, CurrentVersion: s.currentVersion})
 		return CheckResult{}, errorf(ErrorNoNewerVersion, nil)
 	}
+	record := LastCheck{CheckedAt: nowRFC3339(), Result: LastCheckResultAvailable, CurrentVersion: s.currentVersion}
+	for _, option := range result.Options {
+		switch option.Channel {
+		case ChannelStable:
+			record.StableVersion = option.Version
+		case ChannelBeta:
+			record.BetaVersion = option.Version
+		}
+	}
+	s.recordLastCheck(record)
 	return result, nil
 }

@@ -13,6 +13,7 @@ import (
 
 	"lazy-balancer-v2/internal/apimsg"
 	"lazy-balancer-v2/internal/models"
+	"lazy-balancer-v2/internal/notify"
 	"lazy-balancer-v2/internal/services"
 	"lazy-balancer-v2/internal/services/appupgrade"
 )
@@ -50,10 +51,17 @@ func (h *Handlers) GetAppUpgrade(c *gin.Context) {
 	// 运行形态（2026-12-20 约定）：前端在用户点预检之前就能据此说明能否自动
 	// 升级——单容器形态只提示、不排队。标识语言无关，一经发布不得改。
 	shape := services.AppUpgradeRuntimeShape()
+	// 最近一次「检查升级」的持久结论（节点本地文件）：从未检查或记录损坏时为
+	// 显式 null——卡片「版本检查」行以它为准，不从升级状态推断版本结论。
+	var lastCheck any
+	if record, ok := service.LastCheck(); ok {
+		lastCheck = record
+	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
 		"status":  status,
 		"task_id": services.AppUpgradeTaskID, "downtime_notice_key": "upgrade.downtimeNotice",
 		"runtime_shape": shape, "auto_upgrade_allowed": appupgrade.CanAutoUpgrade(shape),
+		"last_check": lastCheck,
 	}})
 }
 
@@ -78,7 +86,31 @@ func (h *Handlers) CheckAppUpgrade(c *gin.Context) {
 		writeAppUpgradeError(c, err)
 		return
 	}
+	publishAppUpgradeAvailable(notify.LocalNodeName(), result)
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: result})
+}
+
+// publishAppUpgradeAvailable 检查到可升级版本时发 upgrade.available：版本列表
+// 正式版在前、测试版在后，没有的不列；无可选项不发。
+func publishAppUpgradeAvailable(node string, result appupgrade.CheckResult) {
+	if len(result.Options) == 0 {
+		return
+	}
+	stable, beta := appUpgradeAvailableVersions(result.Options)
+	notify.PublishAppUpgradeAvailable(node, notify.AppUpgradeAvailableOptions(stable, beta))
+}
+
+// appUpgradeAvailableVersions 可选版本按通道拆出（正式版/测试版各至多一条）。
+func appUpgradeAvailableVersions(options []appupgrade.ReleaseOption) (stable, beta string) {
+	for _, option := range options {
+		switch option.Channel {
+		case appupgrade.ChannelStable:
+			stable = option.Version
+		case appupgrade.ChannelBeta:
+			beta = option.Version
+		}
+	}
+	return stable, beta
 }
 
 // StartAppUpgrade snapshots all backup sections through the existing consistent

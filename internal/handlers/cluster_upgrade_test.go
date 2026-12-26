@@ -306,6 +306,43 @@ func TestClusterNodeUpgrade_checkListsNewerVersionsForTheSlaveAndStartHandsSigne
 	}
 }
 
+// TestClusterNodeUpgrade_checkPublishesAvailableForTheSlave 主节点替从节点检查到
+// 可升级版本时同样发 upgrade.available（节点名取认证行标签）。
+func TestClusterNodeUpgrade_checkPublishesAvailableForTheSlave(t *testing.T) {
+	withIsolatedGlobal(t)
+	setupClusterServiceControlDB(t)
+	const clusterToken = "lb_cluster_ctl-node-avail"
+	seedControlNode(t, clusterToken, nil)
+	if _, err := db.DB.Exec(`UPDATE nodes SET status='online',health_json=? WHERE id=21`, `{"lb_version":"v2.4.6","app_upgrade":{"runtime_shape":"compose"}}`); err != nil {
+		t.Fatal(err)
+	}
+	_, private, _ := ed25519.GenerateKey(rand.Reader)
+	publicB64 := base64.StdEncoding.EncodeToString(private.Public().(ed25519.PublicKey))
+	catalog := startAppUpgradeCatalog(t, private)
+	catalog.serve(catalog.stable("v2.5.0"))
+	service, err := appupgrade.NewService(appupgrade.Config{DataDir: t.TempDir(), CurrentVersion: "v9.9.9", ContainerName: "lazy-balancer",
+		PublicKeyB64: publicB64, CatalogURL: catalog.url})
+	if err != nil {
+		t.Fatal(err)
+	}
+	services.SetAppUpgradeService(service)
+	t.Cleanup(func() { services.SetAppUpgradeService(nil) })
+	handler := &Handlers{cfg: &config.Config{DataDir: t.TempDir(), Version: "v9.9.9", LazySoftReleaseKeyB64: publicB64},
+		clusterService: services.NewClusterService(db.DB, "")}
+	router := gin.New()
+	router.POST("/cluster/nodes/:id/app-upgrade/check", handler.CheckClusterNodeUpgrade)
+
+	published := capturePublishedEvents(t, func() {
+		recorder := postUpgradeJSON(router, "/cluster/nodes/21/app-upgrade/check", `{}`)
+		if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"version":"v2.5.0"`) {
+			t.Fatalf("check: status=%d body=%s", recorder.Code, recorder.Body.String())
+		}
+	})
+	if published != 1 {
+		t.Fatalf("替从节点检查到可升级版本应发 1 条事件, got %d", published)
+	}
+}
+
 // Given 从节点还没上报过版本。
 // When 主节点替它检查升级。
 // Then 明确拒绝（从节点尚未上报版本），不拿主节点自己的版本去比。

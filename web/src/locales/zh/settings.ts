@@ -1180,6 +1180,20 @@ export default {
         "currentVersion": "当前版本",
         "targetVersion": "目标版本",
         "stateRow": "升级状态",
+        "check": {
+          "row": "版本检查",
+          "none": "尚未检查",
+          "latest": "已是最新版本",
+          "available": "发现新版本",
+          "checkedAt": "检查于 {time}",
+          "versionSeparator": "、"
+        },
+        "stateTime": {
+          "completed": "完成于 {time}",
+          "failed": "失败于 {time}",
+          "rolled_back": "回滚于 {time}",
+          "updated": "更新于 {time}"
+        },
         "shape": {
           "compose": "当前以 Docker Compose 部署，升级由守护容器自动完成。",
           "non-compose": "当前不是 Docker Compose 部署，无法自动升级：请改用 Compose 部署（含升级守护容器），或按官网说明拉取新镜像后重建容器。",

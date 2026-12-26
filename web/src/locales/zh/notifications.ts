@@ -84,6 +84,10 @@ export default {
         'task.manual_action': '任务手动操作',
         'notify.channel_changed': '通知通道变更',
         'notify.rule_changed': '通知规则变更',
+        // 升级族（catalog.go 的 upgrade 区段；zh 与 TitleFormat 同文）
+        'upgrade.succeeded': '应用升级成功',
+        'upgrade.failed': '应用升级失败',
+        'upgrade.available': '发现新版本',
         // 授权族（catalog.go 的 license 区段；zh 与 TitleFormat 同文）
         'license.expiring_soon': '授权即将到期',
         'license.update_service_expired': '更新服务已到期',
@@ -162,6 +166,9 @@ export default {
         'task.succeeded': '任意类型的任务执行成功时提醒，正文带任务类型与任务名；默认关闭。',
         'task.failed': '任意类型的任务执行失败时提醒，正文带任务类型、任务名和错误摘要。',
         'task.manual_action': '用户手动触发、启停或取消任务时提醒。',
+        'upgrade.succeeded': '应用升级成功完成后提醒，带升级前后的版本。',
+        'upgrade.failed': '应用升级失败或回滚时提醒，带目标版本与原因后果。',
+        'upgrade.available': '点检查升级发现比当前版本新的版本时提醒；默认不订阅。',
         'license.expiring_soon': '专业版授权 30 天内到期时每天提醒一次，直到续期或清除授权。',
         'license.update_service_expired': '永久授权的内容更新服务到期时提醒；功能保留，规则包与情报库不再更新。',
       },

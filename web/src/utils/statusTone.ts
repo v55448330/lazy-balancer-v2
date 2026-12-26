@@ -261,6 +261,10 @@ export const cloudServiceTone = (licensed: boolean, on: boolean, stale = false):
 /** 升级状态行：随升级任务状态取色（卡片不再携带「有新版本」结论，DS-UP-1）。 */
 export const upgradeActivityTone = (state: string): Tone => stateTone(state)
 
+/** 版本检查行：尚未检查 = info、已是最新版本 = success、发现新版本 = warning（DS-UP-1 家族）。 */
+export const upgradeCheckTone = (state: 'none' | 'latest' | 'available'): Tone =>
+  (state === 'available' ? 'warning' : state === 'latest' ? 'success' : 'info')
+
 /** 发布通道标签：测试版 = warning，正式版 = success（检查升级弹框的页签标签单源）。 */
 export const releaseChannelTone = (channel: string | null | undefined): Tone => (channel === 'beta' ? 'warning' : 'success')
 

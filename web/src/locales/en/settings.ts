@@ -1180,6 +1180,20 @@ export default {
         "currentVersion": "Current version",
         "targetVersion": "Target version",
         "stateRow": "Upgrade status",
+        "check": {
+          "row": "Version check",
+          "none": "Not checked yet",
+          "latest": "Up to date",
+          "available": "New version found",
+          "checkedAt": "Checked at {time}",
+          "versionSeparator": ", "
+        },
+        "stateTime": {
+          "completed": "Completed at {time}",
+          "failed": "Failed at {time}",
+          "rolled_back": "Rolled back at {time}",
+          "updated": "Updated at {time}"
+        },
         "shape": {
           "compose": "Deployed with Docker Compose: upgrades are applied automatically by the guardian container.",
           "non-compose": "Not deployed with Docker Compose, so automatic upgrades are unavailable. Deploy with Compose (including the upgrade guardian), or pull the new image and recreate the container following the website guide.",

@@ -79,6 +79,9 @@ var catalogDescriptions = map[string]string{
 	"task.succeeded":                 "任意类型的任务执行成功时提醒，正文带任务类型与任务名；默认关闭。",
 	"task.failed":                    "任意类型的任务执行失败时提醒，正文带任务类型、任务名和错误摘要。",
 	"task.manual_action":             "用户手动触发、启停或取消任务时提醒。",
+	"upgrade.succeeded":              "应用升级成功完成后提醒，带升级前后的版本。",
+	"upgrade.failed":                 "应用升级失败或回滚时提醒，带目标版本与原因后果。",
+	"upgrade.available":              "点检查升级发现比当前版本新的版本时提醒；默认不订阅。",
 }
 
 // catalogDescription 取事件说明；未登记回退标题（测试强制全覆盖）。

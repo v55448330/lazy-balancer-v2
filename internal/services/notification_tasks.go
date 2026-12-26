@@ -22,6 +22,11 @@ func registerNotificationTasks(te *taskengine.Engine) {
 	// 任务终态事件钩子（taskengine 不直接依赖 notify，解循环）：所有任务类型
 	// 的成功/失败都发布，正文带任务类型与任务名。
 	taskengine.TaskTerminalHook = func(taskID, taskName, kindLabel, status, message string) {
+		// 应用升级的终态由升级域事件承载（upgrade.succeeded/failed：观察节拍
+		// 补发终态、交接失败即发失败），通用成功/失败事件不再对它双发。
+		if taskID == AppUpgradeTaskID {
+			return
+		}
 		fields := map[string]string{"1": kindLabel, "2": taskName}
 		if status == "success" {
 			notify.Publish(notify.Event{Type: notify.EvtTaskSucceeded, Level: notify.LevelInfo, Fields: fields})

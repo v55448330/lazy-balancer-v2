@@ -35,6 +35,9 @@ func TestNewEventTypesHavePublishSites(t *testing.T) {
 		"EvtTaskManualAction":       EvtTaskManualAction,
 		"EvtNotifyChannelChanged":   EvtNotifyChannelChanged,
 		"EvtNotifyRuleChanged":      EvtNotifyRuleChanged,
+		"EvtUpgradeSucceeded":       EvtUpgradeSucceeded,
+		"EvtUpgradeFailed":          EvtUpgradeFailed,
+		"EvtUpgradeAvailable":       EvtUpgradeAvailable,
 	}
 	// handlers+services 源码全文（排除测试）
 	root := ".."
@@ -62,6 +65,9 @@ func TestNewEventTypesHavePublishSites(t *testing.T) {
 	publishTokens := map[string]string{
 		"EvtLibUpdated":        "PublishLibUpdateResult", // 四库手动/自动统一终态事件
 		"EvtCertConfigChanged": "publishCertConfigChanged",
+		"EvtUpgradeSucceeded":  "PublishAppUpgradeSucceeded",
+		"EvtUpgradeFailed":     "PublishAppUpgradeFailed",
+		"EvtUpgradeAvailable":  "PublishAppUpgradeAvailable",
 	}
 	for evt, id := range newEvents {
 		token := evt

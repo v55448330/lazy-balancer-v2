@@ -24,6 +24,16 @@ export interface AppUpgradeStatus {
 /** 运行形态（后端语言无关标识，一经发布不得改）：compose=有守护容器接手，可自动升级。 */
 export type AppUpgradeRuntimeShape = 'compose' | 'non-compose' | 'unknown'
 
+/** 最近一次「检查升级」的持久结论：result 是后端语言无关标识（一经发布不得改）；
+ * 版本号是检查当时发现的，面板再对照当前运行版本判定是否仍然算「发现新版本」。 */
+export interface AppUpgradeLastCheck {
+  checked_at: string
+  result: 'latest' | 'available'
+  stable_version: string
+  beta_version: string
+  current_version: string
+}
+
 /** 升级状态：只有持久阶段与运行形态。不携带任何版本结论——有无可升级版本只来自用户触发的检查升级。 */
 export interface AppUpgradeOverview {
   status: AppUpgradeStatus
@@ -31,6 +41,8 @@ export interface AppUpgradeOverview {
   downtime_notice_key: string
   runtime_shape: AppUpgradeRuntimeShape
   auto_upgrade_allowed: boolean
+  /** 节点尚未检查过或记录损坏时为 null。 */
+  last_check: AppUpgradeLastCheck | null
 }
 
 export interface AppUpgradeCheck {
