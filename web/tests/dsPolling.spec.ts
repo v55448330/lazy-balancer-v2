@@ -1,8 +1,10 @@
-// 轮询间隔档位守卫（设计规范 DS-LV-1，2026-12-26 约定）。
+// 常驻 / 周期轮询的间隔档位守卫（设计规范 DS-LV-1，2026-12-26 约定）。
 //
 // 条款 → 断言映射：
-//   DS-LV-1 轮询间隔只九档 1 / 1.5 / 2 / 3 / 5 / 10 / 15 / 30 / 60 秒 → test 1
+//   DS-LV-1 常驻 / 周期轮询的间隔只九档 1 / 1.5 / 2 / 3 / 5 / 10 / 15 / 30 / 60 秒 → test 1
 //     （进定时器的间隔值无论走哪种写法，都必须落在档位表内）
+//   管辖范围：常驻 / 周期轮询。通道绑定与配对的会话等待（ChannelCards.vue，有限次、带终止条件，
+//   0.5–3 秒按阶段取）不属本条，不在扫描面内。
 //
 // 运行：cd web && npm test
 
@@ -50,7 +52,7 @@ const pollingIntervals = (text: string): { site: string; ms: number }[] => {
 const violations = (text: string): string[] =>
   pollingIntervals(text).filter((p) => !TIERS[p.ms]).map((p) => p.site)
 
-test('DS-LV-1：轮询间隔只取九档 1 / 1.5 / 2 / 3 / 5 / 10 / 15 / 30 / 60 秒（四种写法全覆盖）', () => {
+test('DS-LV-1：常驻 / 周期轮询的间隔只取九档 1 / 1.5 / 2 / 3 / 5 / 10 / 15 / 30 / 60 秒（四种写法全覆盖）', () => {
   // 判别自检：每种写法的档外值都必须被抓住，非定时器的同名写法不得误报。
   assert.deepEqual(violations('usePollingTask(fn, { interval: 2500 })'), ['interval: 2500'])
   assert.deepEqual(violations('useLogTailPolling({ interval: 2000, content })'), [])
@@ -65,6 +67,7 @@ test('DS-LV-1：轮询间隔只取九档 1 / 1.5 / 2 / 3 / 5 / 10 / 15 / 30 / 60
   assert.deepEqual(violations('const RUN_POLL_TIMEOUT_MS = 120000'), [], '超时不是轮询间隔')
   assert.deepEqual(violations('const ADAPTIVE_SAMPLE_MIN_SWITCH_INTERVAL_MS = 4000'), [], '登记的限速常量不是轮询间隔')
   assert.deepEqual(violations(stripComments('// usePollingTask(fn, { interval: 2500 })\nconst n = 1')), [], '注释不算（全仓断言走 code() 剥注释）')
+  assert.deepEqual(violations('bindTimer = setTimeout(() => { void tick() }, 500)'), [], '通道绑定与配对的会话等待不在本条范围')
 
   // 登记的豁免必须仍然存在（防过期条目）。
   for (const name of Object.keys(NOT_POLLING)) {
@@ -73,7 +76,7 @@ test('DS-LV-1：轮询间隔只取九档 1 / 1.5 / 2 / 3 / 5 / 10 / 15 / 30 / 60
 
   const found = FILES.flatMap((file) => pollingIntervals(code(file)).map((p) => ({ file, ...p })))
   const bad = found.filter((p) => !TIERS[p.ms]).map((p) => `${p.file}: ${p.site} = ${p.ms}ms`)
-  assert.deepEqual(bad, [], `轮询间隔越档（只允许 1 / 1.5 / 2 / 3 / 5 / 10 / 15 / 30 / 60 秒）：\n${bad.join('\n')}`)
+  assert.deepEqual(bad, [], `常驻 / 周期轮询的间隔越档（只允许 1 / 1.5 / 2 / 3 / 5 / 10 / 15 / 30 / 60 秒）：\n${bad.join('\n')}`)
   // 扫描面存在性：间隔值点少于这个数说明扫描判据失效（写法改名、文件没枚举到），不是「全部合规」。
   assert.ok(found.length >= 20, `扫描到的轮询间隔点只有 ${found.length} 处，判据可能已失效`)
 })
