@@ -193,7 +193,9 @@ func loadScenarioCurrentState() (*scenarioCurrentState, error) {
 	if db.DB == nil {
 		return nil, fmt.Errorf("场景防护: 数据库未装配")
 	}
-	siteRows, err := db.DB.Query(`SELECT id, caddy_id, name, COALESCE(protocol,''), COALESCE(domain,'') FROM lb_rules ORDER BY id ASC`)
+	// lb_rules.id 是主键迁移前的历史列（新行恒 NULL，禁止新消费）：数值站点键取 rowid，
+	// 站点身份仍是 caddy_id。
+	siteRows, err := db.DB.Query(`SELECT rowid, caddy_id, name, COALESCE(protocol,''), COALESCE(domain,'') FROM lb_rules ORDER BY rowid ASC`)
 	if err != nil {
 		return nil, fmt.Errorf("读取站点清单: %w", err)
 	}

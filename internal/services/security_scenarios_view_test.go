@@ -271,6 +271,24 @@ func scenarioViewStatus(view *SecurityScenarioView, key string) *SecurityScenari
 //   - falsePositive：webAttack 行规则排除含两枚种子规则之一；
 //   - cc：绑定了启用 CC 行；家族成员按贡献（路径规则 id 前缀/等待室名额）；
 //   - hotlink/csrf：绑定的站点规则行内含稳定名内嵌规则。
+//
+// 新建站点的 lb_rules.id 恒为 NULL（主键迁移前的历史列，表结构注释禁止新消费）：
+// 装载现状不得读它，否则任何有站点的实例取视图都是 500。
+func TestSecurityScenarioView_siteRowsWithNullLegacyID(t *testing.T) {
+	setupIsolatedDB(t)
+	if _, err := db.DB.Exec(`INSERT INTO lb_rules (caddy_id, name, protocol, domain, listen_port, enabled)
+		VALUES ('lb-new-shape', 'new-shape', 'http', 'new.example.test', 8080, 1)`); err != nil {
+		t.Fatalf("seed new-shape site: %v", err)
+	}
+	view, err := GetSecurityScenarioView()
+	if err != nil {
+		t.Fatalf("新建形态的站点必须能装载: %v", err)
+	}
+	if len(view.Sites) != 1 || view.Sites[0].CaddyID != "lb-new-shape" || view.Sites[0].SiteID == 0 {
+		t.Fatalf("站点视图不符: %+v", view.Sites)
+	}
+}
+
 func TestSecurityScenarioView_enabledDerivation(t *testing.T) {
 	setupIsolatedDB(t)
 	seedScenarioSite(t, 1, "lb-view-a", "http", "view-a.example.test")
