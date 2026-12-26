@@ -39,36 +39,40 @@ func (HumanStatsAdmin) Routes() []caddy.AdminRoute {
 // events_dropped=事件队列饱和丢弃计数、events_deliver_failed=投递失败丢弃
 // 计数（连接拒绝/非 204——两者都是丢事件的对账源）。
 type humanStatsPayload struct {
-	Challenges          int64          `json:"challenges"`
-	Passes              int64          `json:"passes"`
-	Fails               int64          `json:"fails"`
-	CCTriggers          ccTriggersJSON `json:"cc_triggers"`
-	EventsDropped       int64          `json:"events_dropped"`
-	EventsDeliverFailed int64          `json:"events_deliver_failed"`
-	EventsShutdownLost  int64          `json:"events_shutdown_lost"`
-}
-
-// ccTriggersJSON CC 触发原因分布（键与 evalCC Reason 同口径）。
-type ccTriggersJSON struct {
-	RPSSpike       int64 `json:"rps_spike"`
-	Ratio4xx       int64 `json:"4xx_ratio"`
-	Count4xx       int64 `json:"4xx_count"`
-	SessionAnomaly int64 `json:"session_anomaly"`
+	Challenges          int64            `json:"challenges"`
+	Passes              int64            `json:"passes"`
+	Fails               int64            `json:"fails"`
+	CCTriggers          map[string]int64 `json:"cc_triggers"`
+	QueueWaiting        int64            `json:"queue_waiting"`
+	QueueAdmittedTotal  int64            `json:"queue_admitted_total"`
+	QueueRejectedTotal  int64            `json:"queue_rejected_total"`
+	EventsDropped       int64            `json:"events_dropped"`
+	EventsDeliverFailed int64            `json:"events_deliver_failed"`
+	EventsShutdownLost  int64            `json:"events_shutdown_lost"`
 }
 
 func serveHumanStats(w http.ResponseWriter, r *http.Request) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
+	// cc_triggers：既有四原因键 + 路径规则键（path:<id>，见 pathrule.go）。
+	triggers := map[string]int64{
+		"rps_spike":       humanCCTriggers.RPSSpike.Load(),
+		"4xx_ratio":       humanCCTriggers.Ratio4xx.Load(),
+		"4xx_count":       humanCCTriggers.Count4xx.Load(),
+		"session_anomaly": humanCCTriggers.SessionAnomaly.Load(),
+	}
+	for k, v := range pathTriggerSnapshot() {
+		triggers[k] += v
+	}
+	queueLive := snapshotWaitRooms()
 	raw, err := json.Marshal(humanStatsPayload{
-		Challenges: humanStats.Challenges.Load(),
-		Passes:     humanStats.Passes.Load(),
-		Fails:      humanStats.Fails.Load(),
-		CCTriggers: ccTriggersJSON{
-			RPSSpike:       humanCCTriggers.RPSSpike.Load(),
-			Ratio4xx:       humanCCTriggers.Ratio4xx.Load(),
-			Count4xx:       humanCCTriggers.Count4xx.Load(),
-			SessionAnomaly: humanCCTriggers.SessionAnomaly.Load(),
-		},
+		Challenges:          humanStats.Challenges.Load(),
+		Passes:              humanStats.Passes.Load(),
+		Fails:               humanStats.Fails.Load(),
+		CCTriggers:          triggers,
+		QueueWaiting:        int64(queueLive.Waiting),
+		QueueAdmittedTotal:  queueAdmittedTotal.Load(),
+		QueueRejectedTotal:  queueRejectedTotal.Load(),
 		EventsDropped:       humanEventDropped.Load(),
 		EventsDeliverFailed: humanEventDeliverFailed.Load(),
 		EventsShutdownLost:  humanEventShutdownLost.Load(),

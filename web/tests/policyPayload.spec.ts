@@ -85,7 +85,9 @@ test('载荷字段集与后端 UpdateSecurityPolicyRequest 逐项对表', () => 
   const notSubmitted = GO_FIELD_TAGS.filter((tag) => !payloadKeys.includes(tag))
   const responseValues = defaultResponseHeadersPolicy()
   const responseFields = Object.keys(responseValues).sort() as Array<keyof typeof responseValues>
-  assert.deepEqual(notSubmitted.sort(), ['ip_blacklist', ...responseFields].sort(), '请求阶段有意不携带响应策略字段与遗留 ip_blacklist')
+  // 场景防护三列由场景防护页维护，编辑弹框没有对应控件、有意不携带：后端对省略
+  // 的键保持原值（更新路径按指针判空，见 UpdateSecurityPolicyRequest 与 update 语句）。
+  assert.deepEqual(notSubmitted.sort(), ['ip_blacklist', 'cc_path_rules', 'queue_config', 'crs_direction', ...responseFields].sort(), '请求阶段有意不携带响应策略字段、遗留 ip_blacklist 与场景防护三列')
   const responsePayload = buildPolicyPayload(base({ policyType: 'response_headers', responseHeaders: responseValues }))
   assert.deepEqual(Object.keys(responsePayload).filter((key) => !GO_FIELD_TAGS.includes(key)), [], '响应策略不得提交后端未知字段')
   for (const field of responseFields) assert.equal(responsePayload[field], responseValues[field], `${field} 必须进入响应策略载荷`)

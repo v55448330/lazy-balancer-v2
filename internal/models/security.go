@@ -227,6 +227,12 @@ type SecurityPolicy struct {
 	// 等待秒数 0=自动取 CC 窗口（域 [0,300]）。
 	CCTriggerAction string `json:"cc_trigger_action"`
 	CCQueueWaitSec  int    `json:"cc_queue_wait_sec"`
+	// 场景防护（批次 A）：CC 路径规则数组与等待室配置（阶段 2 CC 防护族），
+	// 原样透传 lb_human（形状由引擎模块校验）；crs_direction 是 CRS 渲染方向
+	// （阶段 3 CRS 族，见 CRSDirection* 常量）。库默认 '[]' / '{}' / 'both'。
+	CCPathRules  json.RawMessage `json:"cc_path_rules"`
+	QueueConfig  json.RawMessage `json:"queue_config"`
+	CRSDirection string          `json:"crs_direction"`
 
 	IPACLListRefs   string `json:"ip_acl_list_refs"`
 	IPWhitelistRefs string `json:"ip_whitelist_refs"`
@@ -399,6 +405,9 @@ type CreateSecurityPolicyRequest struct {
 	CCSessionUAThreshold int    `json:"cc_session_ua_threshold"`
 	CCTriggerAction      string `json:"cc_trigger_action"`
 	CCQueueWaitSec       int    `json:"cc_queue_wait_sec"`
+	CCPathRules          string `json:"cc_path_rules"` // JSON 数组文本（形状由写侧校验）
+	QueueConfig          string `json:"queue_config"`  // JSON 对象文本（形状由写侧校验）
+	CRSDirection         string `json:"crs_direction"` // CRS 渲染方向（空串归 both）
 	IPACLListRefs        string `json:"ip_acl_list_refs"`
 	IPWhitelistRefs      string `json:"ip_whitelist_refs"`
 
@@ -460,6 +469,11 @@ type UpdateSecurityPolicyRequest struct {
 	CCSessionUAThreshold *int    `json:"cc_session_ua_threshold"`
 	CCTriggerAction      *string `json:"cc_trigger_action"`
 	CCQueueWaitSec       *int    `json:"cc_queue_wait_sec"`
+	// 场景防护三列（指针语义：nil=保持现值）。cc 族两列属阶段 2 CC 防护族，
+	// crs_direction 属阶段 3 CRS 族（写侧按阶段矩阵归零/判冲突）。
+	CCPathRules  *string `json:"cc_path_rules"`
+	QueueConfig  *string `json:"queue_config"`
+	CRSDirection *string `json:"crs_direction"`
 
 	ResponseHeadersXContentTypeOptions   *string `json:"response_headers_x_content_type_options"`
 	ResponseHeadersReferrerPolicy        *string `json:"response_headers_referrer_policy"`
@@ -471,6 +485,36 @@ type UpdateSecurityPolicyRequest struct {
 	ResponseHeadersCSPValue              *string `json:"response_headers_csp_value"`
 	ResponseHeadersCSPTemplate           *string `json:"response_headers_csp_template"`
 	ResponseHeadersCSPConfig             *string `json:"response_headers_csp_config"`
+}
+
+// CRS 渲染方向枚举（场景防护批次 A）：规则组选择为空时决定加载方向——
+// both 按响应检查开关动态（现状语义）；request 恒请求方向；response 恒响应
+// 方向全集 + 基础组。库默认 both（db DDL/newColumns 同值）。
+const (
+	CRSDirectionBoth     = "both"
+	CRSDirectionRequest  = "request"
+	CRSDirectionResponse = "response"
+)
+
+// CRSDirectionOrDefault 读侧归一：空串/缺列回退 both（带外脏行按库默认呈现）。
+func CRSDirectionOrDefault(v string) string {
+	switch v {
+	case CRSDirectionRequest, CRSDirectionResponse:
+		return v
+	}
+	return CRSDirectionBoth
+}
+
+// QueueConfigWaitingRoomOn 报告 queue_config 是否启用等待室（max_active>0）。
+// 载荷缺失/畸形按未启用（不宣称存在模拟不了的载体）。
+func QueueConfigWaitingRoomOn(raw json.RawMessage) bool {
+	var cfg struct {
+		MaxActive int `json:"max_active"`
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return false
+	}
+	return cfg.MaxActive > 0
 }
 
 // SecurityEventFeedItem 威胁大屏增量事件流条目（GET /security/events/feed）：

@@ -13,23 +13,33 @@ import (
 
 // HumanConfig lb_human 渲染配置（LB 按规则注入；字段与 DB/模型同源）。
 type HumanConfig struct {
-	Mode              string   `json:"mode"`              // off | auto | force（off 时不渲染）
-	Type              string   `json:"type"`              // js（M1）| slider（M2）
-	TTLMinutes        int      `json:"ttl"`               // 验证通过有效期（分钟）
-	Secret            string   `json:"secret"`            // cookie 签名密钥（hex，LB 注入）
-	CCRPSLimit        int      `json:"cc_rps_limit"`      // CC 突刺阈值（次/窗口）
-	CCWindowSec       int      `json:"cc_window_sec"`     // CC 窗口秒数
-	CC4xxRatio        int      `json:"cc_4xx_ratio"`      // 4xx 比例触发阈值（%）
-	CCMinRequests     int      `json:"cc_min_requests"`   // 样本下限（4xx 比例/会话异常共用的窗口最小请求数；≤0 缺省 20）
-	CC4xxCount        int      `json:"cc_4xx_count"`      // 4xx 次数触发阈值（0=关；独立于比例与下限）
-	CCSession         bool     `json:"cc_session"`        // 会话异常检测开关
-	CCSessionUA       int      `json:"cc_session_ua"`     // 会话异常 UA 数阈值
-	CCEnabled         bool     `json:"cc_enabled"`        // 突刺/4xx/多UA 触发开关（关闭时仅 force 模式挑战）
-	CCTriggerAction   string   `json:"cc_trigger_action"` // CC 触发后动作：challenge（默认）| queue | reject
-	CCQueueWaitSec    int      `json:"cc_queue_wait_sec"` // 排队等待秒数（0=自动取 CC 窗口）
-	ChallengePageHTML string   `json:"challenge_page_html,omitempty"`
-	ExemptPaths       []string `json:"exempt_paths"` // 豁免路径前缀
-	RuleID            string   `json:"rule_id"`      // 规则 caddy_id（计数器 key 前缀）
+	Mode              string           `json:"mode"`              // off | auto | force（off 时不渲染）
+	Type              string           `json:"type"`              // js（M1）| slider（M2）
+	TTLMinutes        int              `json:"ttl"`               // 验证通过有效期（分钟）
+	Secret            string           `json:"secret"`            // cookie 签名密钥（hex，LB 注入）
+	CCRPSLimit        int              `json:"cc_rps_limit"`      // CC 突刺阈值（次/窗口）
+	CCWindowSec       int              `json:"cc_window_sec"`     // CC 窗口秒数
+	CC4xxRatio        int              `json:"cc_4xx_ratio"`      // 4xx 比例触发阈值（%）
+	CCMinRequests     int              `json:"cc_min_requests"`   // 样本下限（4xx 比例/会话异常共用的窗口最小请求数；≤0 缺省 20）
+	CC4xxCount        int              `json:"cc_4xx_count"`      // 4xx 次数触发阈值（0=关；独立于比例与下限）
+	CCSession         bool             `json:"cc_session"`        // 会话异常检测开关
+	CCSessionUA       int              `json:"cc_session_ua"`     // 会话异常 UA 数阈值
+	CCEnabled         bool             `json:"cc_enabled"`        // 突刺/4xx/多UA 触发开关（关闭时仅 force 模式挑战）
+	CCTriggerAction   string           `json:"cc_trigger_action"` // CC 触发后动作：challenge（默认）| queue | reject
+	CCQueueWaitSec    int              `json:"cc_queue_wait_sec"` // 排队等待秒数（0=自动取 CC 窗口）
+	ChallengePageHTML string           `json:"challenge_page_html,omitempty"`
+	ExemptPaths       []string         `json:"exempt_paths"`  // 豁免路径前缀
+	RuleID            string           `json:"rule_id"`       // 规则 caddy_id（计数器 key 前缀）
+	CCPathRules       []HumanPathRule  `json:"cc_path_rules"` // 路径规则（每条独立滑窗；见 pathrule.go）
+	QueueConfig       HumanQueueConfig `json:"queue_config"`  // 等待室（max_active=0=不启用；见 waitroom.go）
+}
+
+// HumanQueueConfig 等待室配置（JSON 键为面板发射契约，不得改名）。
+// max_active=0 表示不启用等待室。
+type HumanQueueConfig struct {
+	MaxActive  int `json:"max_active"`  // 有效通行会话数上限（0=不启用）
+	Capacity   int `json:"capacity"`    // 排队队列容量（队满直接 429）
+	TTLMinutes int `json:"ttl_minutes"` // 准入通行 cookie 有效期（分钟）
 }
 
 // HumanHandler lb_human 主处理器（无实例状态，配置即全部）。
@@ -45,8 +55,17 @@ func (HumanHandler) CaddyModule() caddy.ModuleInfo {
 	}
 }
 
-// Provision implements caddy.Provisioner.
-func (h *HumanHandler) Provision(caddy.Context) error {
+// Provision implements caddy.Provisioner：路径规则与等待室配置在此校验，
+// 畸形配置整份拒绝（装载失败，不静默忽略）。
+func (h *HumanHandler) Provision(_ caddy.Context) error {
+	if err := h.validatePathRules(); err != nil {
+		return err
+	}
+	if err := h.validateQueueConfig(); err != nil {
+		return err
+	}
+	// 注册/刷新等待室房间（启用时；GC 的 lastSeen 基准，配置消失即超时回收）。
+	roomFor(h.RuleID, h.QueueConfig)
 	return nil
 }
 
@@ -171,13 +190,27 @@ func (h *HumanHandler) ServeHTTP(w http.ResponseWriter, r *http.Request, next ca
 		return nil
 	}
 
+	// 等待室轮询端点（与校验端点同口径：先于豁免/cookie 判定）
+	if path == humanQueuePath {
+		h.serveQueueStatus(w, r, ip)
+		return nil
+	}
+
 	// 豁免优先
 	if h.isExempt(path) {
 		return next.ServeHTTP(w, r)
 	}
 
-	// 有效 cookie 直通
-	if c, err := r.Cookie(cookieName); err == nil && verifyCookie([]byte(h.Secret), c.Value, ip, r.UserAgent(), timeNow()) {
+	// 有效 cookie 按用途直通：challenge=人机验证通过（跳过 CC/路径规则/
+	// 等待室）；room=等待室准入（只跳过准入门，CC/路径规则照常判定——
+	// 等待室准入不得架空检测层）。
+	cookiePurpose := ""
+	if c, err := r.Cookie(cookieName); err == nil {
+		if p, ok := verifyCookiePurpose([]byte(h.Secret), c.Value, ip, r.UserAgent(), timeNow()); ok {
+			cookiePurpose = p
+		}
+	}
+	if cookiePurpose == cookiePurposeChallenge {
 		return next.ServeHTTP(w, r)
 	}
 
@@ -206,10 +239,24 @@ func (h *HumanHandler) ServeHTTP(w http.ResponseWriter, r *http.Request, next ca
 			return nil
 		}
 	}
+	// 路径规则在现有 CC 判定之后（豁免/有效 cookie 已在上方先行放行）；
+	// 任一规则触发即按该规则动作响应。
+	if h.evalPathRules(w, r, ip) {
+		return nil
+	}
+	// 等待室容量准入（max_active=0 不启用；room 用途 cookie 已准入，跳过本门）；
+	// admitted 时 cookie 已写响应头，本次请求继续转发。
+	if h.QueueConfig.MaxActive > 0 && cookiePurpose != cookiePurposeRoom {
+		switch h.serveRoomGate(w, r, ip) {
+		case roomQueued, roomRejected:
+			return nil
+		}
+	}
 	sw := &statusCapture{ResponseWriter: w, status: 0}
 	err := next.ServeHTTP(sw, r)
 	uaFp := uaHash(r.UserAgent())
 	ccRecord(key, h.CCWindowSec, sw.status >= 400 && sw.status < 500, uaFp)
+	h.recordPathRuleResponses(r, ip, sw.status)
 	return err
 }
 

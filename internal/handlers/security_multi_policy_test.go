@@ -155,15 +155,15 @@ func TestSetRuleSecurityPolicies_rejectsMoreThanTen(t *testing.T) {
 	router := newMultiPolicyRouter(t)
 	seedHTTPRule(t, "lb_mp_max")
 	ids := []int{}
-	for i := 1; i <= 11; i++ {
+	for i := 1; i <= 17; i++ {
 		ids = append(ids, createMultiPolicy(t, router, fmt.Sprintf("策略%d", i)))
 	}
 	recorder := putMultiJSON(t, router, "/security/rules/lb_mp_max/policies", map[string]any{"policy_ids": ids})
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("PUT status=%d body=%s, want 400", recorder.Code, recorder.Body.String())
 	}
-	if !bytes.Contains(recorder.Body.Bytes(), []byte("最多绑定 10 条策略")) {
-		t.Fatalf("PUT body=%s, want message containing 最多绑定 10 条策略", recorder.Body.String())
+	if !bytes.Contains(recorder.Body.Bytes(), []byte("最多绑定 16 条策略")) {
+		t.Fatalf("PUT body=%s, want message containing 最多绑定 16 条策略", recorder.Body.String())
 	}
 	if got := queryBoundPolicyIDs(t, "lb_mp_max"); len(got) != 0 {
 		t.Fatalf("rejected PUT wrote bindings: %v", got)
@@ -686,34 +686,34 @@ func TestBindRuleToPolicy_postAdditiveCapAtTen(t *testing.T) {
 	router := newMultiPolicyRouter(t)
 	seedHTTPRule(t, "lb_mp_cap")
 	ids := []int{}
-	for i := 1; i <= 9; i++ {
+	for i := 1; i <= 15; i++ {
 		ids = append(ids, createMultiPolicy(t, router, fmt.Sprintf("策略%d", i)))
 	}
 	if r := putMultiJSON(t, router, "/security/rules/lb_mp_cap/policies", map[string]any{"policy_ids": ids}); r.Code != http.StatusOK {
 		t.Fatalf("PUT status=%d body=%s", r.Code, r.Body.String())
 	}
-	p10 := createMultiPolicy(t, router, "第十策略")
+	p16 := createMultiPolicy(t, router, "第十六策略")
 
-	// When POST additive 绑定第 10 条（新策略对）
-	recorder := postJSON(t, router, "/security/policies/"+strconv.Itoa(p10)+"/bind", map[string]any{"rule_caddy_id": "lb_mp_cap"})
+	// When POST additive 绑定第 16 条（新策略对）
+	recorder := postJSON(t, router, "/security/policies/"+strconv.Itoa(p16)+"/bind", map[string]any{"rule_caddy_id": "lb_mp_cap"})
 
-	// Then 接受 200，绑定共 10 条
+	// Then 接受 200，绑定共 16 条
 	if recorder.Code != http.StatusOK {
-		t.Fatalf("POST 10th bind status=%d body=%s, want 200", recorder.Code, recorder.Body.String())
+		t.Fatalf("POST 16th bind status=%d body=%s, want 200", recorder.Code, recorder.Body.String())
 	}
-	all := append(ids, p10)
+	all := append(ids, p16)
 	assertIDSlice(t, queryBoundPolicyIDs(t, "lb_mp_cap"), all)
 
-	// When POST additive 绑定第 11 条（新策略对）
-	p11 := createMultiPolicy(t, router, "第十一策略")
-	recorder = postJSON(t, router, "/security/policies/"+strconv.Itoa(p11)+"/bind", map[string]any{"rule_caddy_id": "lb_mp_cap"})
+	// When POST additive 绑定第 17 条（新策略对）
+	p17 := createMultiPolicy(t, router, "第十七策略")
+	recorder = postJSON(t, router, "/security/policies/"+strconv.Itoa(p17)+"/bind", map[string]any{"rule_caddy_id": "lb_mp_cap"})
 
-	// Then 服务端拒绝 400，绑定仍为 10 条
+	// Then 服务端拒绝 400，绑定仍为 16 条
 	if recorder.Code != http.StatusBadRequest {
-		t.Fatalf("POST 11th bind status=%d body=%s, want 400", recorder.Code, recorder.Body.String())
+		t.Fatalf("POST 17th bind status=%d body=%s, want 400", recorder.Code, recorder.Body.String())
 	}
-	if !bytes.Contains(recorder.Body.Bytes(), []byte("最多绑定 10 条策略")) {
-		t.Fatalf("POST 11th bind body=%s, want message containing 最多绑定 10 条策略", recorder.Body.String())
+	if !bytes.Contains(recorder.Body.Bytes(), []byte("最多绑定 16 条策略")) {
+		t.Fatalf("POST 17th bind body=%s, want message containing 最多绑定 16 条策略", recorder.Body.String())
 	}
 	assertIDSlice(t, queryBoundPolicyIDs(t, "lb_mp_cap"), all)
 

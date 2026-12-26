@@ -24,7 +24,7 @@ func TestTimeNow_seamDrivesAllTimeDecisions(t *testing.T) {
 
 	// cookie：frozen 时刻签发，frozen+TTL 内有效、越界拒绝（真实时钟下
 	// 2026-01-01 早已过期——仍通过即证明校验走缝隙）。
-	value, exp := signCookie(secret, ip, ua, 30*time.Minute)
+	value, exp := signCookie(secret, ip, ua, 30*time.Minute, cookiePurposeChallenge)
 	if !exp.Equal(frozen.Add(30 * time.Minute)) {
 		t.Fatalf("cookie exp=%v, want frozen+30m", exp)
 	}

@@ -17,27 +17,27 @@ func TestCookieSignAndVerify(t *testing.T) {
 	ip := "203.0.113.7"
 	ua := "Mozilla/5.0 Chrome/120"
 
-	value, exp := signCookie(secret, ip, ua, 30*time.Minute)
+	value, exp := signCookie(secret, ip, ua, 30*time.Minute, cookiePurposeChallenge)
 	if exp.Before(time.Now()) {
 		t.Fatal("cookie expiry must be in the future")
 	}
-	if !verifyCookie(secret, value, ip, ua, time.Now()) {
-		t.Fatal("valid cookie must verify")
+	if purpose, ok := verifyCookiePurpose(secret, value, ip, ua, time.Now()); !ok || purpose != cookiePurposeChallenge {
+		t.Fatal("valid cookie must verify as challenge purpose")
 	}
 	// IP 绑定：换 IP 必须失败
-	if verifyCookie(secret, value, "203.0.113.8", ua, time.Now()) {
+	if _, ok := verifyCookiePurpose(secret, value, "203.0.113.8", ua, time.Now()); ok {
 		t.Fatal("cookie must be IP-bound")
 	}
 	// UA 绑定：换 UA 必须失败
-	if verifyCookie(secret, value, ip, "Different UA", time.Now()) {
+	if _, ok := verifyCookiePurpose(secret, value, ip, "Different UA", time.Now()); ok {
 		t.Fatal("cookie must be UA-bound")
 	}
 	// 过期拒绝
-	if verifyCookie(secret, value, ip, ua, exp.Add(time.Second)) {
+	if _, ok := verifyCookiePurpose(secret, value, ip, ua, exp.Add(time.Second)); ok {
 		t.Fatal("expired cookie must reject")
 	}
 	// 篡改拒绝
-	if verifyCookie(secret, value+"x", ip, ua, time.Now()) {
+	if _, ok := verifyCookiePurpose(secret, value+"x", ip, ua, time.Now()); ok {
 		t.Fatal("tampered cookie must reject")
 	}
 }
@@ -292,13 +292,13 @@ func TestChallengeResponseSplitsByRequestType(t *testing.T) {
 func TestCookieBearerReusableUntilExpiry(t *testing.T) {
 	secret := []byte("bearer-secret")
 	ip, ua := "203.0.113.160", "bearer-agent/1.0"
-	value, exp := signCookie(secret, ip, ua, 30*time.Minute)
+	value, exp := signCookie(secret, ip, ua, 30*time.Minute, cookiePurposeChallenge)
 	for range 3 {
-		if !verifyCookie(secret, value, ip, ua, time.Now()) {
+		if _, ok := verifyCookiePurpose(secret, value, ip, ua, time.Now()); !ok {
 			t.Fatal("cookie must remain valid on repeated use before expiry (bearer semantics)")
 		}
 	}
-	if verifyCookie(secret, value, ip, ua, exp.Add(time.Second)) {
+	if _, ok := verifyCookiePurpose(secret, value, ip, ua, exp.Add(time.Second)); ok {
 		t.Fatal("cookie must reject after expiry")
 	}
 }

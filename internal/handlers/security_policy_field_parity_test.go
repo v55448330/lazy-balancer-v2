@@ -125,7 +125,8 @@ func TestSecurityPolicyDetailProjectionCarriesSentinels(t *testing.T) {
 		cc_detect_enabled, cc_rps_limit, cc_rps_window, cc_4xx_ratio, cc_session_anomaly, cc_session_ua_threshold, cc_trigger_action, cc_queue_wait_sec, cc_min_requests, cc_4xx_count, rule_pack_refs,
 		response_headers_x_content_type_options, response_headers_referrer_policy, response_headers_x_frame_options,
 		response_headers_hsts_enabled, response_headers_hsts_max_age, response_headers_hsts_include_subdomains,
-		response_headers_csp_mode, response_headers_csp_value, response_headers_csp_template, response_headers_csp_config)
+		response_headers_csp_mode, response_headers_csp_value, response_headers_csp_template, response_headers_csp_config,
+		cc_path_rules, queue_config, crs_direction)
 		VALUES ('哨兵策略', '哨兵描述', 'custom_only', 15, 'deny', '["203.0.113.0/24"]', 1,
 		        '["198.51.100.7"]', 1, '["192.0.2.9"]',
 		        '["942"]', '["942100"]', '[]', 0, 503, 'html', 1,
@@ -133,7 +134,9 @@ func TestSecurityPolicyDetailProjectionCarriesSentinels(t *testing.T) {
 		        1, 1, '[3]', '[4]', 7, 'mixed', 1,
 		        'auto', 'js', 45, '["/health/"]',
 		        1, 55, 15, 65, 1, 7, 'queue', 77, 30, 9, '[{"pack_id":"sentinel-pack"}]',
-		        'nosniff', 'no-referrer', 'DENY', 1, 3600, 1, 'report-only', 'default-src ''self''', 'static', '{"sources":["self"]}')`)
+		        'nosniff', 'no-referrer', 'DENY', 1, 3600, 1, 'report-only', 'default-src ''self''', 'static', '{"sources":["self"]}',
+		        '[{"id":"sentinel-path","path_prefixes":["/sentinel/"],"methods":["GET"],"window_sec":66,"max_requests":66,"status_codes":[404],"action":"reject"}]',
+		        '{"max_active":66,"capacity":88,"ttl_minutes":66}', 'response')`)
 	if err != nil {
 		t.Fatalf("insert sentinel policy: %v", err)
 	}
@@ -174,6 +177,9 @@ func TestSecurityPolicyDetailProjectionCarriesSentinels(t *testing.T) {
 		ResponseHeadersXContentTypeOptions: "nosniff", ResponseHeadersReferrerPolicy: "no-referrer", ResponseHeadersXFrameOptions: "DENY",
 		ResponseHeadersHSTSEnabled: true, ResponseHeadersHSTSMaxAge: 3600, ResponseHeadersHSTSIncludeSubdomains: true,
 		ResponseHeadersCSPMode: "report-only", ResponseHeadersCSPValue: "default-src 'self'", ResponseHeadersCSPTemplate: "static", ResponseHeadersCSPConfig: `{"sources":["self"]}`,
+		// 场景防护三列（批次 A）：哨兵逐字回带（JSON 文本列不做归一改写）。
+		CCPathRules: `[{"id":"sentinel-path","path_prefixes":["/sentinel/"],"methods":["GET"],"window_sec":66,"max_requests":66,"status_codes":[404],"action":"reject"}]`,
+		QueueConfig: `{"max_active":66,"capacity":88,"ttl_minutes":66}`, CRSDirection: "response",
 	}
 	if !reflect.DeepEqual(payload.Data.Policy, want) {
 		t.Fatalf("详情投影与落库哨兵不一致:\n got=%+v\nwant=%+v", payload.Data.Policy, want)

@@ -871,6 +871,8 @@ export default {
      "geoip": "地域拦截",
      "waf": "WAF 规则",
      "cc_human": "CC 防护",
+     "cc_path_rules": "路径限流",
+     "cc_queue": "等待室",
      "crs": "内置规则集",
      "response": "响应检查"
     },

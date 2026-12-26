@@ -92,7 +92,7 @@ func (h *HumanHandler) serveJSVerify(w http.ResponseWriter, r *http.Request, ip 
 	var cookieValue string
 	var exp time.Time
 	if powOK {
-		cookieValue, exp = signCookie([]byte(h.Secret), ip, r.UserAgent(), time.Duration(h.TTLMinutes)*time.Minute)
+		cookieValue, exp = signCookie([]byte(h.Secret), ip, r.UserAgent(), time.Duration(h.TTLMinutes)*time.Minute, cookiePurposeChallenge)
 	}
 	if tokenOK {
 		markChallengeAttempt(token, powOK, true, exp)
@@ -106,14 +106,10 @@ func (h *HumanHandler) serveJSVerify(w http.ResponseWriter, r *http.Request, ip 
 		_, _ = w.Write([]byte(`{"ok":false}`))
 		return
 	}
-	// cookie 已在上方签发（exp 已登记进运行态会话），此处只写出响应头。
-	// 代理 TLS 终止场景 r.TLS=nil：XFP=https 只增 Secure 不减（伪造方向
-	// 无害——最坏让 cookie 仅在 HTTPS 发送，不削弱任何安全属性）。
-	secure := ""
-	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
-		secure = "; Secure"
-	}
-	w.Header().Set("Set-Cookie", fmt.Sprintf("%s=%s; Path=/; HttpOnly; SameSite=Lax; Expires=%s%s", cookieName, cookieValue, exp.UTC().Format(http.TimeFormat), secure))
+	// cookie 已在上方签发（exp 已登记进运行态会话），此处只写出响应头，
+	// 并释放等待室名额（challenge 用途 cookie 不占等待室容量）。
+	setPassCookieHeader(w, r, cookieValue, exp)
+	h.releasePassSession(ip, r.UserAgent())
 	humanStats.Passes.Add(1)
 	reportHumanEvent(h.RuleID, ip, r.Method, r.URL.RequestURI(), "pass")
 	_, _ = w.Write([]byte(`{"ok":true}`))

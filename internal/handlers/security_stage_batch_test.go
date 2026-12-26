@@ -182,26 +182,26 @@ func TestBatchBindSecurityPolicies_singleRenderAndShapes(t *testing.T) {
 		}
 	}
 
-	// When：超 10 条策略 → 400（2026-11-18 上限 8→10）；恰好 10 条 → 200；策略不存在 → 400
-	if _, err := db.DB.Exec(`INSERT INTO security_policies (id,name,mode,enabled) VALUES (3,'bp-3','off',1),(4,'bp-4','off',1),(5,'bp-5','off',1),(6,'bp-6','off',1),(7,'bp-7','off',1),(8,'bp-8','off',1),(9,'bp-9','off',1),(10,'bp-10','off',1),(11,'bp-11','off',1)`); err != nil {
-		t.Fatalf("seed policies 3-11: %v", err)
+	// When：超 16 条策略 → 400（场景防护批次 A 上限 10→16）；恰好 16 条 → 200；策略不存在 → 400
+	if _, err := db.DB.Exec(`INSERT INTO security_policies (id,name,mode,enabled) VALUES (3,'bp-3','off',1),(4,'bp-4','off',1),(5,'bp-5','off',1),(6,'bp-6','off',1),(7,'bp-7','off',1),(8,'bp-8','off',1),(9,'bp-9','off',1),(10,'bp-10','off',1),(11,'bp-11','off',1),(12,'bp-12','off',1),(13,'bp-13','off',1),(14,'bp-14','off',1),(15,'bp-15','off',1),(16,'bp-16','off',1),(17,'bp-17','off',1)`); err != nil {
+		t.Fatalf("seed policies 3-17: %v", err)
 	}
 	if response := postStageJSON(t, router, "/security/policies/batch-bind",
-		`{"rule_ids":["lb_b1"],"policy_ids":[1,2,3,4,5,6,7,8,9,10,11],"mode":"merge"}`); response.Code != http.StatusBadRequest {
-		t.Fatalf("over-11 status=%d, want 400", response.Code)
+		`{"rule_ids":["lb_b1"],"policy_ids":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17],"mode":"merge"}`); response.Code != http.StatusBadRequest {
+		t.Fatalf("over-17 status=%d, want 400", response.Code)
 	}
 	response = postStageJSON(t, router, "/security/policies/batch-bind",
-		`{"rule_ids":["lb_b3"],"policy_ids":[1,2,3,4,5,6,7,8,9,10],"mode":"replace"}`)
+		`{"rule_ids":["lb_b3"],"policy_ids":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],"mode":"replace"}`)
 	if response.Code != http.StatusOK {
-		t.Fatalf("exactly-10 status=%d body=%s, want 200", response.Code, response.Body.String())
+		t.Fatalf("exactly-16 status=%d body=%s, want 200", response.Code, response.Body.String())
 	}
 	bound, _ = batchResult(t, response)
 	if bound != 1 {
-		t.Fatalf("exactly-10 bound=%d, want 1", bound)
+		t.Fatalf("exactly-16 bound=%d, want 1", bound)
 	}
 	var b3Count int
-	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings WHERE rule_caddy_id='lb_b3'`).Scan(&b3Count); err != nil || b3Count != 10 {
-		t.Fatalf("exactly-10 binding count=%d (err=%v), want 10", b3Count, err)
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings WHERE rule_caddy_id='lb_b3'`).Scan(&b3Count); err != nil || b3Count != 16 {
+		t.Fatalf("exactly-16 binding count=%d (err=%v), want 16", b3Count, err)
 	}
 	if response := postStageJSON(t, router, "/security/policies/batch-bind",
 		`{"rule_ids":["lb_b1"],"policy_ids":[999],"mode":"merge"}`); response.Code != http.StatusBadRequest {
@@ -240,52 +240,52 @@ func TestBatchBindSecurityPolicies_mergeCapBoundary(t *testing.T) {
 	handler, _ := newStageBatchTestHandlers(t)
 	seedStageBatchRules(t)
 	router := stageBatchRouter(handler)
-	for i := 3; i <= 10; i++ {
+	for i := 3; i <= 16; i++ {
 		if _, err := db.DB.Exec(`INSERT INTO security_policies (id,name,mode,enabled) VALUES (?,?,?,1)`, i, fmt.Sprintf("cap-%d", i), "off"); err != nil {
 			t.Fatalf("seed policy %d: %v", i, err)
 		}
 	}
-	if _, err := db.DB.Exec(`INSERT INTO security_policy_bindings (rule_caddy_id,policy_id) SELECT 'lb_b1', id FROM security_policies WHERE id<=8`); err != nil {
-		t.Fatalf("seed 8 bindings: %v", err)
+	if _, err := db.DB.Exec(`INSERT INTO security_policy_bindings (rule_caddy_id,policy_id) SELECT 'lb_b1', id FROM security_policies WHERE id<=14`); err != nil {
+		t.Fatalf("seed 14 bindings: %v", err)
 	}
 
-	// When merge 至恰好 10 条
+	// When merge 至恰好 16 条
 	response := postStageJSON(t, router, "/security/policies/batch-bind",
-		`{"rule_ids":["lb_b1"],"policy_ids":[9,10],"mode":"merge"}`)
+		`{"rule_ids":["lb_b1"],"policy_ids":[15,16],"mode":"merge"}`)
 
-	// Then bound=1、绑定共 10 条
+	// Then bound=1、绑定共 16 条
 	if response.Code != http.StatusOK {
-		t.Fatalf("merge-to-10 status=%d body=%s, want 200", response.Code, response.Body.String())
+		t.Fatalf("merge-to-16 status=%d body=%s, want 200", response.Code, response.Body.String())
 	}
 	bound, skipped := batchResult(t, response)
 	if bound != 1 || len(skipped) != 0 {
-		t.Fatalf("merge-to-10 bound=%d skipped=%v, want bound=1 skipped=0", bound, skipped)
+		t.Fatalf("merge-to-16 bound=%d skipped=%v, want bound=1 skipped=0", bound, skipped)
 	}
 	var count int
-	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings WHERE rule_caddy_id='lb_b1'`).Scan(&count); err != nil || count != 10 {
-		t.Fatalf("merge-to-10 binding count=%d (err=%v), want 10", count, err)
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings WHERE rule_caddy_id='lb_b1'`).Scan(&count); err != nil || count != 16 {
+		t.Fatalf("merge-to-16 binding count=%d (err=%v), want 16", count, err)
 	}
 
-	// When 再 merge 1 条未绑定新策略 → 11 条唯一 → 规则级 skipped
-	if _, err := db.DB.Exec(`INSERT INTO security_policies (id,name,mode,enabled) VALUES (11,'cap-new','off',1)`); err != nil {
-		t.Fatalf("seed policy 11: %v", err)
+	// When 再 merge 1 条未绑定新策略 → 17 条唯一 → 规则级 skipped
+	if _, err := db.DB.Exec(`INSERT INTO security_policies (id,name,mode,enabled) VALUES (17,'cap-new','off',1)`); err != nil {
+		t.Fatalf("seed policy 17: %v", err)
 	}
 	response = postStageJSON(t, router, "/security/policies/batch-bind",
-		`{"rule_ids":["lb_b1"],"policy_ids":[11],"mode":"merge"}`)
+		`{"rule_ids":["lb_b1"],"policy_ids":[17],"mode":"merge"}`)
 
-	// Then 200（整体受理）但 lb_b1 skipped 且原 10 条绑定保留
+	// Then 200（整体受理）但 lb_b1 skipped 且原 16 条绑定保留
 	if response.Code != http.StatusOK {
-		t.Fatalf("merge-to-11 status=%d body=%s, want 200 (rule-level skip)", response.Code, response.Body.String())
+		t.Fatalf("merge-to-17 status=%d body=%s, want 200 (rule-level skip)", response.Code, response.Body.String())
 	}
 	bound, skipped = batchResult(t, response)
 	if bound != 0 || len(skipped) != 1 || skipped[0]["rule_id"] != "lb_b1" {
-		t.Fatalf("merge-to-11 bound=%d skipped=%v, want bound=0 skipped=[lb_b1]", bound, skipped)
+		t.Fatalf("merge-to-17 bound=%d skipped=%v, want bound=0 skipped=[lb_b1]", bound, skipped)
 	}
-	if reason, _ := skipped[0]["reason"].(string); !strings.Contains(reason, "合并后超过 10 条策略上限") {
-		t.Fatalf("skip reason=%q, want containing 合并后超过 10 条策略上限", reason)
+	if reason, _ := skipped[0]["reason"].(string); !strings.Contains(reason, "合并后超过 16 条策略上限") {
+		t.Fatalf("skip reason=%q, want containing 合并后超过 16 条策略上限", reason)
 	}
-	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings WHERE rule_caddy_id='lb_b1'`).Scan(&count); err != nil || count != 10 {
-		t.Fatalf("skipped rule must keep 10 bindings, got %d (err=%v)", count, err)
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings WHERE rule_caddy_id='lb_b1'`).Scan(&count); err != nil || count != 16 {
+		t.Fatalf("skipped rule must keep 16 bindings, got %d (err=%v)", count, err)
 	}
 }
 

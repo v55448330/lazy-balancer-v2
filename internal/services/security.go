@@ -55,7 +55,8 @@ var securityPolicyRowColumns = `id, name, COALESCE(description,''), COALESCE(mod
 		COALESCE(block_response_mode,'auto'),
 		COALESCE(response_headers_x_content_type_options,'off'), COALESCE(response_headers_referrer_policy,'off'), COALESCE(response_headers_x_frame_options,'off'),
 		COALESCE(response_headers_hsts_enabled,0), COALESCE(response_headers_hsts_max_age,0), COALESCE(response_headers_hsts_include_subdomains,0),
-		COALESCE(response_headers_csp_mode,'off'), COALESCE(response_headers_csp_value,''), COALESCE(response_headers_csp_template,'custom'), COALESCE(response_headers_csp_config,'{}')`
+		COALESCE(response_headers_csp_mode,'off'), COALESCE(response_headers_csp_value,''), COALESCE(response_headers_csp_template,'custom'), COALESCE(response_headers_csp_config,'{}'),
+		COALESCE(cc_path_rules,'[]'), COALESCE(queue_config,'{}'), COALESCE(crs_direction,'both')`
 
 // securityPolicyRowScanner 策略行扫描目标：*sql.Row 与 *sql.Rows 同时满足
 // （单查与批量预载走同一段 Scan）。
@@ -70,6 +71,7 @@ func scanSecurityPolicyRow(scanner securityPolicyRowScanner) (*models.SecurityPo
 	var p models.SecurityPolicy
 	var ipWhitelist, ipBlacklist, crsRuleGroups, crsExcludedRules, customRules, geoipCountries, crawlerEnginesRaw string
 	var humanExemptPaths string
+	var ccPathRules, queueConfig string
 	if err := scanner.Scan(&p.ID, &p.Name, &p.Description, &p.Mode, &p.AnomalyThreshold,
 		&p.IPACLMode, &p.IPACLList, &p.IPACLEnabled,
 		&p.IPWhitelistEnabled, &ipWhitelist, &ipBlacklist,
@@ -85,9 +87,12 @@ func scanSecurityPolicyRow(scanner securityPolicyRowScanner) (*models.SecurityPo
 		&p.BlockResponseMode,
 		&p.ResponseHeadersXContentTypeOptions, &p.ResponseHeadersReferrerPolicy, &p.ResponseHeadersXFrameOptions,
 		&p.ResponseHeadersHSTSEnabled, &p.ResponseHeadersHSTSMaxAge, &p.ResponseHeadersHSTSIncludeSubdomains,
-		&p.ResponseHeadersCSPMode, &p.ResponseHeadersCSPValue, &p.ResponseHeadersCSPTemplate, &p.ResponseHeadersCSPConfig); err != nil {
+		&p.ResponseHeadersCSPMode, &p.ResponseHeadersCSPValue, &p.ResponseHeadersCSPTemplate, &p.ResponseHeadersCSPConfig,
+		&ccPathRules, &queueConfig, &p.CRSDirection); err != nil {
 		return nil, err
 	}
+	p.CCPathRules = json.RawMessage(ccPathRules)
+	p.QueueConfig = json.RawMessage(queueConfig)
 	p.IPWhitelist = json.RawMessage(ipWhitelist)
 	p.IPBlacklist = json.RawMessage(ipBlacklist)
 	p.CRSRuleGroups = json.RawMessage(crsRuleGroups)
@@ -780,6 +785,30 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 			return "", fmt.Errorf("策略 %q 异常阈值无效（anomaly_threshold=%d <=0）：该列为类型①值型列（写侧枚举 1/3/5/10/15/20+启动回填报证），疑似带外直写或旧备份绕过导入门", p.Name, p.AnomalyThreshold)
 		}
 		sb.WriteString(fmt.Sprintf("SecAction \"id:900,phase:1,nolog,pass,setvar:tx.inbound_anomaly_score_threshold=%d\"\n", p.AnomalyThreshold))
+		// 基础设施组强制包含（去重）：901 提供偏执级默认值与评分初始化——
+		// 缺失时偏执级守卫把未初始化变量按 0 处理、整段 skipAfter，策略空转
+		// 且 980099 每事务打 ERROR；949/959 是评分阈值拦截的唯一执行者——缺失
+		// 时拦截模式静默退化为仅记录。两者均属静默失效，不开放用户配置
+		//（写入层剥离 + 交互层隐藏，此处为最终兜底）。去重判定覆盖两位组号与
+		// 6 位 ID 的父文件，避免重复注册同规则 ID 触发 coraza 编译失败。
+		// 序：901 必须先于被选组注册（phase:1 默认值），949/959 必须在检测
+		// 规则之后（插入序=执行序）。
+		// 存在性门（CRS 更新风险排查）：coraza 对缺失的精确路径 Include 是致命
+		// 错误（seclang parser.go ReadFile → 配置加载失败、全站停摆）——CRS 更新
+		// 若移除/改名基础设施文件，跳过+告警也不允许拖垮配置加载（glob 形态
+		// 空匹配本就仅 warn，无需门）。
+		// 场景防护批次 A：选择为空的 response 方向也强制 901（响应全集不携带
+		// 请求方向的 901，phase:1 默认值必须先行）。
+		emitInfraInclude := func(name string) {
+			full := filepath.Join(crsDirectivesDir, "rules", name)
+			if _, err := os.Stat(full); err == nil {
+				sb.WriteString("Include /app/waf/crs/rules/" + name + "\n")
+			} else {
+				if msg := fmt.Sprintf("CRS 基础设施规则文件缺失，跳过强制 Include（%s，策略 %q）", name, p.Name); auditFailureShouldLog(msg) {
+					Logf("warn", "%s", msg)
+				}
+			}
+		}
 		if len(groups) == 0 {
 			// 树交换探针二次采样（发射点）：生成入口的采样之后还要付库探测、
 			// 索引惰性构建与逐（规则×策略）渲染（百毫秒级以上），窗口可能在此
@@ -789,34 +818,26 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 			if crsTreeSwapInFlightNow() {
 				return "", errCRSTreeSwapInFlight
 			}
-			if p.WAFCheckResponse {
-				sb.WriteString("Include /app/waf/crs/rules/*.conf\n")
-			} else {
+			// 场景防护批次 A：规则组选择为空时 crs_direction 决定加载方向——
+			// both 维持现状（响应检查开=全部、关=请求全集）；request 恒请求方向
+			//（响应检查开也不加载响应组，该组合写侧已拒绝，此处兜底）；
+			// response 恒响应方向全集 + 基础组 901/959（959 由 RESPONSE-*.conf
+			// glob 携带，单独强制 Include 会重复注册规则 ID 致编译失败），
+			// 不加载请求方向业务组。选择非空时方向不参与（下方 else 分支）。
+			switch models.CRSDirectionOrDefault(p.CRSDirection) {
+			case models.CRSDirectionRequest:
 				sb.WriteString("Include /app/waf/crs/rules/REQUEST-*.conf\n")
-			}
-		} else {
-			// 基础设施组强制包含（去重）：901 提供偏执级默认值与评分初始化——
-			// 缺失时偏执级守卫把未初始化变量按 0 处理、整段 skipAfter，策略空转
-			// 且 980099 每事务打 ERROR；949/959 是评分阈值拦截的唯一执行者——缺失
-			// 时拦截模式静默退化为仅记录。两者均属静默失效，不开放用户配置
-			//（写入层剥离 + 交互层隐藏，此处为最终兜底）。去重判定覆盖两位组号与
-			// 6 位 ID 的父文件，避免重复注册同规则 ID 触发 coraza 编译失败。
-			// 序：901 必须先于被选组注册（phase:1 默认值），949/959 必须在检测
-			// 规则之后（插入序=执行序）。
-			// 存在性门（CRS 更新风险排查）：coraza 对缺失的精确路径 Include 是致命
-			// 错误（seclang parser.go ReadFile → 配置加载失败、全站停摆）——CRS 更新
-			// 若移除/改名基础设施文件，跳过+告警也不允许拖垮配置加载（glob 形态
-			// 空匹配本就仅 warn，无需门）。
-			emitInfraInclude := func(name string) {
-				full := filepath.Join(crsDirectivesDir, "rules", name)
-				if _, err := os.Stat(full); err == nil {
-					sb.WriteString("Include /app/waf/crs/rules/" + name + "\n")
+			case models.CRSDirectionResponse:
+				emitInfraInclude("REQUEST-901-INITIALIZATION.conf")
+				sb.WriteString("Include /app/waf/crs/rules/RESPONSE-*.conf\n")
+			default:
+				if p.WAFCheckResponse {
+					sb.WriteString("Include /app/waf/crs/rules/*.conf\n")
 				} else {
-					if msg := fmt.Sprintf("CRS 基础设施规则文件缺失，跳过强制 Include（%s，策略 %q）", name, p.Name); auditFailureShouldLog(msg) {
-						Logf("warn", "%s", msg)
-					}
+					sb.WriteString("Include /app/waf/crs/rules/REQUEST-*.conf\n")
 				}
 			}
+		} else {
 			// infra 组号/规则 ID 已在上游 stripInfraCRSGroupCodes 剥离，故此处
 			// 无条件强制 Include（不再做「用户是否已选覆盖」判定——剥离后该判定
 			// 恒为空、属不可达的虚假防线）。序：901 先于被选组（phase:1 默认值），

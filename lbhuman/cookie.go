@@ -5,6 +5,9 @@
 //     force 模式 → 挑战页；挑战通过发签名 cookie。
 //   - admin.api.lb_human：GET /lb/human/stats 挑战/通过/失败计数端点
 //     （TrafficStatsAdmin 同模式：admin.api 模块随编译自动挂载）。
+//   - 等待室（queue_config）：站点维度容量准入——名额内签发通行 cookie，
+//     超额会话进有界 FIFO 排队并自动轮询 /__lb/human/queue；路径规则
+//     （cc_path_rules）按前缀+方法独立滑窗限速，动作复用 challenge/queue/reject。
 //
 // 设计约定（2026-11-12）：检测在自动封禁配置（global_config），
 // 策略只配模式/方式/有效期/豁免；挑战页并入拦截页模块（M2 滑块）。
@@ -75,15 +78,25 @@ func uaHash(ua string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// signCookie 签名 cookie：base64url(exp|nonce) + "." + HMAC-SHA256(secret,
-// ip|uaHash|exp|nonce)。IP/UA 绑定，exp 固定到期（校验不重签、不续期）。
-// nonce 只作签名熵（同参数两次签发不同值）——verifyCookie 不做 nonce 重放
-// 检查，cookie 在 exp 前可重复使用（bearer 常态，非一次性凭证）。
-func signCookie(secret []byte, ip, ua string, ttl time.Duration) (value string, expiresAt time.Time) {
+// 通行 cookie 用途位（签名覆盖，用途一经签发不可更改）：
+//   - challenge：人机验证通过——跳过 CC/路径规则/等待室；
+//   - room：等待室准入——只跳过等待室准入门，CC/路径规则照常判定
+//     （等待室准入不得架空检测层）。
+const (
+	cookiePurposeChallenge = "challenge"
+	cookiePurposeRoom      = "room"
+)
+
+// signCookie 签名通行 cookie：base64url(exp|purpose|nonce) + "." +
+// HMAC-SHA256(secret, ip|uaHash|payload)。IP/UA 绑定，exp 固定到期（校验不
+// 重签、不续期）。nonce 只作签名熵（同参数两次签发不同值）——
+// verifyCookiePurpose 不做 nonce 重放检查，cookie 在 exp 前可重复使用
+// （bearer 常态，非一次性凭证）。
+func signCookie(secret []byte, ip, ua string, ttl time.Duration, purpose string) (value string, expiresAt time.Time) {
 	expiresAt = timeNow().Add(ttl)
 	nonce := make([]byte, 8)
 	_, _ = rand.Read(nonce)
-	payload := fmt.Sprintf("%d|%s", expiresAt.Unix(), hex.EncodeToString(nonce))
+	payload := fmt.Sprintf("%d|%s|%s", expiresAt.Unix(), purpose, hex.EncodeToString(nonce))
 	mac := cookieMAC(secret, ip, ua, payload)
 	return base64.RawURLEncoding.EncodeToString([]byte(payload)) + "." + hex.EncodeToString(mac), expiresAt
 }
@@ -94,30 +107,57 @@ func cookieMAC(secret []byte, ip, ua, payload string) []byte {
 	return h.Sum(nil)
 }
 
-// verifyCookie 校验：签名一致+未过期+IP/UA 绑定匹配。
-func verifyCookie(secret []byte, cookieValue, ip, ua string, now time.Time) bool {
+// setPassCookieHeader 写通行 cookie 响应头（挑战验证通过/等待室准入共用）。
+// 代理 TLS 终止场景 r.TLS=nil：XFP=https 只增 Secure 不减（伪造方向无害——
+// 最坏让 cookie 仅在 HTTPS 发送，不削弱任何安全属性）。
+func setPassCookieHeader(w http.ResponseWriter, r *http.Request, value string, exp time.Time) {
+	secure := ""
+	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+		secure = "; Secure"
+	}
+	w.Header().Set("Set-Cookie", fmt.Sprintf("%s=%s; Path=/; HttpOnly; SameSite=Lax; Expires=%s%s", cookieName, value, exp.UTC().Format(http.TimeFormat), secure))
+}
+
+// verifyCookiePurpose 校验并返回用途：签名一致+未过期+IP/UA 绑定匹配。
+// payload 形态 exp|purpose|nonce；legacy 两段形态（exp|nonce，无用途位）按
+// challenge——既有通行 cookie 在升级窗口内不失效；非法用途值拒绝。
+func verifyCookiePurpose(secret []byte, cookieValue, ip, ua string, now time.Time) (string, bool) {
 	parts := strings.SplitN(cookieValue, ".", 2)
 	if len(parts) != 2 {
-		return false
+		return "", false
 	}
 	payloadRaw, err := base64.RawURLEncoding.DecodeString(parts[0])
 	if err != nil {
-		return false
+		return "", false
 	}
 	mac, err := hex.DecodeString(parts[1])
 	if err != nil {
-		return false
+		return "", false
 	}
 	payload := string(payloadRaw)
 	expected := cookieMAC(secret, ip, ua, payload)
 	if !hmac.Equal(mac, expected) {
-		return false
+		return "", false
+	}
+	fields := strings.Split(payload, "|")
+	if len(fields) < 2 {
+		return "", false
 	}
 	var exp int64
-	if _, err := fmt.Sscanf(payload, "%d|", &exp); err != nil {
-		return false
+	if _, err := fmt.Sscanf(fields[0], "%d", &exp); err != nil {
+		return "", false
 	}
-	return now.Unix() <= exp
+	if now.Unix() > exp {
+		return "", false
+	}
+	purpose := cookiePurposeChallenge
+	if len(fields) >= 3 {
+		purpose = fields[1]
+		if purpose != cookiePurposeChallenge && purpose != cookiePurposeRoom {
+			return "", false
+		}
+	}
+	return purpose, true
 }
 
 // —— 挑战 token 管理（PoW 挑战：token 一次性+TTL，nonce 防重放）——

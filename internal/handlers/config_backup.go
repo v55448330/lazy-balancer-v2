@@ -602,6 +602,8 @@ var backupTableNullDefaults = map[string]map[string]any{
 		"cc_detect_enabled":  int64(0), "cc_rps_limit": int64(db.DefaultCCRPSLimit), "cc_rps_window": int64(db.DefaultCCRPSWindow),
 		"cc_4xx_ratio": int64(db.DefaultCC4xxRatio), "cc_min_requests": int64(db.DefaultCCMinRequests), "cc_4xx_count": int64(db.DefaultCC4xxCount), "cc_session_anomaly": int64(0), "cc_session_ua_threshold": int64(db.DefaultCCSessionUAThreshold),
 		"cc_trigger_action": "challenge", "cc_queue_wait_sec": int64(0),
+		// 场景防护三列（批次 A）：NULL 行按列默认归一（与集群 dump 侧 COALESCE 同值）。
+		"cc_path_rules": "[]", "queue_config": "{}", "crs_direction": "both",
 		"response_headers_x_content_type_options": models.SecurityHeadersOff, "response_headers_referrer_policy": models.SecurityHeadersOff,
 		"response_headers_x_frame_options": models.SecurityHeadersOff, "response_headers_hsts_enabled": int64(0),
 		"response_headers_hsts_max_age": int64(0), "response_headers_hsts_include_subdomains": int64(0),
@@ -3776,6 +3778,44 @@ func validateV2BackupSecurityPoliciesWithQuerier(ctx context.Context, tables map
 			} else {
 				policy["cc_session_ua_threshold"] = int64(ccIntOrDefault(int(n), db.DefaultCCSessionUAThreshold))
 			}
+		}
+		// 场景防护三列导入门（导入不宽于保存侧）：复用写侧 validateAndNormalize*
+		// 单源，形状越界/枚举外硬拒（与 crs_rule_groups 同格）；crs_direction 的
+		// request 与 waf_check_response 组合按行内终态硬拒。缺失键由上方
+		// NULL→默认通道承担（'[]' / '{}' / 'both'）。
+		if raw, exists := policy["cc_path_rules"]; exists && raw != nil {
+			text, ok := raw.(string)
+			if !ok {
+				return fmt.Errorf("安全策略 #%d（%s）：cc_path_rules 需为字符串（JSON 数组文本），实际类型 %T", index+1, name, raw)
+			}
+			if err := validateAndNormalizeCCPathRules(&text); err != nil {
+				return fmt.Errorf("安全策略 #%d（%s）：cc_path_rules：%s", index+1, name, err.Error())
+			}
+			policy["cc_path_rules"] = text
+		}
+		if raw, exists := policy["queue_config"]; exists && raw != nil {
+			text, ok := raw.(string)
+			if !ok {
+				return fmt.Errorf("安全策略 #%d（%s）：queue_config 需为字符串（JSON 对象文本），实际类型 %T", index+1, name, raw)
+			}
+			if err := validateAndNormalizeQueueConfig(&text); err != nil {
+				return fmt.Errorf("安全策略 #%d（%s）：queue_config：%s", index+1, name, err.Error())
+			}
+			policy["queue_config"] = text
+		}
+		if raw, exists := policy["crs_direction"]; exists && raw != nil {
+			text, ok := raw.(string)
+			if !ok {
+				return fmt.Errorf("安全策略 #%d（%s）：crs_direction 需为字符串，实际类型 %T", index+1, name, raw)
+			}
+			wafResponse := false
+			if v, ok := policy["waf_check_response"].(bool); ok {
+				wafResponse = v
+			}
+			if err := validateAndNormalizeCRSDirection(&text, wafResponse); err != nil {
+				return fmt.Errorf("安全策略 #%d（%s）：crs_direction：%s", index+1, name, err.Error())
+			}
+			policy["crs_direction"] = text
 		}
 		mode := backupString(policy["mode"])
 		if mode == "" {

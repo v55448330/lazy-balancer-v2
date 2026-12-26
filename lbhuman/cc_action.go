@@ -45,9 +45,9 @@ func (h *HumanHandler) rejectRetryAfter() int {
 func (h *HumanHandler) serveCCTriggerAction(w http.ResponseWriter, r *http.Request, ip string) {
 	switch h.CCTriggerAction {
 	case "queue":
-		h.serveQueueWait(w, r, ip)
+		h.serveQueueWait(w, r, ip, h.queueWaitSec())
 	case "reject":
-		h.serveRateReject(w, r, ip)
+		h.serveRateReject(w, r, ip, h.rejectRetryAfter())
 	default: // challenge（含空串缺省）
 		h.serveChallengeForRequest(w, r, ip)
 	}
@@ -55,8 +55,9 @@ func (h *HumanHandler) serveCCTriggerAction(w http.ResponseWriter, r *http.Reque
 
 // serveQueueWait 排队等待页：浏览器拿 200+HTML（倒计时自动重试），
 // API/XHR 或非幂等请求拿 JSON 429+Retry-After（机器客户端按标准头重试）。
-func (h *HumanHandler) serveQueueWait(w http.ResponseWriter, r *http.Request, ip string) {
-	wait := h.queueWaitSec()
+// waitSec=等待秒数（CC 动作取 queueWaitSec()，路径规则取规则窗口）。
+func (h *HumanHandler) serveQueueWait(w http.ResponseWriter, r *http.Request, ip string, waitSec int) {
+	wait := waitSec
 	if !isIdempotentMethod(r.Method) || wantsJSONRequest(r) {
 		h.serveRateJSON(w, r, ip, wait, "queue")
 		return
@@ -76,11 +77,12 @@ func (h *HumanHandler) serveQueueWait(w http.ResponseWriter, r *http.Request, ip
 	_, _ = io.WriteString(w, fmt.Sprintf(queueWaitPage, widget))
 }
 
-// serveRateReject 限流拒绝：429+Retry-After（恒取 CC 窗口，见 rejectRetryAfter）。
+// serveRateReject 限流拒绝：429+Retry-After（CC 动作恒取 CC 窗口，见
+// rejectRetryAfter；路径规则/等待室取各自基准）。
 // 浏览器文档导航拿内置拒绝页（策略拦截页由渲染链承载；插件侧回退内置页），
 // API 拿 JSON。
-func (h *HumanHandler) serveRateReject(w http.ResponseWriter, r *http.Request, ip string) {
-	wait := h.rejectRetryAfter()
+func (h *HumanHandler) serveRateReject(w http.ResponseWriter, r *http.Request, ip string, waitSec int) {
+	wait := waitSec
 	if !isIdempotentMethod(r.Method) || wantsJSONRequest(r) {
 		h.serveRateJSON(w, r, ip, wait, "reject")
 		return

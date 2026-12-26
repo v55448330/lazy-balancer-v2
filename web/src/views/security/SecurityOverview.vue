@@ -591,7 +591,7 @@ const attackChartOption = computed<EChartsOption>(() => pieChartBase(
 
 // 人机验证统计（lb_human admin 端点；端点缺失=旧二进制，全零不报错）。
 // cc_triggers/三丢失计数为对账面（human_stats.go 透传）：旧响应缺省按零防御。
-const humanStats = ref({ challenges: 0, passes: 0, fails: 0, cc_triggers: { rps_spike: 0, '4xx_ratio': 0, '4xx_count': 0, session_anomaly: 0 }, events_dropped: 0, events_deliver_failed: 0, events_shutdown_lost: 0 })
+const humanStats = ref({ challenges: 0, passes: 0, fails: 0, cc_triggers: { rps_spike: 0, '4xx_ratio': 0, '4xx_count': 0, session_anomaly: 0 }, queue_waiting: 0, queue_admitted_total: 0, queue_rejected_total: 0, events_dropped: 0, events_deliver_failed: 0, events_shutdown_lost: 0 })
 
 // 实时挑战运行态（CC 卡入口）：数据源为 lbhuman 内存会话注册表，
 // active=仍在 TTL 内等待验证；recent=最近通过/失败/过期。不是事件日志回放。
@@ -719,7 +719,7 @@ const ccPct = (n: number): number => {
 const humanEventsLost = computed(() => humanStats.value.events_dropped + humanStats.value.events_deliver_failed + humanStats.value.events_shutdown_lost)
 const fetchHumanStats = async (): Promise<void> => {
   try {
-    const res = await request.get<APIResponse<{ challenges: number; passes: number; fails: number; cc_triggers: { rps_spike: number; '4xx_ratio': number; session_anomaly: number }; events_dropped: number; events_deliver_failed: number; events_shutdown_lost: number }>>('/security/human/stats', { silent: true })
+    const res = await request.get<APIResponse<{ challenges: number; passes: number; fails: number; cc_triggers: { rps_spike: number; '4xx_ratio': number; session_anomaly: number; [trigger: string]: number }; queue_waiting: number; queue_admitted_total: number; queue_rejected_total: number; events_dropped: number; events_deliver_failed: number; events_shutdown_lost: number }>>('/security/human/stats', { silent: true })
     if (res.data) humanStats.value = { ...humanStats.value, ...res.data, cc_triggers: { ...humanStats.value.cc_triggers, ...res.data.cc_triggers } }
   } catch { /* 静默：总览卡不阻塞 */ }
 }

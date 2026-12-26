@@ -1118,7 +1118,10 @@ func createTables() error {
 	response_headers_csp_mode TEXT NOT NULL DEFAULT 'off',
 	response_headers_csp_value TEXT NOT NULL DEFAULT '',
 	response_headers_csp_template TEXT NOT NULL DEFAULT 'custom',
-	response_headers_csp_config TEXT NOT NULL DEFAULT '{}'
+	response_headers_csp_config TEXT NOT NULL DEFAULT '{}',
+	cc_path_rules TEXT NOT NULL DEFAULT '[]',
+	queue_config TEXT NOT NULL DEFAULT '{}',
+	crs_direction TEXT NOT NULL DEFAULT 'both'
 	);
 	CREATE TABLE IF NOT EXISTS security_policy_bindings (
 		rule_caddy_id TEXT NOT NULL,
@@ -1518,6 +1521,11 @@ var newColumnsRegistry = map[string]string{
 	// + 排队等待秒数（0=自动取 CC 窗口；域 [0,300] 写侧钳位）。
 	"security_policies.cc_trigger_action": "TEXT NOT NULL DEFAULT 'challenge'",
 	"security_policies.cc_queue_wait_sec": "INTEGER NOT NULL DEFAULT 0",
+	// 场景防护三列（批次 A）：CC 路径规则 / 等待室配置（阶段 2 CC 防护族）与
+	// CRS 渲染方向（阶段 3 CRS 族）；读侧 COALESCE 与发射默认同值。
+	"security_policies.cc_path_rules": "TEXT NOT NULL DEFAULT '[]'",
+	"security_policies.queue_config":  "TEXT NOT NULL DEFAULT '{}'",
+	"security_policies.crs_direction": "TEXT NOT NULL DEFAULT 'both'",
 	// 默认策略身份列（2026-11-21）：1=面板「默认策略」
 	// 创建/重建的行。apply/catalog/reset 按「名 + 本列」匹配——用户自建同名
 	// 策略不再被复用/删除/冒充 exists；reset 只删本列=1 行。存量行由
@@ -5241,6 +5249,20 @@ func migrateSecurityPoliciesNullable() error {
 		if hasCol("cc_min_requests") {
 			ccMinReqSel = fmt.Sprintf("COALESCE(cc_min_requests,%d)", DefaultCCMinRequests)
 		}
+		// 场景防护三列同属补列通道：直接调本迁移的 legacy 库可能尚未补列，
+		// SELECT 侧按列存在性取列值或 fresh DDL 默认（与上方 CC/默认策略列同法）。
+		ccPathRulesSel := "'[]'"
+		if hasCol("cc_path_rules") {
+			ccPathRulesSel = "COALESCE(cc_path_rules,'[]')"
+		}
+		queueConfigSel := "'{}'"
+		if hasCol("queue_config") {
+			queueConfigSel = "COALESCE(queue_config,'{}')"
+		}
+		crsDirectionSel := "'both'"
+		if hasCol("crs_direction") {
+			crsDirectionSel = "COALESCE(crs_direction,'both')"
+		}
 		cc4xxCountSel := fmt.Sprintf("%d", DefaultCC4xxCount)
 		if hasCol("cc_4xx_count") {
 			cc4xxCountSel = fmt.Sprintf("COALESCE(cc_4xx_count,%d)", DefaultCC4xxCount)
@@ -5327,7 +5349,10 @@ func migrateSecurityPoliciesNullable() error {
 			response_headers_csp_mode TEXT NOT NULL DEFAULT 'off',
 			response_headers_csp_value TEXT NOT NULL DEFAULT '',
 			response_headers_csp_template TEXT NOT NULL DEFAULT 'custom',
-			response_headers_csp_config TEXT NOT NULL DEFAULT '{}'
+			response_headers_csp_config TEXT NOT NULL DEFAULT '{}',
+			cc_path_rules TEXT NOT NULL DEFAULT '[]',
+			queue_config TEXT NOT NULL DEFAULT '{}',
+			crs_direction TEXT NOT NULL DEFAULT 'both'
 		);
 		INSERT INTO security_policies_new (id,name,description,mode,anomaly_threshold,ip_acl_mode,ip_acl_list,ip_acl_enabled,
 			ip_whitelist,ip_blacklist,crs_rule_groups,crs_excluded_rules,
@@ -5337,21 +5362,23 @@ func migrateSecurityPoliciesNullable() error {
 			cc_detect_enabled,cc_rps_limit,cc_rps_window,cc_4xx_ratio,cc_min_requests,cc_4xx_count,cc_session_anomaly,cc_session_ua_threshold,cc_trigger_action,cc_queue_wait_sec,is_default_policy,
 			response_headers_x_content_type_options,response_headers_referrer_policy,response_headers_x_frame_options,
 			response_headers_hsts_enabled,response_headers_hsts_max_age,response_headers_hsts_include_subdomains,
-			response_headers_csp_mode,response_headers_csp_value,response_headers_csp_template,response_headers_csp_config)
+			response_headers_csp_mode,response_headers_csp_value,response_headers_csp_template,response_headers_csp_config,
+			cc_path_rules,queue_config,crs_direction)
 		SELECT id,name,description,mode,anomaly_threshold,ip_acl_mode,ip_acl_list,ip_acl_enabled,
 			ip_whitelist,ip_blacklist,crs_rule_groups,crs_excluded_rules,
 			custom_rules,block_page_id,block_status_code,COALESCE(block_response_mode,'auto'),%s,enabled,updated_by,created_at,updated_at,COALESCE(ip_whitelist_enabled,1),geoip_countries,geoip_mode,waf_check_response,
 			COALESCE(log_request_body,0),COALESCE(ip_acl_list_refs,'[]'),COALESCE(ip_whitelist_refs,'[]'),policy_type,COALESCE(trust_detection,0),COALESCE(geoip_crawler_exempt,0),COALESCE(geoip_crawler_engines,'[]'),
 			COALESCE(human_verify_mode,'off'),COALESCE(human_verify_type,'%s'),COALESCE(human_verify_ttl,%d),COALESCE(human_exempt_paths,'[]'),
 			COALESCE(cc_detect_enabled,0),COALESCE(cc_rps_limit,%d),COALESCE(cc_rps_window,%d),COALESCE(cc_4xx_ratio,%d),%s,%s,COALESCE(cc_session_anomaly,0),COALESCE(cc_session_ua_threshold,%d),%s,%s,%s,
-			%s
+			%s,%s,%s,%s
 		FROM security_policies;
 		DROP TABLE security_policies;
 		ALTER TABLE security_policies_new RENAME TO security_policies;`, DefaultAnomalyThreshold,
 			DefaultHumanVerifyType, DefaultHumanVerifyTTL, DefaultCCRPSLimit, DefaultCCRPSWindow, DefaultCC4xxRatio, DefaultCCMinRequests, DefaultCC4xxCount, DefaultCCSessionUAThreshold,
 			rulePackRefsSel, DefaultHumanVerifyType, DefaultHumanVerifyTTL, DefaultCCRPSLimit, DefaultCCRPSWindow, DefaultCC4xxRatio,
 			ccMinReqSel, cc4xxCountSel, DefaultCCSessionUAThreshold,
-			ccActionSel, ccWaitSel, defaultPolicySel, strings.Join(responseHeaderSels, ","))); err != nil {
+			ccActionSel, ccWaitSel, defaultPolicySel, strings.Join(responseHeaderSels, ","),
+			ccPathRulesSel, queueConfigSel, crsDirectionSel)); err != nil {
 			return fmt.Errorf("rebuild security_policies table: %w", err)
 		}
 		return nil

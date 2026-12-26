@@ -1468,7 +1468,7 @@ func applySecurityTables(ctx context.Context, tx *sql.Tx, snapshot models.Cluste
 			}
 			policyJSON[column] = text
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO security_policies (id,name,description,mode,anomaly_threshold,ip_acl_mode,ip_acl_list,ip_acl_enabled,ip_whitelist,ip_whitelist_enabled,ip_blacklist,crs_rule_groups,crs_excluded_rules,custom_rules,block_page_id,block_status_code,enabled,updated_by,created_at,updated_at,geoip_countries,geoip_mode,geoip_crawler_exempt,geoip_crawler_engines,waf_check_response,log_request_body,ip_acl_list_refs,ip_whitelist_refs,policy_type,trust_detection,human_verify_mode,human_verify_type,human_verify_ttl,human_exempt_paths,cc_detect_enabled,cc_rps_limit,cc_rps_window,cc_4xx_ratio,cc_min_requests,cc_4xx_count,cc_session_anomaly,cc_session_ua_threshold,cc_trigger_action,cc_queue_wait_sec,block_response_mode,is_default_policy,rule_pack_refs,response_headers_x_content_type_options,response_headers_referrer_policy,response_headers_x_frame_options,response_headers_hsts_enabled,response_headers_hsts_max_age,response_headers_hsts_include_subdomains,response_headers_csp_mode,response_headers_csp_value,response_headers_csp_template,response_headers_csp_config) VALUES (`+strings.TrimSuffix(strings.Repeat("?,", 57), ",")+`)`,
+		if _, err := tx.ExecContext(ctx, `INSERT INTO security_policies (id,name,description,mode,anomaly_threshold,ip_acl_mode,ip_acl_list,ip_acl_enabled,ip_whitelist,ip_whitelist_enabled,ip_blacklist,crs_rule_groups,crs_excluded_rules,custom_rules,block_page_id,block_status_code,enabled,updated_by,created_at,updated_at,geoip_countries,geoip_mode,geoip_crawler_exempt,geoip_crawler_engines,waf_check_response,log_request_body,ip_acl_list_refs,ip_whitelist_refs,policy_type,trust_detection,human_verify_mode,human_verify_type,human_verify_ttl,human_exempt_paths,cc_detect_enabled,cc_rps_limit,cc_rps_window,cc_4xx_ratio,cc_min_requests,cc_4xx_count,cc_session_anomaly,cc_session_ua_threshold,cc_trigger_action,cc_queue_wait_sec,block_response_mode,is_default_policy,rule_pack_refs,response_headers_x_content_type_options,response_headers_referrer_policy,response_headers_x_frame_options,response_headers_hsts_enabled,response_headers_hsts_max_age,response_headers_hsts_include_subdomains,response_headers_csp_mode,response_headers_csp_value,response_headers_csp_template,response_headers_csp_config,cc_path_rules,queue_config,crs_direction) VALUES (`+strings.TrimSuffix(strings.Repeat("?,", 60), ",")+`)`,
 			p["id"], p["name"], p["description"], p["mode"], p["anomaly_threshold"],
 			p["ip_acl_mode"], policyJSON["ip_acl_list"], p["ip_acl_enabled"],
 			policyJSON["ip_whitelist"], policyWhitelistEnabled(p), policyJSON["ip_blacklist"],
@@ -1478,7 +1478,8 @@ func applySecurityTables(ctx context.Context, tx *sql.Tx, snapshot models.Cluste
 			policyJSON["ip_acl_list_refs"], policyJSON["ip_whitelist_refs"], InferSnapshotPolicyType(p), snapshotTrustDetection(p),
 			p["human_verify_mode"], p["human_verify_type"], p["human_verify_ttl"], policyJSON["human_exempt_paths"],
 			p["cc_detect_enabled"], p["cc_rps_limit"], p["cc_rps_window"], p["cc_4xx_ratio"], p["cc_min_requests"], p["cc_4xx_count"], p["cc_session_anomaly"], p["cc_session_ua_threshold"], p["cc_trigger_action"], p["cc_queue_wait_sec"], p["block_response_mode"], policyIsDefault(p), policyJSON["rule_pack_refs"],
-			p["response_headers_x_content_type_options"], p["response_headers_referrer_policy"], p["response_headers_x_frame_options"], p["response_headers_hsts_enabled"], p["response_headers_hsts_max_age"], p["response_headers_hsts_include_subdomains"], p["response_headers_csp_mode"], p["response_headers_csp_value"], p["response_headers_csp_template"], p["response_headers_csp_config"]); err != nil {
+			p["response_headers_x_content_type_options"], p["response_headers_referrer_policy"], p["response_headers_x_frame_options"], p["response_headers_hsts_enabled"], p["response_headers_hsts_max_age"], p["response_headers_hsts_include_subdomains"], p["response_headers_csp_mode"], p["response_headers_csp_value"], p["response_headers_csp_template"], p["response_headers_csp_config"],
+			snapshotPolicySceneText(policyJSON, p, "cc_path_rules", "[]"), snapshotPolicySceneText(policyJSON, p, "queue_config", "{}"), snapshotPolicySceneText(policyJSON, p, "crs_direction", models.CRSDirectionBoth)); err != nil {
 			return fmt.Errorf("写入 security_policy: %w", err)
 		}
 	}
@@ -1678,6 +1679,8 @@ var snapshotPolicyJSONColumns = []string{
 	"ip_acl_list_refs",
 	"ip_whitelist_refs",
 	"rule_pack_refs",
+	"cc_path_rules",
+	"queue_config",
 }
 
 // snapshotBindingRank 读取快照绑定行的 rank（JSON 数值解码为 float64 /
@@ -1719,6 +1722,23 @@ func snapshotJSONText(column string, value interface{}) (interface{}, error) {
 		}
 		return string(encoded), nil
 	}
+}
+
+// snapshotPolicySceneText 场景防护三列的落库文本：优先取快照列通道里的文本值；
+// 旧主端快照不带该列或值为空时取列默认值——三列 NOT NULL，不得落 NULL。
+func snapshotPolicySceneText(columns, row map[string]interface{}, column, def string) string {
+	for _, source := range []map[string]interface{}{columns, row} {
+		value, ok := source[column]
+		if !ok || value == nil {
+			continue
+		}
+		if text, err := snapshotJSONText(column, value); err == nil {
+			if s, ok := text.(string); ok && s != "" {
+				return s
+			}
+		}
+	}
+	return def
 }
 
 func applySecurityCustomRules(ctx context.Context, tx *sql.Tx, rules []models.SecurityCustomRule) error {
@@ -1852,6 +1872,20 @@ func normalizeSnapshotPolicyRow(p map[string]interface{}) {
 	// 归一到同一值（否则两侧重建的节哈希长期不等）。
 	if p["rule_pack_refs"] == nil {
 		p["rule_pack_refs"] = "[]"
+	}
+	// 场景防护三列（新列）：旧主端快照缺键、nil 或空串都归一到列默认值，与新从端
+	// 落库后导出的默认值同指纹（混版本窗口不产生节哈希差）。
+	for col, def := range map[string]interface{}{
+		"cc_path_rules": "[]", "queue_config": "{}", "crs_direction": models.CRSDirectionBoth,
+	} {
+		switch v := p[col].(type) {
+		case nil:
+			p[col] = def
+		case string:
+			if v == "" {
+				p[col] = def
+			}
+		}
 	}
 	for col, def := range map[string]interface{}{
 		"cc_detect_enabled": int64(0), "cc_rps_limit": int64(db.DefaultCCRPSLimit), "cc_rps_window": int64(db.DefaultCCRPSWindow),

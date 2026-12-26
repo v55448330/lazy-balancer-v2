@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -917,7 +918,8 @@ var securityPolicySelectColumns = `id, name, COALESCE(description,''), COALESCE(
 	COALESCE(cc_session_anomaly,0), COALESCE(cc_session_ua_threshold,` + strconv.Itoa(db.DefaultCCSessionUAThreshold) + `), COALESCE(cc_trigger_action,'challenge'), COALESCE(cc_queue_wait_sec,0), COALESCE(block_response_mode,'auto'),
 	COALESCE(response_headers_x_content_type_options,'off'), COALESCE(response_headers_referrer_policy,'off'), COALESCE(response_headers_x_frame_options,'off'),
 	COALESCE(response_headers_hsts_enabled,0), COALESCE(response_headers_hsts_max_age,0), COALESCE(response_headers_hsts_include_subdomains,0),
-	COALESCE(response_headers_csp_mode,'off'), COALESCE(response_headers_csp_value,''), COALESCE(response_headers_csp_template,'custom'), COALESCE(response_headers_csp_config,'{}')`
+	COALESCE(response_headers_csp_mode,'off'), COALESCE(response_headers_csp_value,''), COALESCE(response_headers_csp_template,'custom'), COALESCE(response_headers_csp_config,'{}'),
+	COALESCE(cc_path_rules,'[]'), COALESCE(queue_config,'{}'), COALESCE(crs_direction,'both')`
 
 func (h *Handlers) ListSecurityPolicies(c *gin.Context) {
 	// 过滤条件按「主查询列名」与「绑定计数查询的限定列名」成对给出：绑定计数
@@ -1693,6 +1695,20 @@ func (h *Handlers) CreateSecurityPolicy(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.invalidCcTriggerAction"))
 		return
 	}
+	// 场景防护三列（批次 A）：形状校验并归一为紧凑 JSON（空串归列默认）；
+	// request 方向与响应检查互斥（写侧拒绝该组合）。
+	if err := validateAndNormalizeCCPathRules(&req.CCPathRules); err != nil {
+		c.JSON(http.StatusBadRequest, serviceErrResponse(http.StatusBadRequest, err))
+		return
+	}
+	if err := validateAndNormalizeQueueConfig(&req.QueueConfig); err != nil {
+		c.JSON(http.StatusBadRequest, serviceErrResponse(http.StatusBadRequest, err))
+		return
+	}
+	if err := validateAndNormalizeCRSDirection(&req.CRSDirection, req.WAFCheckResponse); err != nil {
+		c.JSON(http.StatusBadRequest, serviceErrResponse(http.StatusBadRequest, err))
+		return
+	}
 	// 配额限流已下线（2026-11-12 约定）：阶段 2 仅 CC 人机挑战；
 	// allow 模式 + 空生效名单：渲染端把空 allow 集照常并入交集，交集为空即
 	// 发射「@rx .* 恒拒」——空名单的运行时语义是**拒绝全部（fail-closed）**，
@@ -1791,6 +1807,7 @@ func (h *Handlers) CreateSecurityPolicy(c *gin.Context) {
 		ccAction: ccTriggerActionOrDefault(req.CCTriggerAction), ccQueueWait: ccQueueWaitOrDefault(req.CCQueueWaitSec),
 		blockResponseMode: normalizeBlockResponseMode(req.BlockResponseMode),
 		responseHeaders:   responseHeaders,
+		ccPathRules:       req.CCPathRules, queueConfig: req.QueueConfig, crsDirection: req.CRSDirection,
 	}
 	result, err := tx.ExecContext(caddyWriteCtx(c), securityPolicyInsertSQL(), values.args()...)
 	if err != nil {
@@ -1821,6 +1838,7 @@ var securityPolicyInsertColumns = []string{
 	"response_headers_x_content_type_options", "response_headers_referrer_policy", "response_headers_x_frame_options",
 	"response_headers_hsts_enabled", "response_headers_hsts_max_age", "response_headers_hsts_include_subdomains",
 	"response_headers_csp_mode", "response_headers_csp_value", "response_headers_csp_template", "response_headers_csp_config",
+	"cc_path_rules", "queue_config", "crs_direction",
 }
 
 // securityPolicyInsertSQL 由列清单生成 INSERT 语句（占位符数量恒等于列数）。
@@ -1864,6 +1882,7 @@ type securityPolicyInsertValues struct {
 	ccQueueWait                                       int
 	blockResponseMode                                 string
 	responseHeaders                                   models.ResponseHeaderPolicyValues
+	ccPathRules, queueConfig, crsDirection            string
 }
 
 func (v securityPolicyInsertValues) args() []any {
@@ -1875,6 +1894,7 @@ func (v securityPolicyInsertValues) args() []any {
 		v.responseHeaders.Headers.XContentTypeOptions, v.responseHeaders.Headers.ReferrerPolicy, v.responseHeaders.Headers.XFrameOptions,
 		v.responseHeaders.Headers.HSTSEnabled, v.responseHeaders.Headers.HSTSMaxAge, v.responseHeaders.Headers.HSTSIncludeSubdomains,
 		v.responseHeaders.Headers.CSPMode, v.responseHeaders.Headers.CSPValue, v.responseHeaders.CSPTemplate, v.responseHeaders.CSPConfig,
+		v.ccPathRules, v.queueConfig, v.crsDirection,
 	}
 }
 
@@ -2615,6 +2635,39 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 			return
 		}
 	}
+	// 场景防护三列（批次 A）：形状校验并归一为紧凑 JSON（nil=保持现值）；
+	// 方向 request 与响应检查的互斥按「显式值 ?? 存量值」终态判定。
+	if err := validateAndNormalizeCCPathRules(req.CCPathRules); err != nil {
+		c.JSON(http.StatusBadRequest, serviceErrResponse(http.StatusBadRequest, err))
+		return
+	}
+	if err := validateAndNormalizeQueueConfig(req.QueueConfig); err != nil {
+		c.JSON(http.StatusBadRequest, serviceErrResponse(http.StatusBadRequest, err))
+		return
+	}
+	effectiveWAFResponse := stored.WAFCheckResponse
+	if req.WAFCheckResponse != nil {
+		effectiveWAFResponse = *req.WAFCheckResponse
+	}
+	effectiveCRSDirection := stored.CRSDirection
+	if req.CRSDirection != nil {
+		if err := validateAndNormalizeCRSDirection(req.CRSDirection, effectiveWAFResponse); err != nil {
+			c.JSON(http.StatusBadRequest, serviceErrResponse(http.StatusBadRequest, err))
+			return
+		}
+		effectiveCRSDirection = *req.CRSDirection
+	}
+	if effectiveCRSDirection == models.CRSDirectionRequest && effectiveWAFResponse {
+		c.JSON(http.StatusBadRequest, serviceErrResponse(http.StatusBadRequest,
+			&services.ValidationError{Key: "security.crsDirectionResponseCheckConflict"}))
+		return
+	}
+	// 场景列阶段门（无显式类型的部分更新也生效——显式类型路径已被归零矩阵
+	// 清空这些字段，不会走到这里）：复用阶段外冲突的矩阵与提示机制。
+	if msg := sceneFieldsOutOfStageConflict(&req, effectiveScenePolicyType(stored.PolicyType, req.PolicyType)); msg != "" {
+		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: msg})
+		return
+	}
 	// crs_excluded_rules 作用域条目引用的 IP 列表存在性：仅校验显式提供的
 	// 载荷（同事务单批，与上方 ip_acl_list_refs 同口径）；悬空引用的源头由
 	// DeleteIPList 的引用扫描拦截。
@@ -2809,6 +2862,9 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 	addInt("cc_session_ua_threshold", mapIntPtr(req.CCSessionUAThreshold, func(v int) int { return ccIntOrDefault(v, db.DefaultCCSessionUAThreshold) }))
 	addStr("cc_trigger_action", mapStrPtr(req.CCTriggerAction, ccTriggerActionOrDefault))
 	addInt("cc_queue_wait_sec", mapIntPtr(req.CCQueueWaitSec, ccQueueWaitOrDefault))
+	addStr("cc_path_rules", req.CCPathRules)
+	addStr("queue_config", req.QueueConfig)
+	addStr("crs_direction", req.CRSDirection)
 
 	if req.BlockPageID != nil {
 		query += ", block_page_id=?"
@@ -3105,6 +3161,9 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 	deltaBool("CC 多 UA", req.CCSessionAnomaly, stored.CCSessionAnomaly)
 	deltaInt("CC 会话 UA 阈值", req.CCSessionUAThreshold, stored.CCSessionUAThreshold)
 	deltaStr("CC 触发动作", req.CCTriggerAction, stored.CCTriggerAction)
+	deltaStr("CC 路径规则", req.CCPathRules, string(stored.CCPathRules))
+	deltaStr("等待室配置", req.QueueConfig, string(stored.QueueConfig))
+	deltaStr("CRS 方向", req.CRSDirection, stored.CRSDirection)
 	deltaInt("CC 排队等待秒数", req.CCQueueWaitSec, stored.CCQueueWaitSec)
 	deltaStr("信任名单", req.IPWhitelist, string(stored.IPWhitelist))
 	deltaStr("旧版黑名单", req.IPBlacklist, string(stored.IPBlacklist))
@@ -3248,7 +3307,7 @@ func (h *Handlers) DeleteSecurityPolicy(c *gin.Context) {
 // 前端 web/src/utils/securityStages.ts 的 MAX_POLICIES_PER_RULE（SecurityBindingEditor/
 // SecurityPolicies 消费）与 mcpserver setRuleSecurityPoliciesSchema 的 maxItems
 // 为镜像口径，调整时须同步。
-const maxBindingsPerRule = 10
+const maxBindingsPerRule = 16
 
 // maxBatchBindRules 批量绑定端点（POST /security/policies/batch-bind）单次规则
 // 数上限：与 BulkUpdatePolicyBindings 的 100 同口径，
@@ -4726,6 +4785,11 @@ var splitChildIdentityColumnFields = map[string]string{
 // splitChildIdentityExemptColumns 不进身份的 insert 列（列名 → 理由）。
 var splitChildIdentityExemptColumns = map[string]string{
 	"updated_by": "操作者痕迹：重试拆分由不同操作者发起不得构成配置冲突",
+	// 场景防护三列（批次 A）：仅显式写路径可携带显式值；mixed 存量行为
+	// 补列默认值，拆分子策略恒写默认，不构成配置差异。
+	"cc_path_rules": "mixed 存量行为补列默认值；拆分子策略恒写默认",
+	"queue_config":  "mixed 存量行为补列默认值；拆分子策略恒写默认",
+	"crs_direction": "mixed 存量行为补列默认值；拆分子策略恒写默认",
 	"response_headers_x_content_type_options":  "含响应组件的 mixed 在拆分前显式拒绝；请求阶段子策略恒写零值",
 	"response_headers_referrer_policy":         "含响应组件的 mixed 在拆分前显式拒绝；请求阶段子策略恒写零值",
 	"response_headers_x_frame_options":         "含响应组件的 mixed 在拆分前显式拒绝；请求阶段子策略恒写零值",
@@ -4944,6 +5008,9 @@ func (h *Handlers) SplitSecurityPolicy(c *gin.Context) {
 			ccAction: spec.ccAction, ccQueueWait: spec.ccQueueWait,
 			blockResponseMode: spec.blockResp,
 			responseHeaders:   (models.ResponseHeaderPolicyValues{}).Normalized(),
+			// 拆分子策略恒写场景列默认值（mixed 存量行不含这些列的显式配置，
+			// 见 splitChildIdentityExemptColumns 豁免理由）。
+			ccPathRules: "[]", queueConfig: "{}", crsDirection: models.CRSDirectionBoth,
 		}
 		result, err := tx.ExecContext(caddyWriteCtx(c), securityPolicyInsertSQL(), values.args()...)
 		if err != nil {
@@ -7297,6 +7364,7 @@ func (h *Handlers) GetAllSecurityBindings(c *gin.Context) {
 func scanSecurityPolicyInto(scan func(dest ...any) error, p *models.SecurityPolicy) error {
 	var ipWhitelist, ipBlacklist, crsRuleGroups, crsExcludedRules, customRules, geoipCountries, crawlerEnginesJSON string
 	var humanExemptPaths string
+	var ccPathRules, queueConfig string
 	if err := scan(&p.ID, &p.Name, &p.Description, &p.Mode, &p.AnomalyThreshold, &p.IPACLMode, &p.IPACLList, &p.IPACLEnabled, &p.IPWhitelistEnabled, &ipWhitelist, &ipBlacklist,
 		&crsRuleGroups, &crsExcludedRules, &customRules, &p.BlockPageID, &p.BlockStatusCode, &p.Enabled, &p.UpdatedBy, &p.CreatedAt, &p.UpdatedAt, &geoipCountries, &p.GeoIPMode, &p.GeoIPCrawlerExempt, &crawlerEnginesJSON, &p.WAFCheckResponse, &p.LogRequestBody, &p.IPACLListRefs, &p.IPWhitelistRefs, &p.PolicyType, &p.TrustDetection,
 		&p.HumanVerifyMode, &p.HumanVerifyType, &p.HumanVerifyTTL, &humanExemptPaths,
@@ -7305,9 +7373,12 @@ func scanSecurityPolicyInto(scan func(dest ...any) error, p *models.SecurityPoli
 		&p.BlockResponseMode,
 		&p.ResponseHeadersXContentTypeOptions, &p.ResponseHeadersReferrerPolicy, &p.ResponseHeadersXFrameOptions,
 		&p.ResponseHeadersHSTSEnabled, &p.ResponseHeadersHSTSMaxAge, &p.ResponseHeadersHSTSIncludeSubdomains,
-		&p.ResponseHeadersCSPMode, &p.ResponseHeadersCSPValue, &p.ResponseHeadersCSPTemplate, &p.ResponseHeadersCSPConfig); err != nil {
+		&p.ResponseHeadersCSPMode, &p.ResponseHeadersCSPValue, &p.ResponseHeadersCSPTemplate, &p.ResponseHeadersCSPConfig,
+		&ccPathRules, &queueConfig, &p.CRSDirection); err != nil {
 		return err
 	}
+	p.CCPathRules = json.RawMessage(ccPathRules)
+	p.QueueConfig = json.RawMessage(queueConfig)
 	p.IPWhitelist = json.RawMessage(ipWhitelist)
 	p.IPBlacklist = json.RawMessage(ipBlacklist)
 	p.CRSRuleGroups = json.RawMessage(crsRuleGroups)
@@ -7392,6 +7463,9 @@ type securityPolicyDetail struct {
 	CCSessionUAThreshold                 int             `json:"cc_session_ua_threshold"`
 	CCTriggerAction                      string          `json:"cc_trigger_action"`
 	CCQueueWaitSec                       int             `json:"cc_queue_wait_sec"`
+	CCPathRules                          string          `json:"cc_path_rules"`
+	QueueConfig                          string          `json:"queue_config"`
+	CRSDirection                         string          `json:"crs_direction"`
 	ResponseHeadersXContentTypeOptions   string          `json:"response_headers_x_content_type_options"`
 	ResponseHeadersReferrerPolicy        string          `json:"response_headers_referrer_policy"`
 	ResponseHeadersXFrameOptions         string          `json:"response_headers_x_frame_options"`
@@ -7445,6 +7519,8 @@ func newSecurityPolicyDetail(p *models.SecurityPolicy) securityPolicyDetail {
 		CCDetectEnabled:     p.CCDetectEnabled, CCRPSLimit: p.CCRPSLimit, CCRPSWindow: p.CCRPSWindow,
 		CC4xxRatio: p.CC4xxRatio, CCMinRequests: p.CCMinRequests, CC4xxCount: p.CC4xxCount, CCSessionAnomaly: p.CCSessionAnomaly, CCSessionUAThreshold: p.CCSessionUAThreshold,
 		CCTriggerAction: p.CCTriggerAction, CCQueueWaitSec: p.CCQueueWaitSec,
+		CCPathRules: rawJSONString(p.CCPathRules), QueueConfig: rawJSONString(p.QueueConfig),
+		CRSDirection:                       models.CRSDirectionOrDefault(p.CRSDirection),
 		ResponseHeadersXContentTypeOptions: p.ResponseHeadersXContentTypeOptions, ResponseHeadersReferrerPolicy: p.ResponseHeadersReferrerPolicy,
 		ResponseHeadersXFrameOptions: p.ResponseHeadersXFrameOptions, ResponseHeadersHSTSEnabled: p.ResponseHeadersHSTSEnabled,
 		ResponseHeadersHSTSMaxAge: p.ResponseHeadersHSTSMaxAge, ResponseHeadersHSTSIncludeSubdomains: p.ResponseHeadersHSTSIncludeSubdomains,
@@ -7668,6 +7744,7 @@ func applyStageZerosToCreate(req *models.CreateSecurityPolicyRequest, policyType
 			req.Mode = "off"
 		case stageZeroCRSText:
 			req.CRSRuleGroups, req.CRSExcludedRules, req.CustomRules = "[]", "[]", "[]"
+			req.CRSDirection = models.CRSDirectionBoth
 		case stageZeroWAFFlags:
 			req.WAFCheckResponse, req.LogRequestBody = false, false
 		case stageZeroIPACL:
@@ -7690,6 +7767,7 @@ func applyStageZerosToCreate(req *models.CreateSecurityPolicyRequest, policyType
 			req.CCSessionUAThreshold = db.DefaultCCSessionUAThreshold
 			req.CCTriggerAction = "challenge"
 			req.CCQueueWaitSec = 0
+			req.CCPathRules, req.QueueConfig = "[]", "{}"
 		case stageZeroIPBlacklist:
 			req.IPBlacklist = "[]"
 		case stageZeroGeoIP:
@@ -7724,6 +7802,7 @@ func applyStageZerosToUpdate(req *models.UpdateSecurityPolicyRequest, policyType
 			req.Mode = new("off")
 		case stageZeroCRSText:
 			req.CRSRuleGroups, req.CRSExcludedRules, req.CustomRules = new("[]"), new("[]"), new("[]")
+			req.CRSDirection = new(models.CRSDirectionBoth)
 		case stageZeroWAFFlags:
 			req.WAFCheckResponse, req.LogRequestBody = new(false), new(false)
 		case stageZeroIPACL:
@@ -7746,6 +7825,7 @@ func applyStageZerosToUpdate(req *models.UpdateSecurityPolicyRequest, policyType
 			req.CCSessionUAThreshold = new(db.DefaultCCSessionUAThreshold)
 			req.CCTriggerAction = new("challenge")
 			req.CCQueueWaitSec = new(0)
+			req.CCPathRules, req.QueueConfig = new("[]"), new("{}")
 		case stageZeroIPBlacklist:
 			req.IPBlacklist = new("[]")
 		case stageZeroGeoIP:
@@ -7856,7 +7936,8 @@ func updateOutOfStageConflict(req *models.UpdateSecurityPolicyRequest, policyTyp
 		case stageZeroModeOff:
 			return req.Mode != nil && *req.Mode != "" && *req.Mode != "off"
 		case stageZeroCRSText:
-			return strNonEmpty(req.CRSRuleGroups) || strNonEmpty(req.CRSExcludedRules) || strNonEmpty(req.CustomRules)
+			return strNonEmpty(req.CRSRuleGroups) || strNonEmpty(req.CRSExcludedRules) || strNonEmpty(req.CustomRules) ||
+				(req.CRSDirection != nil && *req.CRSDirection != "" && *req.CRSDirection != models.CRSDirectionBoth)
 		case stageZeroWAFFlags:
 			return (req.WAFCheckResponse != nil && *req.WAFCheckResponse) || (req.LogRequestBody != nil && *req.LogRequestBody)
 		case stageZeroIPACL:
@@ -7905,10 +7986,199 @@ func updateOutOfStageConflict(req *models.UpdateSecurityPolicyRequest, policyTyp
 				activeBool(req.CCSessionAnomaly) ||
 				activeInt(req.CCSessionUAThreshold, db.DefaultCCSessionUAThreshold) ||
 				activeStr(req.CCTriggerAction, "challenge") ||
-				activeInt(req.CCQueueWaitSec, 0)
+				activeInt(req.CCQueueWaitSec, 0) ||
+				(req.CCPathRules != nil && jsonListPayloadNonEmpty(*req.CCPathRules)) ||
+				(req.QueueConfig != nil && models.QueueConfigWaitingRoomOn(json.RawMessage(*req.QueueConfig)))
 		}
 		return false
 	})
+}
+
+// effectiveScenePolicyType 场景列阶段门的生效类型：显式类型优先（切换目标阶段），
+// 否则按存量行的类型判定。
+func effectiveScenePolicyType(storedType string, reqType *string) string {
+	if reqType != nil {
+		return *reqType
+	}
+	return storedType
+}
+
+// sceneFieldsOutOfStageConflict 判定场景防护三列对生效阶段是否「阶段外显式生效」
+// （与 updateOutOfStageConflict 同一矩阵与提示机制）。
+func sceneFieldsOutOfStageConflict(req *models.UpdateSecurityPolicyRequest, effectiveType string) string {
+	return outOfStageConflictMessage(effectiveType, func(family stageZeroFamily) bool {
+		switch family {
+		case stageZeroHuman:
+			return (req.CCPathRules != nil && jsonListPayloadNonEmpty(*req.CCPathRules)) ||
+				(req.QueueConfig != nil && models.QueueConfigWaitingRoomOn(json.RawMessage(*req.QueueConfig)))
+		case stageZeroCRSText:
+			return req.CRSDirection != nil && *req.CRSDirection != "" && *req.CRSDirection != models.CRSDirectionBoth
+		}
+		return false
+	})
+}
+
+// 场景防护（批次 A）写侧校验常量：cc_path_rules / queue_config 的值域单源，
+// 创建/更新/备份导入共用同一组 validateAndNormalize*（导入不宽于保存侧）。
+const (
+	ccPathRulesMaxEntries = 50
+	ccPathRuleMaxPrefixes = 8
+	ccPathRuleWindowMax   = 86400
+	ccPathRuleRequestsMax = 100000
+	ccQueueMaxActiveMax   = 1000000
+	ccQueueCapacityMax    = 1000000
+	ccQueueTTLMax         = 1440
+)
+
+// ccPathRulePayload cc_path_rules 数组元素（面板侧只校验值域，形状消费在引擎）。
+type ccPathRulePayload struct {
+	ID           string   `json:"id"`
+	PathPrefixes []string `json:"path_prefixes"`
+	Methods      []string `json:"methods"`
+	WindowSec    int      `json:"window_sec"`
+	MaxRequests  int      `json:"max_requests"`
+	StatusCodes  []int    `json:"status_codes"`
+	Action       string   `json:"action"`
+}
+
+// ccQueueConfigPayload queue_config 对象：max_active=0 不启用等待室。
+type ccQueueConfigPayload struct {
+	MaxActive  int `json:"max_active"`
+	Capacity   int `json:"capacity"`
+	TTLMinutes int `json:"ttl_minutes"`
+}
+
+var (
+	ccPathRuleIDPattern   = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
+	ccPathRuleValidAction = map[string]bool{"challenge": true, "queue": true, "reject": true}
+)
+
+// validateAndNormalizeCCPathRules 校验并归一 cc_path_rules：条数 ≤50、id 唯一且
+// ^[a-z0-9_-]{1,32}$、path_prefixes 1–8 条且以 / 开头、methods 取既有方法枚举
+// （services.CustomRuleConditionOptions 单源）、window_sec [1,86400]、
+// max_requests [1,100000]、status_codes ∈ [400,499]、action ∈
+// challenge/queue/reject；空串归 "[]"。
+func validateAndNormalizeCCPathRules(val *string) error {
+	if val == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*val)
+	if trimmed == "" {
+		*val = "[]"
+		return nil
+	}
+	var rules []ccPathRulePayload
+	if err := json.Unmarshal([]byte(trimmed), &rules); err != nil {
+		return &services.ValidationError{Key: "security.ccPathRuleInvalid"}
+	}
+	if len(rules) > ccPathRulesMaxEntries {
+		return &services.ValidationError{Key: "security.ccPathRulesLimit", Args: []any{ccPathRulesMaxEntries}}
+	}
+	methodAllowed := map[string]bool{}
+	for _, m := range services.CustomRuleConditionOptions().Methods {
+		methodAllowed[m] = true
+	}
+	invalid := func() error { return &services.ValidationError{Key: "security.ccPathRuleInvalid"} }
+	seen := map[string]bool{}
+	for _, rule := range rules {
+		if !ccPathRuleIDPattern.MatchString(rule.ID) || seen[rule.ID] {
+			return invalid()
+		}
+		seen[rule.ID] = true
+		if len(rule.PathPrefixes) < 1 || len(rule.PathPrefixes) > ccPathRuleMaxPrefixes {
+			return invalid()
+		}
+		for _, prefix := range rule.PathPrefixes {
+			if !strings.HasPrefix(prefix, "/") {
+				return invalid()
+			}
+		}
+		for _, method := range rule.Methods {
+			if !methodAllowed[method] {
+				return invalid()
+			}
+		}
+		if rule.WindowSec < 1 || rule.WindowSec > ccPathRuleWindowMax {
+			return invalid()
+		}
+		if rule.MaxRequests < 1 || rule.MaxRequests > ccPathRuleRequestsMax {
+			return invalid()
+		}
+		for _, statusCode := range rule.StatusCodes {
+			if statusCode < 400 || statusCode > 499 {
+				return invalid()
+			}
+		}
+		if !ccPathRuleValidAction[rule.Action] {
+			return invalid()
+		}
+	}
+	normalized, err := json.Marshal(rules)
+	if err != nil {
+		return invalid()
+	}
+	*val = string(normalized)
+	return nil
+}
+
+// validateAndNormalizeQueueConfig 校验并归一 queue_config：max_active/capacity
+// ∈ [0,1000000]（启用时 capacity 必须 >0）、启用时 ttl_minutes ∈ [1,1440]；
+// 未启用时 ttl 不消费但不得为负或越过上限；空串归 "{}"。
+func validateAndNormalizeQueueConfig(val *string) error {
+	if val == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*val)
+	// "{}" 与空串同为列默认终态（阶段归零矩阵写 "{}"）：不得 re-marshal 成
+	// 零值对象（渲染发射把 "{}" 原样透传，零值对象会让引擎误读）。
+	if trimmed == "" || trimmed == "{}" {
+		*val = "{}"
+		return nil
+	}
+	var cfg ccQueueConfigPayload
+	if err := json.Unmarshal([]byte(trimmed), &cfg); err != nil {
+		return &services.ValidationError{Key: "security.ccQueueConfigInvalid"}
+	}
+	if cfg.MaxActive < 0 || cfg.MaxActive > ccQueueMaxActiveMax || cfg.Capacity < 0 || cfg.Capacity > ccQueueCapacityMax {
+		return &services.ValidationError{Key: "security.ccQueueConfigInvalid"}
+	}
+	if cfg.MaxActive > 0 {
+		if cfg.Capacity < 1 || cfg.TTLMinutes < 1 || cfg.TTLMinutes > ccQueueTTLMax {
+			return &services.ValidationError{Key: "security.ccQueueConfigInvalid"}
+		}
+	} else if cfg.TTLMinutes < 0 || cfg.TTLMinutes > ccQueueTTLMax {
+		return &services.ValidationError{Key: "security.ccQueueConfigInvalid"}
+	}
+	normalized, err := json.Marshal(cfg)
+	if err != nil {
+		return &services.ValidationError{Key: "security.ccQueueConfigInvalid"}
+	}
+	*val = string(normalized)
+	return nil
+}
+
+// validateAndNormalizeCRSDirection 校验并归一 crs_direction：枚举 both/request/
+// response（空串归 both）；request 与响应检查互斥（request 恒不加载响应方向
+// 规则组，开着响应检查只会宣称一个不生效的开关）。
+func validateAndNormalizeCRSDirection(val *string, wafCheckResponse bool) error {
+	if val == nil {
+		return nil
+	}
+	v := strings.TrimSpace(*val)
+	if v == "" {
+		*val = models.CRSDirectionBoth
+		return nil
+	}
+	switch v {
+	case models.CRSDirectionBoth, models.CRSDirectionRequest, models.CRSDirectionResponse:
+	default:
+		return &services.ValidationError{Key: "security.invalidCrsDirection"}
+	}
+	if v == models.CRSDirectionRequest && wafCheckResponse {
+		return &services.ValidationError{Key: "security.crsDirectionResponseCheckConflict"}
+	}
+	*val = v
+	return nil
 }
 
 // updateOutOfStageConflictAgainst 与 updateOutOfStageConflict 同判据，但「回带值 = 库内
@@ -7936,6 +8206,7 @@ func updateOutOfStageConflictAgainst(req *models.UpdateSecurityPolicyRequest, st
 		dropIfEchoedList(&changes.CustomRules, stored.CustomRules)
 		dropIfEchoed(&changes.WAFCheckResponse, stored.WAFCheckResponse)
 		dropIfEchoed(&changes.LogRequestBody, stored.LogRequestBody)
+		dropIfEchoed(&changes.CRSDirection, stored.CRSDirection)
 	}
 	if !aclDeniesEverything(stored.IPACLEnabled, stored.IPACLMode, stored.IPACLList, stored.IPACLListRefs) &&
 		!jsonListPayloadNonEmpty(stored.IPACLList) && !jsonListPayloadNonEmpty(stored.IPACLListRefs) {
@@ -7965,6 +8236,8 @@ func updateOutOfStageConflictAgainst(req *models.UpdateSecurityPolicyRequest, st
 		dropIfEchoed(&changes.CCSessionUAThreshold, stored.CCSessionUAThreshold)
 		dropIfEchoed(&changes.CCTriggerAction, stored.CCTriggerAction)
 		dropIfEchoed(&changes.CCQueueWaitSec, stored.CCQueueWaitSec)
+		dropIfEchoedList(&changes.CCPathRules, stored.CCPathRules)
+		dropIfEchoedList(&changes.QueueConfig, stored.QueueConfig)
 	}
 	dropIfEchoed(&changes.TrustDetection, stored.TrustDetection)
 	return updateOutOfStageConflict(&changes, policyType)

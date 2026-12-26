@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+
+	"lazy-balancer-v2/internal/models"
 )
 
 // policy_type 集群同步面：快照 dump 携带该列（新主节点显式值透传）；旧主节点
@@ -119,6 +121,38 @@ func TestCanonicalSnapshotPolicyContent_normalizesIsDefaultPolicy(t *testing.T) 
 		if got != want {
 			t.Fatalf("%s 归一后指纹与显式 0 不同（主从哈希会漂移）:\n got=%s\nwant=%s", name, got, want)
 		}
+	}
+}
+
+// 滚动升级哈希收敛（场景防护三列）：旧主节点快照不带 cc_path_rules / queue_config /
+// crs_direction，新从节点落库为列默认值后再导出会带上默认值——指纹输入必须把
+// 缺键、nil、空串归一到同一默认值，否则主从 security 节哈希在混版本窗口每轮重放。
+func TestCanonicalSnapshotPolicyContent_normalizesSceneColumns(t *testing.T) {
+	base := map[string]interface{}{"id": float64(21), "name": "scene", "mode": "blocking"}
+	withDefaults := map[string]interface{}{"id": float64(21), "name": "scene", "mode": "blocking",
+		"cc_path_rules": "[]", "queue_config": "{}", "crs_direction": models.CRSDirectionBoth}
+	withNil := map[string]interface{}{"id": float64(21), "name": "scene", "mode": "blocking",
+		"cc_path_rules": nil, "queue_config": nil, "crs_direction": nil}
+	withEmpty := map[string]interface{}{"id": float64(21), "name": "scene", "mode": "blocking",
+		"cc_path_rules": "", "queue_config": "", "crs_direction": ""}
+	want, err := canonicalSnapshotPolicyContent(withDefaults)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, row := range map[string]map[string]interface{}{"missing-keys": base, "nil-values": withNil, "empty-values": withEmpty} {
+		got, err := canonicalSnapshotPolicyContent(row)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got != want {
+			t.Fatalf("%s 归一后指纹与显式默认值不同（主从哈希会漂移）:\n got=%s\nwant=%s", name, got, want)
+		}
+	}
+	// 非默认值必须原样进入指纹（主节点改了场景配置，从节点 fingerprint 要能看出差异）。
+	configured := map[string]interface{}{"id": float64(21), "name": "scene", "mode": "blocking",
+		"cc_path_rules": `[{"id":"login"}]`, "queue_config": `{"max_active":5}`, "crs_direction": models.CRSDirectionResponse}
+	if got, _ := canonicalSnapshotPolicyContent(configured); got == want {
+		t.Fatalf("带场景配置的策略指纹不得与默认值相同")
 	}
 }
 

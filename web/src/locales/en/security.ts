@@ -871,6 +871,8 @@ export default {
      "geoip": "Geo blocking",
      "waf": "WAF rules",
      "cc_human": "CC protection",
+     "cc_path_rules": "Path rate limiting",
+     "cc_queue": "Waiting room",
      "crs": "Built-in rule set (CRS)",
      "response": "Response check"
     },

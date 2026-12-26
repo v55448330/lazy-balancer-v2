@@ -108,6 +108,11 @@ interface PolicyPayload extends Partial<ResponseHeadersPolicyValues> {
   human_verify_type?: string
   human_verify_ttl?: number
   human_exempt_paths?: string
+  // 场景防护（仅详情下发，列表摘要不带）：路径限流规则 / 等待室配置 / 内置规则集
+  // 检查方向。前两者是 JSON 文本字符串（同 human_exempt_paths 契约）。
+  cc_path_rules?: string
+  queue_config?: string
+  crs_direction?: string
   cc_detect_enabled?: boolean
   cc_rps_limit?: number
   cc_rps_window?: number

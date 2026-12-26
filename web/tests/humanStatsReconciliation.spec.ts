@@ -16,9 +16,12 @@ const page = code('src/views/security/SecurityOverview.vue')
 // 前后端逐字对表的字段名册（单源）：标题里的数量由长度派生，避免
 // 「标题写 7、列表 10」这类覆盖声明失真。
 const HUMAN_STATS_FIELDS = [
-  'challenges', 'passes', 'fails', 'cc_triggers', 'rps_spike', '4xx_ratio',
-  'session_anomaly', 'events_dropped', 'events_deliver_failed', 'events_shutdown_lost',
+  'challenges', 'passes', 'fails', 'cc_triggers',
+  'queue_waiting', 'queue_admitted_total', 'queue_rejected_total',
+  'events_dropped', 'events_deliver_failed', 'events_shutdown_lost',
 ] as const
+// cc_triggers 是开放映射：键集随站点配置变化（内置原因键 + 路径规则 path:<规则 id>）。
+const CC_TRIGGER_BUILTIN_KEYS = ['rps_spike', '4xx_ratio', '4xx_count', 'session_anomaly'] as const
 
 test(`取数类型与后端 JSON tag 名册逐字对齐（${HUMAN_STATS_FIELDS.length} 字段全量）`, () => {
   const fetch = member(page, 'const fetchHumanStats = async')
@@ -29,6 +32,14 @@ test(`取数类型与后端 JSON tag 名册逐字对齐（${HUMAN_STATS_FIELDS.l
   const go = repoCode('internal/handlers/human_stats.go')
   for (const tag of HUMAN_STATS_FIELDS) {
     assert.ok(go.includes(`json:"${tag}"`), `后端 JSON tag 漂移: ${tag}`)
+  }
+  // 触发分布不枚举键：代理按 map 原样透传（枚举结构体会把路径规则键丢在代理层），
+  // 前端取数类型带索引签名；内置原因键的出处钉在插件侧。
+  assert.match(go, /CCTriggers\s+map\[string\]int64\s+`json:"cc_triggers"`/, 'cc_triggers 必须按开放映射透传')
+  assert.match(fetch, /cc_triggers: \{[^}]*\[trigger: string\]: number/, '取数类型的 cc_triggers 必须带索引签名')
+  const plugin = repoCode('lbhuman/admin.go')
+  for (const key of CC_TRIGGER_BUILTIN_KEYS) {
+    assert.ok(plugin.includes(`"${key}":`), `插件触发原因键漂移: ${key}`)
   }
 })
 

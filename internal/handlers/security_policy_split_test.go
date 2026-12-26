@@ -278,8 +278,8 @@ func TestSplitSecurityPolicy_overflowRuleSkippedAndOriginalKept(t *testing.T) {
 	setupSecurityPolicyTestDB(t)
 	router := splitRouter(t)
 	mixedID := seedSplitFixture(t)
-	// lb_s1 再绑 9 条其他策略（含原混合共 10 条）——拆分后 10+3=13 超上限 → skipped
-	for i := range 9 {
+	// lb_s1 再绑 14 条其他策略（含原混合共 15 条）——拆分后 14+3=17 超上限 → skipped
+	for i := range 14 {
 		res, err := db.DB.Exec(`INSERT INTO security_policies (name,mode,policy_type,enabled) VALUES (?, 'off', 'stage3', 1)`, "other-"+strconv.Itoa(i))
 		if err != nil {
 			t.Fatal(err)
@@ -350,8 +350,8 @@ func TestSplitSecurityPolicy_capBoundaryAndStage2GateCoexist(t *testing.T) {
 			}
 		}
 	}
-	addOtherBindings("lb_s1", 9) // 现存 10（9+原混合）→ 10+3=13 超上限
-	addOtherBindings("lb_s2", 4) // 现存 4 其他+1 stage2+原混合=6 → 6+3=9 不超上限门、中限流门
+	addOtherBindings("lb_s1", 14) // 现存 15（14+原混合）→ 14+3=17 超上限
+	addOtherBindings("lb_s2", 4)  // 现存 4 其他+1 stage2+原混合=6 → 6+3=9 不超上限门、中限流门
 	if _, err := db.DB.Exec(`INSERT INTO security_policy_bindings (rule_caddy_id,policy_id) VALUES ('lb_s2',?)`, stage2ID); err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +361,7 @@ func TestSplitSecurityPolicy_capBoundaryAndStage2GateCoexist(t *testing.T) {
 	if _, err := db.DB.Exec(`INSERT INTO security_policy_bindings (rule_caddy_id,policy_id) VALUES ('lb_s3',?)`, mixedID); err != nil {
 		t.Fatal(err)
 	}
-	addOtherBindings("lb_s3", 7) // 现存 7 其他+原混合 → 7+3=10 恰达上限
+	addOtherBindings("lb_s3", 13) // 现存 13 其他+原混合 → 13+3=16 恰达上限
 
 	response := postSplit(t, router, mixedID)
 	if response.Code != http.StatusOK {
@@ -379,16 +379,16 @@ func TestSplitSecurityPolicy_capBoundaryAndStage2GateCoexist(t *testing.T) {
 		id, _ := s["rule_id"].(string)
 		reasons[id], _ = s["reason"].(string)
 	}
-	if !strings.Contains(reasons["lb_s1"], "合并后超过 10 条策略上限") {
-		t.Fatalf("lb_s1 reason=%q, want containing 合并后超过 10 条策略上限", reasons["lb_s1"])
+	if !strings.Contains(reasons["lb_s1"], "合并后超过 16 条策略上限") {
+		t.Fatalf("lb_s1 reason=%q, want containing 合并后超过 16 条策略上限", reasons["lb_s1"])
 	}
 	if !strings.Contains(reasons["lb_s2"], "CC 防护") {
 		t.Fatalf("lb_s2 reason=%q, want CC 防护 uniqueness message", reasons["lb_s2"])
 	}
-	// lb_s3 重映射后恰 10 条绑定（7 其他+3 子策略），原混合绑定消失
+	// lb_s3 重映射后恰 16 条绑定（13 其他+3 子策略），原混合绑定消失
 	var count int
-	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings WHERE rule_caddy_id='lb_s3'`).Scan(&count); err != nil || count != 10 {
-		t.Fatalf("lb_s3 binding count=%d (err=%v), want 10", count, err)
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings WHERE rule_caddy_id='lb_s3'`).Scan(&count); err != nil || count != 16 {
+		t.Fatalf("lb_s3 binding count=%d (err=%v), want 16", count, err)
 	}
 	var mixedBound int
 	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings WHERE rule_caddy_id='lb_s3' AND policy_id=?`, mixedID).Scan(&mixedBound); err != nil || mixedBound != 0 {
@@ -676,8 +676,8 @@ func TestSplitSecurityPolicy_retryReusesExistingChildren(t *testing.T) {
 	setupSecurityPolicyTestDB(t)
 	router := splitRouter(t)
 	mixedID := seedSplitFixture(t)
-	// lb_s1 再绑 9 条其他策略（含原混合共 10 条）→ 首轮 10+3=13 超上限被跳过
-	for i := range 9 {
+	// lb_s1 再绑 14 条其他策略（含原混合共 15 条）→ 首轮 14+3=17 超上限被跳过
+	for i := range 14 {
 		res, err := db.DB.Exec(`INSERT INTO security_policies (name,mode,policy_type,enabled) VALUES (?, 'off', 'stage3', 1)`, "retry-other-"+strconv.Itoa(i))
 		if err != nil {
 			t.Fatal(err)

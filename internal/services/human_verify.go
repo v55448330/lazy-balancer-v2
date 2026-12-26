@@ -34,6 +34,10 @@ type CCConfig struct {
 	// 触发动作三态（challenge 默认/queue 等待页/reject 429）+ 排队等待秒数。
 	TriggerAction string `json:"trigger_action"`
 	QueueWaitSec  int    `json:"queue_wait_sec"`
+	// 场景防护（批次 A）：CC 路径规则数组与等待室配置，原样透传 lb_human
+	//（形状由引擎模块校验）；合并口径与阈值一致——取首个启用 CC 检测的策略。
+	PathRules   json.RawMessage `json:"-"`
+	QueueConfig json.RawMessage `json:"-"`
 }
 
 // loadCCConfig CC 检测配置=策略合并（2026-11-12 约定：阈值在策略配置，
@@ -52,6 +56,8 @@ func loadCCConfig(policies []*models.SecurityPolicy) CCConfig {
 		MinRequests:     db.DefaultCCMinRequests,
 		Count4xx:        db.DefaultCC4xxCount,
 		SessionUAThresh: db.DefaultCCSessionUAThreshold,
+		PathRules:       json.RawMessage("[]"),
+		QueueConfig:     json.RawMessage("{}"),
 	}
 	for _, p := range policies {
 		if p == nil || !p.CCDetectEnabled {
@@ -67,6 +73,13 @@ func loadCCConfig(policies []*models.SecurityPolicy) CCConfig {
 		cfg.SessionUAThresh = p.CCSessionUAThreshold
 		cfg.TriggerAction = p.CCTriggerAction
 		cfg.QueueWaitSec = p.CCQueueWaitSec
+		// 内存结构/带外旧行可能未携带场景载荷（nil）：保留列默认，发射面不出现 null。
+		if len(p.CCPathRules) > 0 {
+			cfg.PathRules = p.CCPathRules
+		}
+		if len(p.QueueConfig) > 0 {
+			cfg.QueueConfig = p.QueueConfig
+		}
 		return cfg
 	}
 	return cfg
@@ -281,6 +294,8 @@ func buildHumanHandler(ruleCaddyID string, policies []*models.SecurityPolicy, ch
 		"cc_session_ua":       cc.SessionUAThresh,
 		"cc_trigger_action":   cc.TriggerAction,
 		"cc_queue_wait_sec":   cc.QueueWaitSec,
+		"cc_path_rules":       cc.PathRules,
+		"queue_config":        cc.QueueConfig,
 		"challenge_page_html": challengeHTML,
 		"exempt_paths":        exemptPaths,
 		"rule_id":             ruleCaddyID,

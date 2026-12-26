@@ -186,6 +186,7 @@ func (connRefs securityRowsErrConn) QueryContext(_ context.Context, query string
 			"off", "slider", int64(30), "[]",
 			int64(0), int64(40), int64(10), int64(70), int64(30), int64(9), int64(0), int64(5), "challenge", int64(0), "auto",
 			"off", "off", "off", int64(0), int64(0), int64(0), "off", "", "custom", "{}",
+			"[]", "{}", "both",
 		}}}, nil
 	case strings.Contains(query, "FROM security_policies WHERE name=? AND policy_type=?"):
 		// 同名子策略解析：无存量 → 复用判定为 0（待插入）。
@@ -215,6 +216,7 @@ var securityRowsErrPolicyColumns = []string{
 	"response_headers_x_content_type_options", "response_headers_referrer_policy", "response_headers_x_frame_options",
 	"response_headers_hsts_enabled", "response_headers_hsts_max_age", "response_headers_hsts_include_subdomains",
 	"response_headers_csp_mode", "response_headers_csp_value", "response_headers_csp_template", "response_headers_csp_config",
+	"cc_path_rules", "queue_config", "crs_direction",
 }
 
 // TestSecurityRowsErrPolicyColumns_matchProjectionArity 钉住假库列清单与生产

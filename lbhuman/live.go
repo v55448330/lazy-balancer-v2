@@ -165,10 +165,24 @@ type challengeSessionJSON struct {
 	PassRemainingMS int64 `json:"pass_remaining_ms"`
 }
 
+// humanQueueLiveItem 排队会话行（运行态；位置 1 起按各站点 FIFO 顺序）。
+type humanQueueLiveItem struct {
+	Position    int    `json:"position"`
+	EnteredAtMS int64  `json:"entered_at_ms"`
+	ClientIP    string `json:"client_ip"`
+	RuleID      string `json:"rule_id"`
+}
+
+type humanQueueLive struct {
+	Waiting int                  `json:"waiting"`
+	Items   []humanQueueLiveItem `json:"items"`
+}
+
 type challengeLiveJSON struct {
 	NowMS       int64                  `json:"now_ms"`
 	ActiveCount int                    `json:"active_count"`
 	Sessions    []challengeSessionJSON `json:"sessions"`
+	Queue       humanQueueLive         `json:"queue"`
 }
 
 // snapshotChallengeSessions 返回运行态副本；waiting 但超过 TTL 的会话按 expired 呈现。
@@ -222,7 +236,7 @@ func snapshotChallengeSessions(scope string) challengeLiveJSON {
 		}
 		rows = filtered
 	}
-	return challengeLiveJSON{NowMS: nowMS, ActiveCount: activeCount, Sessions: rows}
+	return challengeLiveJSON{NowMS: nowMS, ActiveCount: activeCount, Sessions: rows, Queue: snapshotWaitRooms()}
 }
 
 // serveHumanLive GET /lb/human/live?scope=active|recent。

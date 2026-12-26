@@ -37,7 +37,7 @@ func TestQueueIssuance_countsChallenge(t *testing.T) {
 			r := httptest.NewRequest(tc.method, "https://example.com/page", nil)
 			r.Header.Set("Accept", tc.accept)
 			before := humanStats.Challenges.Load()
-			h.serveQueueWait(httptest.NewRecorder(), r, "203.0.113.70")
+			h.serveQueueWait(httptest.NewRecorder(), r, "203.0.113.70", h.queueWaitSec())
 			if got := humanStats.Challenges.Load() - before; got != 1 {
 				t.Fatalf("queue 发放 challenges 增量=%d, want 1（与 kind=challenge 落库同口径）", got)
 			}
@@ -55,7 +55,7 @@ func TestRateReject_notCountedAsChallenge(t *testing.T) {
 			r := httptest.NewRequest(http.MethodGet, "https://example.com/page", nil)
 			r.Header.Set("Accept", accept)
 			before := humanStats.Challenges.Load()
-			h.serveRateReject(httptest.NewRecorder(), r, "203.0.113.71")
+			h.serveRateReject(httptest.NewRecorder(), r, "203.0.113.71", h.rejectRetryAfter())
 			if got := humanStats.Challenges.Load() - before; got != 0 {
 				t.Fatalf("reject challenges 增量=%d, want 0（rate_reject 属 blocked 口径）", got)
 			}

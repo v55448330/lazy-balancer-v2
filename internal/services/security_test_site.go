@@ -42,6 +42,10 @@ const (
 	SiteTestStageCRS      = "crs"      // 内置规则集（模拟不了）
 	SiteTestStageCC       = "cc_human" // CC 防护 / 人机验证（有状态，模拟不了）
 	SiteTestStageResponse = "response" // 响应阶段检查（模拟不了）
+	// 场景防护（批次 A）：CC 路径规则 / 等待室有状态且依赖引擎内计数，
+	// 模拟不了；标识语言无关，展示文案归前端词条。
+	SiteTestStageCCPathRules = "cc_path_rules"
+	SiteTestStageCCQueue     = "cc_queue"
 )
 
 // 阶段结果取值。
@@ -373,6 +377,15 @@ func siteTestNotSimulated(policies []*models.SecurityPolicy) []string {
 		// human_verify_mode=off 的组合没有 CC 载体，不得宣称「模拟不了」。
 		if (p.CCDetectEnabled && p.HumanVerifyMode != "off") || (p.HumanVerifyMode != "" && p.HumanVerifyMode != "off") {
 			add(SiteTestStageCC)
+			// 场景防护两件套随 lb_human 载体生效（human off=无载体，不点名）：
+			// 路径规则按载荷非空、等待室按 max_active>0 判定。
+			var pathRuleEntries []json.RawMessage
+			if json.Unmarshal(p.CCPathRules, &pathRuleEntries) == nil && len(pathRuleEntries) > 0 {
+				add(SiteTestStageCCPathRules)
+			}
+			if models.QueueConfigWaitingRoomOn(p.QueueConfig) {
+				add(SiteTestStageCCQueue)
+			}
 		}
 		// 响应体检查只在 blocking/detection（引擎 crsActive）下开启：
 		// custom_only 即便保留 waf_check_response=true，引擎也写 SecResponseBodyAccess Off。

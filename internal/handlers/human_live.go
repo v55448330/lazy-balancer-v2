@@ -45,6 +45,9 @@ type humanLiveChallengePayload struct {
 	NowMS       int64                       `json:"now_ms"`
 	ActiveCount int                         `json:"active_count"`
 	Sessions    []humanLiveChallengeSession `json:"sessions"`
+	// Queue 等待室运行态（全站点汇总：排队会话数与队列条目，条目带 rule_id 归属），
+	// 原样透传。
+	Queue json.RawMessage `json:"queue"`
 }
 
 // GetHumanLiveChallenges GET /security/human/live?scope=active|recent：
@@ -56,7 +59,7 @@ func (h *Handlers) GetHumanLiveChallenges(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.invalidChallengeScope"))
 		return
 	}
-	out := humanLiveChallengePayload{Sessions: []humanLiveChallengeSession{}}
+	out := humanLiveChallengePayload{Sessions: []humanLiveChallengeSession{}, Queue: json.RawMessage("{}")}
 	// 未装配 cfg 的嵌入/测试形态：与 /security/human/stats 同口径返回零值
 	// 200，不得裸解引用 panic（gin Recovery 会吞成空体 500 且无归因日志）。
 	if h == nil || h.cfg == nil || h.cfg.CaddyAdminURL == "" {

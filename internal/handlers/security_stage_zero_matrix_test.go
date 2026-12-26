@@ -41,6 +41,9 @@ var stageZeroMatrixFields = []string{
 	"cc_session_ua_threshold",
 	"cc_trigger_action",
 	"cc_queue_wait_sec",
+	"cc_path_rules",
+	"queue_config",
+	"crs_direction",
 	"ip_acl_enabled",
 	"ip_acl_list",
 	"ip_acl_list_refs",
@@ -147,6 +150,14 @@ func stageZeroStringZero(tag, value string) bool {
 	}
 	if tag == "cc_trigger_action" {
 		return value == "challenge"
+	}
+	// 场景防护三列的归零形态：cc 路径规则认 "[]"、等待室认 "{}"、方向认 "both"
+	//（applyStageZeros 的 stageZeroHuman/stageZeroCRSText 归一值）。
+	if tag == "queue_config" {
+		return value == "{}"
+	}
+	if tag == "crs_direction" {
+		return value == "both"
 	}
 	if strings.HasPrefix(tag, "response_headers_") {
 		return value == "off" || value == "custom" || value == "{}"
@@ -391,6 +402,9 @@ func pollutedCreateRequest() models.CreateSecurityPolicyRequest {
 		CCSessionUAThreshold:               5,
 		CCTriggerAction:                    "queue",
 		CCQueueWaitSec:                     7,
+		CCPathRules:                        `[{"id":"login","path_prefixes":["/api/"],"methods":["GET"],"window_sec":60,"max_requests":10,"status_codes":[401],"action":"challenge"}]`,
+		QueueConfig:                        `{"max_active":5,"capacity":20,"ttl_minutes":10}`,
+		CRSDirection:                       "response",
 		ResponseHeadersXContentTypeOptions: "nosniff", ResponseHeadersReferrerPolicy: "no-referrer", ResponseHeadersXFrameOptions: "DENY",
 		ResponseHeadersHSTSEnabled: true, ResponseHeadersHSTSMaxAge: 3600, ResponseHeadersHSTSIncludeSubdomains: true,
 		ResponseHeadersCSPMode: "report-only", ResponseHeadersCSPValue: "default-src 'self'",
@@ -438,6 +452,9 @@ func pollutedUpdateRequest() models.UpdateSecurityPolicyRequest {
 		CCSessionUAThreshold:               &c.CCSessionUAThreshold,
 		CCTriggerAction:                    &c.CCTriggerAction,
 		CCQueueWaitSec:                     &c.CCQueueWaitSec,
+		CCPathRules:                        &c.CCPathRules,
+		QueueConfig:                        &c.QueueConfig,
+		CRSDirection:                       &c.CRSDirection,
 		ResponseHeadersXContentTypeOptions: &c.ResponseHeadersXContentTypeOptions, ResponseHeadersReferrerPolicy: &c.ResponseHeadersReferrerPolicy,
 		ResponseHeadersXFrameOptions: &c.ResponseHeadersXFrameOptions, ResponseHeadersHSTSEnabled: &c.ResponseHeadersHSTSEnabled,
 		ResponseHeadersHSTSMaxAge: &c.ResponseHeadersHSTSMaxAge, ResponseHeadersHSTSIncludeSubdomains: &c.ResponseHeadersHSTSIncludeSubdomains,
