@@ -48,7 +48,7 @@ func TestListRules_uses_schema_defaults_when_nullable_columns_are_NULL(t *testin
 
 	// Then
 	// 注：health_check_timeout 的 NULL 回退原钉 5（schema 旧默认口径），
-	//（用户裁定）已将读取/生成/渲染默认统一为 2（与写侧 CreateRule/校验副本
+	//（约定）已将读取/生成/渲染默认统一为 2（与写侧 CreateRule/校验副本
 	// 一致，见 rule_features.go lbRuleListColumns 与 services/caddy.go 渲染兜底）；
 	// 本用例的期望值即该契约的唯一断言点（此前的交叉引用指向已不存在的用例，已删）。
 	if response.Code != http.StatusOK {
@@ -849,7 +849,7 @@ func TestRuleToggle_restores_original_state_when_Caddy_apply_fails(t *testing.T)
 			// When
 			router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, test.path, nil))
 
-			// Then：配置被 Caddy 拒绝 → 400（裁定 2026-09-07 统一映射）
+			// Then：配置被 Caddy 拒绝 → 400（约定 2026-09-07 统一映射）
 			if response.Code != http.StatusBadRequest {
 				t.Fatalf("toggle status=%d body=%s", response.Code, response.Body.String())
 			}
@@ -1647,7 +1647,7 @@ func newUpdateAuditRuleHandlers(t *testing.T, caddyID string, failedLoads int32,
 		response.Header().Set("Content-Type", "application/json")
 		switch {
 		case request.Method == http.MethodGet && request.URL.Path == "/config/":
-			// 裁定 ④' 后保存路径无探针：GET /config/ 只来自快照摄取（持
+			// 约定 ④' 后保存路径无探针：GET /config/ 只来自快照摄取（持
 			// caddyOpMu 后），第 2 次即「第二个请求已进入临界区」信号。
 			if configGets.Add(1) == 2 {
 				close(secondValidation)
@@ -1884,7 +1884,7 @@ func TestRuleWriteEndpoints_share_one_lock_order_under_concurrency(t *testing.T)
 	}
 }
 
-// 用户裁决：删除/禁用在有 worker 正在执行签发时秒回 409 引导稍后重试，
+// 约定：删除/禁用在有 worker 正在执行签发时秒回 409 引导稍后重试，
 // 替代悬挂最长 2 分钟的有界取消等待。仅拦「执行中」——queued 取消瞬时、
 // waiting_ca 冷却数小时均不拦（正确性仍由既有超时中止+回滚兜底）。
 func TestDeleteRule_returnsConflictWhenWorkerRunning(t *testing.T) {
@@ -2020,7 +2020,7 @@ func TestUpdateRule_empty_host_header_clears_value(t *testing.T) {
 	}
 }
 
-// 69d809b4 回归守卫（用户裁定契约：只要触发 Caddy 重载就必须留痕）。规则
+// 69d809b4 回归守卫（约定契约：只要触发 Caddy 重载就必须留痕）。规则
 // 生命周期走事务内应用（ApplyConfigFromTx：应用失败即回滚，DB 与运行配置
 // 不分叉），结构上不可能改用 caddyApplyNote（它从已提交 DB 全量重放）——
 // 69d809b4 以「统一内嵌 caddyApplyNote」为由删除全部手动重载审计时，把这五
@@ -2128,7 +2128,7 @@ func TestRuleLifecycle_recordsReloadAuditAfterTransactionalApply(t *testing.T) {
 	}
 }
 
-// 阶段 3（2026-09-06 裁定 ④）：保存路径撤除 Caddy 级预校验（候选并入运行
+// 阶段 3（2026-09-06 约定 ④）：保存路径撤除 Caddy 级预校验（候选并入运行
 // 配置的真实 /load 探针）后，一次成功保存必须恰好触发一次 /load（事务内
 // ApplyConfigFromTx 的最终渲染）——既锁定 provision 减半的性能契约，也锁定
 // 「预校验窗口内候选路由短暂上线」副作用彻底消失。

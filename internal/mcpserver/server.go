@@ -438,7 +438,7 @@ const auditLogsSchema = `{"type":"object","properties":{"page":{"type":"integer"
 // 则 inputValidator 为 nil，参数不校验、也不会产生 -32602），input_schema 仅
 // 是 Agent 侧契约文档：Agent 按 tools/list 的 schema 构参，漏声明的参数（如
 // page/page_size）在 schema 上不可见，Agent 只能漏传或凭工具描述臆测。刻意
-// 不启用运行时校验——启用会把 schema 文档缺口升级为硬失败面，是否启用另行裁定。
+// 不启用运行时校验——启用会把 schema 文档缺口升级为硬失败面，是否启用另行约定。
 // 边界与 REST clamp 对齐（ListCRSRules page_size≤50 默认 50——REST 侧钳位；cert jobs
 // page≤1000、page_size≤200 默认 50——见 ListCertJobs maxCertJobPage）。
 const listCRSRulesSchema = `{"type":"object","properties":{"search":{"type":"string","description":"搜索关键词"},"page":{"type":"integer","minimum":1,"maximum":100000,"default":1},"page_size":{"type":"integer","minimum":1,"maximum":50,"default":50}},"additionalProperties":false}`
@@ -584,7 +584,7 @@ func forwardInner(ctx context.Context, client *http.Client, baseURL, internalAut
 	// create_rule/update_rule 共用同一 upstreams 全量替换语义（REST 侧 enabled
 	// 为非指针布尔，缺省即落 false 静默禁用全部上游）——MCP 层对两个入口同样
 	// 注入缺省 enabled=true（显式 false 保留），使 Agent 按工具描述的「部分
-	// 更新」心智调整上游列表不会踩坑（2026-09 审计）。
+	// 更新」心智调整上游列表不会踩坑。
 	if spec.name == "create_rule" || spec.name == "update_rule" {
 		if upstreams, ok := bodyArguments["upstreams"].([]any); ok {
 			for _, upstream := range upstreams {
@@ -763,7 +763,7 @@ const randomPasswordCharset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVW
 //
 // 正文形态「稳定键 + 母本」：键是语言无关契约（MCP 客户端/Agent 可据此分支、
 // 本地化或提示用户），母本落 i18n 目录供人类阅读——MCP 通道没有界面语言，
-// 不按 locale 渲染（2026-11-25 裁定：后端只下发键 + 参数，母本兜底）。
+// 不按 locale 渲染（2026-11-25 约定：后端只下发键 + 参数，母本兜底）。
 func toolCallError(key string, args ...any) (*mcp.CallToolResult, error) {
 	text, _ := i18n.Text(key, args...)
 	return mcp.NewToolResultError(key + ": " + text), nil

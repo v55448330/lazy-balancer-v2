@@ -182,13 +182,13 @@ rm -f "$CADDY_STARTUP_REPLAY_DONE"
             # （≤10 探针就绪）不受影响：豁免保持，无启动审计/任务日志双行。
             # 运行期崩溃后 slow-start（FIRST_START=0）与 reapply_last_good 内的
             # 触发写入重复，文件幂等、watcher 单次消费，无害。
-            # Ruling（方向取舍）：①提高 waitStartupReplayDone 超时——拿面板可用
+            # 约定（方向取舍）：①提高 waitStartupReplayDone 超时——拿面板可用
             # 性换窄竞态：慢磁盘/监督器僵死时 app 启动被扣押更久（面板是诊断
             # 工具，不能失联），且超出新超时窗的就绪仍不收敛，否决；②就绪信号
             # 前移（admin 就绪即写回放标记、先于 LKG 回放）——拆毁历史
             # 「回放→标记→应用」构造性时序，重新引入 v2.3.7-beta 实锤的 LKG
             # 覆盖硬币竞态，否决。本方向复用既有权威修正通道（触发文件+watcher），
-            # 快路径零影响、app 侧永不被扣押、自愈与启动同源（历史问题 裁定），
+            # 快路径零影响、app 侧永不被扣押、自愈与启动同源（历史问题 约定），
             # 最鲁棒。
             echo restarted > /tmp/caddy-restarted
             sup_log "Slow-start recovery: config re-applied after delayed admin readiness"

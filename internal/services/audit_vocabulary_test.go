@@ -41,7 +41,7 @@ import (
 //     续签排队/重试排队；
 //   - handlers/handlers.go finishTxApply 的动作/对象取自 txApplyFinish 的字面量
 //     字段（16 个调用点：动作 创建/更新/删除/写入+失败，对象 自定义规则/
-//     拦截页面/安全策略/IP 地址列表，均 ≤ 上限；2026-09-06 裁定 ①②
+//     拦截页面/安全策略/IP 地址列表，均 ≤ 上限；2026-09-06 约定 ①②
 //     事务内应用门控统一收尾）；
 //   - services/downloadintegrity.go recordDownloadIntegrityAudits 的动作/对象变量由调用方
 //     传入字面量（动作 校验阻断/下载校验、对象 CRS规则库/IP数据库/完整性记录，

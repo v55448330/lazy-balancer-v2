@@ -21,7 +21,7 @@ import (
 // 「检查升级」的唯一来源是官网版本目录（versions.json）：节点自己取目录，列出比
 // 当前版本新的最新正式版与 beta 版（各有则各一条），用内置公钥验签并给出各自的
 // 在线升级结论。不再有定时任务，不依赖云服务，不区分节点当前所在通道
-// （2026-12-21 用户裁定）。目录条目的 tag / image_ref / image_digest /
+// （2026-12-21 约定）。目录条目的 tag / image_ref / image_digest /
 // signature_b64 由发版时写入；签名范围与云端清单同一格式。
 
 func signedCatalogEntry(t *testing.T, private ed25519.PrivateKey, channel, version string) map[string]any {
@@ -115,7 +115,7 @@ func TestFetchOfficialCatalog_parsesEntriesAndIgnoresUnknownFields(t *testing.T)
 }
 
 // 目录地址是 https 时不跟随把请求降到明文的跳转：清单本身有签名，但目录里的版本号与更新
-// 说明不在签名内，明文一跳就能被换掉（独立安全复审提出）。起始就是 http 的地址（测试、本机
+// 说明不在签名内，明文一跳就能被换掉（审查提出）。起始就是 http 的地址（测试、本机
 // 部署）与同为 https 的跳转不受影响。
 func TestFetchOfficialCatalog_refusesRedirectThatLeavesHTTPS(t *testing.T) {
 	plainHits := make(chan struct{}, 4)
@@ -363,7 +363,7 @@ func TestServiceCheck_listsNewerStableAndBetaWithBoundTokens(t *testing.T) {
 }
 
 func TestServiceCheck_crossChannelVersionsAreUpgradeable(t *testing.T) {
-	// 检查更新不区分通道（2026-12-21 用户裁定）：稳定版节点可以看到并升级到更新的 beta，
+	// 检查更新不区分通道（2026-12-21 约定）：稳定版节点可以看到并升级到更新的 beta，
 	// beta 节点可以看到并升级到更新的正式版（转正）。
 	_, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {

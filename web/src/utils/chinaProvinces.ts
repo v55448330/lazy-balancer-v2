@@ -4,7 +4,7 @@
 // 九段线等无名要素不纳入（平铺地图不渲染）。name=原始全名；short=剥后缀短名
 // （与后端 formatIP2RegionLocation → ip2RegionShortenName 及 china_provinces
 // 响应键严格对齐：广东省→广东、广西壮族自治区→广西）；centroid=外环多边形质心
-// [lon,lat]（省标签/国内事件弧线锚点；Ruling：省质心近似，不内置市级质心表）。
+// [lon,lat]（省标签/国内事件弧线锚点；约定：省质心近似，不内置市级质心表）。
 interface ChinaProvince {
   name: string
   short: string

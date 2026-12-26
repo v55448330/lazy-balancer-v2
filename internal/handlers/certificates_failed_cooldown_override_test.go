@@ -12,7 +12,7 @@ import (
 )
 
 // failed 行的通用失败冷却只约束自动通道（续期巡检 / waiting_ca 补扫 / 批量全量
-// 重签）；任务卡片/任务监控的「重签」已按同一裁定豁免（certjobs.go 的
+// 重签）；任务卡片/任务监控的「重签」已按同一约定豁免（certjobs.go 的
 // cooldown_override 越冷留痕）。定向「触发签发」是同等知情显式操作——冷却中
 // 放行并留 cooldown_override 审计，不得再 429「失败后请等待 5 分钟再重试」。
 func TestIssueCertificate_failedCooldownAllowsDirectedIssue(t *testing.T) {

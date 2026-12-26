@@ -364,7 +364,7 @@ func TestOIDCCallback_full_flow_jit(t *testing.T) {
 		}
 		return rec.Header().Get("Location")
 	}
-	// 首登：建号为待启用，不发会话（用户裁定 2026-12-25）。
+	// 首登：建号为待启用，不发会话（约定 2026-12-25）。
 	if first := doFlow(); strings.Contains(first, "token=") || !strings.Contains(first, url.QueryEscape("auth.oidcAccountPending")) {
 		t.Fatalf("first login must create a pending account without a session, got %s", first)
 	}
@@ -587,7 +587,7 @@ func TestOIDC_requestOrigin_forwarded(t *testing.T) {
 	}
 }
 
-// （2026-09-19 用户裁定按建议收窄):X-Forwarded-Proto/Host
+// （2026-09-19 约定按建议收窄):X-Forwarded-Proto/Host
 // 仅当直连对端为回环/私网(RFC1918+ULA+链路本地)时采信;公网直连一律忽略转发
 // 头——路由器 SetTrustedProxies(nil) 意味着任何客户端都能伪造 X-Forwarded-Host,
 // 无来源校验会把回调 redirect_uri 与成功回跳基址(令牌走 fragment)指向攻击者域。
@@ -693,7 +693,7 @@ func TestOIDC_normalize_issuer(t *testing.T) {
 	}
 }
 
-// 场景 9(v2.3.0 裁定):OIDC 用户与本地 MFA 完全解耦——五个入口
+// 场景 9(v2.3.0 约定):OIDC 用户与本地 MFA 完全解耦——五个入口
 // （自助 setup/activate/disable/recovery-codes + 管理员 reset）全 403;登录从
 // 节点两道 MFA 门豁免。rejectOIDCUserMFAOperation 是每个入口的首道门，逐个
 // 入口钉住才能防止某一条被删（注释曾声称「全 403」而函数体只覆盖两个入口）。
@@ -1086,7 +1086,7 @@ func TestOIDCSettings_auditFieldDelta(t *testing.T) {
 		}
 	}
 	helperSuccess(`{"display_name":"SSO 登录","client_secret":"secret-after"}`)
-	// 启用状态的变更必须进审计：禁用一次。未启用的保存会把配置整份清空（用户裁定），
+	// 启用状态的变更必须进审计：禁用一次。未启用的保存会把配置整份清空（约定），
 	// 所以随后重新启用并填回配置，让「删除前快照含原配置」在启用状态下成立。
 	helperSuccess(`{"enabled":false}`)
 	helperSuccess(`{"issuer":"` + idp.issuer + `","client_id":"client-a","client_secret":"secret-after","enabled":true,"allow_all_users":true}`)

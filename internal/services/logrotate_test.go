@@ -76,7 +76,7 @@ func TestRotatingFileWriter_Write_reopensAfterCloseFailure(t *testing.T) {
 	}
 }
 
-// LogFileEnabled 恒 true 的用户裁定意图在裸二进制
+// LogFileEnabled 恒 true 的约定意图在裸二进制
 // 部署落空——open() 不建父目录,/app/logs 不存在时恒回退 stdout。必须 MkdirAll。
 func TestNewRotatingFileWriter_createsParentDirs(t *testing.T) {
 	// Given: 不存在的嵌套父目录(模拟裸二进制无 /app/logs)
@@ -101,7 +101,7 @@ func TestNewRotatingFileWriter_createsParentDirs(t *testing.T) {
 // Given tasks 目录存在：超保留期文件 + 超大小上限文件 + 正常文件。
 // When taskLogsHousekeeping。
 // Then 删除/轮转明细如实上报（文件名+大小对比+上限值——2026-10-01 用户
-// 裁定：清理了哪个文件必须在任务日志可见）；大小上限遵循 task_log_size_mb。
+// 约定：清理了哪个文件必须在任务日志可见）；大小上限遵循 task_log_size_mb。
 func TestTaskLogsHousekeeping_reportsDetails(t *testing.T) {
 	// 复用单源隔离夹具（四句柄成对还原）。
 	setupIsolatedDB(t)

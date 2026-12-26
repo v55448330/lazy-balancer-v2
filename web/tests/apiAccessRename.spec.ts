@@ -50,7 +50,7 @@ test('Keys.vue 双 tab 投影：概览（含 MCP 会话）/密钥管理', () => 
   assert.match(text, /AccessStatsCards/, '统计卡必须在位')
   assert.match(text, /McpSessionsCard/, 'MCP 会话必须在位（概览内，与 API 最近调用对称）')
   assert.match(text, /keys-table/, '密钥表格必须在位')
-  // MCP 独立 tab 已合并入概览（用户裁定：单会话表不成 tab）
+  // MCP 独立 tab 已合并入概览（约定：单会话表不成 tab）
   assert.doesNotMatch(text, /name="mcp"/, 'MCP 独立 tab 禁止回潮')
   // 创建密钥归属密钥管理 tab 卡头，不在全局页头
   const headerBlock = text.slice(0, text.indexOf('<el-tabs'))

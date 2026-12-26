@@ -319,7 +319,7 @@ func securityEventsParseTransaction(raw json.RawMessage) (*securityEventRecord, 
 	// 「解析后的记录」自身属性，插入与改判 UPDATE 两条写路径共享。
 	rec.URI = securityEventsClipTextField(rec.URI, securityEventsURICap)
 	rec.AnomalyScore = securityEventsExtractAnomalyScore(doc.Messages)
-	// v2.3.8（用户裁定 2026-10-17）：阶段 1 事件（IP 名单/预检/GeoIP）审计消息
+	// v2.3.8（约定 2026-10-17）：阶段 1 事件（IP 名单/预检/GeoIP）审计消息
 	// 不含 coraza 评分段——入库时补固定语义分，全管线统一评分驱动
 	// （事件日志评分列与威胁大屏危险等级同源）：IP 名单/预检=12（高危），
 	// GeoIP=6（中危）；WAF 事件不受影响。429 是退役配额限流的存量事件，
@@ -408,7 +408,7 @@ func securityEventsHostWithoutPort(hostport string) string {
 }
 
 const (
-	securityEventsHeadersCap = 65536 // 64KB(2026-09-28 用户裁定:service mesh 用户携带大量 x-b3/x-envoy 等追踪头,8KB 截断影响调试体验;此上限仅约束事件详情弹框存储,不影响请求本身)
+	securityEventsHeadersCap = 65536 // 64KB(2026-09-28 约定:service mesh 用户携带大量 x-b3/x-envoy 等追踪头,8KB 截断影响调试体验;此上限仅约束事件详情弹框存储,不影响请求本身)
 	securityEventsBodyCap    = 65536
 	// URI / rule_msg 与头体同门：头部字段已是攻击者可控输入（长 URI、
 	// 规则 msg 宏展开内嵌匹配数据），无上限时单行可达 MB 级——行帽按行裁剪
@@ -808,7 +808,7 @@ func securityEventsLoadMappings() (map[string]securityEventsRuleRef, map[string]
 			continue // a domain that cannot be canonicalized can never match
 		}
 		for _, host := range strings.Split(canonical, ",") {
-			// 端口维度(2026-09-15 用户裁定):同域名 http:80+https:443 双规则
+			// 端口维度(2026-09-15 约定):同域名 http:80+https:443 双规则
 			// 时,纯域名键被后创建规则覆盖(创建序),兜底错配。双写纯域名
 			// (向后兼容单规则)+host:port(精确),MapHost 按端口优先。
 			rules[host] = securityEventsRuleRef{caddyID: caddyID, name: name}
@@ -1824,14 +1824,14 @@ func securityEventsWriteGeneration(path, generation string) error {
 // （损坏自愈=新库文件=新代际）后，旧 offset/inode 状态属于已丢弃的旧库，必须
 // 按「新库」语义归零从头摄取——否则新库永久跳过文件中段之前的事件。
 //
-// 库定性（Ruling）：安全事件历史存放在 metrics 库（security_events /
+// 库定性（约定）：安全事件历史存放在 metrics 库（security_events /
 // security_event_rollup / security_event_target_rollup），它**不是**可丢弃
 // 遥测——同库的 metrics_history 可再生，安全事件历史不可再生。db 层的损坏
 // 隔离重建因此必须显式披露「指标历史与安全事件历史一并丢弃」（进程日志 +
 // 系统审计留痕，见 db.reportMetricsQuarantine）；唯一有意的删除路径是保留
 // 策略清理（securityevents_retention.go：天数 + 行帽双口径）。
 //
-// 语义取舍（Ruling）：新库没有旧库的任何记录，无法知道哪些行「已入旧库」；
+// 语义取舍（约定）：新库没有旧库的任何记录，无法知道哪些行「已入旧库」；
 // 从头摄取是唯一不丢事件的策略。同一库内的重复摄取由 transaction_id 唯一
 // 索引（INSERT OR IGNORE）幂等吸收，且重建后旧库文件已隔离，不存在向同一
 // 库重放的问题。首次见到代际（升级首启/新装）只登记代际、保留 offset——存量
@@ -3482,7 +3482,7 @@ func securityEventsIngestionTaskState() securityEventsIngestionTaskHealthState {
 //   - 失败窗口（securityEventsWriterFailureWindow）内累计失败达阈值即降级采集
 //     健康位（与任务停/连续失败同一位），并由 ingestion daemon 在状态变化时写
 //     一条任务日志业务行（仅状态变化，低频）。
-//   - written_at 判据边界（已裁定，勿按「停更」重报）：写侧只在计数变化时
+//   - written_at 判据边界（已约定，勿按「停更」重报）：写侧只在计数变化时
 //     重写侧车（无失败＝不写盘），故 written_at 陈旧是正常形态而非故障信号；
 //     读侧只用它做代际判定（早于本进程启动的读数是上一代面板的累计值，
 //     记为基线而非归零——插件计数只在插件进程重启时从 0 起），不得据其
@@ -3968,7 +3968,7 @@ func runIngestionLoop(ctx context.Context) error {
 			ingested, rotErr := securityEventsPollOnce(ctx)
 			ingestionHeartbeat(ingested, time.Now())
 			// 威胁大屏 rollup 预热子步骤（原 threat-rollup-warmer daemon 并入，
-			// 2026-12-23 用户裁定任务聚合）：墙钟 60s 门控 + 异步收尾——慢轮/卡轮
+			// 2026-12-23 约定任务聚合）：墙钟 60s 门控 + 异步收尾——慢轮/卡轮
 			// 不阻塞 2s 摄取节拍；采集 daemon 停止即不再开新轮（实现见
 			// taskengine_wire_runtime.go，工作体仍由 main 经 SetThreatRollupWarmerRound 注入）。
 			threatRollupWarmerStep(ctx)
@@ -4220,7 +4220,7 @@ func IsCrawlerExemptRuleID(id string) bool {
 // 族/保留检测事件仍然计入，不隐藏真实拦截。id 匹配取精确形态（不 trim），
 // 与 SQL 谓词的等值比较同口径（"12 "/前导零变体照常计入）。
 func SecurityEventCountsAsAttack(action, ruleTriggered string) bool {
-	// 信任记录与人机挑战都不是攻击证据（2026-11-12 用户裁定）：前者是
+	// 信任记录与人机挑战都不是攻击证据（2026-11-12 约定）：前者是
 	// 自己人放行的可见性记录，后者是"待验证流量"的交互过程。
 	if action == SecurityEventActionTrust || action == SecurityEventActionChallenged {
 		return false

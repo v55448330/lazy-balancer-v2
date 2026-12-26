@@ -19,8 +19,8 @@ import (
 	"lazy-balancer-v2/internal/services"
 )
 
-// 通知中心外发类动作的按用户限流（数值为 2026-12-07 安全复审后的定值；测试 / 重发 /
-// 取码为用户裁定值）：通道 / 规则 / 日报测试合计 10 次/分钟，重发 20 次/分钟，QQ 取
+// 通知中心外发类动作的按用户限流（数值为 2026-12-07 复核后的定值；测试 / 重发 /
+// 取码为约定值）：通道 / 规则 / 日报测试合计 10 次/分钟，重发 20 次/分钟，QQ 取
 // 绑定码 10 次/分钟，发起绑定会话 10 次/分钟，QQ 绑定轮询（每次都外呼）60 次/分钟。
 // 通道与绑定对非管理员放开后任何登录用户都能触发外发或在内存里留下条目，次数必须有
 // 界；轮询上限高于前端轮询间隔（2.5–3 秒）的 20 倍余量，不影响正常扫码。
@@ -33,7 +33,7 @@ const (
 	notifyQQPollRateLimit      = 60
 )
 
-// maxChannelsPerUser 每用户通道数上限 10（对所有人生效；数值为 2026-12-07 用户裁定）：
+// maxChannelsPerUser 每用户通道数上限 10（对所有人生效；数值为 2026-12-07 约定）：
 // 每条通道都是一个外发落点，数量必须有界。
 const maxChannelsPerUser = 10
 
@@ -314,7 +314,7 @@ func targetValue(target, key string) string {
 	return s
 }
 
-// qqBoundTarget 保存 QQ 通道前的最后一道（2026-12-07 用户裁定：QQ 通道一律带属主
+// qqBoundTarget 保存 QQ 通道前的最后一道（2026-12-07 约定：QQ 通道一律带属主
 // 自己绑定的机器人）。前面（本人扫码绑定 / 管理员显式提交）没带上成对凭据时，从本人
 // 已有同一 openid 的通道复用——重启后内存里的绑定记录会丢，通道里的凭据是属主自己的，
 // 复用不越权。仍没有 → ok=false（调用方回「请先扫码绑定」）。
@@ -368,7 +368,7 @@ func qqBoundTarget(uid int64, target string) (bound string, existingID int64, ok
 // channelIdentity 通道的接收身份。QQ =（机器人 appid, openid）——openid 是机器人维度
 // 的标识，换一只机器人就不是同一个人；飞书 =（app_id, receive_id_type:receive_id），
 // 同一应用下 open_id 排他、chat_id 可共用（个人接收者排他、群接收者不排他，
-// 2026-12-07 裁定延伸到飞书）。exclusive=false 的身份可以被多个用户共用。
+// 2026-12-07 约定延伸到飞书）。exclusive=false 的身份可以被多个用户共用。
 type channelIdentity struct {
 	bot, receiver string
 	exclusive     bool
@@ -411,7 +411,7 @@ type channelQueryRower interface {
 	QueryRow(query string, args ...any) *sql.Row
 }
 
-// receiverBoundByOther 身份是否已被别的用户占用（含已停用通道，2026-12-07 裁定：否则
+// receiverBoundByOther 身份是否已被别的用户占用（含已停用通道，2026-12-07 约定：否则
 // 删掉再建就能绕过）。返回占用者的显示名（没设置显示名用用户名，都没有用 #id）。
 // 接收者缺失或非排他身份恒为未占用。
 //

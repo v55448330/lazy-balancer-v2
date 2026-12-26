@@ -120,7 +120,7 @@ func TestGetIPList_rejectsNoncanonicalID(t *testing.T) {
 	}
 }
 
-// 用户名单不得与内置威胁名单重名（2026-09-24 用户裁定）——内置重名走专属
+// 用户名单不得与内置威胁名单重名（2026-09-24 约定）——内置重名走专属
 // 409 提示；同库既有通用重名校验含内置行，本测试钉住专属文案分支。
 func TestCreateIPList_rejectsBuiltinName(t *testing.T) {
 	newBackupTestHandlers(t) // 迁移已种子三源内置名单（新专业化名）
@@ -142,7 +142,7 @@ func TestCreateIPList_rejectsBuiltinName(t *testing.T) {
 	}
 }
 
-// 内置威胁名单引用门禁（2026-09-24 用户裁定）：system=1 名单仅允许 IP ACL
+// 内置威胁名单引用门禁（2026-09-24 约定）：system=1 名单仅允许 IP ACL
 // 黑名单（deny）引用；信任名单 / ACL 白名单（allow/绕过）/ CRS 排除一律 400。
 func TestCreatePolicy_rejectsBuiltinListOutsideACLDeny(t *testing.T) {
 	h := newBackupTestHandlers(t)
@@ -363,7 +363,7 @@ func TestListIPLists_threatCountScanFailureWarns(t *testing.T) {
 	}
 }
 
-// ---- 系统名单置顶（2026-10-14 用户裁定） ----
+// ---- 系统名单置顶（2026-10-14 约定） ----
 
 // Given 系统名单×4（威胁三源+自动封禁）与用户自建列表并存，且用户列表的
 // 更新时间最新（若按更新时间全局排序会排最前）。

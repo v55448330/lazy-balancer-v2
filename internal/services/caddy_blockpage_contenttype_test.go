@@ -1,6 +1,6 @@
 package services
 
-// 拦截页渲染（2026-09-25 用户裁定）：各错误路由的
+// 拦截页渲染（2026-09-25 约定）：各错误路由的
 // 响应头跟随页面配置（默认 text/html; charset=utf-8），不再恒 text/html。
 
 import (

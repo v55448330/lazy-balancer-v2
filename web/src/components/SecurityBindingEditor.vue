@@ -20,7 +20,7 @@
           <DialogSectionHeader :title="section.title" />
           <span class="bind-stage-head-meta">
             <span class="bind-stage-count">{{ t('common.app.views.secBinding.selectedCount', { count: section.selection.value.length }) }}</span>
-            <!-- 存量多条 CC 防护绑定（裁定：运行兼容 + 保存即引导清理）：单选控件
+            <!-- 存量多条 CC 防护绑定（约定：运行兼容 + 保存即引导清理）：单选控件
                  仅展示首条，徽标使显示与 ruleModeTotal 计数口径一致-->
             <StatusTag
               v-if="section.cc && section.selection.value.length > 1"
@@ -47,7 +47,7 @@
         </el-select>
         <!-- TCP 规则的阶段 2/3 分区置灰 + 行内原因（L4 无 CC/WAF 引擎面，后端同门 400）。
              说明一律块级左对齐（左缘=分区标题/选择框左缘）、彼此 gap 4、12px；
-             TCP 原因用 warning 色（2026-11-26 用户裁定：原先多条 inline 说明重叠、无间距）。 -->
+             TCP 原因用 warning 色（2026-11-26 约定：原先多条 inline 说明重叠、无间距）。 -->
         <FormNote v-if="section.tcpLocked === true" class="bind-stage-note is-warning" :text="TCP_BIND_UNSUPPORTED_REASON" />
         <FormNote v-if="section.cc" class="bind-stage-note" :text="t('common.app.views.secBinding.singleCcPolicyTip')" />
         <FormNote v-if="section.response" class="bind-stage-note" :text="t('app.security.policies.responseHeaders.bindingTip')" />
@@ -97,7 +97,7 @@
               :disabled="saving || pickerWouldExceed(rule)"
               @change="toggleRule(rule.caddy_id, $event)"
             >
-              <!-- 行协议徽标在规则名左（用户裁定）：事件日志方法列同款 el-tag -->
+              <!-- 行协议徽标在规则名左（约定）：事件日志方法列同款 el-tag -->
               <StatusTag v-if="rule.protocol === 'tcp'" class="proto-tcp-tag picker-proto-tag" tone="info">TCP</StatusTag>
               <StatusTag v-else tone="primary" class="picker-proto-tag">HTTP</StatusTag>
               <span class="picker-rule-name">{{ rule.name }}</span>
@@ -287,7 +287,7 @@ const ruleModeTotal = computed(() => bindStage0.value.length + bindStage1.value.
 // ── 策略模式：规则选择器（搜索 + 协议筛选 + 全选筛选 + 分页 + 行内绑定集合/覆盖徽标） ──
 const pickerSearch = ref('')
 // 协议筛选（默认 HTTP）：全部/HTTP/TCP 三档——TCP（L4 阶段 0/1）放开后候选混排，
-// 默认 HTTP 保持既有选择视野（与 SecurityPolicies 关联规则选择器同裁定同形状）。
+// 默认 HTTP 保持既有选择视野（与 SecurityPolicies 关联规则选择器同约定同形状）。
 const pickerProtoFilter = ref<'all' | 'http' | 'tcp'>('http')
 const pickerPage = ref(1)
 const pickerSelected = ref<string[]>([])

@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-// 自定义路由「直接返回/301 跳转」渲染（2026-10-10 用户裁定，全原生
+// 自定义路由「直接返回/301 跳转」渲染（2026-10-10 约定，全原生
 // http.handlers.static_response）：response_mode='' 转发现状零漂移；
 // static=status_code+body+；redirect=301+Location。
 
@@ -180,7 +180,7 @@ func TestPathRuleRoute_staticModeDefaults(t *testing.T) {
 // 直返/301 路径路由必须携带 lb_rule_metrics 纯计数
 // handler——修复前整条路由仅 static_response，规则全量流量指标漏计该类路径
 // 流量（指标页 requests_total 失真）。链形：[lb_rule_metrics, static_response]
-// （计数包装响应写出，与主链同格；不经安全链/reverse_proxy 裁定不变）。
+// （计数包装响应写出，与主链同格；不经安全链/reverse_proxy 约定不变）。
 func TestPathRuleRoute_staticChainCountsMetrics(t *testing.T) {
 	// Given
 	rule := SingleRuleConfig{HealthCheckInterval: 10, HealthCheckTimeout: 2, HealthCheckUnhealthyThreshold: 3, HealthCheckHealthyThreshold: 2, GlobalRequestBodyMaxSizeMB: 128, CaddyID: "lb_prresp", Protocol: "http", ListenPort: 8080, Domain: "prresp.example.test",

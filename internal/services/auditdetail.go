@@ -138,7 +138,7 @@ func AuditResultText(result string) string {
 	return result
 }
 
-// 审计明细的键化模型（方案 C 第 2/3 步，2026-11-25 用户批准）。
+// 审计明细的键化模型（方案 C 第 2/3 步，2026-11-25 约定）。
 //
 // 明细 = 有序的若干「段」，每段是「已登记词条键 + 若干槽位参数」。落库形态：
 //   - audit_log.detail_key    = 段键以 AuditDetailKeySeparator 连接（空=无明细）；
@@ -378,7 +378,7 @@ func joinChineseParts(parts []string) string {
 	return result
 }
 
-// AuditUserPart 用户标识段(2026-09-11 裁定):用户相关审计详情显示完整标识
+// AuditUserPart 用户标识段(2026-09-11 约定):用户相关审计详情显示完整标识
 // 「用户 12（zhang）」;用户名空回退「用户 12」(不可解析场景)。
 func AuditUserPart(id int, username string) AuditPart {
 	if username == "" {
@@ -491,7 +491,7 @@ func libUpdateNothingDueDetail(trigger string) AuditDetail {
 }
 
 // recordSystemReloadAudit 数据类更新（IP 库/CRS）触发的真实 Caddy 重载统一
-// 留痕（system 归因，裁定 2026-09-07；对齐 certissuer/集群同步口径）。
+// 留痕（system 归因，约定 2026-09-07；对齐 certissuer/集群同步口径）。
 func recordSystemReloadAudit(source string, err error) {
 	if err != nil {
 		// 审计 detail 是全员可见面：传输失败错误含 admin 端点原文，剥离后再落盘

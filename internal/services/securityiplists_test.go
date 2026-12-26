@@ -292,7 +292,7 @@ func TestBuildIPPrecheckDirectives_mergedDenyUnion(t *testing.T) {
 	resolvePolicyIPListRefs([]*models.SecurityPolicy{p1, p2}, nil)
 
 	directives := mustDirectives(buildIPPrecheckDirectives([]*models.SecurityPolicy{p1, p2}, "lb_test"))
-	// 拆链（2026-11 用户裁定）：每条 deny ACL 策略一条独立链，id=1500000+policyID。
+	// 拆链（2026-11 约定）：每条 deny ACL 策略一条独立链，id=1500000+policyID。
 	for _, wantID := range []string{"id:1500001,phase:1,deny,status:403,log,msg:'IP 黑名单拒绝'", "id:1500002,phase:1,deny,status:403,log,msg:'IP 黑名单拒绝'"} {
 		if !strings.Contains(directives, wantID) {
 			t.Fatalf("per-policy deny chain missing %q:\n%s", wantID, directives)

@@ -207,7 +207,7 @@ export const useCrsRuleIndex = () => {
 // —— CRS 排除目标目录（数据源 = 既有端点 GET /security/crs/rule-index）——
 // 与规则组级联同一份索引单例（约 832 条，id 为字符串数字、按 id 升序，含
 // msg/file/category）：零独立请求、零重复内存——目录搜索只是共享索引上的过滤视图。
-// 2026-11-03 裁定：独立目录端点 /security/crs-rules 为冗余重复，已退役。
+// 2026-11-03 约定：独立目录端点 /security/crs-rules 为冗余重复，已退役。
 
 /** 目录条目（rule-index 规则叶子集形状；category 供描述兜底） */
 export interface CrsDirectoryEntry {

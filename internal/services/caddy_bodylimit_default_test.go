@@ -1,6 +1,6 @@
 package services
 
-// （用户裁定:配置项页面与 coraza 默认值统一为 128M)
+// （约定:配置项页面与 coraza 默认值统一为 128M)
 // 有效限额两态归一——规则级>0 用规则级;否则全局值（类型①值型列,NOT NULL
 // DEFAULT 128+启动回填,恒有效;渲染层「否则写死 128」兜底已于库值唯一真相
 // 批 1+2 废除,无效库值显性报错）。
@@ -53,8 +53,8 @@ func requestBodyRouteFromDB(t *testing.T, database *sql.DB, ruleID string) map[s
 	return mustMap(t, ruleMainRoute(t, routes, ruleID), "main route")
 }
 
-// （用户裁定:配置项页面与 coraza 默认值统一为 128M)曾钉
-// 「global=0 → 渲染兜底 128」；库值唯一真相批 1+2（2026-10-14 用户裁定）废除
+// （约定:配置项页面与 coraza 默认值统一为 128M)曾钉
+// 「global=0 → 渲染兜底 128」；库值唯一真相批 1+2（2026-10-14 约定）废除
 // 渲染层写死兜底——request_body_max_size_mb 为类型①值型列（NOT NULL DEFAULT
 // 128+启动回填+写侧 400+导入归一门），库值直读贯通：
 //

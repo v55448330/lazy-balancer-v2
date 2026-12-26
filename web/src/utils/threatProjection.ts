@@ -9,7 +9,7 @@
 //     纵向钳制在世界高内）、zoom（CSS 像素/度，恒定纵横比=永不变形）
 
 export const LAT_TOP = 83
-// v2.3.8：投影域南界 -60→-55——南极洲无业务流量（用户裁定剔除），回收
+// v2.3.8：投影域南界 -60→-55——南极洲无业务流量（约定剔除），回收
 // 底部占位带宽；-55 保留南美/新西兰最南端（合恩角 ~-56 以点阵粒度可忽略）。
 export const LAT_BOTTOM = -55
 export const WORLD_W = 360
@@ -81,7 +81,7 @@ export function panBy(cam: Cam2D, dxPx: number, dyPx: number): { camX: number; c
   return { camX, camY }
 }
 
-/** 下钻统一视角倍率（用户裁定 2026-10-17）：任意国家一致，配合拖动查看。
+/** 下钻统一视角倍率（约定 2026-10-17）：任意国家一致，配合拖动查看。
  *  单源常量放在此模块——引擎与确定性单测同源消费（原置于 threatScene 内，
  *  只能源文本断言）。 */
 export const DRILL_UNIFIED_ZOOM = 9

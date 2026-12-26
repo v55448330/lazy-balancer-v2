@@ -1,6 +1,6 @@
 package main
 
-// 守护循环钉测（2026-12-20 用户裁定）：compose 形态下由一个只跑 cmd/updater 的
+// 守护循环钉测（2026-12-20 约定）：compose 形态下由一个只跑 cmd/updater 的
 // 守护容器接手升级——每轮轮询升级服务根目录的 current，有「等更新器」的 job 就
 // 执行一次 apply；每轮写心跳，主容器据心跳判定 compose 形态。
 //

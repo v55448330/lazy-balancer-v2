@@ -64,7 +64,7 @@ type Config struct {
 	LazySoftPublicKeyB64 string `json:"lazysoft_public_key_b64"`
 
 	// LazySoftReleaseKeyB64 校验自动更新「发布清单」的 Ed25519 专用公钥（base64）。
-	// 自动更新与授权、规则库是不同的业务，钥匙分开（2026-12-26 用户裁定）：发布清单只由
+	// 自动更新与授权、规则库是不同的业务，钥匙分开（2026-12-26 约定）：发布清单只由
 	// 专用密钥签发，节点只按这把公钥验。默认锚定官方专用公钥；环境变量仅供隔离测试覆盖。
 	LazySoftReleaseKeyB64 string `json:"lazysoft_release_key_b64"`
 

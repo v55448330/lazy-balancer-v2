@@ -126,7 +126,7 @@ const humanSliderVerifyPath = "/__lb/human/slider-verify"
 
 // sliderVerify 校验：x 偏移容差 + 轨迹合理性（采样点数/时长/加速度方差）。
 // keyboard=true（提交显式声明 input_method=keyboard）时豁免方差门：方向键
-// 步进是匀速轨迹（方差=0），键盘可达裁定（2026-11-13）要求键盘-only 用户可过；
+// 步进是匀速轨迹（方差=0），键盘可达约定（2026-11-13）要求键盘-only 用户可过；
 // 其余门（TTL/x 容差/点数下限/时长窗）全保留。取舍披露：input_method 由客户端
 // 声明，脚本伪造成本与伪造鼠标轨迹同级——反脚本门是启发式而非密码学边界。
 func sliderVerify(p *sliderPuzzle, x int, track []int, durationMs int, keyboard bool) bool {
@@ -306,7 +306,7 @@ func atoiSafe(s string) int {
 
 // sliderWidgetHTML 自定义挑战页的滑块组件（{{human_verify_widget}} 替换目标）。
 // 与内置页共用同一组件（消除两套视觉/交互）；内联样式隔离（类名前缀 lb-hv-）。
-// 交互（2026-11-13 用户裁定）：Pointer Events + setPointerCapture（鼠标/触摸统一，
+// 交互（2026-11-13 约定）：Pointer Events + setPointerCapture（鼠标/触摸统一，
 // 移出窗口仍跟踪）、pointercancel/blur 重置、键盘可达（方向键/Enter，提交携带
 // input_method=keyboard——服务端仅对键盘声明豁免轨迹方差门，其余门不变）、
 // 失败原地重试（服务端 retryable/attempts_left 权威）、接近缺口高亮（不泄露精确

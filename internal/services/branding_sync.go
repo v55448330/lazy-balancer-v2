@@ -12,7 +12,7 @@ import (
 )
 
 // RefreshBrandingMirror 把主节点 branding.json 原文镜像到
-// global_config.branding_json(2026-09-11 裁定)。内容变化才写——触发器
+// global_config.branding_json(2026-09-11 约定)。内容变化才写——触发器
 // (branding_json 已入 OF 列表)bump cluster_version,快照缓存随之失效,
 // 变更自然流向从节点;内容不变零写入零版本扰动。文件缺失镜像为空串
 // (重置语义);文件存在但 0 字节属半截写形态,视同不可解析、不镜像(保
@@ -52,7 +52,7 @@ func RefreshBrandingMirrorDB(database *sql.DB, dataDir string) (changed bool, er
 			}
 			return false, nil
 		}
-		// 半截写守卫(2026-09-11 裁定):非法 JSON 不镜像——坏内容永不
+		// 半截写守卫(2026-09-11 约定):非法 JSON 不镜像——坏内容永不
 		// 经集群通道流向从节点;文件恢复完整后下次轮询自然收敛。
 		// 必须是 JSON 对象：null/数组/数字语法合法但从端物化会拒绝，
 		// 造成每次 apply 失败与补偿重拉。
@@ -164,7 +164,7 @@ func MaterializeBranding(dataDir, content string) (changed bool, err error) {
 // 重载渲染新文案。BrandingJSON 为空=主节点无品牌文件(三分类合并后 users 节
 // 恒同步+schema v3 强制,旧语义「开关关闭/旧主节点」消失）:重置为
 // 全空模板收敛默认品牌——不直接删除,loadBrandingConfig 对缺失文件保内存
-// 上一份旧值(2026-09-11 半截写窗口裁定),删除会让从端 /branding 长期陈旧。
+// 上一份旧值(2026-09-11 半截写窗口约定),删除会让从端 /branding 长期陈旧。
 // 返回值 changed=本轮是否实际写入文件（内容一致时为 false）。
 func applySnapshotBranding(dataDir, content string) (bool, error) {
 	if dataDir == "" {

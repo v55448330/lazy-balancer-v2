@@ -3,7 +3,7 @@ package taskengine
 // RunSync 与 Trigger 守卫不对称——Trigger 拒绝 KindDaemon
 // 手动触发（engine.go「常驻任务不支持手动触发（启停即可）」），RunSync 无同型
 // 守卫，常驻任务被 handler 直调可绕过 startDaemon 生命周期与常驻循环双跑。
-// B 批裁定语义：常驻任务仅引擎调度（StartLoop/StopLoop 启停即可）。
+// B 批约定语义：常驻任务仅引擎调度（StartLoop/StopLoop 启停即可）。
 
 import (
 	"strings"

@@ -7,7 +7,7 @@ import { i18n } from '../src/i18n/index.ts'
 // 授权状态/最近统计）走独立结构化 business_detail（后端稳定键 + 参数，文案在
 // 词条 zh/en）在详情弹框「业务摘要」项渲染。业务串不进状态镜像（执行态词表=
 // running/idle/failed——词表归一会把业务串丢弃并记虚假装配告警），也不进状态列/
-// 名称列（通用任务视图裁定：任务列表只呈现通用字段）。
+// 名称列（通用任务视图约定：任务列表只呈现通用字段）。
 
 const vue = code('src/views/settings/TaskMonitor.vue')
 const svc = repoCode('internal/services/taskmonitor.go')

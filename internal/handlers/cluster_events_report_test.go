@@ -1,6 +1,6 @@
 package handlers
 
-// 集群事件/统计上报端点钉测（2026-11-22 用户裁定：主节点集中汇聚）。
+// 集群事件/统计上报端点钉测（2026-11-22 约定：主节点集中汇聚）。
 // 覆盖：requireMaster 门（降级主节点拒绝）/ 节点身份以认证节点行为准
 // （载荷伪造他节点名被覆盖）/ 目录外事件不上报 / spool 批次 BatchID 幂等去重 /
 // 统计上报 (date,node(label)) upsert、旧键迁移与日期窗口 / 请求体上限。
@@ -83,7 +83,7 @@ func TestHandleClusterEventReport_pinsNodeNameToAuthenticatedNode(t *testing.T) 
 	if len(captured) != 1 {
 		t.Fatalf("入总线事件数=%d，want 1", len(captured))
 	}
-	// 2026-11-22 第三轮裁定：节点标签=「从节点 name(ip:port)」（seed ip 10.0.0.9:8000），
+	// 2026-11-22 约定：节点标签=「从节点 name(ip:port)」（seed ip 10.0.0.9:8000），
 	// 载荷伪造 node=forged 不生效（以认证节点行为准）。
 	if captured[0].Node != "从节点 slave-a(10.0.0.9:8000)" {
 		t.Fatalf("事件 Node=%q，want 从节点 slave-a(10.0.0.9:8000)（以认证节点行为准，防伪造）", captured[0].Node)

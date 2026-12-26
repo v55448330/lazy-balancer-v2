@@ -127,7 +127,7 @@ func TestCertificateInfo_hasNoDeadErrorField(t *testing.T) {
 	}
 }
 
-// 请求模型平行的第三份字段清单。本台账钉住 parity：models 请求字段必须要么出现在
+// 请求模型平行的第三份字段清单。本测试钉住 parity：models 请求字段必须要么出现在
 // rulePayloadInput（本校验门消费），要么显式列在 notMirrored（由其他单源校验/
 // 无值域规则承担）；新增字段漏登记即红。归一视图字段也必须真实存在于
 // 两个请求模型中（防改名/拼写漂移）。

@@ -18,7 +18,7 @@ import assert from 'node:assert/strict'
 import { hasOwn } from '../src/utils/hasOwn.ts'
 import { code, webFiles } from './_helpers.ts'
 
-// 非展示词表（登记即裁定，附键来源）：键来自内部字面量或归一化数据结构，不是
+// 非展示词表（登记即约定，附键来源）：键来自内部字面量或归一化数据结构，不是
 // 库值/后端枚举，读取点无需 hasOwn。新增条目必须写清键来源；条目失效（表被
 // 改名/删除）由登记存在性断言报错。
 // 明令：读取点「自带 ?? 兜底」不构成豁免理由——原型键裸下标返回的是函数

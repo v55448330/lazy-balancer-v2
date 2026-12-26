@@ -1,6 +1,6 @@
 package notify
 
-// 集群事件转发与日报统计上报钉测（2026-11-22 用户裁定：主节点集中汇聚）。
+// 集群事件转发与日报统计上报钉测（2026-11-22 约定：主节点集中汇聚）。
 // 覆盖：从节点 Publish 转发不入本地队列 / 主节点本地入队 / 转发失败 spool 落盘
 // 且重传成功即删 / 上报载荷节点名与目录门 / 各节点摘要聚合 / 存量日报配置补项。
 
@@ -520,7 +520,7 @@ func TestClusterForward_usesInjectedTransport(t *testing.T) {
 	}
 }
 
-// 主节点/单机本地事件必须带节点标识（用户裁定 2026-11-22：主节点事件此前
+// 主节点/单机本地事件必须带节点标识（约定 2026-11-22：主节点事件此前
 // Node 恒空，通知里只有从节点事件有节点信息）——非转发路径入队前补「master」。
 func TestPublish_masterLocalEventsCarryNodeLabel(t *testing.T) {
 	overrideClusterForwardRole(t, true, "http://unused", "") // 主节点：本地入队

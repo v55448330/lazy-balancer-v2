@@ -9,11 +9,11 @@ import { tSafe as t } from '../i18n/tSafe.ts'
 import type { APIResponse } from '@/types'
 import { toast } from '@/utils/feedback'
 
-// 历史（用户裁定）：名单直接动作的共享实现——IP 快捷弹框黑/白/信任三侧
+// 历史（约定）：名单直接动作的共享实现——IP 快捷弹框黑/白/信任三侧
 // 单击动作共用。语义：
 //   1) 策略已关联同侧非系统地址列表 → 直接把 IP 加入该列表（确认+幂等+反馈
 //      复用 useIpListAdd，与事件处置入口同一链路）；
-//   2) 策略无同侧非系统列表（未关联，或仅关联系统内置名单——历史裁定
+//   2) 策略无同侧非系统列表（未关联，或仅关联系统内置名单——历史约定
 //      系统名单在快捷处置中零暴露、不作为动作目标）→ 自动创建
 //      「{策略名}{后缀}」（category=custom，建单即带该 IP 条目）→ 关联到策略
 //      对应 refs 字段，两步完成「创建并加入」——中途失败不会留下已被策略引用
@@ -150,7 +150,7 @@ export const useTrustAssociation = (options: {
   const { addIpToList } = useIpListAdd()
   const creating = ref(false)
 
-  /** 同侧全部非系统列表（用户验收：多列表绑定时逐列表出按钮，不再只取第一个）*/
+  /** 同侧全部非系统列表（验收：多列表绑定时逐列表出按钮，不再只取第一个）*/
   const resolveSideLists = (policy: TrustPolicyLike, side: ListSide): IpListOption[] => {
     const refs = parseRefIds(policy[SIDE_CONFIG[side].refField])
     return options.getList()
@@ -177,7 +177,7 @@ export const useTrustAssociation = (options: {
       return done
     }
     const tip = side === 'trust' && policy.ip_whitelist_enabled === false ? t('common.app.views.trustAssoc.trustDisabledTip') : ''
-    // 历史裁定：同侧仅系统内置名单时同样走本出口——此时「尚未关联」不成立，
+    // 历史约定：同侧仅系统内置名单时同样走本出口——此时「尚未关联」不成立，
     // 确认文案按引用实况区分（系统名单不在快捷处置中点名/操作）。
     const lead = parseRefIds(policy[cfg.refField]).length === 0
       ? t('common.app.views.trustAssoc.leadNoList', { name: policy.name, verb: cfg.verb })

@@ -49,7 +49,7 @@ test('DS-IN-2：控件内联宽度只允许内容四档 短 160 / 中 320 / 长 
 })
 
 /** §27.35：带左标签列表单的弹框不得取 520——字段列（520 − 48 − 标签列）落在中档 320 与满列之间，
- *  多行文本会比单行输入长出 8–40px（用户实测「IP 白名单比密钥名称、过期时间长」）。
+ *  多行文本会比单行输入长出 8–40px（实测「IP 白名单比密钥名称、过期时间长」）。
  *  字段列要么正好是中档（480 = 48 + 112 + 320），要么宽到一眼可辨（≥ 640）。 */
 const narrowColumnDialogViolations = (text: string): string[] => {
   const bad: string[] = []
@@ -68,7 +68,7 @@ test('DS-IN-11：带左标签列表单的弹框宽度不取 520（字段列不�
 })
 
 /** §27.35 表单栅格（main.css 单源）：标签文字左对齐；内容四档令牌齐全；页面卡片单行字段封顶长档；
- *  不得再出现「输入类控件一律撑满字段列」的规则（2026-11-30 用户裁定：按内容给宽度，不撑满）。 */
+ *  不得再出现「输入类控件一律撑满字段列」的规则（2026-11-30 约定：按内容给宽度，不撑满）。 */
 const formGridViolations = (css: string): string[] => {
   const out: string[] = []
   const LABEL = ':is(.dlg-form, .page-form) .el-form-item .el-form-item__label'
@@ -139,7 +139,7 @@ test('DS-IN-2：表单标签列按内容自适应（label-width="auto"），固�
     for (const tag of openTagOf(code(f), 'el-form')) {
       const width = /\s:?label-width="([^"]*)"/.exec(tag)
       if (!width) continue
-      // 固定宽（112/144）让短标签离控件一大截（2026-11-30 用户实测）；auto 必须与 label-position="left" 同写，
+      // 固定宽（112/144）让短标签离控件一大截（2026-11-30 实测）；auto 必须与 label-position="left" 同写，
       // 否则 EP 会把差额补在标签左侧、标签退回右对齐。
       if (width[1].trim() !== 'auto' || !/label-position="left"/.test(tag)) bad.push(`${f}: ${tag.slice(0, 80)}`)
     }

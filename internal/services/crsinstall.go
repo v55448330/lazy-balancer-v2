@@ -110,7 +110,7 @@ func (e *crsReloadError) Unwrap() error { return e.cause }
 // live tree persists across rebuilds via the /app/waf bind mount, so no
 // snapshot is taken. On failure the live tree is restored from backup by
 // restoreBackup.
-// cleanupLegacyCRSTransient 2026-09 复审裁定 3：迁移瞬态目录前的历史残留
+// cleanupLegacyCRSTransient 2026-09 约定 3：迁移瞬态目录前的历史残留
 // （crsDir 内 .staging/、rules.bak/、rules.old/ 与具名文件形 *.bak）随 bind
 // mount 跨升级存活并混入集群同步 tar——更新成功路径一次性清理，审计留痕。
 func (m *CRSUpdateManager) cleanupLegacyCRSTransient() {

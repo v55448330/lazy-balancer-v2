@@ -93,7 +93,7 @@ func TestPrecheckGeoIP_unknownModeSkipped(t *testing.T) {
 }
 
 // 绕过（IP ACL 绕过模式）与信任名单同 IP：绕过=ruleEngine Off 短路是
-// 2026-09-15 裁定的语义；coraza ctl 同相位后写覆盖前写，信任名单的
+// 2026-09-15 约定的语义；coraza ctl 同相位后写覆盖前写，信任名单的
 // DetectionOnly 若后发射会把绕过降级为「全评估仅记录」。真实事务断言：
 // 同 IP 在绕过+信任双名单时，body 目标（phase:2）自定义拦截规则不得被
 // 求值——coraza 的 ruleEngine 检查按相位粒度生效（相位内 ctl 对后续相位

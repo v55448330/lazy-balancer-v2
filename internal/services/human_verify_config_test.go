@@ -54,7 +54,7 @@ func TestBuildHumanHandler_ccDetectWithoutCarrierWarnsAndSkips(t *testing.T) {
 	}
 }
 
-// 人机验证 handler 配置键集（2026-11-12 用户裁定）：
+// 人机验证 handler 配置键集（2026-11-12 约定）：
 //   - 无 exempt_ips：IP 级放行唯一入口=阶段 0 信任名单（命中跳过整条安全链），
 //     不留"只跳挑战"的第二套放行口径；
 //   - 无 challenge_html：自定义挑战页退役（拦截页已覆盖页面定制场景），挑战页

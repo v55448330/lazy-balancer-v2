@@ -135,7 +135,7 @@ type CloudBackupPlan struct {
 }
 
 // 云端保留份数区间 1–90：90 是云端与用户端共同的硬上限，超出后按最旧优先滚动覆盖
-// （2026-12-22 用户裁定）。默认值见 db.DefaultCloudBackupKeep。
+// （2026-12-22 约定）。默认值见 db.DefaultCloudBackupKeep。
 const (
 	cloudBackupKeepMin = 1
 	cloudBackupKeepMax = 90

@@ -143,7 +143,7 @@ func (h *Handlers) TriggerSystemTask(c *gin.Context) {
 	if !requireMasterNode(c) {
 		return
 	}
-	// cert-job 行触发分支（2026-10-11 用户裁定）：证书队列行视为触发任务——
+	// cert-job 行触发分支（2026-10-11 约定）：证书队列行视为触发任务——
 	// 可自动调度（签发守护消费）即可手动调度（证书可重签发）。复用重试核心
 	//（在途 409/退役 409/冷却 429/规则禁用 409 同一门），审计「重试」归人。
 	if strings.HasPrefix(id, "cert-job:") {
@@ -568,7 +568,7 @@ func (h *Handlers) certJobRunHistory(c *gin.Context, taskID string) {
 }
 
 // GetSystemTaskStats24hSeries 24h 分小时桶成功/失败序列（全员可见）——
-// 任务监控「近 24 小时执行」卡片时间序列图数据源（2026-10-11 用户裁定方案 A）。
+// 任务监控「近 24 小时执行」卡片时间序列图数据源（2026-10-11 约定方案 A）。
 func (h *Handlers) GetSystemTaskStats24hSeries(c *gin.Context) {
 	if te := services.TaskEngine(); te != nil {
 		c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"series": te.Stats24hHourlySeries()}})

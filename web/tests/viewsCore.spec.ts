@@ -162,7 +162,7 @@ test('部分下拉（partial）与整体失败都有可见提示与重试', () =
 
 // 日期范围筛选的非 scoped 全局类必须按页前缀命名：两页曾共用
 // .filter-date-range 但宽度不同（360/320），非 scoped 块互相覆盖，渲染结果
-// 取决于导航顺序。Ruling：按页前缀改名（宽度不一，不上提 main.css 统一）。
+// 取决于导航顺序。约定：按页前缀改名（宽度不一，不上提 main.css 统一）。
 test('日期范围筛选全局类按页前缀命名（同名全局类冲突清零）', () => {
   const events = code('src/views/security/SecurityEvents.vue')
   assert.match(auditLog, /class="audit-filter-date-range\b/)

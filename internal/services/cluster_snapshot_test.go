@@ -564,7 +564,7 @@ func TestClusterService_Snapshot_syncSwitchesReadFailureErrors(t *testing.T) {
 // 单条 acme_dns 规则的域名串损坏（>2 域名，导入残留/直改库形态）
 // 只能跳过该规则的证书候选并限频告警——整包报错会让主节点对所有从节点
 // Pull 持续 500 且无自愈路径（同循环坏证书候选 :881/:887/:899 的
-// fail-open 裁定家族）。
+// fail-open 约定家族）。
 func TestClusterService_Snapshot_badRuleDomainSkipsCandidateInsteadOfFailing(t *testing.T) {
 	// Given：域名串 'a.com,b.com,c.com'（3 域名 → CanonicalACMEDomains 报错）
 	// 挂在一条已签发有效证书的 acme_dns 规则上——证书本身有效，唯一坏点

@@ -62,7 +62,7 @@ func (s *botLinkState) apply(connected bool, err string) (down, up bool) {
 }
 
 // botLinkRegistry per-bot 连接态登记表（多机器人入站会话各持其态）。
-// 全局「首 bot」锚点已随全局凭据退役（2026-12-08 用户裁定）——在线态一律按
+// 全局「首 bot」锚点已随全局凭据退役（2026-12-08 约定）——在线态一律按
 // bot 精确查询（QQLinkStatusFor）。worker spawn 时 register、回收时 unregister；
 // 任务停止 stopAll 统一置离线。
 type botLinkRegistry struct {
@@ -106,7 +106,7 @@ func (r *botLinkRegistry) status(botID string) (bool, string, time.Time) {
 
 // stopAll 任务停止收尾：在线 bot 统一置离线，并**聚合发布一次**掉线告警
 // （而非每 bot 一次）。该事件默认订阅=全部启用通道，逐 bot 发布会使 N 个
-// 在线 bot × N 个订阅通道=每通道收 N 次（用户实测重启每通道收 2 次根因）。
+// 在线 bot × N 个订阅通道=每通道收 N 次（实测重启每通道收 2 次根因）。
 // 已离线 bot 保留其具体 lastErr（如「登录态过期，需重新扫码」）供排障，不被
 // 泛化停止原因覆盖。计划内回收（凭据轮换/删通道）不经此路径——worker 退出
 // 不置离线，由 unregister 收口，无假告警。先快照再释锁——Publish→sender 可能
@@ -203,7 +203,7 @@ func formatBotTextWithTemplate(tpl string, msg Message, ts time.Time) string {
 		"{{brand}}", BrandName(),
 	}
 	// 日报变量（{{date}}/{{requests}}/{{nodes_summary}}/…）：值来自日报载荷
-	// （deliverOne 注入 msg.Fields）。2026-11-22 用户裁定「模块选择与自定义
+	// （deliverOne 注入 msg.Fields）。2026-11-22 约定「模块选择与自定义
 	// 模板二选一」——模板模式下令牌全量可放置，不再限定 7 个变量子集。
 	// 非日报消息 Fields 无这些键不替换（事件模板不受影响）。
 	if msg.EventType == EvtDailyReport {

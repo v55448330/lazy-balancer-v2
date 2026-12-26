@@ -193,7 +193,7 @@ func acmeAccountKeyPath(dataDir, directoryURL, email, eabKID string, eabKey []by
 // 属于哪个 directory|email|KID|HMAC 摘要组合，供运维人工比对历史密钥的账户
 // 身份；产品代码不消费它（本包不做陈旧密钥自动回收）。
 //
-// 裁定：轮换后的旧 HMAC 密钥必须保留（字节级残留无害；删除会让旧账户身份无法
+// 约定：轮换后的旧 HMAC 密钥必须保留（字节级残留无害；删除会让旧账户身份无法
 // 恢复）。路径公式含 HMAC 摘要（见 acmeAccountKeyPath），同 directory+email+KID
 // 不同 HMAC 是不同的账户身份，按「metadata 与当前配置不同」选出的陈旧密钥同样
 // 不得删除。本包曾有的 removeStaleAccountKeys 删除分支在当前路径公式下恒不可

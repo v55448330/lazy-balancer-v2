@@ -72,7 +72,7 @@ func loginCompareHash(passwordHash string) []byte {
 	return []byte(passwordHash)
 }
 
-// 登录失败锁定阈值/冷却（2026-09 用户裁定：登录阶段密码与 MFA 验证失败同计
+// 登录失败锁定阈值/冷却（2026-09 约定：登录阶段密码与 MFA 验证失败同计
 // 一个账户级计数，受基础设置「登录失败锁定」开关 mfa_lockout_enabled 控制——
 // 开关关闭则只计数不锁定；初版的「常开」语义据此调整为开关语义）。
 const (
@@ -90,7 +90,7 @@ func loginLockoutEnabled() (bool, error) {
 // recordLoginFailure 登录阶段失败（密码或 MFA 验证码）的单条条件 UPDATE 原子
 // 递增——开关开启且 ≥5 同语句置锁并清零（避免锁满后再计延长冷却）；开关关闭
 // 仅累加计数不置锁（与 mfaRecordFailure 的开关语义同型）。（历史
-// 裁定·有意设计）：关闭期累计的计数不清零，重新开启后立即参与判定——失败
+// 约定·有意设计）：关闭期累计的计数不清零，重新开启后立即参与判定——失败
 // 计数是事实，关闭期清零反而给免费重置窗口。
 func recordLoginFailure(userID int) {
 	now := time.Now()
@@ -225,7 +225,7 @@ func (h *Handlers) Login(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "common.databaseError"))
 		return
 	}
-	// 登录失败锁定（用户裁定：受「登录失败锁定」开关控制）。锁定期间仍跑一次
+	// 登录失败锁定（约定：受「登录失败锁定」开关控制）。锁定期间仍跑一次
 	// 真实 bcrypt 再 429——等时占位，与「用户名或密码错误」路径同耗时，不泄露
 	// 锁定账户的密码正误（防枚举）。
 	locked, lockErr := loginLockedNow(loginLockedUntil)
@@ -336,7 +336,7 @@ func touchLastLogin(userID int, username, clientIP string) (time.Time, bool) {
 	lastLogin := time.Now().UTC()
 	// 刻意无 ctx 豁免：last_login 是账号活动证据而非授权前提，best-effort 记账
 	// 有意设计（失败留痕不撤销已签发会话）；随请求中止只会让活动证据系统性缺失。
-	// 平面格式意图落库（2026-10-11 时间戳统一裁定）：绑定平面串而非 time.Time
+	// 平面格式意图落库（2026-10-11 时间戳统一约定）：绑定平面串而非 time.Time
 	// （后者经驱动默认带时区后缀）。注意：glebarez 驱动对 DATETIME 列有亲和
 	// 归一——即使绑定平面串，读回仍 RFC3339（"2006-01-02T15:04:05Z"，探针
 	// 实证 typeof=text）；存储形态由驱动决定，写侧收口只保证绑定值平面。
@@ -436,7 +436,7 @@ func (h *Handlers) respondLoginWithMFA(c *gin.Context, user models.User, passwor
 	// user.mfa_enabled 恒 false，导致前端「登录从节点需先启用 MFA」预检对自己
 	// 已启用的用户误报。标志经 NewUserResponse 签名单源填充（遗漏即
 	// 编译失败）。与登录密码步的 mfa_enabled 判定查询为两处独立查询（历史
-	// 裁定保留：step-up/登录共用本函数，透传会增加 MFA 关键流签名
+	// 约定保留：step-up/登录共用本函数，透传会增加 MFA 关键流签名
 	// 复杂度，代价仅一次索引点查）。
 	var mfaEnabled int
 	if err := db.DB.QueryRow("SELECT COALESCE(mfa_enabled,0) FROM users WHERE id=?", user.ID).Scan(&mfaEnabled); err != nil {
@@ -520,13 +520,13 @@ type UpdateCurrentUserRequest struct {
 	// 同族：binding 只拦空，长度/复杂度交
 	// validatePasswordPolicy 友好文案（CurrentPassword 例外见下）。
 	Password string `json:"password" binding:"omitempty"`
-	// （用户已批准契约，2026-09 裁定保留——登录后密码确认门）：提交新
+	// （用户已批准契约，2026-09 约定保留——登录后密码确认门）：提交新
 	// 密码时必须携带当前密码过共享确认门——此前仅凭会话即可改密，劫持会话可直接
 	// 置换密码把原主锁在门外。仅改昵称不要求。
 	// 边界精确化：本端点（PATCH /users/me）不是「唯一」改密入口——重置语义的
 	// 入口（PUT /users/:id 的 password 字段、POST /users/:id/reset-password）
 	// 不验当前密码，仅会话/角色门（见 users.go ResetUserPassword 注释与
-	// middleware 的 adminOrSelfParam）。安全评审不得据此假设「任何改密都要
+	// middleware 的 adminOrSelfParam）。安全审查不得据此假设「任何改密都要
 	// 当前密码」。
 	// 当前密码不套用新密码策略 8-24——登录不做策略校验（存量密码可能
 	// 来自旧策略），25-72 字符的存量密码必须仍能自助更换；这里只保留 bcrypt
@@ -534,7 +534,7 @@ type UpdateCurrentUserRequest struct {
 	CurrentPassword string `json:"current_password" binding:"omitempty,max=72"`
 }
 
-// 密码策略（2026-09-28 用户裁定）：8-24 个可打印 ASCII 字符，
+// 密码策略（2026-09-28 约定）：8-24 个可打印 ASCII 字符，
 // 仅限数字、大小写字母、特殊字符(可打印 ASCII)——不强制四类全含，
 // 不允许汉字或其他非 ASCII 字符。仅适用于设置/修改/重置——登录不做策略校验
 // （存量密码可能在旧策略下设置）。注：bcrypt 字节上限 72（v0.55 起 >72 返回
@@ -546,7 +546,7 @@ const (
 )
 
 // validatePasswordPolicy 密码策略校验（设置/修改/重置时调用）。
-// 2026-09-28 用户裁定（修正）:仅限 8-24 个可打印 ASCII 字符(数字/大小写
+// 2026-09-28 约定（修正）:仅限 8-24 个可打印 ASCII 字符(数字/大小写
 // 字母/特殊字符),不允许汉字或其他非 ASCII——不强制四类字符必须全含。
 func validatePasswordPolicy(password string) error {
 	if password == "" {
@@ -568,9 +568,9 @@ func validatePasswordPolicy(password string) error {
 	return nil
 }
 
-// validateUsernamePolicy 用户名策略（2026-09-28 用户裁定）：仅允许小写英文
+// validateUsernamePolicy 用户名策略（2026-09-28 约定）：仅允许小写英文
 // 开头，字符只允许小写字母或小写字母+数字——不允许大写、汉字、特殊字符、
-// 下划线、连字符。长度 3-50 由 binding 层覆盖。（裁定·双向
+// 下划线、连字符。长度 3-50 由 binding 层覆盖。（约定·双向
 // 声明）：本策略仅约束本地创建/改名；OIDC JIT 开户有意豁免（IdP 源属性，
 // 强行归一会破坏身份链——见 auth_oidc.go 开户分支同名声明）。
 var usernamePolicyRe = regexp.MustCompile(`^[a-z][a-z0-9]*$`)
@@ -605,7 +605,7 @@ func (h *Handlers) UpdateCurrentUser(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "common.malformedRequest"))
 		return
 	}
-	// 2026-09-18 用户裁定:OIDC 用户的显示名/密码源自 IdP——本地不可改,
+	// 2026-09-18 约定:OIDC 用户的显示名/密码源自 IdP——本地不可改,
 	// 要改请去认证服务修改(自助路径)。门控按「值实际变化」判定（与
 	// UpdateUser 同构）：非空密码恒视为改密尝试（门前置，保持 OIDC 400
 	// 先于当前密码校验）；display_name 与库中同值属无变更的局部更新，
@@ -624,7 +624,7 @@ func (h *Handlers) UpdateCurrentUser(c *gin.Context) {
 	// WHERE 消费（检测确认读与事务之间的并发密码写，见 rowsAffected 409 分支）。
 	var currentPasswordVersion int64
 	if req.Password != "" {
-		// 2026-09 用户裁定：改密是登录后唯一需要密码确认的例外操作；失败仅
+		// 2026-09 约定：改密是登录后唯一需要密码确认的例外操作；失败仅
 		// 401 不计数不锁定（全系统唯一锁定在登录阶段，5 次/10 分钟受开关控制）。
 		if req.CurrentPassword == "" {
 			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "auth.passwordChangeRequiresCurrentPassword"))

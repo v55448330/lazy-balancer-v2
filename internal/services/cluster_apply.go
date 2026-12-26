@@ -161,7 +161,7 @@ func (s *SyncService) applySnapshot(ctx context.Context, snapshot models.Cluster
 	switches := SyncSwitches{Users: true, Rules: true, Security: true}
 	if snapshot.MasterSyncSwitches != nil {
 		switches = SyncSwitches{
-			// 系统数据恒同步(2026-09-11 裁定):纵使旧主节点快照嵌入 false 也强制应用。
+			// 系统数据恒同步(2026-09-11 约定):纵使旧主节点快照嵌入 false 也强制应用。
 			Users:    true,
 			Rules:    snapshot.MasterSyncSwitches.Rules,
 			Security: snapshot.MasterSyncSwitches.Security,
@@ -593,7 +593,7 @@ func (s *SyncService) applySnapshot(ctx context.Context, snapshot models.Cluster
 		RecordAuditLog("system", "重载", "Caddy服务", AuditRawDetail("同步应用后自动重载") /* audit-detail raw */, "")
 	} else {
 		// 跳过重载本身留一行应用日志（不进操作审计——零真实重载不落审计，
-		// 与 errSameConfig 短路同口径的审计真实性裁定）。
+		// 与 errSameConfig 短路同口径的审计真实性约定）。
 		Logf("info", "集群同步：渲染输入无变化，跳过 Caddy 重载")
 	}
 	clusterSnapshotCaches.Delete(s.db)
@@ -620,7 +620,7 @@ func (s *SyncService) applySnapshot(ctx context.Context, snapshot models.Cluster
 	}
 	// 三分类合并:全局配置随 users 节恒同步,不存在「基本设置:开关关闭」
 	// 形态;unchanged 侧由节级审计(哈希一致)正确区分。
-	// 2026-10-03 用户裁定：汇总行反映节级实际应用面——原内容清单（规则 N
+	// 2026-10-03 约定：汇总行反映节级实际应用面——原内容清单（规则 N
 	// 条/用户 N 个/基本设置：已同步…）与同秒的「哈希一致跳过」自相矛盾，
 	// 读者误以为全部节都已写入。
 	appliedSecs, hashSkipped, disSkipped := sectionOutcomeNames(skip)
@@ -642,7 +642,7 @@ func (s *SyncService) applySnapshot(ctx context.Context, snapshot models.Cluster
 	}
 	// 不再输出「Caddy 全局配置：已同步」——该段恒真（v3 快照的 CaddyConfig
 	// 恒非 nil）且已被节级三态覆盖：全局配置并入 users（系统数据）节，节实际
-	// 应用/跳过面见上列（2026-10-03「汇总行反映节级实际应用面」裁定）。
+	// 应用/跳过面见上列（2026-10-03「汇总行反映节级实际应用面」约定）。
 	RecordAuditLog("system", "同步", "集群同步", FormatAuditDetail(summaryParts...), "")
 	return nil
 }
@@ -675,7 +675,7 @@ func wafBundleSyncDetail(bundle *WafFileBundle, crsChanged, xdbChanged, threatCh
 	} else {
 		parts = append(parts, AuditTextPart("audit.syncedThreatUpToDate"))
 	}
-	// 2026-09-18 用户裁定:明确数据来源语义——从节点不自动升级,规则库变更唯
+	// 2026-09-18 约定:明确数据来源语义——从节点不自动升级,规则库变更唯
 	// 一来源是主节点同步
 	return FormatAuditDetail(parts...)
 }
@@ -688,7 +688,7 @@ func wafBundleSyncDetail(bundle *WafFileBundle, crsChanged, xdbChanged, threatCh
 //
 // 删除范围=白名单源名（与 scanThreatFastFiles 同口径：白名单外文件不参与
 // ref/漂移比对，同步不管辖）且不在 ref.ThreatSha256s 的 .fast 及其 .iplist
-// 文本伴生文件；ref 为 nil 时不动（主端无任何 WAF 组件——裁定：nullRef
+// 文本伴生文件；ref 为 nil 时不动（主端无任何 WAF 组件——约定：nullRef
 // 豁免重拉，也无从判定删除集合）。
 //
 // 调用方必须已持 WafFileLock（与 CRS/威胁库更新器、lbbak 导入串行）。
@@ -1293,7 +1293,7 @@ func applySecurityTables(ctx context.Context, tx *sql.Tx, snapshot models.Cluste
 	// 与规则/用户等表一致的全量替换语义：空载荷意味着主节点已清空，从节点必须
 	// 同步删除，不能因载荷为空而提前返回。
 	// security_crs_version/security_ip2region_version 的 DELETE 已随版本行
-	// 应用挪至 waf_files 节(2026-09-11 裁定),此处不再清理。
+	// 应用挪至 waf_files 节(2026-09-11 约定),此处不再清理。
 	statements := []string{
 		"DELETE FROM security_policies",
 		"DELETE FROM security_custom_rules",

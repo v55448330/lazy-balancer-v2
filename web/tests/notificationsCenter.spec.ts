@@ -235,7 +235,7 @@ test('日报默认模板分节与后端单源一致：threat_db/logged 归安全
   assert.ok(qq.indexOf("row(L.logged") > secSecurity && qq.indexOf("row(L.logged") < secCert, 'logged 必须在安全风险段')
   assert.ok(qq.indexOf("row(L.threatDb") > secSecurity && qq.indexOf("row(L.threatDb") < secCert, 'threat_db 必须在安全风险段')
   assert.ok(qq.indexOf("row(L.threatDb") > qq.indexOf("row(L.blocked"), 'threat_db 不得回到服务状态段')
-  // 飞书预置（2026-12-08 六轮实测裁定）：卡片单卡表格上限 3 张——预置恒 2 张
+  // 飞书预置（2026-12-08 多轮实测约定）：卡片单卡表格上限 3 张——预置恒 2 张
   // 指标表，其余分节列表化，多值不注入表格。
   const fsStart = nc.indexOf("if (typ === 'feishu') return [")
   const fsEnd = nc.indexOf("if (typ === 'qq') return [", fsStart)
@@ -261,7 +261,7 @@ test('系统凭据消费 settings 契约：GET 嵌套形状+secret 留空不提�
   // 空 secret 必须以条件展开省略键（不能提交空串覆盖既有凭据）
   assert.match(saveBlock, /\.\.\.\(form\.value\.smtpPass \? \{ pass: form\.value\.smtpPass \} : \{\}\)/)
   assert.match(saveBlock, /host: form\.value\.smtpHost\.trim\(\)/, 'SMTP host 保存必须 trim（测试/快照同口径）')
-  // 页面收敛裁定：系统凭据页只剩 SMTP——QQ 凭据单源=扫码绑定自动落库
+  // 页面收敛约定：系统凭据页只剩 SMTP——QQ 凭据单源=扫码绑定自动落库
   // （通道向导承载展示与编辑），MCP 全局开关归 MCP 会话卡；手工形态禁止回潮
   assert.doesNotMatch(text, /qqSecret|qqAppId|wxCred|mcpEnabled|WxQRLogin|bind-state/, 'QQ 凭据与 MCP 开关不得在系统凭据页回潮')
   assert.match(text, /creds\.smtpSection/, '页面收敛为邮件凭据单一卡')
@@ -289,7 +289,7 @@ test('zh/en 通知词条同位：叶子键集一致且 app.notification 前缀',
   assert.equal(enApp.tabs.credentials, 'Email credentials')
 })
 
-// 2026-11-22 日报渲染模式显式开关（用户裁定）：弹窗 radio + daily_mode 落库 +
+// 2026-11-22 日报渲染模式显式开关（约定）：弹窗 radio + daily_mode 落库 +
 // 模块拼装只读/预览提示；Markdown 预览=消息卡 CSS 方案（主题变量，禁 hex）。
 test('日报渲染模式显式开关与消息卡预览样式', () => {
   const nc = code('src/views/notifications/NotificationCenter.vue')
@@ -336,7 +336,7 @@ test('日报渲染模式显式开关与消息卡预览样式', () => {
   // QQ 日报预置=内置模板镜像：每日报告标题/数据周期前缀/对齐分隔行/尾部分节线
   assert.match(nc, /`# \$\{L\.dailyHeaderFull\}`/, '预置标题用内置形态（每日报告）')
   assert.match(nc, /`> \$\{L\.dataPeriod\} \{\{date\}\} · \$\{L\.generatedAt\} \{\{time\}\}`/, '预置头部带数据周期前缀')
-  // qq 6 张 + 飞书 2 张（六轮实测：飞书卡片单卡表格上限 3 张，预置恒 2 张指标表）
+  // qq 6 张 + 飞书 2 张（多轮实测：飞书卡片单卡表格上限 3 张，预置恒 2 张指标表）
   assert.equal((nc.match(/'\| :--- \| ---: \|',/g) || []).length, 8, '预置分隔行：QQ 六段 + 飞书两段对齐内置')
   assert.match(nc, /'---',\n    '> \{\{brand\}\}',/, '预置尾部分节线+品牌引用（镜像内置）')
   // 消息卡：主题变量 + designGuard 高度 token 保持

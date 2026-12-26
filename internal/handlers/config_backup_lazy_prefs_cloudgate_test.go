@@ -4,7 +4,7 @@ package handlers
 // 持有云端凭据的在线节点在云服务关闭期间，备份携带的
 // lazysoft_rule_packs_auto_update / lazysoft_ip_feed_auto_update 开启值不得落库
 // ——否则重新开启云服务前这两项自动更新会绕过保存路径门自行开始，违背「云服务
-// 关闭后各项不自动恢复、逐项重开」裁定。导入本身成功，附结构化警告键。
+// 关闭后各项不自动恢复、逐项重开」约定。导入本身成功，附结构化警告键。
 
 import (
 	"net/http"

@@ -62,7 +62,7 @@ export const useIpListAdd = () => {
       // 非 silent：错误走全局拦截器提示，428 时全局 MFA step-up 弹码链完整生效
       const res = await request.post<APIResponse<{ added: boolean }>>(`/security/ip-lists/${list.id}/ips`, { value: ip })
       if (res.data?.added) {
-        // 2026-09-07 裁定 L1：经 showSaveResult 呈现——退化 200+后缀（Caddy 应用
+        // 2026-09-07 约定 L1：经 showSaveResult 呈现——退化 200+后缀（Caddy 应用
         // 失败但 DB 已提交）时弹持续警告而非成功 toast，安全处置操作不可静默。
         showSaveResult(res, options.successText ?? t('common.app.views.ipAdd.successDefault', { verb, list: list.name }))
       } else toast.info(t('common.app.views.ipAdd.alreadyInList', { list: list.name }))

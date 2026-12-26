@@ -94,7 +94,7 @@ test('拦截页 0 选项：stage2 全隐藏（auto 语义由显式内置页取�
   assert.match(policies, /d\.human_verify_mode[\s\S]{0,80}stage2BuiltinPageLegacy/, '只读查看投影 0 页走内置页口径')
   // zh 文案：非 stage2 0 选项名只说“不使用拦截页”（下拉里放得下），兜底语义（兜底显示绑定链
   // 首个有页策略的页面、全链无页 403；无页时状态码不生效）由字段说明 noPageTipDefault 承担
-  // （2026-11-30 用户裁定：长解释挪到字段说明）；存量 stage2 0 行=内置自动
+  // （2026-11-30 约定：长解释挪到字段说明）；存量 stage2 0 行=内置自动
   const opt = zhSec.match(/"noPageDefault": "([^"]*)"/)
   const optTip = zhSec.match(/"noPageTipDefault": "([^"]*)"/)
   const legacy = zhSec.match(/"stage2BuiltinPageLegacy": "([^"]*)"/)
@@ -121,7 +121,7 @@ test('阶段 2 副标题：CC 防护/人机验证口径（速率限制已退役�
 
 // ── 5. 封禁文案残留两处（CC 直接封禁已退役 → 自动封禁观测口径） ──
 test('CC 未配页/策略页行文案：无直接封禁宣称，封禁走自动封禁观测口径', () => {
-  // stage2NoPage（“已关联 N 条规则：未配置挑战页…”）已随拦截页步骤归属汇总退役（2026-11-30 用户裁定）；
+  // stage2NoPage（“已关联 N 条规则：未配置挑战页…”）已随拦截页步骤归属汇总退役（2026-11-30 约定）；
   // 阶段 2 的只读说明只剩 ccStatusResponseNote，不得宣称挑战页承载封禁。
   assert.doesNotMatch(zhSec, /"stage2NoPage"/, 'stage2NoPage 死键必须删除')
   const statusNote = zhSec.match(/"ccStatusResponseNote": "([^"]*)"/)

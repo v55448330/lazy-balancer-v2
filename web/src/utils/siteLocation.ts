@@ -1,6 +1,6 @@
 // 威胁大屏本站坐标：地点选择（中国省份 / 海外国家）→ 经纬度单源。
 // 原自动检测依赖公网 IP 归属地，精度不可控；改为显式选择（城市列表过密，
-// 按用户要求收敛到省级），坐标只在选择时写入，避免再次引入“猜位置”。
+// 按要求收敛到省级），坐标只在选择时写入，避免再次引入“猜位置”。
 import { CHINA_PROVINCES } from './chinaProvinces.ts'
 import { COUNTRY_CENTROIDS } from './countryCentroids.ts'
 

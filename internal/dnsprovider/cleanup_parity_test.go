@@ -243,7 +243,7 @@ var paginationSharedMarkers = []struct {
 	{"无进展：取到新记录才解除重复判定", "repeatedPage = false"},
 	{"无进展：登记已见记录", "] = true"},
 	{"终止：空页或整页重复即收手（整页畸形不构成重复证据）", "fetched == 0 || (repeatedPage && hasValidID)"},
-	// total 优先结构标记（裁定：四侧统一 total>0→累计判定+续页，短页兜底
+	// total 优先结构标记（约定：四侧统一 total>0→累计判定+续页，短页兜底
 	// 仅 total≤0）：total 门必须先于短页兜底——只改一侧（如 aliyun 旧
 	// 「短页无条件收手」把短页判定并进 total 门）在此红灯。续页语义由
 	// 累计判定标记承载（total 门内未取尽不得收手）。

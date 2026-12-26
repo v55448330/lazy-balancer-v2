@@ -72,7 +72,7 @@ func TestListChallengeRecords_terminationByFetchedTotalNotPageArithmetic(t *test
 }
 
 // TotalCount 失真偏大（1000）而每页只回同一条短页记录：total 优先口径下
-// 短页不再无条件收手（裁定：对齐三家 total 优先，函数头注释明示统一契约），
+// 短页不再无条件收手（约定：对齐三家 total 优先，函数头注释明示统一契约），
 // 由「整页重复（无进展）」守卫终止——第 2 页取到已见记录即收手（2 次调用、
 // 1 条记录），不空转到页数上限。短页兜底仅在 total≤0 时生效（见
 // missingTotalStopsOnEmptyPage 与 shortPageFallback 形状）。

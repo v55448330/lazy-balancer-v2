@@ -86,7 +86,7 @@ const publishableRulesSQLPredicate = `enabled = 1 AND EXISTS (SELECT 1 FROM upst
 
 // ConfigRejectedError 标记「该配置本身不可被 Caddy 接受」——admin 4xx（provision
 // /校验拒绝）或渲染生成失败，区别于传输/系统失败（Caddy 不可达、5xx、序列化
-// 失败）。门控提交（2026-09-06 裁定 ①②：只有可渲染配置可落库）据此
+// 失败）。门控提交（2026-09-06 约定 ①②：只有可渲染配置可落库）据此
 // 分流：拒绝 → 回滚不落库 + 400；其余 → 退化提交 + caddy_apply_error 标记。
 // 文本原样透传（Error/Unwrap 委托底层），既有错误断言不受影响。
 type ConfigRejectedError struct{ Err error }
@@ -139,12 +139,12 @@ type CaddyService struct {
 	client     *http.Client
 	mu         sync.Mutex
 	// lastGoodPath 非空时，每次成功 /load 后把已应用 JSON 原子落盘到该路径，
-	// 供启动兜底（裁定 2026-09-06 ③）读取回放。
+	// 供启动兜底（约定 2026-09-06 ③）读取回放。
 	lastGoodPath string
 	// cliValidate 非空时，写路径在事务内应用前先用 caddy CLI（validate-only：
 	// run(cfg,false) 执行完整 provisionContext(含 coraza 编译)仅跳过 Start、
 	// 不绑端口——比「不 provision」更强,引擎级错误在此被捕获)校验
-	// 最终渲染（裁定 2026-09-06 ④'）。默认关闭，main 显式启用，测试注入桩。
+	// 最终渲染（约定 2026-09-06 ④'）。默认关闭，main 显式启用，测试注入桩。
 	cliValidate func(rendered []byte) error
 
 	healthMu              sync.Mutex
@@ -196,7 +196,7 @@ func (s *CaddyService) ApplyConfig(config map[string]interface{}) (err error) {
 	defer s.mu.Unlock()
 	err = s.applyConfigLocked(config, true)
 	if IsSameConfig(err) {
-		// 同字节短路=成功空操作（2026-09-25 审计真实性裁定）：restore 调用点把
+		// 同字节短路=成功空操作（2026-09-25 审计真实性约定）：restore 调用点把
 		// 哨兵 join 进失败消息=把「无需恢复」谎报成「恢复失败」——此处归一为成功；
 		// 需要感知短路的只有审计层（applyFromTxNote，走 ApplyConfigFromTx）。
 		return nil
@@ -252,7 +252,7 @@ func (s *CaddyService) GenerateAndApplyConfig() error {
 // must-revalidate，绕过 Caddy 对字节相同配置的跳过（caddy v2.11.4 changeConfig
 // 对相同 JSON 短路返回 errSameConfig、不执行 provision）。xdb/CRS/证书文件是
 // 配置 JSON 之外的磁盘数据（geoip handler 路径键仅在非默认 data_dir 形态
-// 发射、默认形态字节稳定——既有裁定，见 buildGeoipHandler；
+// 发射、默认形态字节稳定——既有约定，见 buildGeoipHandler；
 // CRS include 只嵌路径），替换后 JSON 不变——不强制重载时 Caddy 插件
 // （geoip searcher / coraza WAF / TLS 证书）内存仍停留旧库，更新流程却已报
 // 成功。所有「磁盘数据变化」的重载入口（IP 库/CRS/CA 证书队列）必须走本变体。
@@ -296,7 +296,7 @@ func withCaddyOpLock(fn func()) {
 }
 
 // errSameConfig 渲染产物与运行配置字节一致（Caddy changeConfig 同源短路）。
-// 审计真实性裁定（2026-09-25 用户裁定：审计事件必须真实有效）——同字节时
+// 审计真实性约定（2026-09-25 约定：审计事件必须真实有效）——同字节时
 // 跳过 /load 调用（Caddy 端本就零 provision），调用方据此不落「重载」审计。
 var errSameConfig = errors.New("config byte-identical to running config")
 
@@ -432,7 +432,7 @@ func (s *CaddyService) applyConfigWithOptions(config map[string]interface{}, opt
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal config: %w", err)
 	}
-	// 审计真实性门（2026-09-25 用户裁定）：非强制路径先比对运行配置字节——
+	// 审计真实性门（2026-09-25 约定）：非强制路径先比对运行配置字节——
 	// 相同则跳过 /load（Caddy changeConfig 本就短路零 provision），返回
 	// errSameConfig 让审计层知道「没有发生真实重载」。比对失败按未知照常
 	// /load（fail-open，与 Caddy 自身短路同向）。
@@ -584,7 +584,7 @@ func applyRenderDegradationState(config map[string]interface{}, persist bool) {
 	}
 }
 
-// SetLastGoodPath 启用「最后已知正确配置」落盘（裁定 2026-09-06 ③）。每次
+// SetLastGoodPath 启用「最后已知正确配置」落盘（约定 2026-09-06 ③）。每次
 // 成功 /load 后写入；启动时 DB 渲染被拒（升级判定漂移、不变量破坏等残余
 // 场景）可回退应用该文件，保证负载均衡服务可用性。IO 失败仅记日志——
 // 落盘是兜底通道，不得影响主应用路径。
@@ -819,7 +819,7 @@ func boundedValidateDetail(output []byte) []byte {
 
 // ErrUnvalidatedApply 标记「应用失败时配置未经过任何 Caddy 级校验」（CLI
 // 校验器不可用且 admin 应用传输失败同时发生）。此情形无法排除坏配置，写
-// 路径必须回滚而非退化提交（2026-09-06 乱填保障补充裁定：乱填要么被拦、
+// 路径必须回滚而非退化提交（2026-09-06 乱填保障补充约定：乱填要么被拦、
 // 要么写入失败，绝不全量落库）。
 var ErrUnvalidatedApply = errors.New("config unvalidated by any Caddy-level check")
 
@@ -829,7 +829,7 @@ var ErrUnvalidatedApply = errors.New("config unvalidated by any Caddy-level chec
 var ErrProjectionSnapshot = errors.New("IP 名单投影快照失败")
 
 // ValidateTxRenderViaCLI 用 caddy CLI 校验事务视图渲染出的全量候选配置——
-// 校验输入=最终将应用的渲染本身（裁定 2026-09-06 ④'：任意 Caddy 修改三层
+// 校验输入=最终将应用的渲染本身（约定 2026-09-06 ④'：任意 Caddy 修改三层
 // 校验的 Caddy 层），零运行时副作用。未启用时返回 nil。分类：拒绝→
 // *ConfigRejectedError（门控回滚 400）；不可用→ErrCLIValidatorUnavailable；
 // 投影快照失败→ErrProjectionSnapshot（写路径按乱填保障回滚，不得退化提交）。
@@ -893,7 +893,7 @@ func (s *CaddyService) ValidateTxRenderViaCLI(tx *sql.Tx, rulesWrittenInTx bool)
 }
 
 // ValidateJSONViaCLI 用 caddy CLI 校验一份原始 JSON 配置（PutCaddyConfig
-// 逃生口，裁定 2026-09-06 ④' 边界补齐）。分类同 ValidateTxRenderViaCLI。
+// 逃生口，约定 2026-09-06 ④' 边界补齐）。分类同 ValidateTxRenderViaCLI。
 func (s *CaddyService) ValidateJSONViaCLI(data []byte) error {
 	s.mu.Lock()
 	validator := s.cliValidate
@@ -1628,7 +1628,7 @@ type securityPolicyContext struct {
 	blockPageByID map[int]string
 	// blockPageJSONByID 页 id → API 变体响应体（HTML/JSON 双档；空=引擎生成最小 JSON）
 	blockPageJSONByID map[int]string
-	// blockPageTypeByID 页 id → （2026-09-25 用户裁定可配置）；
+	// blockPageTypeByID 页 id → （2026-09-25 约定可配置）；
 	// 缺失/空值在渲染处回退 text/html; charset=utf-8。
 	blockPageTypeByID map[int]string
 	// policySynthetic 是拦截页按触发策略归因的合成中断码分配（policy_id →
@@ -1847,7 +1847,7 @@ func loadSecurityPolicyContext(store caddyConfigStore) (*securityPolicyContext, 
 		}
 	}
 	// 规则级阶段页（lb_rules block_page_stage*）预载兜底子查询已随阶段页停用
-	// 删除（2026-11 用户裁定）：页预载唯一触发条件是「任一绑定启用策略配页」。
+	// 删除（2026-11 约定）：页预载唯一触发条件是「任一绑定启用策略配页」。
 	if !referencedPage {
 		return ctx, nil
 	}
@@ -1892,7 +1892,7 @@ func loadSecurityPolicyContext(store caddyConfigStore) (*securityPolicyContext, 
 	return ctx, nil
 }
 
-// 拦截页归因合成中断码区间（阶段化模型重排；2026-11 用户裁定规则级阶段页
+// 拦截页归因合成中断码区间（阶段化模型重排；2026-11 约定规则级阶段页
 // 481/482 停用并移除）：逐策略合成码 483 起按策略身份递增，上限 599（HTTP
 // 状态码合法区间）。483-599 在标准/常见扩展码中无占用
 // （全仓 grep status:48 零冲突），且只出现于 {http.error.status_code} matcher
@@ -2776,7 +2776,7 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 		server["routes"] = routes
 
 		// defaultHTTPSPort 是引擎默认 https 端口（Caddy app.httpsPort 语义）：
-		// 同端口跳转包装器的豁免界——443 维持既有 80→443 通道（用户裁定）。
+		// 同端口跳转包装器的豁免界——443 维持既有 80→443 通道（约定）。
 		const defaultHTTPSPort = 443
 
 		// 同端口明文跳转（TLS server 挂嗅探包装器）：非标端口（≠443）上任意
@@ -2785,7 +2785,7 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 		// 代理路由，fail-closed 保持），domains=开启跳转规则域名的归一并集
 		// （Host 白名单=防反射开放重定向）；占位符 caddy.listeners.tls 居后保证
 		// 包装器位于 TLS 握手之前。未开启跳转的端口不挂载——明文姿态与既有
-		// 行为一致（Go 栈 400）。默认端口 443 豁免（2026-11-08 用户裁定）：443
+		// 行为一致（Go 栈 400）。默认端口 443 豁免（2026-11-08 约定）：443
 		// 维持既有 80→443 通道（redirectRoutes 挂 :80，Location 无端口后缀），
 		// 明文 443 保持 Go 栈 400 姿态；端口 80 的 TLS 规则被校验门拒绝，不存在
 		// 80 端口包装器形态。引擎原生 auto-HTTPS 已整体关闭（下方 disable），
@@ -3262,7 +3262,7 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 	apps := map[string]interface{}{
 		// observe_catchall_hosts：Host 头驱动标签基数面——任意 Host 命中落地页
 		// 都会产出新指标序列，公网部署下 Caddy 内存基数由客户端控制。
-		// 2026-09-19 用户裁定接受该权衡（收益=未知域流量可观测），仅文档明示。
+		// 2026-09-19 约定接受该权衡（收益=未知域流量可观测），仅文档明示。
 		"http": map[string]interface{}{
 			"metrics": map[string]interface{}{
 				"per_host":               true,
@@ -3328,7 +3328,7 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 		}
 	}
 
-	// （2026-09-19 历史裁定）：Caddy admin 恒 CaddyAdminListenAddr（127.0.0.1:2019）。
+	// （2026-09-19 历史约定）：Caddy admin 恒 CaddyAdminListenAddr（127.0.0.1:2019）。
 	// cfg.CaddyAdminURL 只是首次 /load 之前的引导端点（面板经它把首份配置推给
 	// Caddy）——首次成功 /load 后 admin 监听即被本渲染产物迁到 127.0.0.1:2019，
 	// 此后一切 admin 请求（含 cfg.CaddyAdminURL 指向的客户端）必须打同一地址。
@@ -3438,7 +3438,7 @@ func buildCaddyLogging(level string, sizeMB int) map[string]interface{} {
 				"level":   level,
 				"writer":  caddyLogFileWriter("/app/logs/caddy-server.log", sizeMB),
 				"encoder": consoleEncoder,
-				// 2026-09-17 用户裁定:http.handlers.waf 命名空间排除——WAF 按请求
+				// 2026-09-17 约定:http.handlers.waf 命名空间排除——WAF 按请求
 				// 量的拦截日志(coraza 引擎 debug WARN 行 + coraza-caddy 插件
 				// 硬编码 ERROR 行,同属该空间)不写入服务器运行日志;事件采集走
 				// SecAuditLog → 安全事件页(独立链路,不受影响)。
@@ -3713,7 +3713,7 @@ type SingleRuleConfig struct {
 	GlobalProxyFlushInterval         int
 	GlobalProxyStreamCloseDelay      int
 	Upstreams                        []UpstreamConfig
-	// 规则级阶段拦截页（lb_rules block_page_stage*）已停用（2026-11 用户裁定
+	// 规则级阶段拦截页（lb_rules block_page_stage*）已停用（2026-11 约定
 	// ，渲染链零消费）：渲染侧拦截页唯一来源是逐策略归因（policySynthetic
 	// 483+ 与兜底路由），DB 4 列保留为死数据仅随备份/快照搬运。
 }
@@ -3730,7 +3730,7 @@ type PathRuleConfig struct {
 	// 精确匹配整体替换（引擎实证形状，见 upstreamPathRewriteHandlers）。
 	UpstreamPath string
 	Upstreams    []UpstreamConfig
-	// 直接返回/301 跳转（2026-10-10 用户裁定）：ResponseMode ''=转发上游
+	// 直接返回/301 跳转（2026-10-10 约定）：ResponseMode ''=转发上游
 	// （现状，全链渲染）/static=静态响应/redirect=301 跳转——后两者不经
 	// 安全链与 reverse_proxy；自此链首带 lb_rule_metrics
 	// 纯计数（指标不属于安全链）。
@@ -4008,8 +4008,8 @@ func responseHeaderHandlerKey(header map[string]interface{}) string {
 //     （fail-visible），错误经 buildHTTPHandleChain→generationFailure 使配置
 //     生成失败、旧配置保留。
 //   - keepalive：规则级>0 否则全局值；类型②省略型（0=省略=继承 Caddy/Go
-//     Transport 默认 2 分钟，用户裁定），渲染不发 keep_alive。
-//     Server 头隐藏：2026-09-06 裁定仅暴露全局开关（基础设置），规则级
+//     Transport 默认 2 分钟，约定），渲染不发 keep_alive。
+//     Server 头隐藏：2026-09-06 约定仅暴露全局开关（基础设置），规则级
 //     server_tokens_hidden 0/1/2 覆盖为 API/MCP 预留字段——无 UI 入口、不作为
 //     产品功能维护，UI 编辑透传保留 API 已设值。
 func resolveRuleOverrides(rule SingleRuleConfig) (requestBodyMaxSizeMB int, upstreamKeepalive int, hideServer bool, err error) {
@@ -4277,7 +4277,7 @@ func healthCheckCore(rule SingleRuleConfig) (healthCheckValues, error) {
 // ——interval=60s 时失败上游被熔断 180s，interval=1s 时仅 3s。UI 已披露
 // （Rules.vue 提示「仅被动熔断，异常节点会周期恢复并重新接收流量」+
 // healthCheckSummary.ts「恢复窗口 = 检查间隔的 3 倍」）；如需独立控制需新增
-// 值型列（schema+写侧+渲染三件套），当前裁定仅披露不新增。
+// 值型列（schema+写侧+渲染三件套），当前约定仅披露不新增。
 func passiveHealthCheck(interval, failing int) map[string]interface{} {
 	return map[string]interface{}{
 		"fail_duration": fmt.Sprintf("%ds", interval*3),
@@ -4345,7 +4345,7 @@ func generateHTTPRouteObjects(rule SingleRuleConfig, securityCtx ...*securityPol
 			return pathRules[i].SortOrder < pathRules[j].SortOrder
 		})
 		for pathIndex, pathRule := range pathRules {
-			// 直接返回/301 跳转（2026-10-10 用户裁定）：不经安全链/改写/reverse_proxy
+			// 直接返回/301 跳转（2026-10-10 约定）：不经安全链/改写/reverse_proxy
 			// （无上游可代理，静态响应天然无后端攻击面；安全策略不覆盖此类路径）。
 			// 链首补 lb_rule_metrics 纯计数——指标不属于
 			// 安全链，不修时规则全量流量指标漏计该类路径流量（指标页失真）。
@@ -4566,7 +4566,7 @@ func stripOriginPort(host string) string {
 
 // blockStatusForPolicy 返回策略段的中断抬码（阶段化模型）：该策略在生成上下
 // 文中的合成中断码（483+，拦截页逐策略归因——规则级阶段页覆盖层已停用，
-// 2026-11 用户裁定）；无批量上下文（非批量生成路径）或策略未分配（无有效页/
+// 2026-11 约定）；无批量上下文（非批量生成路径）或策略未分配（无有效页/
 // 超区间上限）时返回 0——BuildCorazaDirectives 逐字节保持现状（403/缺省）。
 func blockStatusForPolicy(securityCtx *securityPolicyContext, policy *models.SecurityPolicy) int {
 	if securityCtx == nil || policy == nil {
@@ -4692,7 +4692,7 @@ func buildDualBlockPageRoutes(baseMatcher map[string]interface{}, content, jsonC
 // buildBlockPageAttributionRoute 返回一条按策略归因的错误路由：matcher 为
 // 合成中断码（逐策略 483+，全局唯一）+ interruption 消息。static_response
 // 渲染对应拦截页内容与配置状态码（0 归一 403）。规则级 481/482 阶段页覆盖层
-// 已停用（2026-11 用户裁定），host 限定分支随之退役。
+// 已停用（2026-11 约定），host 限定分支随之退役。
 func buildBlockPageAttributionRoute(synthetic int, content, jsonContent string, statusCode int, contentType, responseMode string) []map[string]interface{} {
 	if statusCode == 0 {
 		statusCode = 403
@@ -4928,7 +4928,7 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 			}},
 		})
 	}
-	// 规则级全量流量指标(2026-09-15 用户裁定):lb_rule_metrics 置于链首
+	// 规则级全量流量指标(2026-09-15 约定):lb_rule_metrics 置于链首
 	// (headers 之后,blocked counter/预检/压缩/CC 防护/全部策略 waf 之前)——
 	// 包装链全流量,caddy_id 直接作 label(替代域名/host 匹配,通配符/
 	// 大小写/IDNA/多域名/空域名全部天然正确);全 HTTP 规则覆盖(不限策略)。
@@ -4938,7 +4938,7 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 			"rule":    rule.CaddyID,
 		})
 	}
-	// 安全拦截计数(2026-09-15 用户裁定,方案 B):lb_security_blocked_counter
+	// 安全拦截计数(2026-09-15 约定,方案 B):lb_security_blocked_counter
 	// 置于链首(headers 之后,IP 预检/压缩/CC 防护/全部策略 waf 之前)——包装
 	// 全部 coraza handler(IP 预检的 IP ACL/GeoIP 中断也在内),检测 coraza
 	// 中断(HandlerError 携 ID+4xx)按规则计数;429 经 status==429 分支计入
@@ -4968,7 +4968,7 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 			"rule":    rule.CaddyID,
 		})
 	}
-	// 连接详情逐请求观测（2026-11-11 用户裁定）：lb_reqmon 内存环形缓冲
+	// 连接详情逐请求观测（2026-11-11 约定）：lb_reqmon 内存环形缓冲
 	// 捕获（零磁盘 I/O，不读访问日志），面板打开时经 admin
 	// /lb/reqmon/snapshot 拉取。置于安全拦截计数之后（counter 有条件在场时
 	// 保持主链前缀 [headers, metrics, counter] 契约锚不动——
@@ -4986,7 +4986,7 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 	// 现状记录）。预检仍是 coraza 拒绝：audit log 留痕供安全事件管线归因；
 	// 规则配了阶段 1 拦截页时全部 deny 抬码逐策略合成码（483+，
 	// blockPageSyntheticBase；481/482 已退役），否则 403 → errors 路由 → 拦截页。
-	// 阶段 0 信任名单（2026-11-04 用户裁定，推翻 2026-09-20 原语义）：信任 IP
+	// 阶段 0 信任名单（2026-11-04 约定，推翻 2026-09-20 原语义）：信任 IP
 	// 不再进入任何安全阶段。两种形态统一为「安全段（预检/压缩/请求体限额/
 	// CC 防护/全部 WAF 引擎）整体包进 not-client_ip subroute」：
 	//   直通（trust_detection=0）：跳过并集=直通并集，零安全事件（不产生任何
@@ -4999,7 +4999,7 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 	//     「保留检测 − 直通」差集，与 TCP 路序号「直通 → 保留检测」同语义）。
 	//     主链引擎/预检内的 id:12（nolog）自此永不匹配，保留为防御性发射
 	//     （autoban TrustExempt stage0 分支同款退化保留，字节零变化）。
-	// 缺库降级（2026-09-24 用户裁定）：CRS/IP2Region 库缺失时全部安全规则不
+	// 缺库降级（2026-09-24 约定）：CRS/IP2Region 库缺失时全部安全规则不
 	// 渲染（预检/ACL/CC 防护/WAF/GeoIP 一并缺席），告警日志提示补库——coraza
 	// Include 缺失文件会使整份配置被 caddy validate 拒绝，负载均衡也被拖死。
 	var detectionTrust []string
@@ -5095,7 +5095,7 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 	// 首个策略求值时计算（全 off 策略的 http 链
 	// 仍付一次 SELECT+2×stat——实参求值在 WAF handler 构建调用
 	// （buildWafHandlerWithIndex）前，
-	// 真惰性需改 BuildCorazaDirectives 签名,安全关键函数不值,裁定接受））。
+	// 真惰性需改 BuildCorazaDirectives 签名,安全关键函数不值,约定接受））。
 	var chainFingerprint string
 	needFingerprint := func() string {
 		if ctx != nil {
@@ -5107,7 +5107,7 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 		return chainFingerprint
 	}
 	if securityLibsOK {
-		// 阶段 2 = CC 防护（2026-11-12 用户裁定；配额限流已下线）：
+		// 阶段 2 = CC 防护（2026-11-12 约定；配额限流已下线）：
 		// 仅人机挑战，挑战页挡住的脚本不消耗阶段 3 WAF 评估资源。
 		if rule.Protocol == "http" && len(policies) > 0 {
 			banContent := ""
@@ -5197,7 +5197,7 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 	} else {
 		handleChain = append(handleChain, securityChain...)
 	}
-	// 信任保留检测路径（trust_detection=1，2026-11-04 用户裁定）：独立最小
+	// 信任保留检测路径（trust_detection=1，2026-11-04 约定）：独立最小
 	// coraza 引擎（仅 id:12 检测事务）。发射门=差异集非空（保留检测 − 直通）：
 	// 直通优先语义下空差集不产事件即不发射（并集空、或保留检测集全被直通吸收
 	// 时不再挂空 client_ip 集的恒发射路由）；保留检测策略在而差异集非空时照常
@@ -5299,11 +5299,11 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 		} else if rule.Strategy == "weighted_round_robin" {
 			selectionPolicy["weights"] = normalizeWeights(upstreamWeights)
 		}
-		// 重试窗口（方案 C，2026-10-12 裁定——HTTP 与 TCP 值域通用（[-1,60000]），
+		// 重试窗口（方案 C，2026-10-12 约定——HTTP 与 TCP 值域通用（[-1,60000]），
 		// 但 td==0/-1 渲染语义按协议分叉）：td>0 → 按值发射窗口+间隔（tcp_try_interval
 		// 为类型①值型列，<=0 即库值治理被带外写入破坏→显性报错，原 250ms 写死
 		// 兜底废除）；HTTP 侧 td==0 → 保持现状兜底 5s/250ms（存量 HTTP 行恒 0，
-		// 行为不变；反兜底扫描 allowlist 携 Ruling——render_anti_fallback_scan_test.go
+		// 行为不变；反兜底扫描 allowlist 携 约定——render_anti_fallback_scan_test.go
 		// buildHTTPHandleChain 条目）；HTTP 侧 td==-1 → 显式禁用重试——发射 retries=0 且不发射
 		// try_duration/try_interval；TCP 侧 td==0/-1 均零窗口不发射（l4 proxy 无
 		// retries 字段）。NTLM 接管态由 UI 修改器落 -1，渲染对 ntlm_compatible 零感知。
@@ -5333,7 +5333,7 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 		passive := passiveHealthCheck(hc.interval, hc.failing)
 		// 5 是 Caddy 官方类码语义（StatusCodeMatches：configured<100 匹配整百段，
 		// Caddyfile "5xx" 亦折叠为 5）——覆盖全部 500-599 服务端错误计入被动失败。
-		// 2026-09 复审裁定 1：曾误改为显式 [500..504] 收窄覆盖（505-599 漏计），已恢复。
+		// 2026-09 约定 1：曾误改为显式 [500..504] 收窄覆盖（505-599 漏计），已恢复。
 		// L4 无状态码面，故该键只在 HTTP 侧发射。
 		passive["unhealthy_status"] = []int{5}
 		healthChecks := map[string]interface{}{"passive": passive}
@@ -5350,7 +5350,7 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 				"passes":   hc.passes,
 				"fails":    hc.failing,
 			}
-			// 探测 Host 头回退顺序（2026-12-19 用户裁定；probe Host 头特判实证，
+			// 探测 Host 头回退顺序（2026-12-19 约定；probe Host 头特判实证，
 			// healthchecks.go:453-458）：健康检查域名 → 规则级后端域名 → 规则首个
 			// 非通配域名（访客命中规则的域名）；都没有则不输出 headers 键，探测沿用
 			// 上游拨号地址作 Host。按域名分发的后端收到拨号地址会回 404/421，曾导致
@@ -5397,7 +5397,7 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 			// 实证，httptransport.go:427-446）。已知限制：主动健康检查 probe 用
 			// 全新 replacer（healthchecks.go:442），占位符不展开→probe 不发 SNI；
 			// 项目恒 insecure_skip_verify，TLS 层不断（严格 SNI 多租户上游为边角）。
-			// 静态路径同样剥端口（2026-10-10 用户裁定）：SNI 无端口语义（RFC 6066），
+			// 静态路径同样剥端口（2026-10-10 约定）：SNI 无端口语义（RFC 6066），
 			// host_header 带端口时原样透传是畸形值；Host 头侧（:3760+）保留端口原样。
 			serverName := stripOriginPort(rule.HostHeader)
 			if len(originDomains) > 0 {
@@ -5412,7 +5412,7 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 				// （modules/caddyhttp/reverseproxy/httptransport.go）——限定协议版本集即
 				// 禁用 h2（TLS 上游同时从 ALPN 剔除 h2）。语义比 tls.alpn_protocols 准确
 				// （后者只影响 ALPN 握手、不管 h2c 协商）。仅 https 上游输出：
-				// http 明文无 ALPN/协商面（用户裁定）。
+				// http 明文无 ALPN/协商面（约定）。
 				// http_ntlm transport 不发射 versions——模块 Provision 无条件强制
 				// Versions=["1.1"]（ntlm-transport ntlm.go），显式输出是死配置。
 				transportConfig["versions"] = []string{"1.1"}
@@ -5532,7 +5532,7 @@ func (s *CaddyService) ApplyConfigFromTx(tx *sql.Tx, rulesWrittenInTx bool) ([]b
 	})
 }
 
-// RefreshIPListProjectionsFromTxInLock 投影热路径（2026-10-15 用户裁定）：
+// RefreshIPListProjectionsFromTxInLock 投影热路径（2026-10-15 约定）：
 // 名单-only 变更的零 /load 收敛——以事务视图全量渲染（投影文件为渲染副作用，
 // 原子落盘新内容）后与运行配置做结构级比对：
 //   - (Converged, nil)  字节一致且本轮渲染未物化证书 → 零发射面变化，投影已
@@ -5549,7 +5549,7 @@ func (s *CaddyService) ApplyConfigFromTx(tx *sql.Tx, rulesWrittenInTx bool) ([]b
 //   - (_, err)          事务视图渲染被拒（生成失败）→ 调用方回退全量链得到
 //     同口径拒绝（400+回滚，fail-closed 与 ApplyConfigFromTx 一致）。
 //
-// 始终发射收敛（2026-10-15 用户裁定）：空名单也投影空文件并恒发射 @ipListFast
+// 始终发射收敛（2026-10-15 约定）：空名单也投影空文件并恒发射 @ipListFast
 // （空集=匹配器永不命中，与无规则语义等价）——收敛范围=发射面 flag 为真实
 // opt-in 的名单（deny·绕过 ACL、stage0 保留检测），空↔非空与中段同为纯
 // 内容变化全走热路径。信任名单（ip_whitelist_enabled 表默认值=1）与遗留
@@ -5658,12 +5658,12 @@ func (s *CaddyService) refreshIPListProjectionsInLock(store caddyConfigStore) (I
 }
 
 // RollbackIPListProjectionsToCommittedInLock 拒绝/回滚分支的磁盘回退（历史
-// 用户裁定：拒绝=磁盘回滚到已提交态）：以已提交库值（db.DB）
+// 约定：拒绝=磁盘回滚到已提交态）：以已提交库值（db.DB）
 // 重渲染一次全量配置——投影文件经渲染副作用原子重写为已提交内容（同字节跳写
 // 保护在役文件），MaterializeCertPairs 把证书文件物化回归已提交 PEM——全程零
 // /load（不做运行配置读取与比对，不发射任何 admin 请求）。
 //
-// 语义披露（方案选型裁定）：
+// 语义披露（方案选型约定）：
 //   - 「快照/恢复」方案（渲染前快照被覆写文件）被否：一次写请求内渲染发生
 //     多轮（CLI 预检/热路径 refresh/事务内 apply），快照需跨轮贯穿且逐写点
 //     钩挂，侵入面大；重渲染方案单点复用 generateCaddyConfigFromStore 的

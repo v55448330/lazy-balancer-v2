@@ -21,7 +21,7 @@ import (
 
 // ChannelStyle 通道样式（解析后的结构形态）。
 //
-// 正文模板分两套作用域（2026-11-24 对齐裁定）：
+// 正文模板分两套作用域（2026-11-24 对齐约定）：
 //   - 事件正文模板：payload_template / body_template / content_template——
 //     事件消息（含规则级模板回退）与 API 写入的既有语义；界面已无编辑入口。
 //   - 日报正文模板：daily_payload_template / daily_body_template /
@@ -40,7 +40,7 @@ type ChannelStyle struct {
 	MsgType              string `json:"msg_type"`
 	DailyFormat          string `json:"daily_format"`
 	BodyFormat           string `json:"body_format"`
-	// DailyMode 日报渲染模式显式开关（2026-11-22 用户裁定）："modules"=模块
+	// DailyMode 日报渲染模式显式开关（2026-11-22 约定）："modules"=模块
 	// 拼装（忽略已存日报模板，走 items 分节渲染）；"template"=自定义模板独占；
 	// 缺省=存量回填推断（见 DailyModuleModeEffective）。
 	DailyMode string `json:"daily_mode"`
@@ -325,7 +325,7 @@ func renderStyleTemplate(tpl string, msg Message, ts time.Time) string {
 		return tpl
 	}
 	pairs := baseTemplatePairs(msg, ts)
-	// 日报变量（2026-11-22 二选一裁定）：模板模式下全部日常变量可放置。
+	// 日报变量（2026-11-22 二选一约定）：模板模式下全部日常变量可放置。
 	// 事件消息 Fields 为编号键（"1"/"2"），不参与替换。
 	if msg.EventType == EvtDailyReport {
 		pairs = append(pairs, dailyTemplatePairs(msg)...)
@@ -468,7 +468,7 @@ func defaultEventTemplate(typ string) string {
 		// 引用页脚，全程无空行。
 		return "## 🔔 {{title}}\n---\n**{{body}}**\n---\n* **级别**： {{level}}\n* **事件名称**：{{event_title}}\n* **所属节点**：{{node}}\n* **发生时间**：{{time}}\n---\n> {{brand}} 通知中心"
 	case ChannelTypeFeishu:
-		// 卡片原生版式（2026-12-08 e2e 实测裁定）：多行正文包 **…** 在 lark_md
+		// 卡片原生版式（2026-12-08 e2e 实测约定）：多行正文包 **…** 在 lark_md
 		// 是坏 markdown（** 字面量残留），分隔线与 header/footer 重复——正文裸放
 		// + 标签列表 + 页脚引用；分隔面由卡片结构承载。
 		return "{{body}}\n* **级别**： {{level}}\n* **事件名称**：{{event_title}}\n* **所属节点**：{{node}}\n* **发生时间**：{{time}}\n> {{brand}} 通知中心"
@@ -494,7 +494,7 @@ func renderBotMessage(tpl string, msg Message, ts time.Time, typ string) string 
 	// 设计；其他通道保持原始多行值，不注入 markdown 标记。
 	// 日报模板模式多值注入：QQ 原生 md 支持表格；飞书卡片单卡表格上限 3 张
 	//（11310 card table number over limit）——模板模式多值保持原始多行文本，
-	// 不注入 md 表格（2026-12-08 六轮实测裁定）。
+	// 不注入 md 表格（2026-12-08 多轮实测约定）。
 	if msg.EventType == EvtDailyReport && typ == "qq" && msg.Fields != nil {
 		fields := make(map[string]string, len(msg.Fields))
 		for k, v := range msg.Fields {

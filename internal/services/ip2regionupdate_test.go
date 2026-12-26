@@ -1135,7 +1135,7 @@ func countIP2RegionFailedAudits(t *testing.T) int {
 	return n
 }
 
-// （2026-09-29 裁定口径）：操作审计由 run() 的 defer 每轮单记——
+// （2026-09-29 约定口径）：操作审计由 run() 的 defer 每轮单记——
 // fail() 本体零审计（曾内联「仅首败审计」，与 defer 双记已撤）。
 func TestIP2RegionUpdateFail_auditRecordedByRunDeferPerRun(t *testing.T) {
 	m := newTestIP2RegionManager(t)
@@ -1230,7 +1230,7 @@ func TestWriteIP2RegionUpdateLog_rotatesBeforeWriteAtSize(t *testing.T) {
 	}
 }
 
-// 裁定 2026-09-07（残余项处置）：IP 库更新触发的真实 Caddy 重载统一留痕
+// 约定 2026-09-07（残余项处置）：IP 库更新触发的真实 Caddy 重载统一留痕
 // （system 归因，对齐 certissuer/集群同步的既有口径）。
 func TestIP2RegionUpdate_recordsReloadAudit(t *testing.T) {
 	m := newTestIP2RegionManager(t)

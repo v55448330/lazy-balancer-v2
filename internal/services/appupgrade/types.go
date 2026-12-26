@@ -13,7 +13,7 @@ const (
 	DefaultContainerName = "lazy-balancer"
 
 	// 版本目录与清单只有这两个通道。检查更新不区分节点当前所在通道
-	//（2026-12-21 用户裁定）：稳定版节点可以升级到更新的 beta，beta 节点可以
+	//（2026-12-21 约定）：稳定版节点可以升级到更新的 beta，beta 节点可以
 	// 升级到更新的正式版；通道字段在签名范围内，改不了。
 	ChannelStable = "stable"
 	ChannelBeta   = "beta"

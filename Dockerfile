@@ -92,7 +92,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
   [ -f /app/caddy ] || { echo ">>> 构建成功但 /app/caddy 未生成" >&2; exit 1; }; \
   go version -m /app/caddy | grep -q 'lazybalancerpro/pkg/caddylbpro' || { echo ">>> Caddy 缺少 lbpro 模块" >&2; exit 1; }
 # 构建期断言：镜像扫描要求的最低依赖版本未被 MVS 抬升到位则直接失败
-# （版本下限：grpc>=v1.83.2、otel>=v1.47、x/net>=v0.64、x/crypto>=v0.60（2026-12-20 用户指示，CVE 修复下限）、
+# （版本下限：grpc>=v1.83.2、otel>=v1.47、x/net>=v0.64、x/crypto>=v0.60（2026-12-20 约定，CVE 修复下限）、
 #  go-jose/v4>=v4.1.9（2026-12-02 升级，含 10-30 安全修复）、cel.dev/cel-go>=v0.32.0、go-chi/chi/v5>=v5.4.0、klauspost/compress>=v1.20.2（CVE 修复版本）——
 #  Caddy v2.11.9 上游对 grpc/cel-go 同值；x/net/x/crypto/go-jose
 #  三条高于上游传递图（漏洞修复下限），otel 族五条是 2026-11-30 指示的升级
@@ -217,7 +217,7 @@ FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c
 # zlib 不在此层钉版：它在下方 CRS/xdb 下载层钉唯一一次（v3.25 分支 1.4-r0；该层随
 # curl 安装，层末 apk del 只删 curl）。同一包两处不同钉版最终只由后者决定，前一处只
 # 增加构建脆弱面（源移除即失败）与理解成本。
-# sqlite / busybox 必须钉版（2026-12-20 用户裁定）：apk 层被构建缓存冻结在首次构建时的
+# sqlite / busybox 必须钉版（2026-12-20 约定）：apk 层被构建缓存冻结在首次构建时的
 # 分支版本——本次升级前镜像内仍是 sqlite 3.53.4-r0，而分支早已到 3.54.1；不钉版等于不随
 # 发版更新。钉版值取 Alpine 安全库的修复版：sqlite 3.54.1-r1、busybox 1.38.0-r13。
 # aarch64 的分支仓库滞后于 x86_64（2026-12-20 实测：v3.25/main 的 aarch64 索引停在
@@ -225,7 +225,7 @@ FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c
 # sqlite 3.54.1-r1）：arm64 先钉
 # aarch64 当前可用的最新版；它发布修复 revision 后旧钉版会从索引消失、构建显性失败，
 # 届时把 arm64 一行改成与 amd64 相同的修复版。musl 1.2.6-r7 是 3.25 分支自带版本，
-# 基础镜像升到 3.25.1 后不再跨分支安装（2026-12-20 用户裁定）。
+# 基础镜像升到 3.25.1 后不再跨分支安装（2026-12-20 约定）。
 # 精确钉版 + 断言，分支移除任一钉版时构建显性失败（不会静默用回旧版）。
 # TARGETARCH 由 buildx 预定义；无 buildx 时为空，回落构建机架构（uname -m）。
 ARG TARGETARCH
@@ -327,7 +327,7 @@ COPY geoipnames/crawler-ip-lists.seed.json /app/waf.dist/crawler-ip-lists.seed.j
 # buildx --build-arg 显式传参。以上各处须同步递增（config.go 的 APP_VERSION
 # 未注入时显示 unknown，不参与硬编码）。
 #
-# 单轨口径（2026-12-01 用户裁定，取代旧「VERSION 恒为正式核」双轨）：`VERSION`
+# 单轨口径（2026-12-01 约定，取代旧「VERSION 恒为正式核」双轨）：`VERSION`
 # 与镜像 tag 逐字相同——测试版 vX.Y.Z-beta（面板/`/api/v1/branding` 显示带
 # -beta），正式版 vX.Y.Z。发布时的判定口径是「tag == APP_VERSION」。契约钉测：
 # cmd/server/version_consistency_test.go（全部版本位 == 当前发布 tag）。

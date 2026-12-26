@@ -401,7 +401,7 @@ const executeServiceControl = async (): Promise<void> => {
   }
   serviceControlLoading.value = true
   try {
-    // 2026-09-20 用户裁定:执行服务控制前必须二次确认(停止 Caddy/重启应用
+    // 2026-09-20 约定:执行服务控制前必须二次确认(停止 Caddy/重启应用
     // 会中断从节点服务),复用本文件 confirmAction(与清除指纹钉同格)。
     const option = serviceControlOptions.value.find((o) => o.value === serviceControlAction.value)
     const nodeName = serviceControlNodeLive.value?.name ?? `#${serviceControlNode.value.id}`

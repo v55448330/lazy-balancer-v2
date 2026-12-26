@@ -141,7 +141,7 @@ func (s *Service) preflightLocked(manifest Manifest) (Preflight, error) {
 	if activeStatus(status) {
 		return report, errorf(ErrorUpgradeActive, nil)
 	}
-	// 运行形态门（2026-12-20 用户裁定）：自动升级只在 compose 形态（有守护容器
+	// 运行形态门（2026-12-20 约定）：自动升级只在 compose 形态（有守护容器
 	// 接手）下可用；单容器/守护未启用只提示、不排队——排了也只会永远停在
 	// awaiting_updater。非 compose 时追加失败 check 并返回 ErrorUpdaterUnavailable：
 	// Preflight 把它呈现为「不 Ready + 失败项」的报告（用户看到原因），
@@ -386,7 +386,7 @@ func checkWritableSpace(root string, required int64) error {
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return err
 	}
-	// Ruling: 此 CreateTemp 仅创建并立即删除零字节可写探针，不是配置快照；
+	// 约定: 此 CreateTemp 仅创建并立即删除零字节可写探针，不是配置快照；
 	// 真正的 request/backup/status 产物统一经 atomicfile.WriteAtomic 持久化。
 	probe, err := os.CreateTemp(root, ".preflight-*")
 	if err != nil {

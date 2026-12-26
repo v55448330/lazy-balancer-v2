@@ -2,7 +2,7 @@ package handlers
 
 // 检测放行拆分（logged）总览公式 RED→GREEN 用例：
 // HTTP 三列严格互斥——normal = 总量差分 − 被拦差分 − 检测差分；
-// TCP normal = allowed 日窗口和（2026-11-08 用户裁定：信任检测连接计入
+// TCP normal = allowed 日窗口和（2026-11-08 约定：信任检测连接计入
 // 正常列，不再扣减 logged；logged 列仅为归因明细）。
 // 对账恒等式（HTTP）：blocked + logged + normal == 总量差分。
 // logged 缺失/旧行=0 → 公式退化为既有口径（兼容，不回溯历史）。
@@ -87,7 +87,7 @@ func TestGetSecurityOverview_normalSubtractsLoggedHTTP(t *testing.T) {
 }
 
 // TCP：normal = allowed 日窗口和（信任检测连接=成功代理流量，计入正常，
-// 2026-11-08 用户裁定：三列互斥让位于统计准确）；logged 列仅为归因明细。
+// 2026-11-08 约定：三列互斥让位于统计准确）；logged 列仅为归因明细。
 func TestGetSecurityOverview_normalTCPCountsTrustDetectAsNormal(t *testing.T) {
 	setupSecurityPolicyTestDB(t)
 	loc := services.CurrentLocation()

@@ -201,7 +201,7 @@ type auditWritePoint struct {
 // 为什么是 AST：这组契约是「每个审计写点都在用规范
 // 词条」「迁移目标存在真实写点」。写点分散在 handlers/services/taskengine 且
 // 动态传参不可穷举，行为测试无法覆盖；AST 绑定调用契约（函数名+参数位），不
-// 依赖源码文本格式/反引号边界，纯重构不会假红——属 AGENTS.md「只测可观察契约
+// 依赖源码文本格式/反引号边界，纯重构不会假红——属「只测可观察契约
 // …禁止断言源码文本」的登记豁免形态（本行即豁免声明）。迁移表自身所在文件
 // （db/audit.go）不参与，避免自证。
 func collectAuditWritePoints(t *testing.T) []auditWritePoint {

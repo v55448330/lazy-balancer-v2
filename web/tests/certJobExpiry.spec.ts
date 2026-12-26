@@ -84,7 +84,7 @@ test('自动重签时间套用收敛：88 天显示到期前 7 天（不再是�
   assert.equal(certJobRenewalAt(job, 83), '2026-10-09T00:00:00.000Z')
 })
 
-// ── 续签抖动（2026-10-30 裁定）：jitter = FNV-1a32(rule_id) % 21600（0–6h，
+// ── 续签抖动（2026-10-30 约定）：jitter = FNV-1a32(rule_id) % 21600（0–6h，
 // 确定性）。后端续签扫描按 expires_at − 窗口 − jitter 判到期，前端「自动重签
 // 时间」显示同一时刻——固定向量表与 internal/services/certjitter_test.go 同字面量，
 // 任一侧算法/模数漂移即两侧同时红。 ─────────────────────────────

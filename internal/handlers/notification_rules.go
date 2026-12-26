@@ -61,7 +61,7 @@ type RuleChannel struct {
 	LastTestOK bool   `json:"last_test_ok"`
 }
 
-// sanitizeRuleChannelIDs 规则保存时的通道就绪清洗（2026-11-22 用户裁定）：
+// sanitizeRuleChannelIDs 规则保存时的通道就绪清洗（2026-11-22 约定）：
 // 剔除已停用/不存在的通道与「已知测试失败」（last_test_at 非空且
 // last_test_ok=0——从未测试保留，未测≠失败）的通道——失效通道自动取消选择，
 // 不再允许发送；测试通过后用户可再选。返回保序子集；显式空数组语义由调用方
@@ -264,7 +264,7 @@ func (h *Handlers) GetNotificationRules(c *gin.Context) {
 		} else {
 			rule.Channels = allChannels
 		}
-		// 默认配置（2026-12-26 用户裁定）：整组没有任何显式订阅行时，目录默认订阅的事件
+		// 默认配置（2026-12-26 约定）：整组没有任何显式订阅行时，目录默认订阅的事件
 		// 就是「已勾选」——聚合视图按这份配置原样返回（开关开、事件勾选、逐事件级别=目录
 		// 级别），规则页正常渲染即可，不另加解释性标识。默认没有通知通道，不会真的投递；
 		// 投递侧对零行用户的默认兜底与这里同源（CatalogExport 的 DefaultSubscribed）。
@@ -385,7 +385,7 @@ func (h *Handlers) GetNotificationRules(c *gin.Context) {
 		"channels":    allChannels, // 供「添加规则」向导选择通道
 		"catalog":     catalog,     // 事件目录（供向导选择触发条件）
 		"daily_items": dailyItemsForWizard(),
-		// 大模块分组（2026-11-21 裁定：日报配置按模块选择）
+		// 大模块分组（2026-11-21 约定：日报配置按模块选择）
 		"daily_modules": notify.DailyModules(),
 		"attack_thresholds": gin.H{
 			"info_at":     infoAt,
@@ -672,7 +672,7 @@ func (h *Handlers) UpdateNotificationRule(c *gin.Context) {
 				curTpl = *req.BodyTemplate
 			}
 			if req.ChannelIDs != nil {
-				// 显式空数组='[]'=不投递任何通道（用户裁定）；非空=仅选定通道。
+				// 显式空数组='[]'=不投递任何通道（约定）；非空=仅选定通道。
 				// 缺省键（nil）才沿用现值；'' 缺省态=全部启用通道（默认订阅）。
 				// 非空选择过就绪清洗：失效通道不落库（会话待刷新=发送被派发侧跳过）；
 				// 清洗后为空=400（不得静默落 "[]" 变成显式不投递）。
@@ -758,7 +758,7 @@ func requireNotifyMaster(c *gin.Context) bool {
 
 // TestNotificationRule POST /notification/rules/:id/test——按规则选定通道+
 // 每通道模板渲染测试消息，落投递行（【测试】标记）走真实投递管线。
-// 管理员 ?user_id 代管视角同写侧。结果见投递记录（用户裁定：测试必须留痕）。
+// 管理员 ?user_id 代管视角同写侧。结果见投递记录（约定：测试必须留痕）。
 func (h *Handlers) TestNotificationRule(c *gin.Context) {
 	if !requireNotifyMaster(c) {
 		return
@@ -842,7 +842,7 @@ func (h *Handlers) TestNotificationDaily(c *gin.Context) {
 	// 「测试/通知日报」：用户动作审计由中间件统一记录，handler 不得再记
 	// （单次动作双条，TestAuditGenericRoutesExactlyOnce 绊线）。管理员代管
 	// 的目标用户不进这条映射记录——目标留痕需路由转 Explicit（services 侧
-	// 策略变更，另行裁定）。
+	// 策略变更，另行约定）。
 	if err := notify.DeliverDailyForUser(uid, time.Now()); err != nil {
 		if errors.Is(err, notify.ErrAccountDisabled) {
 			// 停用账号：原因以稳定键回执（与规则测试同口径），不把原因塞进参数。

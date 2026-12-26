@@ -89,7 +89,7 @@ type Descriptor struct {
 	// RunsOn 角色门唯一事实源（MasterOnly bool 双机制已
 	// 收敛删除——调度面 tick 与 Trigger/RunSync 守卫统一走 roleAllows）。
 	RunsOn Role
-	// RestartOnRoleFlip：Run 体按角色分流时置位（2026-10-03 裁定，
+	// RestartOnRoleFlip：Run 体按角色分流时置位（2026-10-03 约定，
 	// cluster-sync 引入）——角色真实翻转即换代重启（旧代 Run 体持旧分支，
 	// 不换代则分支与角色脱钩）。未置位的 RoleAny 常驻（如
 	// security-events-ingestion）翻转不重启，无换代噪音。
@@ -506,7 +506,7 @@ func (e *Engine) SetRole(isMaster bool) {
 		}
 		if e.roleAllows(r.desc.RunsOn) {
 			// 角色真实翻转 × Run 体按角色分流（RestartOnRoleFlip）：换代
-			// 重启——旧代持旧分支（2026-10-03 裁定）。三连重申调用仅真实
+			// 重启——旧代持旧分支（2026-10-03 约定）。三连重申调用仅真实
 			// 翻转的第一次触发（flipped 门）；换代走 pendingRestart 通道，
 			// 旧代 [done] stopped 后新代接续。
 			if flipped && r.desc.RestartOnRoleFlip {
@@ -558,7 +558,7 @@ func (e *Engine) isMaster() bool {
 }
 
 // IsMaster 当前角色（导出——Run 体按角色分流需与角色门同源读取；
-// 2026-10-03 cluster-sync 主从分支裁定引入）。
+// 2026-10-03 cluster-sync 主从分支约定引入）。
 func (e *Engine) IsMaster() bool { return e.isMaster() }
 
 // tryStartDaemon daemon 空闲且调度开时原子启动（锁内 CAS——并发调用方
@@ -759,7 +759,7 @@ func (e *Engine) runSync(id, trigger, operator string, quiet bool) (int64, error
 	}
 	// 与 Trigger 同型守卫——常驻任务仅引擎调度（启停即可），
 	// RunSync 直调会绕过 startDaemon 生命周期挂钩与常驻循环双跑（防御缺口：
-	// 当前调用面未触达，B 批裁定语义=常驻任务仅引擎调度）。
+	// 当前调用面未触达，B 批约定语义=常驻任务仅引擎调度）。
 	if r.desc.Kind == KindDaemon {
 		return 0, errDaemonManualUnsupported
 	}
@@ -1231,7 +1231,7 @@ func (e *Engine) startDaemon(id string, r *registration, ctx context.Context, ca
 	// 调用方已在锁内完成 running 占位与 cancel 登记。
 	runID := globalInsertRun(id, r.desc.Family, "auto")
 	taskLogAppendContext(ctx, id, "[start] 常驻启动")
-	// 2026-10-01 用户裁定：启动即记 success（启动是既成事实——成功列体现
+	// 2026-10-01 约定：启动即记 success（启动是既成事实——成功列体现
 	// 启动计数；原实现落 running 终态随停止更新，运行期成功列恒 0）。
 	// 启动行是记账列不是执行终态：走不发布路径（finishRunSilently），不触发
 	// TaskTerminalHook——每次引擎启动/换代都落启动行，发布「常驻任务成功」
@@ -2761,7 +2761,7 @@ func (e *Engine) finishRun(runID int64, status string, durMs int64) {
 }
 
 // finishRunSilently 只落终态、不发布终态事件（常驻启动行记账专用）：
-// 2026-10-01 裁定的启动行是「本代已拉起」的记账列，不是一次执行的成功终态
+// 2026-10-01 约定的启动行是「本代已拉起」的记账列，不是一次执行的成功终态
 // ——引擎每次启动/换代都落启动行，若发布会把「常驻任务成功」变成通知噪音。
 // 真实运行终态仍经 finishRun/finishRunWithMessage 发布（含异常退出补记的
 // failed 行）。
@@ -2907,7 +2907,7 @@ func buildTaskMeta(id string, d Descriptor, loopOn, running, exhausted bool, sto
 			m.NextSlot = t.In(engineLocPtr()).Format("2006-01-02 15:04:05")
 		}
 	}
-	// 状态镜像角色门（2026-10-03 裁定）：任务不在本角色运行时，其
+	// 状态镜像角色门（2026-10-03 约定）：任务不在本角色运行时，其
 	// StatusFn 读到的常是同步来的业务数据（从节点 cert_jobs/
 	// ip2region update_status 均有主端快照镜像）——采纳即伪造本节点
 	// running。角色不符一律不采纳（空）→ 视图层呈现本节点实态。
@@ -3171,7 +3171,7 @@ type TaskHourlyStat struct {
 }
 
 // Stats24hHourlySeries 最近 24 个墙面小时的成功/失败计数（任务监控图表重构，
-// 2026-10-11 用户裁定方案 A：时间序列替代任务名柱状图，高频任务不再压制其他
+// 2026-10-11 约定方案 A：时间序列替代任务名柱状图，高频任务不再压制其他
 // 任务）。窗口=now-23h..now 逐小时升序 24 桶，空桶零填。
 func (e *Engine) Stats24hHourlySeries() []TaskHourlyStat {
 	loc := engineLocPtr()

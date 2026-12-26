@@ -15,7 +15,7 @@ import (
 
 // 集群同步节定义：开关列名 ↔ 快照节。哪个变动同步哪个——从节点逐节比对
 // SectionHashes 与 cluster_applied_sections，一致的节跳过重放并留痕。
-// 三分类合并(2026-09-19 用户裁定):节收敛为 3 类,与备份分类同构——全局
+// 三分类合并(2026-09-19 约定):节收敛为 3 类,与备份分类同构——全局
 // 配置并入「系统数据」(users 恒同步不可禁用,basic_settings/caddy_config
 // 随 users 节 payload 携带),规则库文件差量通道并入「安全防护」(单开关
 // 统策略行与文件,见 wafFilesDrifted/replaceSnapshotTx)。
@@ -25,7 +25,7 @@ type syncSection struct {
 }
 
 var syncSections = []syncSection{
-	// 系统数据排第一(2026-09-11 裁定):恒同步不可禁用,含用户/密钥/ACME
+	// 系统数据排第一(2026-09-11 约定):恒同步不可禁用,含用户/密钥/ACME
 	// 与全局配置(证书任务行与文件随 rules 开关）。
 	{Key: "users", NewLabel: "系统数据"},
 	{Key: "rules", NewLabel: "负载均衡规则"},
@@ -284,7 +284,7 @@ func readSyncSwitches(ctx context.Context, dbh interface {
 	if dbh == nil {
 		return sw, nil
 	}
-	// sync_users 子查询已删——恒同步裁定下 sw.Users
+	// sync_users 子查询已删——恒同步约定下 sw.Users
 	// 恒 true(读取/赋值成死代码);无 FROM 的子查询标量 SELECT 恒返回 1 行,
 	// ErrNoRows 分支不可达,一并收敛。三分类合并(2026-09-19)后
 	// sync_global_config/sync_waf_files 列已物理删除,读取只剩 rules/security。
@@ -301,7 +301,7 @@ func readSyncSwitches(ctx context.Context, dbh interface {
 	if sec.Valid {
 		sw.Security = sec.Bool
 	}
-	// 系统数据恒同步(2026-09-11 裁定):sync_users 不可禁用——任何存量 0 值
+	// 系统数据恒同步(2026-09-11 约定):sync_users 不可禁用——任何存量 0 值
 	// 一律按 1 读取;禁用请求由 UpdateSettings 拒绝,启动迁移回填。
 	sw.Users = true
 	return sw, nil
@@ -395,7 +395,7 @@ func computeSectionSkips(ctx context.Context, dbh *sql.DB, snapshot models.Clust
 	if dbh == nil {
 		return sk
 	}
-	// 系统数据恒同步（2026-09-11 裁定）：在本函数边界显式归一一次，防未来新增
+	// 系统数据恒同步（2026-09-11 约定）：在本函数边界显式归一一次，防未来新增
 	// 调用方传入 Users=false 静默跳过 users 节（唯一生产调用方 applySnapshot 也
 	// 已强制 true；readSyncSwitches 恒返回 true——三处是同一不变量的门，不是
 	// 各自独立的判定）。此前该归一行写在逐节循环内，形似「首次遇到 users 才强制」，
@@ -470,7 +470,7 @@ func logSectionSyncOutcome(sk *sectionSkips, version int) {
 	}
 }
 
-// sectionOutcomeNames 节级三态命名（2026-10-03 用户裁定：同步汇总审计
+// sectionOutcomeNames 节级三态命名（2026-10-03 约定：同步汇总审计
 // 反映实际应用面——内容清单与「哈希一致跳过」自相矛盾）。
 func sectionOutcomeNames(sk *sectionSkips) (applied, hashSkipped, disSkipped []string) {
 	outcomes := sectionOutcomes(sk)
@@ -537,7 +537,7 @@ func recordAppliedSectionHashes(ctx context.Context, dbh *sql.DB, snapshot model
 		}
 	}
 
-	// 三分类合并·方案A(2026-09-19 裁定):文件态记账落 global_config 专用列
+	// 三分类合并·方案A(2026-09-19 约定):文件态记账落 global_config 专用列
 	// (applied_waf_ref_hash=纯 ref 哈希含版本标签,applied_waf_ref_version=
 	// 告警去重版本)——cluster_applied_sections 严格 3 行与 syncSections
 	// 同构;wafFilesDrifted 的 304 兜底重拉与标签自愈依赖该记录。

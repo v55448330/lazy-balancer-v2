@@ -71,7 +71,7 @@ func setupAPIKeyTestDB(t *testing.T) *sql.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 密码确认门已于 2026-09 裁定删除——
+	// 密码确认门已于 2026-09 约定删除——
 	// 特权 Key(非只读或 MCP)创建不验密码,可选防线为 mfa_write_guard 的
 	// MFA step-up(428,见 apikeys.go createAPIKeyForUser);本文件用例未开
 	// guard,不再种子真实密码哈希、不再携带 password 载荷。
@@ -427,7 +427,7 @@ func TestCreateCurrentUserAPIKeyNormalizesMCPWhitelist(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(recorder)
 	// mcp_enabled Key 属特权 Key——现行确认门为 mfa_write_guard
-	// 的 MFA step-up(428),密码载荷已随裁定删除。
+	// 的 MFA step-up(428),密码载荷已随约定删除。
 	ctx.Request = httptest.NewRequest(http.MethodPost, "/api/v1/users/me/api-keys", strings.NewReader(`{"name":"mcp","mcp_enabled":true,"read_only":true,"mcp_ip_whitelist":["192.168.1.5","2001:db8::1"]}`))
 	ctx.Request.Header.Set("Content-Type", "application/json")
 	ctx.Set("user_id", 1)

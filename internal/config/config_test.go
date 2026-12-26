@@ -528,7 +528,7 @@ func TestLoad_normalizesRelativeStaticDirAndWarnsWhenMissing(t *testing.T) {
 
 // 仅长度检查会让 32 个空格/单字符重复通过——可预测的 HS256 密钥
 // 等价于无签名（JWT/OIDC state 可离线伪造）。低熵形态必须告警可见，且仍
-// 保持「env 是运维显式输入、不自动替换」的既有裁定。
+// 保持「env 是运维显式输入、不自动替换」的既有约定。
 func TestLoad_warnsOnLowEntropyEnvJWTSecret(t *testing.T) {
 	cases := []struct {
 		name   string

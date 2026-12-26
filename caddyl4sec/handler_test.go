@@ -59,7 +59,7 @@ func TestL4SecProvisionValidation(t *testing.T) {
 		{"valid trust_detect policy", L4SecHandler{RuleCaddyID: "r1", Reason: "trust_detect", PolicyID: 7}, false},
 		{"missing rule id", L4SecHandler{Reason: "deny", PolicyID: 3}, true},
 		{"bad reason", L4SecHandler{RuleCaddyID: "r1", Reason: "block", PolicyID: 3}, true},
-		// 合并段 policy_id=0 合法（契约偏差裁定：渲染侧多策略并集无单策略归因）。
+		// 合并段 policy_id=0 合法（契约偏差约定：渲染侧多策略并集无单策略归因）。
 		{"deny merged segment policy 0", L4SecHandler{RuleCaddyID: "r1", Reason: "deny"}, false},
 		{"deny policy negative", L4SecHandler{RuleCaddyID: "r1", Reason: "deny", PolicyID: -1}, true},
 		{"trust_detect policy negative", L4SecHandler{RuleCaddyID: "r1", Reason: "trust_detect", PolicyID: -1}, true},

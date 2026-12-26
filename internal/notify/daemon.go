@@ -102,8 +102,8 @@ func deliverOne(ctx context.Context, id, userID int64, msg Message) {
 		return
 	}
 	// 订阅通道选择三态：缺行/缺省=全部启用通道（默认订阅语义）；
-	// '[]' 显式空选=不投递任何通道（用户裁定：全不选=不订阅）；
-	// 非空数组=仅发选定通道；坏 JSON=零值兜底（既有裁定：配置损坏不得中断
+	// '[]' 显式空选=不投递任何通道（约定：全不选=不订阅）；
+	// 非空数组=仅发选定通道；坏 JSON=零值兜底（既有约定：配置损坏不得中断
 	// 投递，零值等价「全部启用通道+无模板」）。读错误（表缺失/锁冲突等）≠
 	// 上述任何一态：吞掉即 fail-open（见函数注释），必须 fail-closed。
 	sel, err := subscriptionChannelSelectionFor(userID, msg.EventType)
@@ -330,7 +330,7 @@ var ErrNotifyStoreRead = errors.New("notify store read failed")
 // EnqueueTestDelivery 规则测试发送（导出：handlers 通知规则「测试」按钮）：
 // 以目录模板+样例参数渲染真实事件形态消息，落 pending 投递行（标题带
 // 【测试】标记、is_test=1）并唤醒投递循环——与真实投递同管线：订阅通道选择、
-// 每通道模板渲染、每通道结果落行、投递记录可见（用户裁定：测试消息必须留痕）。
+// 每通道模板渲染、每通道结果落行、投递记录可见（约定：测试消息必须留痕）。
 func EnqueueTestDelivery(userID int64, eventType string) error {
 	entry, ok := catalogByID(eventType)
 	if !ok {
@@ -364,7 +364,7 @@ func EnqueueTestDelivery(userID int64, eventType string) error {
 		return errors.New("无启用的通知通道")
 	}
 	// 样例参数：目录模板参数序契约的通用占位（真实形态可读）
-	// Node 必须带（用户裁定 2026-11-22）：模板来源区「所属节点」行在测试
+	// Node 必须带（约定 2026-11-22）：模板来源区「所属节点」行在测试
 	// 消息里此前恒空——与真实事件形态分叉，测试失真。
 	// 参数序契约最多 7 位（sec.blocked_aggregate 的 TOP 路径）：少填第 7 位
 	// 会让测试消息渲染成 %!s(MISSING)，与真实事件形态失真。
@@ -388,7 +388,7 @@ func EnqueueTestDelivery(userID int64, eventType string) error {
 	return nil
 }
 
-// RecordChannelTestDelivery 通道「测试」留痕（用户裁定：投递记录须记录所有
+// RecordChannelTestDelivery 通道「测试」留痕（约定：投递记录须记录所有
 // 外发消息，含通道测试）。同步落 delivery 行（is_test=1，status=sent/failed）
 // + 每通道结果行，与真实投递同表同口径，投递记录可见。失败带稳定键时
 // （reasonKey 非空，如通道没带机器人凭据）主行一并落原因与 error_key——列表接口
@@ -503,7 +503,7 @@ func subscriptionTemplateFor(userID int64, eventType string) (string, error) {
 // 不出现在返回 map 中，调用方按零值（=默认订阅语义）处理。查询失败或行内
 // Scan 失败上抛——dispatch 侧 fail-closed（本轮未投递、WARN 留痕，与
 // subscribersFor 失败同口径）：吞掉会把显式 '[]'（不投递）与部分选定用户
-// fail-open 放大成「全部启用通道」。坏 JSON 仍按行内零值兜底（既有裁定）。
+// fail-open 放大成「全部启用通道」。坏 JSON 仍按行内零值兜底（既有约定）。
 func subscriptionChannelSelectionsFor(eventType string, userIDs []int64) (map[int64]channelSelection, error) {
 	out := make(map[int64]channelSelection, len(userIDs))
 	if len(userIDs) == 0 || db.DB == nil {
@@ -592,7 +592,7 @@ func applyChannelTemplateAliases(templates map[int64]string, raw map[string]stri
 // subscriptionChannelSelectionFor 读订阅通道选择+每通道模板。返回三态口径：
 //   - 缺行（sql.ErrNoRows）=零值 + nil（默认订阅语义：全部启用通道+无模板）；
 //   - 行存在但 channel_ids/channel_templates 为坏 JSON=对应字段零值兜底
-//     （既有裁定：配置损坏不中断投递——但坏 JSON 兜的是「该字段按默认」，
+//     （既有约定：配置损坏不中断投递——但坏 JSON 兜的是「该字段按默认」，
 //     与读错误不同）；
 //   - 行存在且 JSON 合法=显式选择。
 //

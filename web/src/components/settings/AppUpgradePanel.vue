@@ -102,7 +102,7 @@ const checking = ref(false)
 const starting = ref(false)
 const loadFailed = ref(false)
 const active = computed(() => status.value.state === 'queued' || status.value.state === 'running')
-// 升级完成后的稳态（DS-UP-1，2026-12-26 用户裁定）：运行版本已是目标版本 → 标签「已是最新版本」、
+// 升级完成后的稳态（DS-UP-1，2026-12-26 约定）：运行版本已是目标版本 → 标签「已是最新版本」、
 // 文字只留时间；运行版本反而低于目标版本（升级没留住）时不冒充「已是最新」，维持「升级完成 · 目标版本」。
 const settledOnTarget = computed(() =>
   status.value.stage === 'completed' && reachedUpgradeTarget(props.currentVersion, status.value.target_version || ''),
@@ -158,7 +158,7 @@ const load = async (background = false): Promise<void> => {
 }
 
 // 「检查升级」是唯一的版本来源（DS-UP-3）：节点自己取官网签名版本目录并列出可升级版本。
-// 已是最新不按失败报；检查失败走顶部动态提示（2026-12-19 用户裁定），不在卡片或弹框里报错。
+// 已是最新不按失败报；检查失败走顶部动态提示（2026-12-19 约定），不在卡片或弹框里报错。
 const runCheck = async (): Promise<void> => {
   checking.value = true
   try {

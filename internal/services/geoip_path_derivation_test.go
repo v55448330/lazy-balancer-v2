@@ -27,7 +27,7 @@ func TestBuildGeoipHandler_derivedPathsEmitted(t *testing.T) {
 }
 
 // TestBuildGeoipHandler_defaultPathsOmitted：容器默认形态（data_dir=/app/data）
-// 渲染字节不变裁定——派生值与插件 Provision 默认一致时省略两键，geoip2region
+// 渲染字节不变约定——派生值与插件 Provision 默认一致时省略两键，geoip2region
 // handler 字节形态与修复前逐字节一致（loadConfig 同字节短路不变量依赖之，
 // 防止默认部署因新增键触发无意义重载）。
 func TestBuildGeoipHandler_defaultPathsOmitted(t *testing.T) {

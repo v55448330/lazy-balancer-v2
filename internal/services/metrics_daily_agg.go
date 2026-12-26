@@ -190,7 +190,7 @@ func loadCounterCheckpoints(database *sql.DB, ruleIDs []string) (map[string]coun
 // metrics registry 使 lazybalancer_* 计数族归零，重载前未结算的增量借此在
 // 归零前完成「快照→差分→日聚合入账→checkpoint 推进」。采集服务未接线
 // （启动早期/测试/嵌入形态）时 no-op。同步执行：/metrics 抓取预算 5s，
-// 重载写路径为此最多阻塞一个抓取预算——换取统计零丢失（方案裁定）。
+// 重载写路径为此最多阻塞一个抓取预算——换取统计零丢失（方案约定）。
 // 采集内部失败按状态转换口径留痕（warn 一次），不阻断重载。
 func TriggerImmediateMetricsCollection() {
 	m := currentMetricsCollector()

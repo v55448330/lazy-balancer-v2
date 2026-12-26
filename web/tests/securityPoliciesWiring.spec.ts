@@ -137,7 +137,7 @@ test('带外空模式读入不得被静默改写成拦截模式', () => {
 })
 
 test('绑定执行序：暂存上移/下移，保存收尾随批量端点 orders 单事务应用', () => {
-  // 策略顺序=执行序（用户裁定）：关联规则行内上移/下移只暂存（bindingOrderEdits），
+  // 策略顺序=执行序（约定）：关联规则行内上移/下移只暂存（bindingOrderEdits），
   // 保存收尾把各规则完整有序 policy_id 列表随批量端点 orders 字段提交——
   // N 条规则一次渲染（逐规则整链 PUT 是 N×渲染+reload 的保存耗时回归，
   // v2.2.0 批量绑定同因已修过一次）；读路径返回 rank 序。
@@ -157,7 +157,7 @@ test('绑定执行序：暂存上移/下移，保存收尾随批量端点 orders
   assert.match(page, /moveSelfInChain\(\s*row\.caddyId, -1\s*\)/, '上移按钮必须接线暂存移动')
   assert.match(page, /moveSelfInChain\(\s*row\.caddyId, 1\s*\)/, '下移按钮必须接线暂存移动')
   const orderBar = section(page, 'class="bound-rule-order"', '</span>')
-  // i18n 后按调用点定位:「顺序待保存」tag 键必须在「上移」按钮键之前（用户验收裁定）
+  // i18n 后按调用点定位:「顺序待保存」tag 键必须在「上移」按钮键之前（验收约定）
   const tagAt = orderBar.indexOf("t('app.security.policies.bind.orderPending')")
   const upAt = orderBar.indexOf("t('app.security.policies.common.moveUp')")
   assert.ok(tagAt > -1 && upAt > tagAt, '“顺序待保存”提示必须在按钮左侧（用户验收裁定）')
@@ -200,7 +200,7 @@ test('CC 防护唯一门：选择器与提交门共用同一谓词，业务 400 
 
 test('关联规则步骤：说明走纯文本说明块 + 归属汇总（裸文本长说明退役）', () => {
   const text = code('src/views/security/SecurityPolicies.vue')
-  // 长说明收敛为 FormNote 说明块里的一句话直白版（2026-11-30 用户裁定：说明一律纯文本，
+  // 长说明收敛为 FormNote 说明块里的一句话直白版（2026-11-30 约定：说明一律纯文本，
   // 不再用带底纹的提示条；禁裸文本=必须经 FormNote 渲染）。
   // i18n 后双钉:调用点钉键,zh 母本钉原文(任一漂移必红)
   assert.match(text, /<FormNote block>[\s\S]*?<p v-if="boundRuleWarnPerf">[\s\S]*?<p>\{\{ t\('app\.security\.policies\.bind\.orderNote'\) \}\}<\/p>/)
@@ -214,7 +214,7 @@ test('关联规则步骤：说明走纯文本说明块 + 归属汇总（裸文�
 test('IP ACL 名单校验只作用于启用态字段（关闭后隐藏的条目不得点名）', () => {
   const validate = section(page, 'const validateIpAclList = (): boolean =>', 'const nextStep')
   assert.match(validate, /if \(form\.value\.ip_acl_enabled\) \{\n\s*const invalidEntry = ipACLList\.value\.find/)
-  // 白名单空生效集不再硬阻断（用户裁定 warning-not-block）：校验函数退出门，
+  // 白名单空生效集不再硬阻断（约定 warning-not-block）：校验函数退出门，
   // 保存流改走显性确认（确认后照常保存，与 ipListSaveGuard 先例同形态）
   // 结构负钉：校验函数只保留格式类校验——空生效集不得 return false 硬阻断
   // （裸中文负钉 i18n 后空转；保存流确认门由下方 confirm 钉承载）。
@@ -248,7 +248,7 @@ test('规则选择器落点提示独占一行：标签区与提示是兄弟块�
   assert.match(page, /<span\s+v-for="\(entry, idx\) in pickerMeta\(rule\)\.chain"[\s\S]{0,200}?class="binding-order-chip"/, '前置：执行序标签在标签区容器内')
   assert.match(page, /\.rule-binding-preview \{ margin: 2px 0 4px 0; \}/, '预览行与行首协议徽标同缩进（条目 16，无额外左距）')
   assert.match(page, /\.rule-binding-chips \{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px; \}/, '标签区间距 8（与落点提示同一间距尺）')
-  // 选择器不再分页（2026-11-26 用户裁定）：底部分页器删除，清单内部滚动。
+  // 选择器不再分页（2026-11-26 约定）：底部分页器删除，清单内部滚动。
   assert.doesNotMatch(page, /pickerPagedRules|PICKER_PAGE_SIZE/, '选择器不得再分页（无分页器/页大小常量）')
   assert.match(page, /\.rule-binding-landing \{ display: block; margin-top: 8px; font-size: var\(--fs-note\); color: var\(--text-secondary\); \}/, '提示块级独占一行，与标签区留稳定 8px')
   assert.match(page, /\.rule-binding-preview\.is-empty \.rule-binding-landing \{ margin-top: 0; \}/, '无已绑策略时不叠加间距（行距由 .is-empty 承担）')

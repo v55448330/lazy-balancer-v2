@@ -63,7 +63,7 @@ const mfaGrace = createMfaGraceTracker()
 // 响应消息按键渲染用的当前语言（设计规范 §25-8）。拦截器四处取值必须一致。
 const apiLocale = (): ApiMessageLocale => i18n.global.locale.value as ApiMessageLocale
 
-// （用户裁决）：写操作成功提示的统一 MFA 装饰——宽限窗内（用户不知情）
+// （约定）：写操作成功提示的统一 MFA 装饰——宽限窗内（用户不知情）
 // 前缀「MFA 在验证窗口期，本次操作免验证，」；弹码后重试（用户刚验证）不加缀。
 // 所有写事件（含任务触发/开关、配置保存、名单增删、导入）的成功提示都应经此
 // 助手发出；复制/查看类非写事件（复制密钥、读取文件内容、重新加载详情）不走
@@ -75,7 +75,7 @@ export const mfaAwareSuccess = (message: string): void => {
   }
   toast.success(message)
 }
-// 双口径（用户裁决 N+10）：登录（Login.vue）与重置 MFA（Users.vue resetMfa）
+// 双口径（约定 N+10）：登录（Login.vue）与重置 MFA（Users.vue resetMfa）
 // 走「归一化 + 6-16 位恢复码契约」的宽口径；step-up 写守卫链（含配置导入等
 // 全部 428 重试流）仅接受 6 位动态验证码——后端 MFAVerifyTOTPCode 同口径拒绝
 // 恢复码，前端同步收口：文案不再提及恢复代码。两个校验函数的名称直接写明
@@ -236,7 +236,7 @@ service.interceptors.request.use(
     if (authToken) {
       config.headers.Authorization = `Bearer ${authToken}`
     }
-    // 不发送 Accept-Language：后端不按请求语言渲染（2026-11-25 裁定，中文母本 +
+    // 不发送 Accept-Language：后端不按请求语言渲染（2026-11-25 约定，中文母本 +
     // message_key + message_params 恒定返回），界面语言只由前端词条决定。
     return config
   },
@@ -248,7 +248,7 @@ service.interceptors.request.use(
 service.interceptors.response.use(
   (response) => {
     const res = response.data
-    // →十三次（用户裁决）：宽限窗放行时记录时间戳（mfaGraceLastAt）——
+    // →十三次（约定）：宽限窗放行时记录时间戳（mfaGraceLastAt）——
     // showSaveResult 等页面级反馈读取它，在「保存成功」等 toast 文案后追加
     // 「（MFA 已验证）」；silent 请求（无页面级反馈）弹独立 info 兜底（60s 节流）。
     const mfaVerifiedAgo = response.headers?.['x-mfa-verified-seconds-ago']

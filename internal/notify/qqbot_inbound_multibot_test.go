@@ -483,7 +483,7 @@ func TestQQInboundPinnedOnlyBot(t *testing.T) {
 	}
 }
 
-// 停机聚合回归（用户实测：重启时每机器人通道收 2 次「连接任务已停止」）：
+// 停机聚合回归（实测：重启时每机器人通道收 2 次「连接任务已停止」）：
 // 2 个在线 bot 清洁停止只发布**一次**通道离线事件（而非每 bot 一次），
 // 避免 N 在线 bot × N 订阅通道=每通道收 N 次。
 func TestQQStopAggregatesSingleChannelDown(t *testing.T) {
@@ -527,7 +527,7 @@ func TestQQStopAggregatesSingleChannelDown(t *testing.T) {
 	}
 }
 
-// 0-bot 启动 supervisor 常驻回归（用户实测 QQ 卡连接中根因）：
+// 0-bot 启动 supervisor 常驻回归（实测 QQ 卡连接中根因）：
 // 启动时无任何凭据不退出；随后绑定会话携带凭据→wake 对账→bot 上线。
 func TestQQSupervisorZeroBotsThenBindOnboards(t *testing.T) {
 	newNotifyConnectorDB(t)

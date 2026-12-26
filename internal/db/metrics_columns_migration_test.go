@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-// （2026-09-05/06 审计裁定）：global_config 的 metrics_public /
+// （2026-09-05/06 约定）：global_config 的 metrics_public /
 // metrics_origins（零消费死列）与 metrics_retention_days（旧可配置指标保留
 // 期列——现行指标保留期为固定 7 天，services.go cleanupHistory 写死且不读
 // audit_retention_months，由 services/metrics_retention_audit_months_test.go

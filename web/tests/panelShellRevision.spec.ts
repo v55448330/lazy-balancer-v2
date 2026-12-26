@@ -14,7 +14,7 @@ const policies = (): string => code('src/views/security/SecurityPolicies.vue')
 
 test('设置四卡使用两条独立纵列，基础表单按五个竖条分组且版本授权合并', () => {
   const baseGrid = section(settings(), '.basic-settings-grid {', '}')
-  // 2026-12-20 用户裁定（DS-P-13）：双栏等宽，取代左窄右宽的 5fr : 7fr；仍是两轨，不是全宽单列。
+  // 2026-12-20 约定（DS-P-13）：双栏等宽，取代左窄右宽的 5fr : 7fr；仍是两轨，不是全宽单列。
   assert.match(baseGrid, /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/)
   assert.doesNotMatch(baseGrid, /grid-template-areas/)
   assert.doesNotMatch(baseGrid, /5fr|7fr/)
@@ -52,11 +52,11 @@ test('检查升级与授权管理同处卡头，云服务入口在系统维护�
   const host = basic()
   const actions = section(host, '<template #actions>', '</template>')
   assert.match(actions, /licenseCard\?\.openLicenseDialog\(\)/)
-  // 2026-12-19 用户裁定（DS-C-10）：云服务是系统维护项——入口与开启状态放进系统维护卡片，
+  // 2026-12-19 约定（DS-C-10）：云服务是系统维护项——入口与开启状态放进系统维护卡片，
   // 卡头不再放第三个按钮。
   assert.doesNotMatch(actions, /cloudOptInLabel|openCloudDialog/, '卡头只保留检查升级与授权管理')
   assert.match(upgrade(), /preflightBtn[\s\S]*<slot name="actions"/)
-  // 2026-12-19 用户裁定：「授权管理」不用 primary，与卡头其它操作按钮一致。
+  // 2026-12-19 约定：「授权管理」不用 primary，与卡头其它操作按钮一致。
   for (const entry of ['license.manageEntry']) {
     const button = actions.match(new RegExp(`<el-button\\b[^>]*>(?:\\s|\\{\\{[^}]*\\}\\})*[^<]*${entry.replace('.', '\\.')}`))
     assert.ok(button, `未找到 ${entry} 按钮`)
@@ -66,7 +66,7 @@ test('检查升级与授权管理同处卡头，云服务入口在系统维护�
   const cloudRow = section(maintenance, 'basic.system.cloudService', 'basic.system.restart')
   assert.match(cloudRow, /<StatusTag :tone="cloudServiceTone\(cloudManagementLicensed, licenseOverview\.cloud_opt_in, licenseOverview\.consent_stale\)">\{\{ cloudServiceLabel \}\}<\/StatusTag>/, '云服务行常显开启状态（确认记录落后时转警示色，DS-LIC-7）')
   assert.match(cloudRow, /licenseCard\?\.openCloudDialog\(\)/, '「管理配置」打开同一个云服务弹框')
-  // 2026-12-20 用户裁定（DS-C-10）：按钮叫「管理配置」，紧跟状态标签、在第二列左对齐，不在行尾右对齐。
+  // 2026-12-20 约定（DS-C-10）：按钮叫「管理配置」，紧跟状态标签、在第二列左对齐，不在行尾右对齐。
   assert.match(cloudRow, /basic\.actions\.manageConfig'/)
   assert.match(cloudRow, /\{\{ cloudServiceLabel \}\}<\/StatusTag>\s*<el-button size="small" :disabled="licenseBusy" @click="licenseCard\?\.openCloudDialog\(\)">/, '按钮紧跟状态标签')
   assert.doesNotMatch(maintenance, /info-actions/, '维护卡不在行尾放动作列')

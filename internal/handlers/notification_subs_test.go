@@ -352,7 +352,7 @@ func TestNotificationDeliveries_scopeFilterResendAndMasking(t *testing.T) {
 	userRouter := newNotificationTestRouter(h, 7, "user")
 	adminRouter := newNotificationTestRouter(h, 1, "admin")
 
-	// 恒全量（用户裁定：投递记录不区分用户视角）：普通用户也见全部行，
+	// 恒全量（约定：投递记录不区分用户视角）：普通用户也见全部行，
 	// 跨属主正文截断脱敏；用户维度经 username 呈现。
 	status, out := doNotifyRequest(t, userRouter, http.MethodGet, "/notification/deliveries", "")
 	if status != http.StatusOK {
@@ -397,7 +397,7 @@ func TestNotificationDeliveries_scopeFilterResendAndMasking(t *testing.T) {
 		t.Fatalf("page_size=0 status=%d, want 200（回落默认 50）", status)
 	}
 
-	// 管理员全平台视图（用户裁定恒全量，?all=1 已退役、参数被忽略）：他人行正文截断脱敏，user_id 保留。
+	// 管理员全平台视图（约定恒全量，?all=1 已退役、参数被忽略）：他人行正文截断脱敏，user_id 保留。
 	status, out = doNotifyRequest(t, adminRouter, http.MethodGet, "/notification/deliveries?all=1", "")
 	if status != http.StatusOK {
 		t.Fatalf("admin GET status=%d", status)

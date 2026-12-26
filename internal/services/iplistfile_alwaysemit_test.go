@@ -1,6 +1,6 @@
 package services
 
-// 始终发射收敛钉测（2026-10-15 用户裁定）：ipListRuleOperand 空名单投影空
+// 始终发射收敛钉测（2026-10-15 约定）：ipListRuleOperand 空名单投影空
 // 文件恒发射 @ipListFast（空集=匹配器永不命中=与无规则语义等价），上层
 // 「全空则不发该 SecRule」的内容门控对发射面 flag 为真实 opt-in 的热路径
 // 可变名单随之一并收敛——空↔非空降为纯内容变化全走

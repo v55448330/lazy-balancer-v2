@@ -387,7 +387,7 @@ test('任务监控三份轮询请求缺 data 一律抛 TypeError（进入契约�
 
 test('任务详情弹框适配窄屏：优先实时行，退役行保留打开时快照', () => {
   const page = code('src/views/settings/TaskMonitor.vue')
-  // 2026-11-26 第四轮用户裁定：宽度按内容收缩（fit-content + max-width 900）、高 80vh，
+  // 2026-11-26 约定：宽度按内容收缩（fit-content + max-width 900）、高 80vh，
   // 运行历史视口 10 行 ×44、行高 44。class 落在 .el-dialog 本体上，必须 :global 命中
   // （旧 `.tm-detail-dialog .el-dialog` 选择器从未匹配，实测 1185×287）。
   assert.match(page, /<el-dialog v-model="detailVisible" width="fit-content" class="dlg-form tm-detail-dialog"/)

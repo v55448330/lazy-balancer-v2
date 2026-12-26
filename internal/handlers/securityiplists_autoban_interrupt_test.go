@@ -1,6 +1,6 @@
 package handlers
 
-// 加名单中断累犯钉（用户裁定：手动加入任何名单=主动处置，抹累犯前科+停当前计数）：
+// 加名单中断累犯钉（约定：手动加入任何名单=主动处置，抹累犯前科+停当前计数）：
 //   - AddIPToList 成功写入后：services.AutobanForgetIPs 清计数桶+建议剔除，
 //     services.DeleteAutobanRecidivism 清该身份累犯行（autobanEntryIdentity 归一）；
 //   - 加到 autoban 预置名单（手动封禁）同走此路径（避免双重处置）；

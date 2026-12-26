@@ -3,7 +3,7 @@ package handlers
 // HTTP 规则混合 http/https 上游池在 Caddy 无逐上游
 // 协议概念（shouldUseTLS 传输级+except_ports 例外表，v2.11.6 httptransport.go:
 // 674-680）——任一 https 上游使池级 TLS 传输生效，http 上游明文打 TLS 端口
-// 静默全灭 502。保存/导入侧显式拒绝混布（用户裁定修法①）。
+// 静默全灭 502。保存/导入侧显式拒绝混布（约定修法①）。
 
 import (
 	"context"

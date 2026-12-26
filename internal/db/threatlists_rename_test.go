@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// 内置威胁名单专业化改名迁移（2026-09-24 用户裁定）：存量 system=1 行按旧名
+// 内置威胁名单专业化改名迁移（2026-09-24 约定）：存量 system=1 行按旧名
 // 更新为新名（保 id——策略 refs 按 id 引用），新库直接以新名种子。
 func TestThreatSystemListRename_migratesLegacyNames(t *testing.T) {
 	openMigrationTestDB(t)

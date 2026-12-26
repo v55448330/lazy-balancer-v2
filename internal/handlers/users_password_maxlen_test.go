@@ -15,7 +15,7 @@ import (
 // passwordPolicyMaxMessage 是策略层长度上限的友好文案（validatePasswordPolicy 单源）。
 const passwordPolicyMaxMessage = "密码长度不能超过 24 位"
 
-// 密码策略 8-24 可打印 ASCII（2026-09-28 用户裁定）：超限/非 ASCII 一律在
+// 密码策略 8-24 可打印 ASCII（2026-09-28 约定）：超限/非 ASCII 一律在
 // 策略层以 400 + 友好文案拒绝，绝不落库（bcrypt 之前）。
 //
 // 真实边界分两层：24 < 长度 ≤ 72 由策略层拦（CreateUser 的绑定层上限也是 72，

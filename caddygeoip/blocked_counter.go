@@ -16,7 +16,7 @@ const securityBlockedMetricName = "security_blocked_total"
 
 // securityLoggedMetricName 是检测放行（logged）计数器指标名——审计行存在
 // 且事务未中断（检测命中放行）的请求按规则计数；信任检测审计行（首消息
-// id:12）不打标不计数（2026-11-08 用户裁定：信任流量=正常流量）；与 blocked
+// id:12）不打标不计数（2026-11-08 约定：信任流量=正常流量）；与 blocked
 // 互斥（先录后拦的多策略请求只计 blocked），正常请求（无审计行）不计。
 const securityLoggedMetricName = "security_logged_total"
 
@@ -50,7 +50,7 @@ func newSecurityLoggedCounterVec(reg *prometheus.Registry) *prometheus.CounterVe
 }
 
 // registerOrExisting 注册到 reg,已注册时复用既有实例——Caddy reload 会重
-// Provision,重复注册 MustRegister 会 panic(崩溃风险,用户裁定零容忍);
+// Provision,重复注册 MustRegister 会 panic(崩溃风险,约定零容忍);
 // 与 caddy-l4 的 registerOrExisting(l4proxy/metrics.go:34)同模式。
 func registerOrExisting[C prometheus.Collector](reg *prometheus.Registry, c C) C {
 	if err := reg.Register(c); err != nil {
@@ -74,7 +74,7 @@ func init() {
 // 按规则计数。覆盖:coraza 中断(WAF/GeoIP/IP ACL,ID=tx.ID() 16 字符)+限流 429;
 // 排除:proxy 499/request_body 413/其他 caddyhttp.Error 4xx(ID 9 字符)/coraza
 // 引擎 500(4xx 约束);上游 4xx 不产 HandlerError 不误计。
-// 稳定优先设计（2026-09-15 用户裁定，负载均衡/WAF 稳定最重要）：
+// 稳定优先设计（2026-09-15 约定，负载均衡/WAF 稳定最重要）：
 //   - Provision 只做 registry 注册（ctx.GetMetricsRegistry() nil 守卫；无 I/O/
 //     无外部依赖/无失败模式），配置加载零风险；reload 幂等由 registerOrExisting
 //     复用既有 Collector 保证（重复 MustRegister 会 panic）；
@@ -120,7 +120,7 @@ func (h *SecurityBlockedCounter) Provision(ctx caddy.Context) error {
 // 4xx status,且 len(ID)==16[coraza tx.ID] 或 status==429[限流])时按规则计数;
 // 上游 4xx 不产 HandlerError(反向代理直写响应)不误计;返回值原样透传。
 //
-// 安全处理耗时(2026-09-27 用户裁定;历史侧车退役):请求进入时注入
+// 安全处理耗时(2026-09-27 约定;历史侧车退役):请求进入时注入
 // X-Lb-Security-Timing-Id 请求头(coraza 审计日志 request.headers 天然收录——
 // 审计写插件从审计事务头提取该 ID 作进程内计时注册表的关联键),next 返回后
 // 把耗时写入注册表——经审计写插件注入审计行 lb_timing 字段,弹框「处理耗时」

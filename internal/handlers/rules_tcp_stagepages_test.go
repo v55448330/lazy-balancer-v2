@@ -74,7 +74,7 @@ func TestCreateRule_tcpNormalizesStagePages(t *testing.T) {
 		t.Fatalf("created tcp stage columns=(%d,%d,%d,%d), want all 0", s1id, s1status, s3id, s3status)
 	}
 
-	// 回归：http 创建携带 → 同样落 0（写侧停写，2026-11 用户裁定）
+	// 回归：http 创建携带 → 同样落 0（写侧停写，2026-11 约定）
 	request = httptest.NewRequest(http.MethodPost, "/rules", strings.NewReader(`{
 		"name":"http-pages","protocol":"http","domain":"httppages.example.test","listen_port":8084,
 		"health_check_interval":10,"health_check_timeout":2,"health_check_unhealthy_threshold":3,"health_check_healthy_threshold":2,

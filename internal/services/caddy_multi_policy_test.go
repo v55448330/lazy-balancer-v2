@@ -624,7 +624,7 @@ func TestMultiPolicy_RequestBodyLimitInWafDirectives(t *testing.T) {
 	}
 }
 
-// 预检信任 DetectionOnly(2026-09-15 用户裁定):信任最高优先——预检层
+// 预检信任 DetectionOnly(2026-09-15 约定):信任最高优先——预检层
 // 信任规则 ctl:ruleEngine=DetectionOnly 先行,deny/黑名单/GeoIP/CRS 全评估
 // 不拦但全记录(取代 「并入 allow 放行集」——并入会使信任 IP 不触发
 // 规则=无检测事件,与「可见放行」冲突)。
@@ -685,7 +685,7 @@ func TestMultiPolicy_PrecheckTrustDetectionOnly(t *testing.T) {
 	}
 }
 
-// 阶段 2 · CC 防护的链内固定序（2026-11-12 用户裁定）：人机挑战（lb_human）→
+// 阶段 2 · CC 防护的链内固定序（2026-11-12 约定）：人机挑战（lb_human）→
 // 阶段 3 内容防护（WAF）。配额限流（rate_limit，429）已退役——链中恒不出现
 // 429 处理器。历史缺陷：human handler 曾插在配额限流之前，与界面执行序相反。
 func TestCCStage_chainOrder_challengeThenWAF(t *testing.T) {
@@ -731,7 +731,7 @@ func TestCCStage_chainOrder_challengeThenWAF(t *testing.T) {
 	}
 }
 
-// 响应模板双档（2026-11-12 用户裁定）：HTML 主档 + JSON 变体——API/XHR 请求
+// 响应模板双档（2026-11-12 约定）：HTML 主档 + JSON 变体——API/XHR 请求
 // 必须拿 JSON（解析失败/静默掉错），文档导航仍拿 HTML。JSON 路由必须排在
 // HTML 之前（terminal 语义下顺序即优先级）。
 func TestBlockPageDualRoutes_jsonFirstForAPIRequests(t *testing.T) {

@@ -811,9 +811,9 @@ func TestProvision_appliesCrawlerIPListFileAndResetsSnapshot(t *testing.T) {
 	}
 }
 
-// 兜底裁定：插件 Provision 默认不动——未配置时路径保持
+// 兜底约定：插件 Provision 默认不动——未配置时路径保持
 // /app/data/crawler-ip-lists.json（容器默认形态渲染侧省略该键，见根服务
-// TestBuildGeoipHandler_defaultPathsOmitted 的字节稳定裁定）。
+// TestBuildGeoipHandler_defaultPathsOmitted 的字节稳定约定）。
 func TestProvision_crawlerIPListFileDefaultsToAppData(t *testing.T) {
 	oldFile := crawlerIPListFile
 	t.Cleanup(func() {

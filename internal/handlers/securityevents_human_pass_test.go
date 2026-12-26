@@ -10,7 +10,7 @@ import (
 	"lazy-balancer-v2/internal/services"
 )
 
-// 用户裁定（2026-11-13）：挑战成功（human_pass）是放行结果，不是安全事件——
+// 约定（2026-11-13）：挑战成功（human_pass）是放行结果，不是安全事件——
 // 不计入 security_events（避免污染事件日志/统计）；发放/失败仍逐请求落库。
 func TestHandleIngestHuman_passNotPersisted(t *testing.T) {
 	setupSecurityPolicyTestDB(t)

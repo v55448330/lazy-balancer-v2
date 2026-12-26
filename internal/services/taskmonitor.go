@@ -26,7 +26,7 @@ const (
 	TaskStatusRunning TaskStatus = "running"
 	TaskStatusIdle    TaskStatus = "idle"
 	TaskStatusFailed  TaskStatus = "failed"
-	// 状态列词表=引擎执行语义三态（2026-10-22 用户裁定，取代旧 stopped/
+	// 状态列词表=引擎执行语义三态（2026-10-22 约定，取代旧 stopped/
 	// disabled/queued 扩展值）：调度语义归开关列 loop_on；业务生命周期态
 	// （cert_jobs.status 等）只能进业务文本位，禁止进入任务状态列。
 	// cancelled 常量删除——零产出零消费（取消只存在于
@@ -175,7 +175,7 @@ func proTaskBusinessDetail(taskID string) *TaskBusinessDetail {
 		}
 	case CloudAgentTaskID:
 		// 规则命中统计（原 rule-stats-report，2026-12-23）与众包情报上报（原
-		// crowd-telemetry-report，2026-12-24）先后并入 cloud-agent 子步骤（用户裁定任务
+		// crowd-telemetry-report，2026-12-24）先后并入 cloud-agent 子步骤（约定任务
 		// 聚合）：两条业务事实随宿主行下发——最近统计为主摘要，上次上报为次要摘要；
 		// 任一为空则不占位（汇总子步骤见 lazysoft_rulestats.go，上报子步骤见
 		// lazysoft_crowd.go）。
@@ -262,10 +262,10 @@ func collectCertJobRows() ([]TaskInfo, bool) {
 	if database == nil {
 		return nil, false
 	}
-	// 2026-10-01 用户裁定：行存在即显示（无状态/时间过滤——曾按
+	// 2026-10-01 约定：行存在即显示（无状态/时间过滤——曾按
 	// 「issued 超 1 天隐藏」窗口过滤致主节点签发行消失）；仅排除从节点
-	// 材料物化行（非签发任务，从节点禁签发）。LIMIT 100（裁定后
-	// 收敛：20 截断「存在即显示」——100 贴近裁定原文且长周期主节点不触顶）。
+	// 材料物化行（非签发任务，从节点禁签发）。LIMIT 100（约定后
+	// 收敛：20 截断「存在即显示」——100 贴近约定原文且长周期主节点不触顶）。
 	// 审计项：多取 1 行作截断探针（LIMIT 101），触达上限时回传 truncated
 	// 标记——此前 100 行静默截断，消费方无法区分「恰好 100 条」与「被截」。
 	//
@@ -317,7 +317,7 @@ func collectCertJobRows() ([]TaskInfo, bool) {
 			}
 		}
 		runs24h := success + fail
-		// 执行时间口径（2026-10-30 裁定）：cert-job 动态行无独立运行轮次——
+		// 执行时间口径（2026-10-30 约定）：cert-job 动态行无独立运行轮次——
 		// 执行时间列与「最近执行」呈现 updated_at（最近状态变更），不再把
 		// created_at 当开始时间（排队中的行会停在创建时刻，与「最近一次实际
 		// 变化」相去甚远）；耗时无意义恒 0。历史端点（handlers.certJobRunHistory）
@@ -332,7 +332,7 @@ func collectCertJobRows() ([]TaskInfo, bool) {
 			Description: "证书签发工作项：执行时间为最近状态变更时间（updated_at），非任务启动时间",
 			Category:    "证书",
 			Kind:        taskengine.KindOneshot, // 动态签发行=按需触发的工作项
-			// 触发语义（2026-10-11 用户裁定）：cert-job 行视为触发任务——可自动
+			// 触发语义（2026-10-11 约定）：cert-job 行视为触发任务——可自动
 			// 调度（签发守护消费）即可手动调度（证书可重签发）；重试门（在途 409/
 			// 退役 409/冷却 429）由 TriggerSystemTask 的 cert-job 分支复用承担。
 			// disabled 为恒终态退役行——重试门对其恒 409，
@@ -373,7 +373,7 @@ func collectCertJobRows() ([]TaskInfo, bool) {
 		case "failed":
 			ti.Status = TaskStatusFailed
 		case "issued", "downloaded", "disabled":
-			// 状态列词表三态（2026-10-22 用户裁定）：终态成功与退役行均为空闲；
+			// 状态列词表三态（2026-10-22 约定）：终态成功与退役行均为空闲；
 			// 「已签发/已禁用」等证书业务态由业务文本承载，不进状态列。
 			ti.Status = TaskStatusIdle
 		default:
@@ -406,7 +406,7 @@ func collectCertJobRows() ([]TaskInfo, bool) {
 // failed/cancelled/skipped/interrupted）——任务监控结果列与历史端点
 // （handlers.certJobRunHistory）共用单源。此前直通业务态（issued/queued/
 // disabled…），前端结果词表只认引擎六态，cert-job 动态行结果恒显「未知」。
-// 口径与状态列三态裁定同向：终态成功（issued/downloaded）=success；
+// 口径与状态列三态约定同向：终态成功（issued/downloaded）=success；
 // failed=failed；退役（disabled）=skipped（非故障放弃，与 ErrTaskSkipped
 // 语义同族）；其余（含 queued/pending/waiting_ca 限流停车）=未完成工作项
 // =running。业务生命周期细节由 message 与免费证书页承载，不进结果词表。
@@ -523,7 +523,7 @@ func collectEngineFamilies(te *taskengine.Engine) []TaskInfo {
 		// staleRunning 标记「task_runs 仍是 running 但进程内已无在途执行」的
 		// 残留行（终态 UPDATE 失败）——最近运行结果按中断呈现。
 		staleRunning := false
-		// 状态分流（方案 A，2026-10-12 用户裁定）：状态列只承载执行语义
+		// 状态分流（方案 A，2026-10-12 约定）：状态列只承载执行语义
 		// （运行中/空闲/失败；cert-job 退役行「已禁用」走 cert-job 行集）。
 		// 调度语义全部归开关列——调度语义只由 loop_on 表达；business_driven
 		// 为只读态（由对应业务页开关驱动调度）。stopped/disabled 不再作为

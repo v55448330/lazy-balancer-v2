@@ -1,6 +1,6 @@
 package services
 
-// 主节点集群服务面巡检（2026-10-03 用户裁定：主节点 cluster-sync 纳入任务
+// 主节点集群服务面巡检（2026-10-03 约定：主节点 cluster-sync 纳入任务
 // 引擎统一生命周期——真实工作体取代 masterSyncServingStatus 状态镜像）。
 //
 // 职责：每 60s 一轮巡检 nodes 表（last_seen/reported_version）与

@@ -736,7 +736,7 @@ func (h *Handlers) DeleteCertificateConfig(c *gin.Context) {
 	if err := db.DB.QueryRow("SELECT name, dns_provider FROM certificate_configs WHERE id = ?", id).Scan(&name, &provider); dbQueryNotFoundKey(c, err, "cert.configNotFound", "DeleteCertificateConfig query config") {
 		return
 	}
-	// （2026-09-05 证书域审计裁定）：删除前检查规则引用（全部规则，不限
+	// （2026-09-05 证书域约定）：删除前检查规则引用（全部规则，不限
 	// enabled）——被引用的配置删除后，关联规则下一次续签/首签会以
 	//「未选择可用的 DNS 提供商」静默失败，必须 409 显式列出引用方。
 	references, refErr := queryCertificateConfigRuleRefs(c.Request.Context(), db.DB,
@@ -852,7 +852,7 @@ func (h *Handlers) TestCertificateConfig(c *gin.Context) {
 		provider = req.DNSProvider
 		creds = req.DNSCredentials
 	}
-	// （2026-09-05 证书域审计裁定）：无 id 的保存前凭证测试（前端 saveConfig
+	// （2026-09-05 证书域约定）：无 id 的保存前凭证测试（前端 saveConfig
 	// 先调本端点验证）此前审计 detail 落「配置 0」——改为语义化来源标注；
 	// 有 id 路径保留「配置 N」。
 	auditTarget := services.AuditTextPart("audit.configNumber", id)
@@ -997,7 +997,7 @@ func (h *Handlers) IssueCertificate(c *gin.Context) {
 	var req struct {
 		CaddyID string `json:"caddy_id"`
 		Domain  string `json:"domain"`
-		// （2026-09-06 裁定）：批量全量重签须显式 {"all":true} 确认（含已签发任务、消耗 CA 配额）；caddy_id 与 all 同传以 caddy_id 为准
+		// （2026-09-06 约定）：批量全量重签须显式 {"all":true} 确认（含已签发任务、消耗 CA 配额）；caddy_id 与 all 同传以 caddy_id 为准
 		All bool `json:"all"`
 	}
 	if !guardConfiguredJSONBody(c) {
@@ -1184,9 +1184,9 @@ func (h *Handlers) IssueCertificate(c *gin.Context) {
 			now := time.Now()
 			if blocked, statusCode, messageKey, messageArgs := certJobRetryBlocked(jobStatus, jobUpdatedAt, jobCreatedAt, now); blocked {
 				// failed 行的通用失败冷却只约束自动通道——任务卡片重试已按同一
-				// 裁定豁免（RetryCertJob 的 cooldown_override 越冷留痕）；定向
+				// 约定豁免（RetryCertJob 的 cooldown_override 越冷留痕）；定向
 				// 「触发签发」是同等知情显式操作，冷却中放行。其余形状（退役 409、
-				// 在途执行中、部署退避窗口文案）不受裁定影响，按原语义拒绝。
+				// 在途执行中、部署退避窗口文案）不受约定影响，按原语义拒绝。
 				if statusCode != http.StatusTooManyRequests || jobStatus != "failed" {
 					auditFailure("blocked", services.AuditRawPart(apimsg.Tf(messageKey, messageArgs...)))
 					c.JSON(statusCode, apimsg.Envelope(statusCode, messageKey, messageArgs...))

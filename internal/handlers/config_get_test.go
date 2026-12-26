@@ -15,7 +15,7 @@ import (
 	"lazy-balancer-v2/internal/db"
 )
 
-// （2026-09-05 证书域审计裁定，2026-10-26 列退役）：global_config.dns_credentials
+// （2026-09-05 证书域约定，2026-10-26 列退役）：global_config.dns_credentials
 // 为退役列（签发链唯一凭证来源是 certificate_configs.dns_credentials，前端
 // 零消费），列由启动迁移删除——GET /config 响应既不带值，也不再带键；
 // 管理员与非管理员视角同形。

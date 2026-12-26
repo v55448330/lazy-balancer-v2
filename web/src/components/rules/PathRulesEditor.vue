@@ -12,7 +12,7 @@
         shadow="never"
         class="path-rule-card dialog-panel dialog-panel--flush"
       >
-        <!-- 组内层次(用户裁定重构):徽标+操作行 → 匹配行 → 自定义上游开关行 → 缩进上游表格 -->
+        <!-- 组内层次(约定重构):徽标+操作行 → 匹配行 → 自定义上游开关行 → 缩进上游表格 -->
         <div class="path-rule-head">
           <span class="path-rule-order">{{ t('common.app.rules.paths.ruleN', { n: index + 1 }) }}</span>
           <div class="path-rule-actions">
@@ -72,7 +72,7 @@
           </label>
         </div>
 
-        <!-- 响应方式行（2026-10-10 用户裁定）：转发上游（默认）/直接返回/301 跳转 -->
+        <!-- 响应方式行（2026-10-10 约定）：转发上游（默认）/直接返回/301 跳转 -->
         <div class="rule-field path-rule-mode-row">
           <span class="rule-field-label">{{ t('common.app.rules.paths.responseMode') }}</span>
           <el-select v-model="rule.response_mode" size="small" style="width: 160px;" :aria-label="t('common.app.rules.paths.responseMode')" @change="applyResponseMode(rule)">
@@ -91,7 +91,7 @@
         <div v-if="rule.response_mode === 'static'" class="path-rule-response-row">
           <label class="rule-field">
             <span class="rule-field-label">{{ t('common.app.rules.paths.statusCode') }}</span>
-            <!-- 标准全称显示（2026-10-10 用户裁定）：值仍为数字状态码 -->
+            <!-- 标准全称显示（2026-10-10 约定）：值仍为数字状态码 -->
             <el-select v-model="rule.response_status" size="small" style="width: 320px;" :aria-label="t('common.app.rules.paths.statusCode')">
               <el-option v-for="code in STATIC_RESPONSE_STATUSES" :key="code" :label="`${code} ${STATIC_RESPONSE_STATUS_REASONS[code]}`" :value="code" />
             </el-select>
@@ -300,11 +300,11 @@ const onWeightChange = (rule: PathRule, index: number): void => {
 /* 匹配行：三字段同一基线，start 对齐——校验文案只在字段下方出现，不再推移输入框 */
 .path-rule-match-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 12px; }
 /* flex-start：control 含 18px 预留带高于 input，center 会让标签相对输入行上浮；
-   顶对齐后 24px 标签与首行 24px 输入框（size=small，2026-09-25 用户裁定紧凑化）中线恒对齐 */
+   顶对齐后 24px 标签与首行 24px 输入框（size=small，2026-09-25 约定紧凑化）中线恒对齐 */
 .rule-field { display: flex; min-width: 0; align-items: flex-start; gap: 8px; }
 .rule-field-label { display: inline-flex; align-items: center; flex-shrink: 0; gap: 4px; height: 24px; color: var(--el-text-color-regular); font-size: var(--fs-body); }
 .match-type-select { width: 128px; }
-/* 报错间距恒定预留（2026-09-21 用户裁定）：错误/提示文案绝对定位于字段下方预留带内,
+/* 报错间距恒定预留（2026-09-21 约定）：错误/提示文案绝对定位于字段下方预留带内,
    出现与否不改变任何兄弟区块位置,三字段基线对齐恒定 */
 .rule-field-control { position: relative; display: flex; min-width: 0; flex: 1; flex-direction: column; margin-bottom: 16px; }
 .path-rule-actions { display: flex; align-items: center; gap: 4px; }

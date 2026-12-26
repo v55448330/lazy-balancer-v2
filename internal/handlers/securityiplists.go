@@ -374,7 +374,7 @@ func validateBuiltinIPListRefs(builtin map[int64]string, aclIDs, wlIDs, excluded
 	return ""
 }
 
-// validateBuiltinThreatListRefs 内置威胁名单引用门禁（2026-09-24 用户裁定）：
+// validateBuiltinThreatListRefs 内置威胁名单引用门禁（2026-09-24 约定）：
 // system=1 名单仅允许 IP ACL 黑名单（deny）引用；信任名单 / ACL 白名单
 // （allow、绕过）/ CRS 排除作用域一律拒绝。大 ID 集按 500 分块，避免 SQLite
 // 变量上限；判定逻辑与备份导入共用 validateBuiltinIPListRefs。
@@ -480,7 +480,7 @@ func ipListEntriesChanged(oldJSON, newJSON string) bool {
 }
 
 // validateIPListShape 校验列表载荷并返回**生效**条目：名称非空 ≤50、描述 ≤200、
-// 分类 ≤32、生效条目数 ≤2000（修正：2026-10-14 用户裁定上限已 500→2000）、
+// 分类 ≤32、生效条目数 ≤2000（修正：2026-10-14 约定上限已 500→2000）、
 // value 过 validIPOrCIDR、remark ≤100。
 //
 // 到期条目在保存时剔除（到期即解封，与渲染生效集/追加上限同判据
@@ -773,7 +773,7 @@ func (h *Handlers) ListIPLists(c *gin.Context) {
 	// RDB 文件化：system=1 行 entries=''（空串非 NULL，COALESCE 不替换），
 	// json_array_length('') 会抛 malformed JSON → 500。空串归 0；威胁库真实
 	// 条数在下方由 security_threat_sources.entry_count 覆写。
-	// 系统名单置顶（2026-10-14 用户裁定）：内置威胁名单×3+自动封禁名单恒排
+	// 系统名单置顶（2026-10-14 约定）：内置威胁名单×3+自动封禁名单恒排
 	// 在用户自建列表之前；系统组内按更新时间序（威胁库更新任务/封禁写入会
 	// 刷新 updated_at），用户组随后；id 兜底保证确定性全序。
 	rows, err := db.DB.Query("SELECT id, name, COALESCE(description,''), COALESCE(category,''), CASE WHEN COALESCE(entries,'')='' THEN 0 ELSE json_array_length(COALESCE(entries,'[]')) END, COALESCE(created_by,0), COALESCE(created_at,''), COALESCE(updated_by,0), COALESCE(updated_at,''), COALESCE(system,0) FROM security_ip_lists ORDER BY COALESCE(system,0) DESC, updated_at DESC, id ASC")
@@ -1016,7 +1016,7 @@ func (h *Handlers) CreateIPList(c *gin.Context) {
 		return
 	}
 	if dup {
-		// 与内置威胁名单重名给出专属提示（2026-09-24 用户裁定：用户名单
+		// 与内置威胁名单重名给出专属提示（2026-09-24 约定：用户名单
 		// 不允许与内置名单重名——选择器分组依赖名字区分归属）
 		if sysDup {
 			c.JSON(http.StatusConflict, apimsg.Envelope(409, "security.ipListNameReserved", builtinIPListLabel(dupName)))
@@ -1045,7 +1045,7 @@ func (h *Handlers) CreateIPList(c *gin.Context) {
 		return
 	}
 	id, _ := result.LastInsertId()
-	// 「创建并加入」与 AddIPToList 同语义（用户裁定：手动加入任何名单=
+	// 「创建并加入」与 AddIPToList 同语义（约定：手动加入任何名单=
 	// 主动处置）：种子条目逐 IP 中断累犯——快捷弹框对无同侧名单的策略默认
 	// 走本路径，漏清会让加黑主入口之一绕过处置。累犯行删除与名单创建同事务
 	// （DeleteAutobanRecidivismFrom 单源，identity 经 AutobanEntryIdentity 归一）；
@@ -1116,7 +1116,7 @@ func (h *Handlers) UpdateIPList(c *gin.Context) {
 	oldEntriesJSON := normalizeIPListEntriesJSON(entriesJSON)
 	// 内置只读名单（威胁情报库，system=1）：内容只读，由更新任务独占维护。
 	// 例外：自动封禁预置名单条目可改（手动追加/删除条目经弹框），但名称/
-	// 分类/描述三字段锁定（2026-10-14 用户裁定）——自动封禁任务按名单名定位
+	// 分类/描述三字段锁定（2026-10-14 约定）——自动封禁任务按名单名定位
 	// 预置行，改名即失联；分类/描述是预置行身份的一部分，同样禁改。
 	autobanPreset := system != 0 && name == services.AutobanPresetListName
 	// 云端下发名单同理：内容由云端指令 sync_ip_lists 维护（经本入口落库），名称/
@@ -1232,7 +1232,7 @@ func (h *Handlers) UpdateIPList(c *gin.Context) {
 		return
 	}
 	// 整表保存的条目差集处置（req.Entries != nil 才有新输入）：
-	//  1. 新增差集（new−old，所有名单不只预置）=主动处置——用户裁定「手动
+	//  1. 新增差集（new−old，所有名单不只预置）=主动处置——约定「手动
 	//     加入任何名单=抹累犯前科+停计数」的整表编辑面：逐 IP 同事务删除
 	//     累犯行（DeleteAutobanRecidivismFrom 单源，identity 经
 	//     AutobanEntryIdentity 归一，与 AddIPToList/CreateIPList 同口径）+
@@ -1576,7 +1576,7 @@ func (h *Handlers) AddIPToList(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
 		return
 	}
-	// 手动加入任何名单=主动处置（用户裁定）：抹累犯前科+停当前计数——
+	// 手动加入任何名单=主动处置（约定）：抹累犯前科+停当前计数——
 	// 信任名单豁免后旧前科仍会让下次达阈值按升级档执法；黑名单手动封禁
 	// 与 autoban 累犯是双重处置，同样中断。预置名单手动封禁走同一路径。
 	// 累犯行删除与名单写入同事务（事务外 DELETE 会与持写锁的本事务争
@@ -1620,7 +1620,7 @@ func (h *Handlers) AddIPToList(c *gin.Context) {
 }
 
 // RemoveIPFromList POST /security/ip-lists/:id/remove-ip 从地址列表移除单条 IP
-// （弹框重构配套端点，用户裁定：加入/移除统一走地址列表，内置威胁
+// （弹框重构配套端点，约定：加入/移除统一走地址列表，内置威胁
 // 名单只读）。与追加幂等对称：值不在名单时 200 {removed:false}（重复移除
 // 无害）；成功移除 200 {removed:true}。移除/追加经 finishTxApply 同链触发
 // 引用策略重载。
@@ -1668,7 +1668,7 @@ func (h *Handlers) RemoveIPFromList(c *gin.Context) {
 	}
 	if system != 0 {
 		// 例外：自动封禁预置名单允许条目管理（删除条目即解封——
-		// 2026-10-15 用户裁定：无抑制窗口，IP 重新达标会被再次封禁）；
+		// 2026-10-15 约定：无抑制窗口，IP 重新达标会被再次封禁）；
 		// 威胁情报名单保持只读。
 		if listName != services.AutobanPresetListName {
 			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.builtinIpListReadOnly"))
@@ -1729,7 +1729,7 @@ func (h *Handlers) RemoveIPFromList(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
 		return
 	}
-	// （用户裁定「删除即解封」语义闭环）：预置名单移除条目
+	// （约定「删除即解封」语义闭环）：预置名单移除条目
 	// 即解封——同步清零该 IP 计数桶（经 services.AutobanForgetIPs 单一入口，
 	// 与差集保存路径同族收敛）。不清桶则窗口内旧计数让 autoban 下一轮在零
 	// 新流量下立即重封，解封被 ≤1 tick 撤销。清桶先于提交无回滚副作用：事务
@@ -1778,7 +1778,7 @@ func publishTxApplyNotify(f txApplyFinish) {
 	}
 }
 
-// tryIPListHotPathApply 名单-only 变更的投影热路径（2026-10-15 用户裁定）。
+// tryIPListHotPathApply 名单-only 变更的投影热路径（2026-10-15 约定）。
 // 资格 = 条目实际变化 ∧ 被启用策略引用 ∧ 被受信代理/CRS 排除引用面覆盖
 // （引用面判定单源 IPListsReferencedByEnabledPolicy，补全
 // trusted_proxy_range_refs 与 crs_excluded_rules scope=ip/list 的 ListRefs；

@@ -1,7 +1,7 @@
 package handlers
 
 // 契约：stage2 子策略拆分时必须继承原策略的可配拦截页与拦截状态码
-// （2026-09-25 用户裁定 stage2 可配拦截页）——G0+G2 组合 mixed 拆分时拦截页
+// （2026-09-25 约定 stage2 可配拦截页）——G0+G2 组合 mixed 拆分时拦截页
 // 不得丢失。stage2 子策略继承原策略 block_page_id 与 block_status_code
 // （与 Create/Update 保留口径对齐：无页归零、有页保留）；stage0 无拦截页概念，恒 0。
 

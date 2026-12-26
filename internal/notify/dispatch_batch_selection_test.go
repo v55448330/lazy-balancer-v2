@@ -54,7 +54,7 @@ func TestSubscriptionChannelSelectionsFor_matchesSingleLookup(t *testing.T) {
 }
 
 // TestSubscriptionSelection_badJSONFallsBackToZeroValue 坏 JSON=零值兜底（既有
-// 裁定：配置损坏不中断投递，按「全部启用通道+无模板」处理）。基线钉（钉既有
+// 约定：配置损坏不中断投递，按「全部启用通道+无模板」处理）。基线钉（钉既有
 // 正确行为，R-1 豁免）；与读错误 fail-closed（delivery_read_failure_test.go）
 // 形成对照：坏 JSON 是数据态、读错误是查询态，二者处置必须相反。
 func TestSubscriptionSelection_badJSONFallsBackToZeroValue(t *testing.T) {

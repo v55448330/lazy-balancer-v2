@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { code, codeSection, repoCode, section } from './_helpers.ts'
 import { i18n } from '../src/i18n/index.ts'
 
-// 任务监控=通用任务视图（2026-10-22 用户裁定）：任务列表只呈现通用字段——
+// 任务监控=通用任务视图（2026-10-22 约定）：任务列表只呈现通用字段——
 // 名称/分类/类型/状态（空闲·运行中·失败）/调度/执行时间/计数/操作。
 // 证书生命周期态（已签发/限流中/已禁用…）由免费证书页与规则 TLS 列维护，
 // 任务列表的任何列（名称列、状态列、状态词表、兜底）均不得引入业务词表。

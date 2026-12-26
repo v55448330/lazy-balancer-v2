@@ -290,7 +290,7 @@ test('unmanaged CSP shows only the mode row, the mode note is a block under the 
   assert.match(legacy, /v-if="response_headers_csp_mode !== 'off'"/)
   assert.doesNotMatch(src, /v-if="response_headers_csp_mode !== 'off'"/)
   // 2) 模式说明是控件下方的说明块，不再依赖行内实测（单选组插入后可用宽度骤减，行内说明不会重测）。
-  // 2026-12-20 用户裁定（DS-RH-11）：说明块先给本步骤的作用范围、再给当前模式说明；未管理时只有后一句。
+  // 2026-12-20 约定（DS-RH-11）：说明块先给本步骤的作用范围、再给当前模式说明；未管理时只有后一句。
   const note = section(modeItem, '<FormNote block scope="field">', '</FormNote>')
   assert.match(note, /<template v-if="managed">\s*<p>\{\{ t\('app\.security\.policies\.responseHeaders\.contentScopeNote'\) \}\}<\/p>\s*<p>\{\{ modeNote \}\}<\/p>\s*<\/template>/)
   assert.match(note, /<p v-else>\{\{ modeNote \}\}<\/p>/)

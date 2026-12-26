@@ -276,7 +276,7 @@ const main = async () => {
       if (m.rows > 0 && c.thAlign !== c.tdAlign) out.push({ reason: `${label}: 列「${c.label}」表头 ${c.thAlign} ≠ 单元格 ${c.tdAlign}` })
       if (c.tdClipped && !c.tdDeclared) out.push({ reason: `${label}: 列「${c.label}」内容被截断且无 tooltip 声明` })
       if (c.actions && m.rows > 0) {
-        // 2026-11-26 用户裁定：操作列表头与单元格同左对齐；动作按内容定宽，
+        // 2026-11-26 约定：操作列表头与单元格同左对齐；动作按内容定宽，
         // 整列完整可见（tdClipped 已在上一分支覆盖被裁文字）。
         if (c.thAlign !== 'left') out.push({ reason: `${label}: 操作列表头未左对齐（${c.thAlign}）` })
       }
@@ -330,7 +330,7 @@ const main = async () => {
     // 字段级=控件列左缘。行内/下置说明单独校验位置与控件档一致。
     const bodyPadR = Number.parseFloat(bodyStyle.paddingRight) || 0
     if (Math.abs(padL - bodyPadR) > 0.5) {
-      // 左侧留白与右侧不等会让内容整体偏左/偏右（2026-11-26 用户实测）。
+      // 左侧留白与右侧不等会让内容整体偏左/偏右（2026-11-26 实测）。
       ;(window.__dlgPadMismatch ||= []).push('padding ' + padL + '/' + bodyPadR)
     }
     const bodyContentLeft = +(bodyR.l + padL).toFixed(1)
@@ -374,7 +374,7 @@ const main = async () => {
     // 自绘开关行：不在 el-form-item / 表格 / FormRow 内的 el-switch，且同行有文字标签
     const nakedSwitches = [...body.querySelectorAll('.el-switch')].filter(vis).filter((sw) => {
       if (sw.closest('.el-form-item') || sw.closest('td') || sw.closest('.form-row')) return false
-      if (sw.closest('.autoban-dryrun-inline')) return false // 用户裁定：预设说明行内紧凑开关（已居中）
+      if (sw.closest('.autoban-dryrun-inline')) return false // 约定：预设说明行内紧凑开关（已居中）
       const row = sw.parentElement
       if (!row) return false
       const siblings = [...row.children].filter((x) => x !== sw && vis(x) && (x.innerText || '').trim())
@@ -522,7 +522,7 @@ const main = async () => {
     return { violations: out, ...(skipped.length ? { skipped: skipped.join('；') } : {}) }
   })
 
-  // ── TB-22：时间/日期列不截断（2026-11-26 用户裁定：时间/日期列禁止截断） ──
+  // ── TB-22：时间/日期列不截断（2026-11-26 约定：时间/日期列禁止截断） ──
   // 结构契约（is-time + 宽度预算）由 tests/dsTable.spec.ts 钉住；这里量真实渲染：
   // 每个 .is-time 单元格都不得出现 scrollWidth > clientWidth（截断或折行都会被宽度预算判红）。
   await run('TB-22 时间/日期列不截断', async () => {
@@ -542,7 +542,7 @@ const main = async () => {
     return { violations: out }
   })
 
-  // ── TB-23：规则表时间列按内容自适应（2026-11-26 用户裁定 #1） ──────────
+  // ── TB-23：规则表时间列按内容自适应（2026-11-26 约定 #1） ──────────
   // 判据：时间列「列宽 -（文本自然宽 + 单元格左右内边距）」≤24（无多余留白）；
   // 域名列吃掉 ≥60% 的剩余宽度（定宽列之和之外的差额）。
   await run('TB-23 规则表时间列自适应 + 域名吸收剩余宽', async () => {
@@ -596,7 +596,7 @@ const main = async () => {
     return { violations: out }
   })
 
-  // ── RAD-0：全站零圆角（2026-11-26 用户裁定 #12/#14） ──────────────────
+  // ── RAD-0：全站零圆角（2026-11-26 约定 #12/#14） ──────────────────
   await run('RAD-0 零圆角（12 类元素 computed radius=0）', async () => {
     await nav('dashboard')
     const m = await evaluate(`(() => {
@@ -634,7 +634,7 @@ const main = async () => {
     return { violations: out, metrics: m }
   })
 
-  // ── SC-1：KPI 三层字号（2026-11-26 用户裁定 #11；2026-11-30 7dfb6669 指标名降为 12/400） ──
+  // ── SC-1：KPI 三层字号（2026-11-26 约定 #11；2026-11-30 7dfb6669 指标名降为 12/400） ──
   await run('SC-1 KPI 三层字号（20/600 · 13/600 · 12/400 · 12）', async () => {
     await nav('dashboard')
     const m = await evaluate(`(() => {
@@ -694,8 +694,8 @@ const main = async () => {
   })
 
   // ── TB-24 封禁与累犯弹框（双 tab 两张表）：1920×1080 零横滚 + 单元格不折行 + 表头不裁切 ──
-  // 2026-12-04 用户实测：累犯前科表「上次封禁 / 最近事件」时间折行、当前状态列留白过多
-  //（用户裁定：列宽按内容分配，1920×1080 下不折行；确实放不下才换其他方式）。
+  // 2026-12-04 实测：累犯前科表「上次封禁 / 最近事件」时间折行、当前状态列留白过多
+  //（约定：列宽按内容分配，1920×1080 下不折行；确实放不下才换其他方式）。
   // 列声明预算由 tests/recidivismTableLayout.spec.ts 钉住；这里量真实渲染：
   //   · 行高 > 53 = 有单元格折行（单行行高恒 52 + 1 边框；.cell 单行 ≈ 43.5，折行 ≥ 63）；
   //   · body 区横向滚动 = 列宽之和超出弹框表宽；
@@ -1137,10 +1137,10 @@ const main = async () => {
   await run('D-6 字段标签与同弹框形态唯一', descGroup('D-6', 'D-6'))
   await run('D-8 弹框正文禁横向溢出（说明）', descGroup('D-8', 'D-8'))
 
-  // ── FT-12：筛选行单行（2026-11-26 用户裁定：1568 视口必须一行） ────────
+  // ── FT-12：筛选行单行（2026-11-26 约定：1568 视口必须一行） ────────
   // 判据：1568 下「筛选行数 == 1」且各控件宽+间距 ≤ 内容宽；1280 下换行后末行
   // 不得出现单个孤儿控件（行数不设上限——条款正文 DS-TB-24 只钉孤儿判据，2026-12-03
-  // 按用户裁定删除检查器自设的「≤2 行」）。覆盖事件日志与操作日志两页（其余页无 .filter-bar）。
+  // 按约定删除检查器自设的「≤2 行」）。覆盖事件日志与操作日志两页（其余页无 .filter-bar）。
   const FT_PAGES = ['security-events', 'audit-log']
   const MEASURE_FILTER_ROWS = `(() => {
     ${HELPERS}
@@ -1240,7 +1240,7 @@ const main = async () => {
       if (m.descFs !== '13px') out.push({ reason: `${pageId}: 描述字号 ${m.descFs}（应 13）` })
       if (m.gap !== null && Math.abs(m.gap - 20) > 1) out.push({ reason: `${pageId}: 页头→首区块 ${m.gap}px（应 20）` })
       if (m.pageRoots !== 1) out.push({ reason: `${pageId}: .page 根数量 ${m.pageRoots}（应 1）` })
-      // DS-P-9（2026-11-26 用户裁定）：副标题左缘 = 标题文字左缘（≤1px）。
+      // DS-P-9（2026-11-26 约定）：副标题左缘 = 标题文字左缘（≤1px）。
       // 带图标时两者同在 .ds-page-copy 内（图标 20 + gap 8 之后），不得再叠缩进。
       if (Math.abs(m.descLeft - m.titleLeft) > 1) {
         out.push({ reason: `${pageId}: 副标题左缘 ${m.descLeft} ≠ 标题左缘 ${m.titleLeft}（差 ${(m.descLeft - m.titleLeft).toFixed(1)}px，margin-left=${m.descMarginLeft}）` })
@@ -1514,7 +1514,7 @@ const main = async () => {
             const control = [...content.children].find((c) => vis(c) && !/form-hint|form-note/.test(String(c.className)))
             const note = content.querySelector(':scope > .form-hint-inline, :scope > .form-hint-below')
             // 行内间距的参考右缘 = 说明前最近的可见同排元素：多元素行（开关+配置按钮+状态文本+说明）
-            // 与帮助角标行（FieldHelpIcon 是 2026-11-30 用户实测裁定的合法间隔元素）说明紧随其后，
+            // 与帮助角标行（FieldHelpIcon 是 2026-11-30 实测约定的合法间隔元素）说明紧随其后，
             // 取「上一个元素」而非首控件；无前兄弟时退回首控件。
             let gapRef = control
             for (let s = note ? note.previousElementSibling : null; s; s = s.previousElementSibling) {

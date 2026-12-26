@@ -18,7 +18,7 @@ import (
 // （v2.2.0 多策略绑定）：一规则绑多策略的 RED 测试。
 // 覆盖：POST additive、PUT 原子替换（max8/单 ID/审计/
 // 排序）、DELETE 精确 unbind、GET 数组有序。
-// 上限 2026-11-18 用户裁定 8→10（maxBindingsPerRule）。
+// 上限 2026-11-18 约定 8→10（maxBindingsPerRule）。
 
 func newMultiPolicyRouter(t *testing.T) *gin.Engine {
 	t.Helper()
@@ -118,13 +118,13 @@ func TestBindRuleToPolicy_additivePreservesSiblingBindings(t *testing.T) {
 		t.Fatalf("bind B status=%d body=%s", r.Code, r.Body.String())
 	}
 
-	// 绑定顺序（2026-11 用户裁定）：additive 追加到链末——与策略 id 大小无关，
+	// 绑定顺序（2026-11 约定）：additive 追加到链末——与策略 id 大小无关，
 	// 先绑 A 后绑 B → 执行序 [A, B]。
 	assertIDSlice(t, queryBoundPolicyIDs(t, "lb_mp_add"), []int{policyA, policyB})
 }
 
 // PUT 原子替换 + 请求序即执行序（写入 [3,1,2] → 读出 [3,1,2]；2026-11 用户
-// 裁定：绑定顺序由请求序承载 rank，不再是 policy_id ASC）。
+// 约定：绑定顺序由请求序承载 rank，不再是 policy_id ASC）。
 func TestSetRuleSecurityPolicies_replacesAtomicallyPreservingRequestOrder(t *testing.T) {
 	setupSecurityPolicyTestDB(t)
 	router := newMultiPolicyRouter(t)
@@ -149,7 +149,7 @@ func TestSetRuleSecurityPolicies_replacesAtomicallyPreservingRequestOrder(t *tes
 	assertIDSlice(t, queryBoundPolicyIDs(t, "lb_mp_put"), []int{p2})
 }
 
-// 超过 10 条策略 → 400「最多绑定 10 条策略」（2026-11-18 用户裁定 8→10）。
+// 超过 10 条策略 → 400「最多绑定 10 条策略」（2026-11-18 约定 8→10）。
 func TestSetRuleSecurityPolicies_rejectsMoreThanTen(t *testing.T) {
 	setupSecurityPolicyTestDB(t)
 	router := newMultiPolicyRouter(t)
@@ -170,7 +170,7 @@ func TestSetRuleSecurityPolicies_rejectsMoreThanTen(t *testing.T) {
 	}
 }
 
-// 上限边界：恰好 10 条唯一策略 → 200（2026-11-18 用户裁定 8→10）。
+// 上限边界：恰好 10 条唯一策略 → 200（2026-11-18 约定 8→10）。
 func TestSetRuleSecurityPolicies_acceptsExactlyTen(t *testing.T) {
 	setupSecurityPolicyTestDB(t)
 	router := newMultiPolicyRouter(t)
@@ -339,7 +339,7 @@ func TestGetSecurityPolicyBindings_returnsOrderedArray(t *testing.T) {
 	if len(resp.Data) != 3 {
 		t.Fatalf("GET data len=%d, want 3 (array)", len(resp.Data))
 	}
-	// 绑定顺序（2026-11 用户裁定）：GET 按请求序（rank）返回。
+	// 绑定顺序（2026-11 约定）：GET 按请求序（rank）返回。
 	got := []int{resp.Data[0].ID, resp.Data[1].ID, resp.Data[2].ID}
 	assertIDSlice(t, got, []int{p3, p1, p2})
 }
@@ -547,7 +547,7 @@ func TestBindRuleToPolicy_outOfOrderBindStillReadsASC(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &ruleResp); err != nil {
 		t.Fatalf("parse GET response %s: %v", recorder.Body.String(), err)
 	}
-	// 绑定顺序（2026-11 用户裁定）：GET 按 rank 返回——先绑的在前，与 id 大小
+	// 绑定顺序（2026-11 约定）：GET 按 rank 返回——先绑的在前，与 id 大小
 	// 无关（本用例先绑 pHigh 后绑 pLow）。
 	if len(ruleResp.Data) != 2 || ruleResp.Data[0].ID != pHigh || ruleResp.Data[1].ID != pLow {
 		t.Fatalf("GET policy ids=%+v, want [%d,%d]（绑定请求序）", ruleResp.Data, pHigh, pLow)

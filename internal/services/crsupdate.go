@@ -457,7 +457,7 @@ func (m *CRSUpdateManager) runWithContext(runCtx context.Context, trigger string
 		m.mu.Unlock()
 	}()
 
-	// 任务自记审计：手动/自动同一审计（用户裁定 2026-09-29）。manager 内联
+	// 任务自记审计：手动/自动同一审计（约定 2026-09-29）。manager 内联
 	// 结果审计已撤（审计单记——曾是 defer+内联双记）。
 	defer func() {
 		snap := m.StatusSnapshot()
@@ -528,7 +528,7 @@ func (m *CRSUpdateManager) runWithContext(runCtx context.Context, trigger string
 	}
 
 	m.setStage(CRSStatusChecking, "查询最新 CRS 版本")
-	// 任务内重试（2026-09-25 用户裁定）：瞬断在当前任务内重试，耗尽才落定失败——
+	// 任务内重试（2026-09-25 约定）：瞬断在当前任务内重试，耗尽才落定失败——
 	// 失败退避不再改写排程槽，下一运行=下一排程槽。
 	var tag string
 	err := runWithInTaskRetry(runCtx, func() error {
@@ -650,7 +650,7 @@ func (m *CRSUpdateManager) runWithContext(runCtx context.Context, trigger string
 	WriteCRSUpdateLog("INFO", string(CRSStatusSuccess), fmt.Sprintf("CRS 已更新到 %s", tag))
 	// 新库已生效：对账已配置的策略，失效的所选 / 排除条目写进更新日志（可见而非静默）。
 	reconcileCRSAfterUpdate()
-	// 复审裁定 3：清理之前版本残留在 live 目录的瞬态工件（仅更新成功后执行）
+	// 约定 3：清理之前版本残留在 live 目录的瞬态工件（仅更新成功后执行）
 	m.cleanupLegacyCRSTransient()
 }
 

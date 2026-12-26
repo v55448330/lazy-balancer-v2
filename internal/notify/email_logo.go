@@ -1,6 +1,6 @@
 package notify
 
-// 邮件内嵌品牌 logo（2026-12-08 用户裁定：邮件日报品牌行放 logo，走 MIME 内联资源
+// 邮件内嵌品牌 logo（2026-12-08 约定：邮件日报品牌行放 logo，走 MIME 内联资源
 // cid:，不依赖外链）。图形与前端 components/AppLogo.vue 同源（80x80 PNG，主题色渐变底 +
 // 白色分发图形，直角）。
 

@@ -361,7 +361,7 @@ export function createThreatGlobe(container: HTMLElement, opts?: ThreatSceneOpti
 
   globe.controls().autoRotate = true
   globe.controls().autoRotateSpeed = 0.45
-  // 滚轮不参与缩放（用户裁定：两页面交互一致，缩放仅经下钻/返回）
+  // 滚轮不参与缩放（约定：两页面交互一致，缩放仅经下钻/返回）
   globe.controls().enableZoom = false
   globe.pointOfView({ lat: server[1], lng: server[0], altitude: WORLD_ALTITUDE }, 0)
 

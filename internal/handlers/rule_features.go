@@ -651,7 +651,7 @@ func validateRuleFeatures(input ruleFeatureInput) error {
 			}
 			seenExactNorms[normalizedExact] = index + 1
 		}
-		// 直接返回/301 跳转（2026-10-10 用户裁定）：模式枚举 + 按模式字段门 +
+		// 直接返回/301 跳转（2026-10-10 约定）：模式枚举 + 按模式字段门 +
 		// 与转发配置互斥。static=常用状态码白名单 + 响应体 ≤64 字符 + 格式
 		// {text/plain,application/json,text/html}；redirect=目标必填且形状合法。
 		switch pathRule.ResponseMode {
@@ -734,7 +734,7 @@ func validateRuleFeatures(input ruleFeatureInput) error {
 			if upstream.Port < 1 || upstream.Port > 65535 {
 				return fmt.Errorf("第 %d 条路径规则的第 %d 个上游端口必须在 1-65535 之间", index+1, upstreamIndex+1)
 			}
-			// 与主池（handlers.go weight<1 响亮拒绝，0→1 静默归一已裁定废除）
+			// 与主池（handlers.go weight<1 响亮拒绝，0→1 静默归一已约定废除）
 			// 同口径：0 虽被渲染层归一为 1，保存侧不得让 0 落库。
 			if upstream.Weight < 1 {
 				return fmt.Errorf("第 %d 条路径规则的第 %d 个上游权重必须为不小于 1 的整数", index+1, upstreamIndex+1)
@@ -778,7 +778,7 @@ type storedPathRule struct {
 	redirectTo          string
 }
 
-// validStaticResponseStatuses 直接返回的常用状态码白名单（2026-10-10 用户裁定）。
+// validStaticResponseStatuses 直接返回的常用状态码白名单（2026-10-10 约定）。
 var validStaticResponseStatuses = map[int]bool{
 	200: true, 201: true, 204: true,
 	400: true, 401: true, 403: true, 404: true, 410: true,
@@ -1577,7 +1577,7 @@ var errStoredRuleMissing = errors.New("规则不存在（可能已被并发删�
 //     与证书 load_files 静默空转——规则实际以明文在 :80 转发，而面板徽标/
 //     证书队列仍按「已启用 HTTPS」运转。静默降级比拒绝更贵：证书照常签发
 //     续期、TLS 材料照常落盘，全都不生效；
-//   - 443 + 明文 HTTP（用户裁定）：HTTPS 默认端口，浏览器对该端口的唯一
+//   - 443 + 明文 HTTP（约定）：HTTPS 默认端口，浏览器对该端口的唯一
 //     预期是 TLS，明文规则使 https://域名:443 握手必然失败；且落库后
 //     启动/UpdateConfig 聚合门恒 400 点名（全局配置写冻结）。
 func portTLSSemanticsError(protocol string, listenPort int, enableTLS, tlsHTTPRedirect bool) string {

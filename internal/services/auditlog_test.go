@@ -39,7 +39,7 @@ func TestGetConfigSourceSection(t *testing.T) {
 	}
 }
 
-// （过度修复审查 REMOVE：TestFormatAuditActionDirectConfigReload 已删除——
+// （已移除：TestFormatAuditActionDirectConfigReload 已删除——
 // 其断言被 TestAuditGenericRoutesExactlyOnce 的 /config/reload 子测试完全吸收
 //（B/D 双域独立确认零覆盖）；决策文档化于 auditlog.go FormatAuditAction
 // 注释与 genericRouteRegistry。）
@@ -157,7 +157,7 @@ func TestGetAuditLogSizeBytes_cachesThresholdWithinTTL(t *testing.T) {
 	}
 }
 
-// AuditUserPart(2026-09-11 裁定):用户相关审计详情显示完整标识
+// AuditUserPart(2026-09-11 约定):用户相关审计详情显示完整标识
 // 「用户 12（zhang）」;用户名空回退「用户 12」。
 func TestAuditUserPart(t *testing.T) {
 	if got := AuditUserPart(12, "zhang").Text(); got != "用户 12（zhang）" {

@@ -120,7 +120,7 @@ const toggleSection = (key: string): void => {
 .backup-plan-form :deep(.el-form-item) { margin-bottom: 16px; }
 .backup-plan-chips { flex-wrap: wrap; }
 /* 全选 / 全不选与提示换行置于分类选项下方，左对齐（el-form-item__content 是 flex 行，
-   flex-basis: 100% 强制换行；2026-09-19 用户样式裁定） */
+   flex-basis: 100% 强制换行；2026-09-19 用户样式约定） */
 .backup-plan-chips-actions { flex-basis: 100%; display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .backup-plan-chips-actions .el-button + .el-button { margin-left: 0; }
 /* 间距单源（§27.33）：容器已有 gap，行内说明不再叠 margin-left。 */

@@ -6,7 +6,7 @@ package services
 // 与手动名单写路径同一查询核心）命中 → 投影热路径（零 /load，
 // @ipListFast 匹配器 ≤1s stat 热感知）；资格未命中/不可判定/刷新器未注册/
 // 未证实收敛（发射面变化/运行配置不可读/渲染被拒）→ 回退既有全量重载
-// （节流+暂存+失败再武装语义原样）。节流 Ruling：热路径免节流（文件重写+
+// （节流+暂存+失败再武装语义原样）。节流 约定：热路径免节流（文件重写+
 // 字节比对毫秒级幂等，60s 任务周期天然限频），节流四态机制专属全量重载
 // 回退路径（autobanLastReload 记账不消费）。
 
@@ -164,7 +164,7 @@ func TestAutobanConverge_trustedProxyRefHotPath(t *testing.T) {
 	}
 }
 
-// 节流 Ruling 钉：热路径免节流——紧随全量重载（节流窗口起点刚记账）的资格
+// 节流 约定 钉：热路径免节流——紧随全量重载（节流窗口起点刚记账）的资格
 // 命中收敛仍即时执行，不得被 60s 节流窗口压成暂存（节流对象恒为全量重载）。
 func TestAutobanConverge_hotPathFreeOfThrottle(t *testing.T) {
 	installAutobanFixture(t, "2026-10-14 10:00:00")

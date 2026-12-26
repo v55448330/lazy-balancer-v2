@@ -68,7 +68,7 @@
 // 界面数据全部是结构化字段：restored（统计徽章）、notices（重要提示）、
 // rule_warnings（规则级警告）、reauth（会话已吊销→按钮改为重新登录）。文案由
 // 前端按界面语言逐层渲染（utils/apiMessage 的 renderMessageNode）——不再解析
-// 后端中文正文，也不再用文案前缀/子串判断分类与按钮（2026-11-25 裁定：
+// 后端中文正文，也不再用文案前缀/子串判断分类与按钮（2026-11-25 约定：
 // 后端只下发稳定键与结构化参数，文案只归前端）。
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'

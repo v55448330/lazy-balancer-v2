@@ -1781,7 +1781,7 @@ func TestSyncService_driftedSections_skipsDisabledSwitch(t *testing.T) {
 	// 回归：曾同步过的节随后开关关闭 + 本地改动，若漂移检测不看开关会
 	// 每轮都报告漂移并全量重拉，而 apply 又跳过该节 → 永久死循环。
 	_, database := newClusterTestService(t)
-	// 系统数据恒同步(2026-09-11 裁定)不可关——用 rules 验证开关跳过语义。
+	// 系统数据恒同步(2026-09-11 约定)不可关——用 rules 验证开关跳过语义。
 	seedAppliedSection(t, database, "rules", "stale-applied-hash")
 	if _, err := database.Exec("UPDATE global_config SET sync_rules=0 WHERE id=1"); err != nil {
 		t.Fatal(err)

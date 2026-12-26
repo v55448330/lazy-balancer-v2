@@ -187,7 +187,7 @@ interface ConnEntry {
 }
 interface DomainStat { host: string; requests: number; in_flight: number; status_5xx: number }
 
-// 表格固定高度（用户裁定：固定定值、可表格内垂直滚动、杜绝水平滚动与
+// 表格固定高度（约定：固定定值、可表格内垂直滚动、杜绝水平滚动与
 // 弹框高度超出屏幕）——520px 定值，行多表格内滚动，行少留白尺寸恒定。
 const TABLE_HEIGHT = 480
 
@@ -213,7 +213,7 @@ const loadError = usePollingErrorState()
 // web/src/utils/connectionsView.ts 单源。
 const filterCats = computed(() => (reqMon.value ? requestFilterCategories(t) : connectionFilterCategories(t)))
 
-// 域名聚合条（用户裁定：攻击类型分布卡 legend type:'scroll' 同款左右翻页，
+// 域名聚合条（约定：攻击类型分布卡 legend type:'scroll' 同款左右翻页，
 // 不用省略号/popover）——每页 3 个 chip，‹ › 翻页+页码指示；域名数量多时
 // 工具行占宽恒定不换行错乱。域名变化时页码钳制（刷新/聚合变化安全）。
 const DOMAIN_PAGE_SIZE = 3
@@ -225,11 +225,11 @@ const { pagedItems: pagedDomains } = useClampedPagination(domains, domainPage, d
 const domainPageCount = computed(() => Math.max(1, Math.ceil(domains.value.length / DOMAIN_PAGE_SIZE)))
 const domainPageMax = computed(() => domainPage.value >= domainPageCount.value)
 
-// 时间列含年月日（用户裁定）：YYYY-MM-DD HH:mm:ss——经配置时区单源（utils/date），
+// 时间列含年月日（约定）：YYYY-MM-DD HH:mm:ss——经配置时区单源（utils/date），
 // 与图表轴/其余时间列同口径，跨时区管理员不再看到浏览器本地钟面。
 const fmtTime = (ts: number): string => (ts ? formatDate(new Date(ts)) : '')
 const fmtDuration = (ms: number): string => (ms >= 100 ? `${(ms / 1000).toFixed(2)}s` : `${ms.toFixed(ms < 10 ? 2 : 0)}ms`)
-// 协议两列（用户裁定：传输层/HTTP 版本分开；版本保留完整 HTTP/1.1 等原文）。
+// 协议两列（约定：传输层/HTTP 版本分开；版本保留完整 HTTP/1.1 等原文）。
 const schemeShort = (scheme: string): string => (scheme || 'http').toUpperCase()
 
 const statusClass = (s: number): string => (s >= 500 ? 'is-5xx' : s >= 400 ? 'is-4xx' : s >= 300 ? 'is-3xx' : 'is-2xx')
@@ -263,7 +263,7 @@ const totalReqTitle = computed(() =>
 // 失败横幅副行：明确当前显示的是哪一帧旧数据（首次失败尚无数据时写「—」）。
 const loadFailMeta = computed(() => t('app.dashboard.connLoadFailMeta', { time: lastUpdated.value || '—' }))
 
-// 逐行状态徽标（用户裁定：「全部」分类下逐行区分窗口归属）。
+// 逐行状态徽标（约定：「全部」分类下逐行区分窗口归属）。
 const catLabel = (c: string): string => {
   const found = filterCats.value.find((f) => f.key === c)
   return found ? found.label : c

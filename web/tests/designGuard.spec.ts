@@ -1,4 +1,4 @@
-// 全仓前端设计守卫（设计规范的机器化落地，用户裁定 2026-11-19 第四轮）：
+// 全仓前端设计守卫（设计规范的机器化落地，约定 2026-11-19）：
 // 后续任何前端新增/修改违反设计标准即红、无法交付。规则与豁免同口径：
 // 豁免必须登记理由（legacy 内嵌面板/百分号输入），条目失效（文件改合规）即红。
 //
@@ -74,7 +74,7 @@ test('设计守卫：通知/密钥面表头与内容一律左对齐（禁 center
   ]
   for (const f of bearers) {
     const src = code(f)
-    // 2026-11-26 用户裁定：表头与内容一律左对齐，无例外（操作列也不再右对齐）。
+    // 2026-11-26 约定：表头与内容一律左对齐，无例外（操作列也不再右对齐）。
     assert.ok(!/align="center"/.test(src), `${f} 表头/列禁止 align=center`)
     assert.ok(!/\salign="right"/.test(src), `${f} 表头/列禁止 align=right（左对齐无例外）`)
   }
@@ -94,7 +94,7 @@ test('设计守卫：通知面标准（描述类/分区竖条/弹框体高度/�
   // （曾有 100dvh − 180px / 100vh − 300px 两份，后者静默覆盖前者）一律废止。
   assert.ok(!/\.rule-edit-dialog[^}]*max-height/.test(nc), '模板弹框体限高必须走全局（禁自写公式）')
   assert.match(nc, /\.rule-edit-dialog \.el-dialog__body \{ overflow-x: hidden; \}/, '预览弹框体禁横向滚动（§16）')
-  // 预览固定高度（2026-11-22 裁定：独立日报预览弹框下线，预览统一收敛到编辑消息模板弹框）
+  // 预览固定高度（2026-11-22 约定：独立日报预览弹框下线，预览统一收敛到编辑消息模板弹框）
   assert.match(nc, /height: 360px; max-height: 46vh/, '预览区必须固定高度')
   assert.ok(!/daily-preview-dialog/.test(nc), '独立日报预览弹框已下线（不得残留弹框类）')
   // bordered 多选隐藏勾选对号
@@ -176,7 +176,7 @@ test('设计守卫：空白名单策略绑定入口必须警示并确认', () =>
   const editor = code('src/components/SecurityBindingEditor.vue')
   assert.match(editor, /acl_empty_allow\?: boolean/, '策略行必须承接后端摘要的空白名单判定')
   assert.match(editor, /v-if="policy.acl_empty_allow"[^>]*tone="warning"/, '空白名单策略在选项行必须有警示标记')
-  // 2026-11-30 用户裁定：说明/提醒一律纯文本（FormNote），不再用带底纹的提示条
+  // 2026-11-30 约定：说明/提醒一律纯文本（FormNote），不再用带底纹的提示条
   assert.match(editor, /<FormNote v-if="currentPolicyEmptyAllow" block tone="warning"><p>\{\{ t\('common\.app\.views\.secBinding\.emptyAllowPolicyNote'/, '策略侧绑定弹框必须有纯文本警示说明（FormNote warning）')
   const submit = editor.slice(editor.indexOf('const submit = async'))
   // 规则侧：提交前确认（取消即不提交）
@@ -209,7 +209,7 @@ test('设计守卫：证书有效期文案单源，负数天数不上屏（设�
 test('设计守卫：从节点 / 只读页面的写表单整体禁用（设计规范 §21-3）', () => {
   const creds = code('src/views/notifications/SystemCredentials.vue')
   assert.match(creds, /<el-form [^>]*:disabled="saving \|\| nodeWriteBlocked"/, 'SMTP 凭据表单必须在从节点整体禁用')
-  // 表单级禁用会被控件上的显式 :disabled="false" 压过（用户实测：「跳过证书校验」开关在从节点仍可拨）
+  // 表单级禁用会被控件上的显式 :disabled="false" 压过（实测：「跳过证书校验」开关在从节点仍可拨）
   assert.match(creds, /:disabled="nodeWriteBlocked \|\| !form\.smtpTls"/, 'SMTP 页带显式禁用的开关必须同时带只读判据')
   const keys = code('src/views/Keys.vue')
   assert.match(keys, /:disabled="creating \|\| nodeWriteBlocked"/, '新建密钥表单必须在从节点整体禁用')
@@ -255,7 +255,7 @@ test('设计守卫：规则列表的刷新轮询与日志直达入口已按用�
 })
 
 test('设计守卫：全站直角——登录卡片 / SSO 按钮 / 侧栏菜单项 / 节点标签 / 导入面板标签与分组框（设计规范 §1）', () => {
-  // 基线钉测：这些选择器已按用户裁定归零（此前登录卡片 12px、SSO 按钮 10px、
+  // 基线钉测：这些选择器已按约定归零（此前登录卡片 12px、SSO 按钮 10px、
   // 侧栏菜单项 6px、节点标签 8px、导入面板标签胶囊形），守卫防止回潮。
   const ruleBody = (file: string, selector: RegExp): string => {
     const match = new RegExp(`${selector.source}\\s*\\{([^}]*)\\}`).exec(code(file))

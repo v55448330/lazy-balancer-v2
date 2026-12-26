@@ -8,8 +8,8 @@ import (
 	"lazy-balancer-v2/internal/services"
 )
 
-// TCP 拦截提示品牌注入（2026-11-06 用户裁定）：branding.json 未配置
-// （空 app_name）→ 注入空串（services 侧回退裁定默认文案 Lazy Balancer v2，
+// TCP 拦截提示品牌注入（2026-11-06 约定）：branding.json 未配置
+// （空 app_name）→ 注入空串（services 侧回退约定默认文案 Lazy Balancer v2，
 // 而非 handlers 层填充的 "Lazy Balancer"）；显式配置原样透传。
 func TestSyncDefaultLandingText_tcpNoticeBrandInjection(t *testing.T) {
 	t.Cleanup(func() { services.SetTCPBlockNoticeBrand("") })

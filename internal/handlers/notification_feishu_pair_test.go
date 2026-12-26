@@ -315,7 +315,7 @@ func TestFeishuPair_fieldWhitelist(t *testing.T) {
 	}
 }
 
-// TestFeishuStyle_msgTypeCardOnly 消息形态暂时只允许卡片（2026-12-08 用户裁定）：
+// TestFeishuStyle_msgTypeCardOnly 消息形态暂时只允许卡片（2026-12-08 约定）：
 // post/text 校验拒绝、interactive/缺省通过。发送器三形态渲染路径保留（代码
 // 不删），放开时只需放宽本白名单与前端禁用态。
 func TestFeishuStyle_msgTypeCardOnly(t *testing.T) {

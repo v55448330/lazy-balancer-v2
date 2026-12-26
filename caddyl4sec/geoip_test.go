@@ -55,7 +55,7 @@ func newMatcherForTest(t *testing.T, xdb string, countries []string) *L4GeoIPMat
 	return m
 }
 
-// TestGeoIPMatcherModuleID 锁定契约 C2 模块 ID（主审契约：不得改名）。
+// TestGeoIPMatcherModuleID 锁定契约 C2 模块 ID（契约：不得改名）。
 func TestGeoIPMatcherModuleID(t *testing.T) {
 	m := &L4GeoIPMatcher{}
 	info := m.CaddyModule()
@@ -131,7 +131,7 @@ func TestGeoIPMatcherMatch(t *testing.T) {
 }
 
 // TestGeoIPMatcherFailOpen 缺库/查库失败 → fail-open（返回不匹配，不返回
-// error——用户裁定：地理库不可用时地域路由静默放行，不得 fail-closed 全断）。
+// error——约定：地理库不可用时地域路由静默放行，不得 fail-closed 全断）。
 func TestGeoIPMatcherFailOpen(t *testing.T) {
 	m := newMatcherForTest(t, filepath.Join(t.TempDir(), "missing.xdb"), []string{"江苏省"})
 	got, err := m.Match(newTestConn("114.114.114.114"))

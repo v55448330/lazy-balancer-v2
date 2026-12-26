@@ -6,7 +6,7 @@
 
     <SectionCard class="crs-card" :title="t('common.app.views.secRules.lib.cardTitle')">
       <template #actions>
-        <!-- 库健康标签组（2026-09-24 用户裁定）：逐库彩色标签（正常=success/
+        <!-- 库健康标签组（2026-09-24 约定）：逐库彩色标签（正常=success/
              异常=danger），缺库时追加红色警示后缀；替换原统计文本摘要 -->
         <div class="lib-summary lib-summary-tags">
           <StatusTag v-for="t in libHealthTags" :key="t.label" :tone="t.tone" effect="light" disable-transitions class="lib-health-tag">{{ t.label }}</StatusTag>
@@ -35,7 +35,7 @@
     </el-alert>
 
     <el-card class="ds-card">
-      <!-- tab 头与工具同行（DS-FT-13 同款，2026-11-30 用户裁定：搜索框/按钮放 tab 切换同行，
+      <!-- tab 头与工具同行（DS-FT-13 同款，2026-11-30 约定：搜索框/按钮放 tab 切换同行，
            节省页面高度；按钮小尺寸）；tab 内容按 activeTab 用 v-show 分块渲染在下一行。 -->
       <div class="rules-tabs-row">
         <el-tabs v-model="activeTab" class="rules-type-tabs">
@@ -93,7 +93,7 @@
               </template>
             </el-table-column>
             <el-table-column prop="description" :label="t('common.app.views.secRules.common.description')" min-width="160" show-overflow-tooltip />
-            <!-- 列宽按内容分配（2026-11-30 用户裁定）：当前宽度下不得出现水平滚动条。
+            <!-- 列宽按内容分配（2026-11-30 约定）：当前宽度下不得出现水平滚动条。
                  条件关系只写“同时满足 / 任一满足”，不带括注，把宽度让给条件列。 -->
             <el-table-column :label="t('common.app.views.secRules.customTab.colConditionLogic')" width="112">
               <template #default="{ row }">
@@ -102,7 +102,7 @@
             </el-table-column>
             <el-table-column :label="t('common.app.views.secRules.customTab.colConditions')" min-width="220" class-name="rule-cond-cell">
               <template #default="{ row }">
-                <!-- 单条摘要 chip 两段式（2026-12-01 用户裁定）：目标 › 操作（如“User-Agent › 正则匹配”
+                <!-- 单条摘要 chip 两段式（2026-12-01 约定）：目标 › 操作（如“User-Agent › 正则匹配”
                      “请求头 › 包含”），请求头条件不带具体头名；多条只显示第一条 + 条数；
                      头名与匹配内容的完整摘要进 tooltip（conditionSummary）。 -->
                 <div v-if="row.conditions.length > 0" class="cond-chip-list">
@@ -381,7 +381,7 @@
             </div>
           </div>
         </el-form-item>
-        <!-- 原生表单行（2026-10-11 用户裁定：对齐统一走 el-form-item；Firefox
+        <!-- 原生表单行（2026-10-11 约定：对齐统一走 el-form-item；Firefox
              label-for 控制台告警为 EP 上游已知形态，非用户可见） -->
         <el-form-item :label="t('common.app.views.secRules.customTab.colAction')" for="radio---8">
           <input type="text" id="radio---8" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
@@ -856,7 +856,7 @@ const libRows = computed<LibRow[]>(() => {
     {
       key: 'crs', icon: Lock, iconClass: 'lib-icon--crs', name: t('common.app.views.secRules.lib.crsLibrary'), sub: 'OWASP Core Rule Set',
       // 读取失败时版本/条目显示 —（行保留，不冒充默认值）
-      version: crsInfoError.value ? '—' : crsInfo.value.available === false ? t('common.app.views.secRules.lib.notInstalled') : (crsInfo.value.version || '—'),  // 缺失态文案与 IP 库统一「未安装」（2026-09-24 用户裁定）
+      version: crsInfoError.value ? '—' : crsInfo.value.available === false ? t('common.app.views.secRules.lib.notInstalled') : (crsInfo.value.version || '—'),  // 缺失态文案与 IP 库统一「未安装」（2026-09-24 约定）
       // 库容量=GET /security/crs 的 rule_count（服务端全量）；分页 total 只反映
       // 当前搜索条件下的结果集，二者不可共用。
       // rule_count 是 SecRule 指令条数（后端 countSecRules 只数 SecRule 行），
@@ -931,7 +931,7 @@ const libRows = computed<LibRow[]>(() => {
 const ipLibraryLibRow = computed<LibRow>(() => libRows.value.find(r => r.key === 'ip2region')!)
 
 const lazyHealthTag = ref<LibraryHealthTag | null>(null)
-// 卡头库健康标签组（2026-09-24 用户裁定）：逐库彩色标签，异常 danger/
+// 卡头库健康标签组（2026-09-24 约定）：逐库彩色标签，异常 danger/
 // 正常 success；缺库（后端渲染层已停用全部安全规则，见
 // SecurityLibrariesAvailable）时模板追加红色警示后缀。
 const libHealthTags = computed(() => [
@@ -1089,7 +1089,7 @@ const threatSourceRows = computed<RuleLibSourceRow[]>(() => threatSourceRowsOf(t
 const crawlerSourceRows = computed<RuleLibSourceRow[]>(() => threatSourceRowsOf(crawlerSources.value, 'crawler'))
 interface CRSRuleFile { filename: string; category: string; size: number; updated_at: string }
 interface CustomRuleCondition { target: string; operator: string; pattern: string; header_name?: string; ip_list_ids?: number[] }
-// 规则列表条件摘要（2026-11-30 用户裁定）：列里只放「目标 + 匹配方式」（如“User-Agent 正则匹配”
+// 规则列表条件摘要（2026-11-30 约定）：列里只放「目标 + 匹配方式」（如“User-Agent 正则匹配”
 // “请求头 Content-Encoding 包含”），具体匹配内容进 tooltip；多条件只显示第一条 + 条数。
 // 词条与规则编辑器的目标/操作符下拉同源；未知 token（历史/带外写入）原样显示。
 const CONDITION_TARGET_LABEL_KEYS: Readonly<Record<string, string>> = {
@@ -1123,7 +1123,7 @@ const conditionSummary = (cond: CustomRuleCondition): string => {
     : ''
   return `${conditionTargetText(cond)}${scope} ${conditionOperatorText(cond)}${value}`
 }
-// 列表 chip 的两段式摘要（2026-12-01 用户裁定）：目标与操作分开呈现；请求头条件不带
+// 列表 chip 的两段式摘要（2026-12-01 约定）：目标与操作分开呈现；请求头条件不带
 // 具体头名——头名与匹配内容在悬停气泡里（conditionSummary 整句）。
 const conditionChipParts = (cond: CustomRuleCondition): { target: string; operator: string } => ({
   target: conditionTargetText(cond),
@@ -1325,7 +1325,7 @@ watch(ipListSearch, () => { ipListPage.value = 1 })
 const ipListDialogVisible = ref(false)
 // 内置名单（威胁情报库 system=1）弹框恒只读（管理员同）——内容只读查看/导出。
 // 例外：自动封禁预置名单条目可改（手动封禁/删除条目——删除即解封，
-// 2026-10-15 用户裁定：无抑制窗口，IP 重新达标会被再次封禁）。
+// 2026-10-15 约定：无抑制窗口，IP 重新达标会被再次封禁）。
 const editingIpListPreset = ref(false)
 const ipListDialogReadOnly = computed(() => isReadOnly.value || (editingIpListSystem.value && !editingIpListPreset.value))
 const editingIpListId = ref<number | null>(null)
@@ -1592,7 +1592,7 @@ const saveIpList = async () => {
       : t('common.app.views.secRules.msgs.emptyEntryRows'))
     return
   }
-  // 允许空列表保存（用户裁定）：后端 validateIPListShape 不要求非空；
+  // 允许空列表保存（约定）：后端 validateIPListShape 不要求非空；
   // allow 模式策略引用的清空由后端守卫 409 拦截（fail-open 防护）
   // 上限按**生效**条目计（与后端 validateIPListShape 及手动追加上限同口径）：
   // 已到期条目不渲染、保存时由后端剔除，若按原始条数计，自动封禁关闭后滞留

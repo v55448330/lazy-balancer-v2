@@ -136,7 +136,7 @@ func registerRuntimeLifecycleTasks(te *taskengine.Engine, taskLoopPrefs map[stri
 		},
 	})
 
-	// 运行态巡检（2026-12-24 用户裁定任务聚合，代码级合并）：配置漂移看门狗（原 Periodic
+	// 运行态巡检（2026-12-24 约定任务聚合，代码级合并）：配置漂移看门狗（原 Periodic
 	// 60s）、运行参数热刷新（原 Daemon 30s）、Caddy 重启自愈监听（原 Daemon 2s）、请求面
 	// 轻量清扫（限流桶清扫 + API Key 使用时间落库，原 Daemon 60s）四合一。节拍取最快子步骤
 	//（2s），其余按墙钟各保持原节奏并带独立超时/单飞——互不饿死。任务体见
@@ -166,7 +166,7 @@ func registerRuntimeLifecycleTasks(te *taskengine.Engine, taskLoopPrefs map[stri
 	// 语义与 InitTaskEngine 内置默认清单一致——先查偏好再 StartLoop，
 	// 不留假启动记录；偏好来自调用方传入的快照，函数内不二次查表）。
 	// threat-rollup-warmer 已并入 security-events-ingestion 子步骤（2026-12-23
-	// 用户裁定任务聚合），随该注册表一并退役。
+	// 约定任务聚合），随该注册表一并退役。
 	// 运行态巡检是强制安全任务（授权到期检查与失权收敛是它的小时级子步骤）：
 	// 不吃偏好停止态——与 InitTaskEngine 内置清单同一道门。
 	for _, id := range []string{
@@ -183,7 +183,7 @@ func registerRuntimeLifecycleTasks(te *taskengine.Engine, taskLoopPrefs map[stri
 }
 
 // ---- 威胁大屏 rollup 预热子步骤（原 threat-rollup-warmer daemon，2026-12-23
-// 用户裁定任务聚合）——挂 security-events-ingestion 的自管理 2s 循环
+// 约定任务聚合）——挂 security-events-ingestion 的自管理 2s 循环
 //（runIngestionLoop 的节拍体内调用）：墙钟 60s 门控（启动即首轮）+ 异步收尾 +
 // 独立超时留痕。慢轮/卡轮不得饿死事件摄取（循环节拍不等子步骤）；采集 daemon
 // 停止即不再开新轮；工作体仍是 handlers.RunThreatRollupWarmerRound（main 经

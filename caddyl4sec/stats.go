@@ -23,7 +23,7 @@ type ruleConnCounters struct {
 	allowed atomic.Uint64
 	denied  atomic.Uint64
 	// logged 是检测放行连接计数（trust_detect 形态）——allowed 的子集，
-	// 归因明细列：2026-11-08 用户裁定读侧 normal = allowed 全额（信任检测
+	// 归因明细列：2026-11-08 约定读侧 normal = allowed 全额（信任检测
 	// 连接计入正常列），不再扣减本列。
 	logged atomic.Uint64
 
@@ -147,7 +147,7 @@ func connStatsJSON() []byte {
 // （投递/丢弃计数——丢弃可观测）。契约 C3 的 /lb/l4-conn-stats JSON 形状锁定；
 // shipper 端点是本模块的附加观测面，A1 不消费。
 //
-// 披露范围（用户裁定，注释明示）：L4 内存真丢计数
+// 披露范围（约定，注释明示）：L4 内存真丢计数
 // （ring 覆写/spool 满，dropped/spool_errors）**仅 admin 端点可查**，面板
 // 健康位不消费本端点——L4 风暴下健康位不反映真丢（假绿）是已声明的有意
 // 取舍（端点存在满足最低契约；接入健康位属功能增强，超修复范围）。

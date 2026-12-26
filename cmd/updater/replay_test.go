@@ -70,7 +70,7 @@ func TestExecute_rejectsReplayAndTamperBeforeMutation(t *testing.T) {
 // Given 一个正式版节点（v2.4.6）和一份为 beta 通道正确签名、版本更高的清单。
 // When 执行升级。
 // Then 被接受：通道在签名范围内，验签即可，不要求等于运行版本的通道
-// （2026-12-21 用户裁定：检查更新不区分 beta 与正式版，跨通道升级是用户选择）。
+// （2026-12-21 约定：检查更新不区分 beta 与正式版，跨通道升级是用户选择）。
 func TestExecute_acceptsSignedCrossChannelUpgrade(t *testing.T) {
 	_, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {

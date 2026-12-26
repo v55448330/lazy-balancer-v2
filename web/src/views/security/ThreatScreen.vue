@@ -709,7 +709,7 @@ const normalFillPoints = computed((): string => (normalPoints.value ? `0,40 ${no
 
 // ============ 事件等级筛选（高危=拦截高危族 / 中危=GeoIP 与 429 存量 / 低危=检测） ============
 type Sev = AnomalySeverity
-/** 危险等级（v2.3.8 评分优先，用户裁定 2026-10-17）：评分>0 时由评分分档 +
+/** 危险等级（v2.3.8 评分优先，约定 2026-10-17）：评分>0 时由评分分档 +
  * 检测模式降级得级；仅 0 分回落阶段定性映射。两段语义都在
  * utils/severityScale（与事件列表评分着色同源），视图只做取值。 */
 function sevOf(ev: FeedEvent): Sev {
@@ -1349,7 +1349,7 @@ onBeforeUnmount(() => {
   animation: tw-sweep 9s linear infinite;
 }
 @keyframes tw-sweep { from { background-position: 0 100%; } to { background-position: 0 -200%; } }
-/* 垂直慢扫描仅地球模式（地图版无全局扫描特效——用户裁定 2026-10-17） */
+/* 垂直慢扫描仅地球模式（地图版无全局扫描特效——约定 2026-10-17） */
 .threat-screen:not(.mode-globe)::after { display: none; }
 
 .topbar { grid-column: 1 / -1; }
@@ -1535,7 +1535,7 @@ onBeforeUnmount(() => {
 .hud-tl .readout { font-family: 'Share Tech Mono', ui-monospace, monospace; font-size: var(--ts-fs-caption); color: var(--ts-text-mute); letter-spacing: 0.06em; }
 .hud-tl .readout b { color: var(--ts-text-dim); font-weight: 400; }
 
-/* 主时钟:左下角大号(时间是大屏视觉锚点,用户裁定"更明显");
+/* 主时钟:左下角大号(时间是大屏视觉锚点,约定"更明显");
    pointer-events:auto(可选中/无拖拽吞没);无底板——HUD 文字直接呈现。 */
 .main-clock {
   position: absolute; z-index: 3; left: 16px; bottom: 44px;

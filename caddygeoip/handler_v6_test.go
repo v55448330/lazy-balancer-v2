@@ -22,7 +22,7 @@ import (
 // 锚定绑定库 xdb/version.go（IPv6 SegmentIndexSize=38、IPCompare=bytes.Compare）
 // 与 xdb/header.go（256B 头 [0:2]=3、[16:18]=6）。断言面是真实 ServeHTTP
 // 渲染链：v6 客户端命中中国段 → province/省-市 Loc；海外段 → 国名 Loc；
-// v6 禁用/缺库 → 「海外」fail-closed 哨兵（裁定语义不变，仅作用于不可解析
+// v6 禁用/缺库 → 「海外」fail-closed 哨兵（约定语义不变，仅作用于不可解析
 // 形态——v6 关闭即全量 IPv6 客户端不可解析）。
 
 type v6Seg struct {
@@ -171,7 +171,7 @@ func TestServeHTTP_v6Enabled_resolvesRealRegion(t *testing.T) {
 
 // TestServeHTTP_v6Disabled_keepsOverseasSentinel：v6 关闭（无 xdb_v6_path）
 // → 全量 IPv6 客户端按不可解析处理：四变量空串哨兵 + X-LB-GeoIP-Loc=海外
-// （fail-closed 裁定不变）；同时 v4 查询不受影响（对照）。
+// （fail-closed 约定不变）；同时 v4 查询不受影响（对照）。
 func TestServeHTTP_v6Disabled_keepsOverseasSentinel(t *testing.T) {
 	v4 := findTestXdb()
 	if v4 == "" {

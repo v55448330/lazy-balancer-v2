@@ -191,7 +191,7 @@ const enActions = enCommon.app.auditActions as unknown as Record<string, string>
 const enResources = enCommon.app.auditResources as unknown as Record<string, string>
 
 test('词条正钉：表内每个后缀双语齐备', () => {
-  // 契约升级(用户裁定「通俗直观」):auditActions 维持 zh=库值原样
+  // 契约升级(约定「通俗直观」):auditActions 维持 zh=库值原样
   // (动作枚举库值本身即中文);auditResources 改 zh=本地化中文标签(原 family id
   // 直出如 backup/cert-job 不直观,与 en Task · X 同构)。筛选 value 仍库值原样。
   for (const [raw, key] of Object.entries(AUDIT_ACTION_KEYS)) {
@@ -248,7 +248,7 @@ test('渲染钉：色调函数仍吃库值原样（actionTagType 输入不词条
 test('行为钉：zh 原样、en 翻译、表外值回落原文', () => {
   // 测试进程无 localStorage：detectLocale 回落 zh-CN
   assert.equal(auditActionLabel('创建'), '创建', 'zh 下枚举值原样')
-  // 库值（后端审计明细里的资源名）保持原样，显示按安全域统一叫法（用户授权主审定名）。
+  // 库值（后端审计明细里的资源名）保持原样，显示按安全域统一叫法（统一定名）。
   assert.equal(auditResourceLabel('负载规则'), '负载均衡规则', '库值「负载规则」显示为「负载均衡规则」')
   assert.equal(auditResourceLabel('IP 地址列表'), 'IP 名单', '库值「IP 地址列表」显示为「IP 名单」')
   const saved = i18n.global.locale.value

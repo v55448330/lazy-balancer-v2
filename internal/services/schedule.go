@@ -18,7 +18,7 @@ import (
 // 24h 间隔改为「星期多选 + 时间」可配置——DB 存逗号串星期（1=周一…7=周日，
 // 默认全选=每天）与 HH:MM（默认 04:00），槽位按基础设置时区（CurrentLocation）
 // 的本地日历计算、UTC 落库。到期判定走 next_update<=now。
-// 2026-09-25 用户裁定（排程语义重构）：①任务必须真正按设置的日期+时间触发
+// 2026-09-25 约定（排程语义重构）：①任务必须真正按设置的日期+时间触发
 // ——next_update 恒为排程槽（真实触发时间），失败退避不再改写它（原 1h/指数
 // 退避覆写机制撤除）；②失败重试在当前任务内完成（见下方 updateMaxAttempts），
 // 日志记「第 x 次，共 x 次」；重试耗尽后任务落定 failed，下一运行=下一排程槽。
@@ -46,7 +46,7 @@ const (
 //     手动轮）会消费过期槽，业务侧不推进则水位与业务槽单边分叉：tick 的
 //     「槽 > 已消费水位」门永不成立，四族自动更新永久静默停摆（人工反复
 //     「立即更新」只会反复加固）。空槽不在 manual 范围：零值槽不会进入引擎的
-//     消费分支（无停摆面），且「手动成功不得替空槽建立预约」是既有裁定——
+//     消费分支（无停摆面），且「手动成功不得替空槽建立预约」是既有约定——
 //     预约只由排程保存/启用/启动武装路径建立。
 const (
 	// slotExpiredSQL 现存槽非空且已过期。比较两侧都过 datetime()：裸
@@ -133,12 +133,12 @@ func advanceSourceSlotsAfterUserCancel(table, trigger string, names []string, sl
 
 // setVersionTableAutoUpdate 版本表族（CRS/IP2Region）自动更新开关的单源写侧：
 // 行缺失先按 seed 播种（INSERT OR IGNORE），再写标志与排程槽，最后联动任务
-// 调度。两族此前三句 SQL 逐字同构（含「失败退避撤除」裁定），任一处改动都
+// 调度。两族此前三句 SQL 逐字同构（含「失败退避撤除」约定），任一处改动都
 // 需双点同步；label 仅用于保留各族既有错误文案，taskID 联动调度。
 //
-// 排程槽生命周期（2026-10-11 用户裁定）：仅 auto 且现存槽空/过期才由运行侧
+// 排程槽生命周期（2026-10-11 约定）：仅 auto 且现存槽空/过期才由运行侧
 // 推进；此处开关动作立即重排程——开启写下一槽、关闭无条件清空（2026-09-25
-// 用户裁定：失败退避机制撤除）。
+// 约定：失败退避机制撤除）。
 func setVersionTableAutoUpdate(table, label, seed, taskID string, enabled bool) error {
 	// 两步写事务化（与同文件 setVersionTableSchedule 同构）：INSERT 成功而
 	// UPDATE 失败会留「行已建、排程未生效、next_update 为空」的中间态——开关
@@ -889,7 +889,7 @@ func setVersionTableSchedule(table, seedVersion string, days []int, hhmm string)
 	if err != nil {
 		return err
 	}
-	// 2026-09-25 用户裁定：失败退避撤除——一律重排到新槽（原失败行保留
+	// 2026-09-25 约定：失败退避撤除——一律重排到新槽（原失败行保留
 	// 退避的 IIF 守卫随退避机制一并移除）。
 	next := NextScheduledSlot(time.Now().UTC(), norm, hhmm, CurrentLocation()).UTC().Format(crsTimeLayout)
 	// 两步写事务化，与同文件 setGlobalTaskSchedule
@@ -963,7 +963,7 @@ func setGlobalTaskSchedule(prefix, sourceTable string, names []string, days []in
 }
 
 // SetThreatSchedule 保存威胁库任务级排程（global_config）并重排注册表源的
-// next_update（2026-09-25 用户裁定：失败源不再保留退避，一律重排到新槽）。
+// next_update（2026-09-25 约定：失败源不再保留退避，一律重排到新槽）。
 // 两步写事务化——跨表双写曾各自独立提交，第二步失败
 // 留「排程已改、槽位照旧」中间态；现失败整体回滚报错。
 func SetThreatSchedule(days []int, hhmm string) error {

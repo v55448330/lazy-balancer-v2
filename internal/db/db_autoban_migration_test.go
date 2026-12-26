@@ -133,7 +133,7 @@ func TestRunMigrations_addsAutobanColumnsAndSeedToLegacyDB(t *testing.T) {
 
 // TestInitialize_normalizesAutobanPresetDescription：存量预置行携带旧描述
 // （「可手动追加或解封」）时，启动迁移归一为「删除条目」口径（2026-10-15
-// 用户裁定：删除即解封，说明文案去「解封」操作词）。仅命中旧文案的种子行
+// 约定：删除即解封，说明文案去「解封」操作词）。仅命中旧文案的种子行
 // ——预置行描述禁改（UpdateIPList 400 守卫），不存在用户自定义形态；
 // 威胁名单描述不受影响。
 func TestInitialize_normalizesAutobanPresetDescription(t *testing.T) {

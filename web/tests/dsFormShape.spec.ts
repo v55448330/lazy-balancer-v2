@@ -1,10 +1,10 @@
-// 表单形态唯一口径 + 第四轮 10 项纠偏的静态守卫（设计规范 §27.32，2026-11-26）。
+// 表单形态唯一口径 + 10 项纠偏的静态守卫（设计规范 §27.32，2026-11-26）。
 //
 // 静态部分（源码可判定）：
 //   DS-DH-2   彩色竖条只属于正文分区标题：DialogHeader 无 dh-mark；SectionHeader 有 3×16。
-//   DS-FORM-1 表单形态唯一（设计规范 §27.34，2026-11-30 用户裁定）：标签在左、与控件同行——
+//   DS-FORM-1 表单形态唯一（设计规范 §27.34，2026-11-30 约定）：标签在左、与控件同行——
 //             全站任何 el-form 不得 label-position="top"，main.css 不得保留 label-top 规则。
-//   DS-ACL-1  阶段 1 说明下沉到字段级（2026-11-30 用户裁定）：模式口径紧贴单选组（行内右置），
+//   DS-ACL-1  阶段 1 说明下沉到字段级（2026-11-30 约定）：模式口径紧贴单选组（行内右置），
 //             引用口径挂在「引用名单」字段内，分区标题下不再有整宽说明块。
 //   DS-SC-5  系统资源：数值行 → 进度条 8。
 //   DS-FT-13 策略搜索贴 tab 行右侧、只按策略名（无分类下拉、无独立工具行）。
@@ -103,7 +103,7 @@ const advancedStepRegion = (rules: string): string => {
 
 // 说明挂在它解释的字段上（设计规范 §27.36.1 第 1 条）：PROXY v2 的采信规则
 // 只解释 PROXY V2 一个开关，多句长说明以字段级块落在该字段内容区；连接重试
-// 分区标题下不再挂说明块（用户实测：整段说明压在「连接重试」标题下读起来像
+// 分区标题下不再挂说明块（实测：整段说明压在「连接重试」标题下读起来像
 // 在解释重试配置）。
 test('规则向导高级步：PROXY v2 说明挂在 PROXY V2 字段内，连接重试分区标题下无说明块', () => {
   const region = advancedStepRegion(code('src/views/Rules.vue'))
@@ -225,7 +225,7 @@ test('DS-P-9：页头副标题左缘 = 标题文字左缘（不叠加缩进）',
   assert.ok(pageHeaderViolations(mutated).length >= 1, '变异：给副标题加回 24px 缩进必须判红')
 })
 
-// ── DS-FM-6 字段内分组：组名即字段名（设计规范 §27.40，2026-12-04 用户裁定） ──
+// ── DS-FM-6 字段内分组：组名即字段名（设计规范 §27.40，2026-12-04 约定） ──
 
 /** 控件列内堆叠的组名：块级元素（div/p/h*）带 label/title/heading/name 语义类名、后面紧跟
  *  `<el-checkbox-group | el-radio-group>`——块级元素独占一行，组名必然落在选项上方。这是
@@ -255,7 +255,7 @@ test('DS-FM-6：字段内分组——组名即字段名，控件列内不得堆�
   assert.deepEqual(offenders, [], '字段内分组：组名必须是 el-form-item 的左标签（标签在左、与选项同行），不得在控件列内堆叠')
 
   // 自动封禁统计口径：两组各为左标签字段，选项口径说明归各自字段（字段级说明块跟在选项组之后）——
-  // 2026-12-04 用户实测：跨列共享说明的左缘落在标签列、与上下行间距倒置，看不出描述哪个配置项。
+  // 2026-12-04 实测：跨列共享说明的左缘落在标签列、与上下行间距倒置，看不出描述哪个配置项。
   const events = code('src/views/security/SecurityEvents.vue')
   for (const [group, hint] of [['scopeGroupConfirmed', 'scopeHintConfirmed'], ['scopeGroupSuspicion', 'scopeHintSuspicion']]) {
     assert.match(

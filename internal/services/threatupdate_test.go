@@ -246,7 +246,7 @@ func TestThreatUpdate_updateDisabledSourceSkipped(t *testing.T) {
 	}
 }
 
-// 名单内容变化即渲染刷新走投影热路径（2026-10-15 裁定：threatReloader 重载门
+// 名单内容变化即渲染刷新走投影热路径（2026-10-15 约定：threatReloader 重载门
 // 退役；引用方=启用策略投影 ∪ 受信代理网段 tp.txt，引用面预筛退役）——投影
 // 文件重写收敛、零 Caddy 重载；内容未变化不刷新。
 func TestThreatUpdate_listChangeHotPathZeroReload(t *testing.T) {
@@ -530,7 +530,7 @@ func TestThreatDueSources_emptyListIsDue(t *testing.T) {
 	}
 }
 
-// 内容哈希比对（2026-09-24 用户裁定）：聚合规范字节的 sha256 落
+// 内容哈希比对（2026-09-24 约定）：聚合规范字节的 sha256 落
 // security_threat_sources.content_hash；同集乱序（USTC 源实测每次请求乱序
 // 返回同一集合）不得判变化；热路径收敛零重载零「重载」审计（审计真实性）。
 func TestThreatUpdate_contentHashCompare_andReloadAudit(t *testing.T) {
@@ -608,7 +608,7 @@ func TestThreatUpdate_contentHashCompare_andReloadAudit(t *testing.T) {
 	if !strings.Contains(string(logRaw), "名单内容未变化") {
 		t.Fatalf("无变化须留更新日志痕迹:\n%s", logRaw)
 	}
-	// 两层哈希（2026-09-24 用户裁定）：原始字节哈希一致 → 快速路径跳过
+	// 两层哈希（2026-09-24 约定）：原始字节哈希一致 → 快速路径跳过
 	// 解析/聚合/写库（日志口径可辨）；原始不同才聚合规范哈希终判。
 	if !strings.Contains(string(logRaw), "原始内容哈希一致") {
 		t.Fatalf("同内容再跑须命中原始哈希快速路径:\n%s", logRaw)
@@ -711,7 +711,7 @@ func TestThreatListsReferenced_parseableRefsMiss(t *testing.T) {
 	}
 }
 
-// 自愈标记退役（2026-10-15 热路径架构裁定）：被引用名单变化走投影
+// 自愈标记退役（2026-10-15 热路径架构约定）：被引用名单变化走投影
 // 热路径（零重载、无失败态）；热路径未证实收敛回退的 /load 失败不再置
 // pending——下一轮内容未变不再强制重载，残留分叉由配置一致性看门狗漂移
 // 横幅 + 下次任意配置变更收敛兜底。

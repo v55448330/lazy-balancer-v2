@@ -175,7 +175,7 @@ func GetSecurityPoliciesForRule(ruleCaddyID string) []*models.SecurityPolicy {
 // 畸形 JSON 不再静默——WARN 留痕后按无地域规则渲染。
 // 不 fail-visible 的推演披露：geoip_countries 是单策略 TEXT 列，fail-visible
 // 会让一份带外脏行阻断整份配置生成（全部规则重载失败），与受信代理
-// 裁定同向（可用性优先+降级可见）；写侧/导入门已拒绝该形态，WARN 面向
+// 约定同向（可用性优先+降级可见）；写侧/导入门已拒绝该形态，WARN 面向
 // 带外直写/旧备份绕过残留。
 func geoipCountries(p *models.SecurityPolicy) []string {
 	if p == nil || len(p.GeoIPCountries) == 0 {
@@ -268,11 +268,11 @@ func crsPoolFingerprint() string {
 // （policiesForRule），全局单文件名下异策略集多规则后渲染覆盖前者=信任集
 // 串染。空值显性报错。
 //
-// （裁定，维持 fail-loud 不收窄）：空身份的爆炸半径=整份配置
-// 被拒（保存失败/重载失败）。已裁定豁免不修——生产路径 ruleCaddyID 恒非空
+// （约定，维持 fail-loud 不收窄）：空身份的爆炸半径=整份配置
+// 被拒（保存失败/重载失败）。已约定豁免不修——生产路径 ruleCaddyID 恒非空
 // （两个渲染入口都由规则身份驱动），空值=数据损坏/调用错位的显性信号；收窄
 // 为「跳过该规则+告警」会让受影响规则的 IP 控制面静默缺失（安全面静默缺口），
-// 比整份配置拒绝（fail-closed、横幅可见）更危险。本注释即裁定载体。
+// 比整份配置拒绝（fail-closed、横幅可见）更危险。本注释即约定载体。
 type scopedCRSListResult struct {
 	lists map[int64][]string
 	err   error
@@ -354,7 +354,7 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 	// 策略的信任不属于本引擎（直通=路由层 subroute 短路零事件；保留检测的
 	// 唯一事件由独立最小检测引擎承载，引擎/预检 id:12 均为防御性发射）——
 	// stage0 策略产空串不出 handler。
-	// 始终发射收敛（2026-10-15 用户裁定）：deny·绕过 ACL 开启即算 IP 控制
+	// 始终发射收敛（2026-10-15 约定）：deny·绕过 ACL 开启即算 IP 控制
 	//（空名单恒发射空文件算子，永不命中=与无规则等价，空↔非空纯内容变化走
 	// 热路径）。信任名单不收敛：ip_whitelist_enabled 表默认值即 1（非刻意
 	// opt-in，flag 门控会使全部默认策略凭空获得引擎/信任规则——发射面膨胀，
@@ -384,7 +384,7 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 	// 黑名单时保留信任规则与原引擎判定。
 	emitIPControl := hasNonTrustIPControl || (emitTrustControl && (p.Mode != "off" && p.Mode != "custom_only" || p.Mode == "custom_only" && hasCustomRules))
 
-	// 2026-09-09 裁定:WAF 模式四态化。
+	// 2026-09-09 约定:WAF 模式四态化。
 	//   off:CRS 与自定义规则均不生效(引擎仅为 IP 控制而开;GeoIP 已迁预检);
 	//   custom_only:CRS 不加载,仅自定义规则(计分动作无 949 评估链,退化为检测计分);
 	//   detection:CRS 检测不拦,自定义 deny 仍拦(下方 DetectionOnly 切换只作用于
@@ -408,7 +408,7 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 		// (无启用规则且无 IP 控制)落入 default 不产空转 handler。
 		sb.WriteString("SecRuleEngine On\n")
 	case emitIPControl:
-		// mode=off(2026-09-09 裁定后):自定义规则不再生效,引擎仅为 IP 控制开。
+		// mode=off(2026-09-09 约定后):自定义规则不再生效,引擎仅为 IP 控制开。
 		sb.WriteString("SecRuleEngine On\n")
 	default:
 		return "", nil
@@ -460,7 +460,7 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 	// blacklist, 5 = trust list, 9 = JSON body processor 激活,
 	// 10 = XML body processor 激活, 11 = 请求体解析失败守卫. The trust list keeps
 	// the historical id:3 unless a 绕过-mode rule already owns it.
-	// 2026-09-15 用户裁定:绕过(IP ACL 绕过 模式)保持 ctl:ruleEngine=Off 短路;
+	// 2026-09-15 约定:绕过(IP ACL 绕过 模式)保持 ctl:ruleEngine=Off 短路;
 	// 信任名单改 ctl:ruleEngine=DetectionOnly——信任流量全评估不拦但全记录
 	// (动作=检测),不再是「never reach ACL denies」的静默跳过。
 	// v2.3.x：策略名单不再内联展开（配置体积 + coraza 64KiB 单行静默截断
@@ -508,7 +508,7 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 	}
 	// 发射序（绕过优先于信任的终态保证）：coraza ctl 同相位后写覆盖前写——
 	// 信任名单 DetectionOnly 必须先发、绕过 Off 后发，同一 IP 同列两名册时
-	// 绕过（Off 短路，2026-09-15 裁定语义）才是事务终态；反之绕过被降级为
+	// 绕过（Off 短路，2026-09-15 约定语义）才是事务终态；反之绕过被降级为
 	// 「全评估仅记录」，与文档语义不符。
 	绕过WillEmit := p.IPACLEnabled && p.IPACLMode == "绕过"
 	// 发射判据单源（emitTrustControl 与上方「是否开引擎」共用同一表达式）：
@@ -519,7 +519,7 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 		if 绕过WillEmit {
 			trustID = 5
 		}
-		// 2026-09-15 用户裁定:信任名单从「完全静默」改「可见放行」——
+		// 2026-09-15 约定:信任名单从「完全静默」改「可见放行」——
 		// ctl:ruleEngine=DetectionOnly(全评估不拦,事件动作=检测);
 		// 删 ctl:auditEngine=Off(原为实现信任完全静默同步关审计,现反向需求:
 		// 信任流量必须进事件日志可见)。
@@ -548,7 +548,7 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 	//     目标),策略层链第二段!@ipListFast 信任集 不命中→链整体
 	//     不触发→不重复;
 	//   · 他策略信任 IP(∉本策略信任集):链两段全命中→首段 deny 执行
-	//     403——恢复「信任仅豁免所属策略」裁定边界(抑制方案下层无拦截
+	//     403——恢复「信任仅豁免所属策略」约定边界(抑制方案下层无拦截
 	//     点击穿);
 	//   · 无信任名单的策略:无排除项→平原 id:2/4(与单策略形状一致);
 	//   · 单策略(无预检):同实例信任 DetectionOnly 已正确处理,平原形态。
@@ -600,7 +600,7 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 	// pass route 门不变（PolicyHasGeoIP 保留），X-LB-GeoIP-Loc 头由 pass route
 	// 设置、预检 phase:1 读取。
 
-	// 自定义规则仅在 custom_only/detection/blocking 发射(2026-09-09 裁定:
+	// 自定义规则仅在 custom_only/detection/blocking 发射(2026-09-09 约定:
 	// off=全关)。计分动作(pass+setvar)只给分:检测/拦截模式下由 CRS 949 阈值
 	// 评估统一裁决是否拦截,custom_only 无 949 → 退化为检测计分(仅留事件)。
 	if customActive {
@@ -657,7 +657,7 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 		//           即正确先例：先 Include 父文件再逐 ID RemoveById）
 		//   运行时：必须在 Include 之前（phase:1 按插入序执行，ctl 规则先于被禁
 		//           规则才能在其求值前标记 tx.ruleRemoveByID——coraza ctl.go:85）
-		// 第四轮把整个块搬到 Include 前修好了 ctl 却弄坏了配置期。
+		// 曾把整个块搬到 Include 前修好了 ctl 却弄坏了配置期。
 		// 作用域限定（ip/list）条目收集后统一发射：列表引用需单批解析，合并去重。
 		var scoped []CRSExcludedEntry
 		var pathScoped []CRSExcludedEntry
@@ -924,7 +924,7 @@ func stage0TrustSets(policies []*models.SecurityPolicy) (detection, passthrough 
 
 // hasStage0TrustDetection 报告绑定策略中是否存在 stage0 信任保留检测策略
 // （trust_detection=1）——id:12 的发射面 flag。始终发射收敛（2026-10-15 用户
-// 裁定）：与名单内容解耦，空并集投影空文件恒发射（空集永不命中=与无规则
+// 约定）：与名单内容解耦，空并集投影空文件恒发射（空集永不命中=与无规则
 // 等价），空↔非空纯内容变化走热路径。
 func hasStage0TrustDetection(policies []*models.SecurityPolicy) bool {
 	for _, p := range policies {
@@ -946,7 +946,7 @@ const (
 // (id:9/10/11)。coraza 不按自动启用 JSON/XML processor(与
 // ModSecurity 连接器不同,须 ctl 显式激活),否则 body 被兜底按 URLENCODED
 // 解析——JSON/XML 整串成为单个参数名:ARGS_NAMES 规则(942550/941100)在原始
-// 文本上误报,ARGS 值规则对 body 失明(2026-09-09 942550 误报排查裁定)。
+// 文本上误报,ARGS 值规则对 body 失明(2026-09-09 942550 误报排查约定)。
 // 在 CRS 模式下先于 Include 发射(文档化意图;运行时 ctl 于 phase:1 全部生效,
 // 先后均等价);custom_only 模式为自定义 body 规则提供解析。正则 (?i):
 // 值大小写不受控(coraza 仅小写化 header 名）。
@@ -984,14 +984,14 @@ const geoipLocOverseas = "海外"
 // 命中 → 拦截（fail-closed，与既有 CEL 语义逐案等价）。条目形态与
 // caddygeoip 发射的 X-LB-GeoIP-Loc 同构：海外 → 字面「海外」；省 → 整省，附加
 // (?:/.*)? 使省内城市段（省/市 形态）同样命中；省/市 → 精确省市联值；国名
-// （域 G，历史裁定）→ 精确匹配（exactSet 含树 Countries 集时），与「海外」
+// （域 G，历史约定）→ 精确匹配（exactSet 含树 Countries 集时），与「海外」
 // 同款不加后缀——caddygeoip 对海外行只发国名单值，精确匹配杜绝未来复合形态
 // 误命中。exactSet 为空（树缺失/无国名）时国名条目退回后缀形态（(?:/.*)?
 // 可选，国名单值仍命中，不放大拦截面）。
 // 条目经 QuoteMeta 转义——集群同步/历史行可携带绕过校验的特殊字符，未转义会
 // 注入正则元字符（ReDoS/越权匹配）。
 func geoipLocOperator(countries []string, allowMode bool, exactSet map[string]bool) string {
-	// 兼容补丁（2026-10-14 用户裁定）：「海外」条目语义展开——发射端
+	// 兼容补丁（2026-10-14 约定）：「海外」条目语义展开——发射端
 	// 改造后已解析海外行发国名，存量「禁止海外」规则的「海外」条目必须覆盖
 	// 「哨兵 ∪ 树 Countries 全集」，否则已解析海外流量漏放（deny）/误拒（allow）。
 	// exactSet 为空（树缺失）时仅保留哨兵（fail-safe 不产生死条目）。
@@ -1090,7 +1090,7 @@ var (
 	// 文本运算符套在方法/IP 上没有意义，集合运算符套在文本目标上会静默失效。
 	customRuleSetTargets   = map[string]bool{"method": true, "client_ip": true}
 	customRuleSetOperators = map[string]bool{"in": true, "not_in": true}
-	// customRuleMethods 请求方法条件的固定选项（用户裁定：只允许选择，不允许手填）。
+	// customRuleMethods 请求方法条件的固定选项（约定：只允许选择，不允许手填）。
 	customRuleMethods = []string{"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"}
 	// customRuleValidScores / customRuleValidActions 是内嵌自定义规则允许的分值与
 	// 动作集合，与 handlers 侧 validateSecurityCustomRule 的独立规则口径一致。
@@ -2029,7 +2029,7 @@ func buildWafHandlerWithIndex(ruleCaddyID string, policy *models.SecurityPolicy,
 // 事件本就回退归到首启用策略，id:7 不改变归因结果）。
 const ipPrecheckAllowRuleID = 7
 
-// ipPrecheckAllowExemptRuleID 是 allow 白名单命中豁免规则（用户裁定）：
+// ipPrecheckAllowExemptRuleID 是 allow 白名单命中豁免规则（约定）：
 // allow 交集命中的 IP 以 pass+nolog+skipAfter 跳过预检段内其后的一切规则。
 // 语义边界（必须与本规则的实际位置一致，勿按「只豁免 GeoIP」理解）：
 //   - 显式 deny（id:2 ACL deny、id:4 遗留黑名单）在本规则之前发射——命中
@@ -2064,7 +2064,7 @@ const (
 	// 留 1 槽余量——引擎表扩容到 16 个以内不需要改段界）。
 	geoipCrawlerEngineSlots = 16
 
-	// ACL deny / 遗留黑名单逐策略链段（拦截页逐策略归因 2026-11 用户裁定）：
+	// ACL deny / 遗留黑名单逐策略链段（拦截页逐策略归因 2026-11 约定）：
 	// 旧合并并集（id:2 ACL deny / id:4 黑名单，u-deny/u-bl 规则级投影）无法
 	// 归因到单策略，拆为逐策略链后各链 deny 抬码属主策略合成码（483+i）。
 	// 段基址选位（idguard 清单逐族核对）：[10001,800000) 自定义 emit 段、
@@ -2338,7 +2338,7 @@ func allowPolicySetSignature(policies []*models.SecurityPolicy) string {
 	return strings.Join(ids, ",")
 }
 
-// intersectIPLists 返回多组 IP/CIDR 名单的网络感知交集（裁定 2026-09-07）
+// intersectIPLists 返回多组 IP/CIDR 名单的网络感知交集（约定 2026-09-07）
 // 对每对条目判断 CIDR 包含关系，保留更具体的一方（10.0.0.0/8 ∩ 10.1.0.5
 // = 10.1.0.5）。字符串精确匹配兼容（相同文本=同网络）。空交集返回 nil。
 func intersectIPLists(lists [][]string) []string {
@@ -2475,14 +2475,14 @@ func validateAllowGeoIPEmpty(policies []*models.SecurityPolicy) error {
 // 检测事件、IP ACL 才拦截的双重检测问题（IP ACL 最高优先级）。预检仍是
 // coraza 拒绝：audit log 留痕供安全事件管线归因。
 //
-// 拦截页逐策略归因（2026-11 用户裁定：触发哪条策略 → 显示该策略自己配置的
+// 拦截页逐策略归因（2026-11 约定：触发哪条策略 → 显示该策略自己配置的
 // 拦截页；未配页 → 兜底=首个启用且有页策略；全部无页 → Caddy 默认 403）：
 // ACL deny / 黑名单 / GeoIP / 爬虫伪装四族 deny 链逐策略发射，属主策略在
 // 生成上下文中获配合成码（483+i，拦截页有效）时该链 deny 抬码落逐策略归因
 // 路由（buildBlockPageAttributionRoute）；未获码（无页/页空/超码域上限）
 // 保持 403 落 403 兜底错误路由。白名单交集外拒绝（id:7）维持 403 兜底——
 // 交集跨策略无归属语义（任一 allow 策略单独都不拥有该拒绝）。
-// 2026-09-15 用户裁定:信任最高优先——预检信任 ctl:ruleEngine=
+// 2026-09-15 约定:信任最高优先——预检信任 ctl:ruleEngine=
 // DetectionOnly 先行(id:3,取代「deny 优先于信任」与「并入 allow 放行集」),
 // 信任 IP 经 DetectionOnly 后 deny/黑名单/GeoIP 全评估不拦但全记录;跨策略
 // 边界=信任仅豁免所属策略(其他策略引用同一信任地址列表即可);CC 防护仍生效。
@@ -2495,7 +2495,7 @@ func validateAllowGeoIPEmpty(policies []*models.SecurityPolicy) error {
 // 合并名单，与规则无关）——生产粒度=消费粒度，同策略同文件零重复投影
 // （热路径稳定命名粒度教训的预检形态）。空值显性报错
 // （fail-loud，禁止静默退回全局名重建冲突）。爆炸半径=整份配置被拒——
-// 已裁定维持 fail-loud 不收窄（跳过+告警=IP 控制面静默缺失，
+// 已约定维持 fail-loud 不收窄（跳过+告警=IP 控制面静默缺失，
 // fail-closed 整拒更安全），载体见 BuildCorazaDirectives 同名注释。
 func buildIPPrecheckDirectives(policies []*models.SecurityPolicy, ruleCaddyID string, securityCtxs ...*securityPolicyContext) (string, error) {
 	var securityCtx *securityPolicyContext
@@ -2506,7 +2506,7 @@ func buildIPPrecheckDirectives(policies []*models.SecurityPolicy, ruleCaddyID st
 		return "", fmt.Errorf("u-* 预检投影缺少规则身份（ruleCaddyID 为空）——预检逐规则渲染，scope 必须编入规则身份（历史 HP-1）")
 	}
 	var allowLists [][]string
-	// 始终发射收敛（2026-10-15 用户裁定）：deny ACL 开启即计入发射面（逐策略
+	// 始终发射收敛（2026-10-15 约定）：deny ACL 开启即计入发射面（逐策略
 	// 链可空名单=空文件算子永不命中，空↔非空纯内容变化走热路径）；allow 为
 	// 否定算子（空集=恒命中=全拒，语义不等价）不设内容门：空集=否定算子
 	// 恒拒，无条件发射；黑名单为内联字段维持内容门控（逐策略链按名单非空发射）。
@@ -2567,7 +2567,7 @@ func buildIPPrecheckDirectives(policies []*models.SecurityPolicy, ruleCaddyID st
 	// （侧车退役，耗时注入审计行——见 BuildCorazaDirectives 的 lbfile
 	// 注释）。
 	sb.WriteString(fmt.Sprintf("SecAuditEngine RelevantOnly\nSecAuditLog %s\nSecAuditLogType lbfile\nSecAuditLogFormat JSON\nSecAuditLogParts ABIJDEFHKZ\n", auditLogPath))
-	// 2026-09-15 用户裁定:信任最高优先(任何规则不拦)+检测事件全记录——
+	// 2026-09-15 约定:信任最高优先(任何规则不拦)+检测事件全记录——
 	// 预检层信任改 ctl:ruleEngine=DetectionOnly 先行(取代 「并入 allow
 	// 放行集」):信任 IP 经 DetectionOnly 后,deny/黑名单/GeoIP/CRS 全评估
 	// 不拦但全记录(动作=检测);并入 allow 会使信任 IP 根本不触发规则=
@@ -2620,7 +2620,7 @@ func buildIPPrecheckDirectives(policies []*models.SecurityPolicy, ruleCaddyID st
 		precheckRuleIDs[id] = true
 		return nil
 	}
-	// 逐策略 ACL deny 链与黑名单链（拦截页逐策略归因，2026-11 用户裁定）：
+	// 逐策略 ACL deny 链与黑名单链（拦截页逐策略归因，2026-11 约定）：
 	// 旧合并并集（id:2/u-deny、id:4/u-bl）deny 无法归因到单策略，拆为逐策略
 	// 链后各链抬属主策略合成码（483+i，拦截页有效）；未获码策略（无页/页空/
 	// 超码域上限）保持 403 落 403 兜底错误路由（跟随链上首个有效页策略）。
@@ -2628,7 +2628,7 @@ func buildIPPrecheckDirectives(policies []*models.SecurityPolicy, ruleCaddyID st
 	// mergedACLList(p)/内联黑名单——与引擎 BuildCorazaDirectives 同函数同读法
 	// 同字节）：预检与引擎共享同一份投影文件，零重复写盘（同字节跳写）。
 	// 白名单交集外拒绝（id:7）在其后维持 403 兜底——交集跨策略无归属语义
-	// （裁定边界，任何 allow 策略获码也不抬）。
+	// （约定边界，任何 allow 策略获码也不抬）。
 	//
 	// 引擎约束（R-10，coraza 拒绝链续段 disruptive 动作）：本段全部单段规则
 	// （deny+status+log+msg+skipAfter 同段），无 chain 续段——status 动作仅
@@ -2699,7 +2699,7 @@ func buildIPPrecheckDirectives(policies []*models.SecurityPolicy, ruleCaddyID st
 		// 多条 allow 名单互不相交（交集为空）= 逐策略顺序评估下任意 IP 都会被
 		// 某个名单拒绝：恒拒规则等价表达（REMOTE_ADDR 恒非空）。
 		// 恒 403：交集跨策略无归属语义，维持兜底（allow 策略获码也不抬，
-		// 2026-11 用户裁定）。
+		// 2026-11 约定）。
 		if len(allowIntersection) == 0 {
 			sb.WriteString(fmt.Sprintf("SecRule REMOTE_ADDR \"@rx .*\" \"id:%d,phase:1,deny,status:403,log,msg:'IP 白名单拒绝',skipAfter:SECURITY_RULES_END\"\n", ipPrecheckAllowRuleID))
 		} else {
@@ -2710,7 +2710,7 @@ func buildIPPrecheckDirectives(policies []*models.SecurityPolicy, ruleCaddyID st
 			sb.WriteString(fmt.Sprintf("SecRule REMOTE_ADDR \"%s\" \"id:%d,phase:1,deny,status:403,log,msg:'IP 白名单拒绝',skipAfter:SECURITY_RULES_END\"\n", operand, ipPrecheckAllowRuleID))
 		}
 	}
-	// allow 白名单豁免（用户裁定）：交集命中 = pass + 跳过预检段内其后的一切
+	// allow 白名单豁免（约定）：交集命中 = pass + 跳过预检段内其后的一切
 	// 规则（VIP 全豁免语义，语义边界见 ipPrecheckAllowExemptRuleID 注释）。
 	// 置于 deny/blacklist 之后——显式 deny 命中照常拦截（其 skipAfter 先行
 	// 短路，豁免规则不参与评估）；置于 GeoIP 链与爬虫伪装族之前——白名单
@@ -2727,7 +2727,7 @@ func buildIPPrecheckDirectives(policies []*models.SecurityPolicy, ruleCaddyID st
 	// 精确归因段）。链首 deny+skipAfter+chain（disruptive 动作仅允许链首段，
 	// 续段 X-LB-GeoIP-Loc 匹配策略 geoip_countries（caddygeoip pass
 	// route 先于本预检设置该头）；策略有启用信任名单时追加第三续段——预检信任∪
-	// DetectionOnly 是事务级全局的（2026-09-20 用户裁定：信任 IP 对全部策略的
+	// DetectionOnly 是事务级全局的（2026-09-20 约定：信任 IP 对全部策略的
 	// GeoIP 全局放行，取代旧引擎层「跨策略信任不豁免」边界），此续段仅抑制
 	// 本策略链对自有信任 IP 的自欺事件。在 id:3
 	// （非 stage0 信任并集）/id:12（stage0 保留检测）已把信任 IP 的事务级引擎
@@ -2779,7 +2779,7 @@ func buildIPPrecheckDirectives(policies []*models.SecurityPolicy, ruleCaddyID st
 		if err := claimRuleID(geoipRuleID, fmt.Sprintf("策略 %d GeoIP 链", p.ID)); err != nil {
 			return "", err
 		}
-		// v2.3.8 爬虫豁免（用户裁定方案 B）：已验证爬虫（caddygeoip handler 双跳
+		// v2.3.8 爬虫豁免（约定方案 B）：已验证爬虫（caddygeoip handler 双跳
 		// PTR/官方 IP 段验证后注入 X-LB-Crawler-Verified=引擎 ID）逐引擎放行——
 		// ctl 移除本策略 GeoIP 链；伪装（UA 声称引擎但验证**确定否定**，
 		// handler 置 X-LB-Crawler-Spoof=引擎 ID，旧注释的「=1」与发射值矛盾）
@@ -2901,7 +2901,7 @@ func buildIPPrecheckHandler(policies []*models.SecurityPolicy, ruleCaddyID strin
 }
 
 // buildTrustDetectDirectives 渲染信任保留检测路径（trust_detection=1，
-// 2026-11-04 用户裁定）的独立最小 coraza 引擎指令。语义：信任 IP 不再进入
+// 2026-11-04 约定）的独立最小 coraza 引擎指令。语义：信任 IP 不再进入
 // 预检/IP ACL/CC 防护/WAF 的任何阶段（安全链整体包进 not-client_ip subroute），
 // 本引擎是该流量的唯一安全事务——仅含 id:12 检测规则，命中即 pass 直通
 // 上游（无 CRS/自定义/ACL/GeoIP/CC 防护，SecRequestBodyAccess Off 不读体）。
@@ -3454,7 +3454,7 @@ func emitScopedCRSExclusions(sb *strings.Builder, p *models.SecurityPolicy, entr
 		Logf("warn", "解析作用域排除引用的 IP 列表失败（策略 %q）: %v", p.Name, err)
 		listsByID = map[int64][]string{}
 	}
-	index := chainIndex() // 复审：M4 惰性化漏改，改用链级一次取值
+	index := chainIndex() // M4 惰性化漏改，改用链级一次取值
 	operandByMatchKey := make(map[string]string)
 	for _, entry := range entries {
 		match := make([]string, 0, 4)

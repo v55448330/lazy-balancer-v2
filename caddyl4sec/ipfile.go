@@ -32,7 +32,7 @@ import (
 //  3. watcher 一旦出错/关闭 monitor 直接退出，只剩 stale 集合 + 每次 Match
 //     刷一条 warn——**v0.1.3 仍在**（w.Errors/w.Events 关闭即 return）。
 //
-// ②③仍在故 lb_ipfile 保留（主审裁定）。本实现逐条修正：
+// ②③仍在故 lb_ipfile 保留（约定）。本实现逐条修正：
 //   - 生命周期信号 = close(stopCh)（sync.Once 幂等）+ ctx.Done 双保险，
 //     Cleanup 绝不阻塞、绝不 panic，重复调用安全（与上游 v0.1.3 修复同形态）；
 //   - 文件重读只在 monitor goroutine（fsnotify 事件 + 1s mtime/size stat

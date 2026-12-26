@@ -113,7 +113,7 @@ func TestCollectDailyData_attackTopRuleUsesTriggeredRuleAndAttackScope(t *testin
 
 	t.Run("无任何攻击事件时报无", func(t *testing.T) {
 		resetAttackTopTables(t)
-		// 信任记录不是攻击证据（2026-11-12 用户裁定）：只剩 trust 行时报「无」。
+		// 信任记录不是攻击证据（2026-11-12 约定）：只剩 trust 行时报「无」。
 		seedAttackTopEvent(t, "trust", "942100", "电商站点")
 		d := mustCollectDaily(t)
 		if d.TopRule != "无" {

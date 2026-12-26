@@ -583,7 +583,7 @@ const appLogContainer = ref<HTMLElement | null>(null)
 const appLogError = ref(false)
 const appLogEmptyText = computed(() => appLogError.value ? t('app.settings.basic.appLog.emptyFail') : t('app.settings.basic.appLog.empty'))
 
-// （过度修复审查 REMOVE：appLogRequestSeq 已删——入口 loading 门 +
+// （已移除：appLogRequestSeq 已删——入口 loading 门 +
 // appLogVisible 析取使其作为裁决条件永不为真。）
 // 日志尾轮询收敛 useLogTailPolling 单源（hidden 暂停/单飞/滚底统一）。
 const appLogTail = useLogTailPolling({
@@ -858,7 +858,7 @@ const saveAutoBackupSettings = async (): Promise<boolean> => {
   }
 }
 
-// 「立即备份」只触发执行,不保存/修改设置(2026-09-20 用户裁定)——备份按
+// 「立即备份」只触发执行,不保存/修改设置(2026-09-20 约定)——备份按
 // 已保存的设置(频率/范围等)执行;弹框中未保存的表单改动对本次手动备份
 // 不生效,避免每次手动备份都重写设置并产生多余的「备份设置」审计事件。
 const runAutoBackupNow = async (): Promise<void> => {
@@ -906,7 +906,7 @@ const runAutoBackupNow = async (): Promise<void> => {
   }
 }
 
-// hover 明细=各表行数摘要+触发方式（2026-09-21 用户裁定）
+// hover 明细=各表行数摘要+触发方式（2026-09-21 约定）
 const autoBackupScopeText = (row: AutoBackupRow): string => {
   // 范围损坏 ≠ 范围为空：行内 sections 列解析失败时显示「-」会被读成「不含任何
   // 分类的备份」而放弃一次内容完整的还原（还原按包内 sections 走，不读该列）。
@@ -2171,7 +2171,7 @@ const handleSave = async () => {
 /* 截断提示与列表的间距（el-alert 默认无底部外边距） */
 .auto-backup-truncated { margin-bottom: 8px; }
 
-/* 自管标签行族已退役（2026-10-11 用户裁定：对齐统一走原生 el-form-item，
+/* 自管标签行族已退役（2026-10-11 约定：对齐统一走原生 el-form-item，
  * Firefox label-for 控制台告警为 EP 上游已知形态、非用户可见）——
  * .form-radio-row / -label / -content 死 CSS 一并删除。 */
 

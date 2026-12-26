@@ -3,7 +3,7 @@ package handlers
 // 自动封禁端面：配置读写（十项+校验；保存联动调度启停）、
 // 运行状态（状态卡数据源：运行态/今日封禁/名单条数/引用状态/观察建议）。
 // 预置名单的条目管理例外（删 400/条目可改）在 securityiplists.go。
-// 「立即执行」端点已废除（2026-10-14 裁定：调度唯一前提=业务启用）。
+// 「立即执行」端点已废除（2026-10-14 约定：调度唯一前提=业务启用）。
 
 import (
 	"database/sql"
@@ -33,7 +33,7 @@ func (h *Handlers) GetAutobanConfig(c *gin.Context) {
 
 // UpdateAutobanConfig PUT /security/autoban：十项配置写侧（校验：阈值 1-10000、
 // 窗口 1-60 分钟、时长/口径/升级枚举）。窗口/口径变更由 services 层重置计数器
-// （口径语义变化后旧计数不可混算）。保存联动调度启停（2026-10-14 裁定：
+// （口径语义变化后旧计数不可混算）。保存联动调度启停（2026-10-14 约定：
 // 本任务调度唯一前提=业务启用——enabled=true 开 autoban 循环调度、false 停；
 // 任务列表手动开调度未启用时由 Run 体业务门拦停）。配置只影响本节点调度与
 // 计数——主节点门（从节点写会被快照覆盖，与 UpdateThreatAutoUpdate 同口径）。
@@ -145,7 +145,7 @@ func (h *Handlers) GetAutobanStatus(c *gin.Context) {
 		// 拦截、无 xdb 降级空串、永不报错）。
 		suggestions[i].Location = enrichIPLocation(suggestions[i].IP)
 	}
-	// 封禁生效判定（ban_effective=IP 名单引用通道）+ 缺失环节细分（用户裁定
+	// 封禁生效判定（ban_effective=IP 名单引用通道）+ 缺失环节细分（约定
 	// 2026-11-21：binding 缺失时提示关联规则，不得引导去创建策略）。
 	ipEffective := h.autobanBanEffectiveIP(preset)
 	banMissing := ""
@@ -354,7 +354,7 @@ func (h *Handlers) autobanBanEffectiveIP(preset autobanPresetListState) bool {
 	if crsOK, ip2regionOK := autobanSecurityLibsReady(); !crsOK || !ip2regionOK {
 		return false
 	}
-	// 2026-11-21 用户裁定：名单为空≠功能未生效——封禁链路就绪（deny 引用+
+	// 2026-11-21 约定：名单为空≠功能未生效——封禁链路就绪（deny 引用+
 	// 绑定+启用规则+启用上游）即生效，写入名单即拦截；空名单不弹不生效黄条。
 	var count int
 	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policies p

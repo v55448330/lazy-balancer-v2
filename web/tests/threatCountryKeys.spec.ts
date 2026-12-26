@@ -32,7 +32,7 @@ test('A 威胁国家表：排除南极洲且其余国家与 worldBorders 一致'
 test('B 全量键集：每个威胁国家的下钻省层数据可用（中国=高精度省表）', () => {
   const missing: string[] = []
   for (const country of THREAT_COUNTRIES) {
-    // 下钻目标按 normalizeCountryName 归一（Taiwan → 中国，2026-10-18 用户裁定）
+    // 下钻目标按 normalizeCountryName 归一（Taiwan → 中国，2026-10-18 约定）
     const drill = normalizeCountryName(country.name)
     if (drill === '中国') {
       assert.ok(CHINA_PROVINCES.length >= 30, '中国高精度省表缺失')

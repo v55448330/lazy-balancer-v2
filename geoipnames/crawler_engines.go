@@ -2,7 +2,7 @@
 // 单源供两端消费：caddygeoip（UA 匹配 + PTR 双跳验证器）与
 // internal/services（豁免规则按引擎生成 @streq 消费）。
 //
-// 验证语义（防 UA 伪造，2026-10-17 用户裁定方案 B）：
+// 验证语义（防 UA 伪造，2026-10-17 约定方案 B）：
 //  1. UA 正则命中引擎 → 2. PTR 反查客户端 IP 且后缀属该引擎域 →
 //  3. 正向回验 PTR 域名解析包含客户端 IP。任一失败 = fail-closed（维持拦截）。
 package geoipnames
@@ -44,7 +44,7 @@ type CrawlerEngine struct {
 	VerifyMethod string
 	// PTRSuffixes 该引擎官方爬虫出口 IP 的 PTR 域名后缀（小写）。
 	PTRSuffixes []string
-	// IPRanges 该引擎官方公布的 CIDR 段（Ruling：保留为**唯一权威
+	// IPRanges 该引擎官方公布的 CIDR 段（约定：保留为**唯一权威
 	// 数据源**——运行期 360 验证走 crawler-ip-lists.json 快照，而快照内容由
 	// crawler_seed_parity_test 断言必须落在本字段声明的段内，二者不得分叉）。
 	// 消费面绑定 VerifyMethod：仅 iprange 引擎（当前只有 so360spider）读运行
@@ -110,7 +110,7 @@ var crawlerEngines = []CrawlerEngine{
 		UARegex:     regexp.MustCompile(`(?i)YandexBot`),
 		PTRSuffixes: []string{".yandex.com", ".yandex.ru"},
 	},
-	// ---- AI 企业爬虫（2026-10-17 用户裁定增补；默认不勾选，用户按需启用） ----
+	// ---- AI 企业爬虫（2026-10-17 约定增补；默认不勾选，用户按需启用） ----
 	{
 		ID:          "gptbot",
 		UARegex:     regexp.MustCompile(`(?i)GPTBot|OAI-SearchBot|ChatGPT-User`),

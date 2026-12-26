@@ -68,7 +68,7 @@ func autoBackupSafeFilename(name string) bool {
 // （全部）。数据库读失败、损坏 JSON 与空数组必须显式报错，绝不能静默退化
 // 为全量备份（否则管理员原以为只导局部，实际把全部凭证写入备份文件）。
 // 存量行可能携带三分类合并前的 legacy 键(global_config/waf_files)——读出即
-// 归一(2026-09-19 用户裁定),调度器/导出器消费当前分类口径,无需迁移存量行。
+// 归一(2026-09-19 约定),调度器/导出器消费当前分类口径,无需迁移存量行。
 func loadAutoBackupSectionsSetting(ctx context.Context) ([]string, error) {
 	var raw sql.NullString
 	if err := db.DB.QueryRowContext(ctx, `SELECT auto_backup_sections FROM global_config WHERE id=1`).Scan(&raw); err != nil {
@@ -279,7 +279,7 @@ func nextAutoBackupFilename(ctx context.Context, dir, trigger string, now time.T
 }
 
 // appVersion 为系统真实版本（cfg.Version，不受 branding.json 版本覆盖影响，
-// 2026-09-21 用户裁定备份列表「版本号」列）；存量行缺省为空串，前端显示「—」。
+// 2026-09-21 约定备份列表「版本号」列）；存量行缺省为空串，前端显示「—」。
 func insertAutoBackupRow(ctx context.Context, filename, status string, sizeBytes int64, sectionsJSON, triggerType, message, appVersion string) (int64, error) {
 	res, err := db.DB.ExecContext(ctx, `INSERT INTO auto_backups (filename, status, size_bytes, sections, trigger_type, message, app_version) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		filename, status, sizeBytes, sectionsJSON, triggerType, message, appVersion)
@@ -782,7 +782,7 @@ func (h *Handlers) AutoBackupSettings(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "backup.autoBackupSettingsLoadFailed", apimsg.ErrMsg(err)))
 		return
 	}
-	// 读侧守卫(2026-09-19 追加裁定):升级前保存的 31-100 存量值回退 7,
+	// 读侧守卫(2026-09-19 追加约定):升级前保存的 31-100 存量值回退 7,
 	// 与调度/裁剪消费端(loadAutoBackupKeepSetting)同口径——UI 显示的即
 	// 生效值,重存后落库收敛。
 	keep = autoBackupKeepOrDefault(keep)
@@ -836,7 +836,7 @@ func (h *Handlers) AutoBackupSettings(c *gin.Context) {
 		// 水位线回传响应面（此前扫描后零消费恒 null）。
 		lastRunValue = &lastRun.String
 	}
-	// last_run 是调度水位线（off→on=now，2026-09-19 裁定），不是
+	// last_run 是调度水位线（off→on=now，2026-09-19 约定），不是
 	// 执行事实；「上次执行」取最近一次 success 备份行——由上面的标量子查询
 	// 提供（与列表窗口解耦），失败行不入选。
 	var lastSuccessValue *string
@@ -870,10 +870,10 @@ const autoBackupSettingsBodyLimit = 16 << 10
 
 // UpdateAutoBackupSettings PUT /api/v1/settings/auto-backup：全量保存设置。
 // 校验：freq∈{daily,weekly,monthly}；time 为 HH:MM；keep 1-30(2026-09-19
-// 追加裁定:上限 100→30)；day weekly 1-7 / monthly 1-28；sections 为已知
+// 追加约定:上限 100→30)；day weekly 1-7 / monthly 1-28；sections 为已知
 // 分类子集且非空(legacy 键保存时归一为当前四分类落库——users/rules/
 // security/cluster，键清单单源 configBackupSections)。off→on 时置水位线
-// last_run=now(2026-09-19 用户裁定)——不立即执行、不回补停用期旧槽,
+// last_run=now(2026-09-19 约定)——不立即执行、不回补停用期旧槽,
 // 下一次执行=启用后下一个到期槽。
 func (h *Handlers) UpdateAutoBackupSettings(c *gin.Context) {
 	// 自动备份四列设置与开关都在 global_config 全量替换范围内：导入窗口内的

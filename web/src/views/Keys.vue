@@ -340,10 +340,10 @@
       <template #header>
         <DialogHeader :icon="Key" :title="t('common.app.views.keys.createKeyTitle')" :subtitle="t('common.app.views.keys.createKeySubtitle')" tone="warning" />
       </template>
-      <!-- 弹框表单与全站同一形态（设计规范 §27.34 / §27.35，2026-11-30 用户裁定）：标签列按内容
+      <!-- 弹框表单与全站同一形态（设计规范 §27.34 / §27.35，2026-11-30 约定）：标签列按内容
            自适应、与控件同行。字段宽度按内容定档：密钥名称 / 过期时间 / IP 白名单同为长档 480
            （同一表单同类内容同档，三行左右两边对齐）；权限两卡是「权限」字段的控件，占满同一
-           字段列（各 232）。弹框 640 = 留白 64 + 自适应标签列 + 字段列（2026-11-30 用户裁定：
+           字段列（各 232）。弹框 640 = 留白 64 + 自适应标签列 + 字段列（2026-11-30 约定：
            480 时权限卡比例不协调，加宽）。 -->
       <el-form label-position="left" label-width="auto" class="key-create-form" :disabled="creating || nodeWriteBlocked">
         <el-form-item :label="t('common.app.views.keys.keyName')" :error="createNameError">
@@ -1105,7 +1105,7 @@ code.access-row-value { padding: 4px 8px; background: var(--el-fill-color-light)
 .perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: 100%; max-width: var(--form-control-w-long); }
 /* 创建/功能配置弹框（设计规范 §27.35）：弹框 640；权限两卡是「权限」字段的控件，占满
    字段列 480（各 232）；卡内每行「label + 开关」同行（justify-between）——旧实现 label 上置、
-   开关单独占一行，卡片右半永远是空的（用户实测「开关换行、卡片右侧留白」）。 */
+   开关单独占一行，卡片右半永远是空的（实测「开关换行、卡片右侧留白」）。 */
 .perm-col { border: 1px solid var(--surface-hover); padding: 12px 16px; min-width: 0; }
 .perm-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
 .perm-row + .perm-row { margin-top: 4px; }

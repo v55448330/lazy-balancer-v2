@@ -250,7 +250,7 @@ func TestListSystemTasks_allFamiliesPresent(t *testing.T) {
 			t.Fatalf("任务族 %s 分类=%q, want %q", id, category, wantCategory)
 		}
 	}
-	// 并入宿主 daemon 子步骤/合并轮的任务（2026-12-23/24 用户裁定任务聚合）随
+	// 并入宿主 daemon 子步骤/合并轮的任务（2026-12-23/24 约定任务聚合）随
 	// 注册表一并退役：响应与注册表都不应再出现。
 	for _, merged := range []string{"rule-stats-report", "threat-rollup-warmer", "notification-node-stats-report",
 		"cert-scan", "cert-manual-poll", "notification-apikey-expiry", "license-expiry-check", "expiry-check"} {
@@ -360,7 +360,7 @@ func TestTriggerSystemTask_gatesAndMapping(t *testing.T) {
 	newBackupTestHandlers(t)
 	r, _ := taskMonitorRouter()
 
-	// 类型派生（2026-10-11 用户裁定，取代 ManualRun 白名单）：循环族
+	// 类型派生（2026-10-11 约定，取代 ManualRun 白名单）：循环族
 	// 类型派生可触发 → 200；常驻族（cluster-sync daemon）恒不可触发 →
 	// 400「不支持手动触发（常驻族启停即可/镜像族）」。
 	resp := httptest.NewRecorder()

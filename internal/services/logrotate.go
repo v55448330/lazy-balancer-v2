@@ -169,7 +169,7 @@ var appLogEntryInfo = func(entry os.DirEntry) (os.FileInfo, error) { return entr
 var taskLogEntryInfo = func(entry os.DirEntry) (os.FileInfo, error) { return entry.Info() }
 
 // RuntimeCleanupResult 单轮运行日志清理结果（maintenance-retention 任务日志展示明细——
-// 2026-10-01 用户裁定：清理了哪个文件必须可见；单轮执行体=
+// 2026-10-01 约定：清理了哪个文件必须可见；单轮执行体=
 // RuntimeLogCleanupOnce，由任务引擎 maintenance-retention 族按 24h 节拍驱动）。
 type RuntimeCleanupResult struct {
 	AppRemoved int // 应用日志过期副本删除数（app.log.*）

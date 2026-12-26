@@ -234,7 +234,7 @@ func TestFeishuSend_dailyMultiValuePlaintext(t *testing.T) {
 	newNotifyConnectorDB(t)
 	f := &feishuFake{}
 	withFeishuFake(t, f)
-	// 2026-12-08 用户裁定（六轮实测 11310 表格超限）：飞书日报多值变量不再注入
+	// 2026-12-08 约定（多轮实测 11310 表格超限）：飞书日报多值变量不再注入
 	// md 表格——保持原始多行文本，由模板占位符原样替换（避免整卡拒收）。
 	msg := Message{EventType: EvtDailyReport, Title: "每日日报", Body: "成品",
 		Fields: map[string]string{
@@ -379,7 +379,7 @@ func TestFeishuDispatcher_routesTextToPair(t *testing.T) {
 	}
 }
 
-// TestFeishuCard_shapesMultilineBody 卡片正文整形（2026-12-08 e2e 实测裁定）：
+// TestFeishuCard_shapesMultilineBody 卡片正文整形（2026-12-08 e2e 实测约定）：
 // 飞书卡片 lark_md 的单 \n 是软换行（行全粘连），formatBotText/BindConfirmReply
 // 的多行正文 + 分隔线 + 署名直接进卡片会糊成一段。卡片路径统一整形：
 //   - 纯分隔线行（--- / ———— / ───）剔除（卡片 header/footer 已有分隔面）；
@@ -420,14 +420,14 @@ func TestFeishuCard_shapesMultilineBody(t *testing.T) {
 		}
 	}
 	// KV 行（通道/状态/说明）与标签列表统一为同一列表形态且标签加粗一致
-	//（2026-12-08 四轮实测裁定：有的加粗有的不加粗=样式不一致）。
+	//（2026-12-08 多轮实测约定：有的加粗有的不加粗=样式不一致）。
 	if !strings.Contains(md, "✅ 通道连接正常\n\n* **通道**：通知通道\n* **状态**：消息可达，配置有效\n* **说明**：收到这条消息，表示该通道已可用于接收通知。\n* **级别**： 信息\n* **发生时间**： 2026-12-08 13:27") {
 		t.Errorf("KV 行应转加粗标签列表并与标签行同段（单 \\n）: %q", md)
 	}
 }
 
 // TestFeishuCard_keepsMarkdownTables 日报 markdown 表格必须整表连续（2026-12-08
-// 六轮实测裁定：lark_md 的表格要求行间单 \n，整形补的空行把表格拆成独立段落，
+// 多轮实测约定：lark_md 的表格要求行间单 \n，整形补的空行把表格拆成独立段落，
 // 表格语法失效——用户截图实证 | 指标 | 数值 | 字面量直出）。
 // 规则：以 | 开头且以 | 结尾的行视为表格行，连续表格行保持单 \n，表块与其它
 // 块之间仍空行分段。

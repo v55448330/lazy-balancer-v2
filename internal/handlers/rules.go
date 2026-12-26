@@ -671,12 +671,12 @@ func queryRedirectShadowConflict(domain string, listenPort int, enableTLS, tlsHT
 	case listenPort == 80:
 		// 排除对方 80 端口自环跳转规则（listen_port=80 + TLS + 跳转本身
 		// 生成自环 Location、属非法存量，不应作为占用方拦截新建 80 规则）。
-		// 镜像 2026-09 复审裁定 2(跳转分支同款 EXISTS)
+		// 镜像 2026-09 约定 2(跳转分支同款 EXISTS)
 		// 全部上游被禁用的规则不产生 host 路由与跳转(caddy.go ),
-		// 不作为占用方;此前裁定只落了单侧,该形态下 80 规则被纯误拦 400。
+		// 不作为占用方;此前约定只落了单侧,该形态下 80 规则被纯误拦 400。
 		rows, err = db.DB.Query(`SELECT caddy_id, name, COALESCE(domain,'') FROM lb_rules WHERE protocol='http' AND enabled=1 AND `+enableTLSEnabledSQLPredicate+` AND tls_http_redirect=1 AND listen_port != 80 AND caddy_id != ? AND EXISTS (SELECT 1 FROM upstreams u WHERE u.rule_id=lb_rules.caddy_id AND `+services.UpstreamEnabledSQLPredicate+`)`, excludeCaddyID)
 	case enableTLS && tlsHTTPRedirect:
-		// 2026-09 复审裁定 2：与渲染面同口径——全部上游被禁用的 80 规则不产生
+		// 2026-09 约定 2：与渲染面同口径——全部上游被禁用的 80 规则不产生
 		// host 路由、不会遮蔽跳转，不再作为占用方（报错与真实渲染行为一致）。
 		rows, err = db.DB.Query(`SELECT r.caddy_id, r.name, COALESCE(r.domain,'') FROM lb_rules r
 			WHERE r.protocol='http' AND r.enabled=1 AND r.listen_port=80 AND r.caddy_id != ?
@@ -861,7 +861,7 @@ func writeRuleValidationRejected(c *gin.Context, err error) {
 	c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
 }
 
-// respondRuleApplyError 规则×5 apply 错误统一映射（裁定 2026-09-07）
+// respondRuleApplyError 规则×5 apply 错误统一映射（约定 2026-09-07）
 // 配置拒绝（CLI/admin 4xx/生成失败）→ 400；ErrUnvalidatedApply/传输失败 → 500。
 // 恢复失败并入消息（不改状态码分类）。响应走稳定键（动作词在母本里，前端按
 // 界面语言渲染），400 的错误详情作唯一参数；500 不带底层详情（admin 端点地址
@@ -1272,7 +1272,7 @@ func validateRuleRequestBodyMaxSizeMB(value int) error {
 	return nil
 }
 
-// 规则文本列长度上限（规则文本长度上限，Ruling：取 DDL 声明值）：lb_rules.name
+// 规则文本列长度上限（规则文本长度上限，约定：取 DDL 声明值）：lb_rules.name
 // VARCHAR(100)、description VARCHAR(300)（db.go 建表/重建 DDL 两处同值）。
 // SQLite 不强制 VARCHAR 长度，无本门时超长文本可经 API 落库并随导出/快照/
 // 备份放大。按 rune 计数（与前端 maxlength 的字符语义一致）。
@@ -1390,7 +1390,7 @@ func (h *Handlers) validateDuplicateRulePayload(rule models.LbRule) error {
 	return h.validateRulePayloadBeforeSave(duplicateRulePayloadRequest(rule))
 }
 
-// 数据库即唯一事实源契约（CreateRule/UpdateRule 保存路径，2026-09-06 裁定 ④'）：
+// 数据库即唯一事实源契约（CreateRule/UpdateRule 保存路径，2026-09-06 约定 ④'）：
 //  1. 三层校验：后端字段校验（validateRuleFeatures/validateRulePayloadBeforeSave）先于
 //     任何写库；Caddy 层由 applyFromTxNote 内的 CLI 校验（真 validate-only）+ 事务内
 //     ApplyConfigFromTx（最终门控）承担，校验与应用的输入同为事务视图最终渲染——
@@ -1629,7 +1629,7 @@ func (h *Handlers) CreateRule(c *gin.Context) {
 		return
 	}
 	// 后端字段层校验（三层校验第 2 层；Caddy 层由 applyFromTxNote 的 CLI 预检
-	// + 事务内应用承担，裁定 2026-09-06 ④'）。本门同时
+	// + 事务内应用承担，约定 2026-09-06 ④'）。本门同时
 	// 承担 tls_source 白名单与请求体上限——Create/Update 入口的同款本地检查
 	// 已删除（单源，杜绝两处文案/边界漂移）。
 	if err := h.validateRulePayloadBeforeSave(req); err != nil {
@@ -1655,7 +1655,7 @@ func (h *Handlers) CreateRule(c *gin.Context) {
 		return
 	}
 
-	// 运行配置快照：仅用于事务内应用失败的恢复（裁定 ④'：保存路径无预校验
+	// 运行配置快照：仅用于事务内应用失败的恢复（约定 ④'：保存路径无预校验
 	// 探针，快照摄取时点不再受副作用约束；Caddy 级校验由 applyFromTxNote 内
 	// 的 CLI 层承担）。
 	runtimeSnapshot, snapErr := h.snapshotImportRuntime([]string{caddyID})
@@ -1731,7 +1731,7 @@ func (h *Handlers) CreateRule(c *gin.Context) {
 		EnableCompress: req.EnableCompress, CompressTypes: req.CompressTypes,
 		Enabled: enabledVal == 1, LogEnabled: req.LogEnabled, CreatedBy: int(userIDInt),
 		UpdatedAt: models.JSONNullTime{NullTime: sql.NullTime{Time: time.Now().UTC(), Valid: true}},
-		// 规则级阶段拦截页停用（2026-11 用户裁定：写侧停写）：请求模型保留四
+		// 规则级阶段拦截页停用（2026-11 约定：写侧停写）：请求模型保留四
 		// 字段（旧客户端兼容，不 breaking），新建一律落库默认 0——specs 全列
 		// INSERT 仍携带四列（DB 列保留，备份/快照字节同一），值为零。
 	}
@@ -2244,7 +2244,7 @@ var updateRuleSetExemptColumns = map[string]string{
 	"created_by": "审计列：同上",
 	"updated_at": "由终局守卫分支字面量追加 datetime('now')（cert 在途 409 守卫双分支）",
 	"updated_by": "由终局守卫分支字面量追加（同上双分支）",
-	// 规则级阶段拦截页停用（2026-11 用户裁定：写侧停写、渲染链零消费、
+	// 规则级阶段拦截页停用（2026-11 约定：写侧停写、渲染链零消费、
 	// DB 4 列保留）：请求模型保留四字段（旧客户端/MCP 兼容，不 breaking），
 	// 写侧一律忽略；存量值仅随备份导出/集群快照字节搬运（specs 保留）。
 	"block_page_stage1_id":     "阶段拦截页停用：写侧停写（渲染链零消费，列保留供备份/快照搬运）",
@@ -2969,7 +2969,7 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 	// [] 归并进保留存量。显式 []=非合法形态:下游 validateRulePayloadBeforeSave
 	// 「至少需要一个上游服务器」(handlers.go)400 拒绝、存量不变( 注释纠正
 	// 此处曾误称「显式 []=清空,零上游为合法形态」——实际清空路径被 400 拒绝,
-	// 裁定)。updateRuleFeatures 按调用契约直接消费合并后的 req.Upstreams
+	// 约定)。updateRuleFeatures 按调用契约直接消费合并后的 req.Upstreams
 	// （删死分支后不再按 nil 判空）。
 	if req.Upstreams == nil {
 		req.Upstreams = oldUpstreams
@@ -3042,7 +3042,7 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 		writeRuleValidationRejected(c, err)
 		return
 	}
-	// 后端字段层校验（三层校验第 2 层，同 CreateRule，裁定 2026-09-06 ④'）。
+	// 后端字段层校验（三层校验第 2 层，同 CreateRule，约定 2026-09-06 ④'）。
 	if err := h.validateRulePayloadBeforeSave(req); err != nil {
 		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
 		return
@@ -3084,7 +3084,7 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 	if (*req.EnableTLS || req.TLSCert != "" || req.TLSKey != "") && req.TLSSource == "manual" {
 		tlsCert := req.TLSCert
 		tlsKey := req.TLSKey
-		// （用户裁定）:从 acme_dns 切换到 manual 时必须提供新的证书
+		// （约定）:从 acme_dns 切换到 manual 时必须提供新的证书
 		// 和私钥——不允许静默沿用 ACME 签发的旧证书（用户以为换了新证书，
 		// 实际在用旧证书）；仅同为 manual 且未修改证书时允许 DB 回退。
 		if existingRule.TLSSource == "acme_dns" {
@@ -3160,7 +3160,7 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 		}
 	}
 
-	// 运行配置快照：仅用于事务内应用失败的恢复（同 CreateRule，裁定 ④'）。
+	// 运行配置快照：仅用于事务内应用失败的恢复（同 CreateRule，约定 ④'）。
 	runtimeSnapshot, snapErr := h.snapshotImportRuntime([]string{caddyID})
 	if snapErr != nil {
 		services.Logf("error", "UpdateRule runtime snapshot failed for caddy_id=%s: %v", caddyID, snapErr)
@@ -3288,7 +3288,7 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 		}
 	}
 
-	// 孤儿自愈（用户裁定，取代 的转换事件判定）：规则保存后
+	// 孤儿自愈（约定，取代 的转换事件判定）：规则保存后
 	// 终态不使用 ACME 自动签发（证书源手动 / 禁用 TLS）即删除其全部 cert_jobs
 	//（含 failed/issued 历史残留）——v2.3.5 时代 acme→manual 翻转语义遗留的
 	// 失败行，用户重存规则（manual→manual，无转换事件）也一并收敛，幂等。
@@ -3300,7 +3300,7 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 	var switchedCertJobs int64
 	delReason := ""
 	if orphanACME {
-		// （收窄裁定 2026-10-19，不反转）：409 在途守卫
+		// （收窄约定 2026-10-19，不反转）：409 在途守卫
 		// 前置到删除之前——此前先 DELETE 致下方 UPDATE 的 NOT EXISTS 守卫在
 		// 本路径恒失效，CA 往返在途的规则可被改成 manual/关 TLS（队列取消是
 		// 提交后 best-effort）。阻塞集由 certJobStatusSemanticTable 单源派生
@@ -3403,7 +3403,7 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 	services.Logf("debug", "UpdateRule executed for caddy_id=%s: rows_affected=%d", caddyID, rowsAffected)
 	if rowsAffected == 0 {
 		rollbackRuleWriteTx(tx, "UpdateRule", caddyID)
-		// 409 早退（非终态证书任务在途）。裁定 ④' 后保存路径无预校验
+		// 409 早退（非终态证书任务在途）。约定 ④' 后保存路径无预校验
 		// 探针，此处早退零运行时扰动，无需恢复。
 		recordAudit(c, "更新失败", "负载规则", ruleConflictDetail(caddyID, "证书申请中，请等待完成或失败后再修改规则"))
 		c.JSON(http.StatusConflict, apimsg.Envelope(409, "rule.updateBlockedByCertIssuance"))
@@ -3968,7 +3968,7 @@ func (h *Handlers) DeleteRule(c *gin.Context) {
 		return
 	}
 
-	// UX 快路径预检（用户裁决）：有 worker 正在执行签发时删除会进入有界取消
+	// UX 快路径预检（约定）：有 worker 正在执行签发时删除会进入有界取消
 	// 等待（最长 2 分钟），秒回 409 让用户稍后重试优于请求悬挂。仅拦「执行中」
 	// ——queued 取消瞬时、waiting_ca 冷却可达数小时均不拦；检查与操作间的
 	// TOCTOU 窗口落入既有超时中止+快照回滚保护，正确性不变。
@@ -4176,7 +4176,7 @@ func (h *Handlers) DeleteRule(c *gin.Context) {
 
 	if db.MetricsDB != nil {
 		if _, err := db.MetricsDB.Exec("DELETE FROM metrics_history WHERE rule_id = ?", caddyID); err != nil {
-			// （裁定）：清理失败不阻断删除（规则已提交），
+			// （约定）：清理失败不阻断删除（规则已提交），
 			// 但必须显性化——操作审计留痕 + 周期任务 maintenance-retention
 			// 按「已删除规则」谓词有界收敛重试（残留行 7 天保留期另兜底）。
 			services.Logf("error", "DeleteRule metrics_history delete error for caddy_id=%s: %v", caddyID, err)
@@ -4355,7 +4355,7 @@ func (h *Handlers) DuplicateRule(c *gin.Context) {
 	if rule.TLSSource != "acme_dns" {
 		rule.CAProviderID = 0
 	}
-	// 规则级阶段拦截页停用（2026-11 用户裁定：写侧停写）——一切协议一律不
+	// 规则级阶段拦截页停用（2026-11 约定：写侧停写）——一切协议一律不
 	// 复制四列：副本是新建行，不得继承已停用功能的死配置（HTTP 与 TCP 同判，
 	// 此前 only-TCP 归一）。
 	rule.BlockPageStage1ID = 0
@@ -4559,7 +4559,7 @@ func (h *Handlers) DuplicateRule(c *gin.Context) {
 		}
 	}
 
-	// 2026-09-20 用户裁定（样式批第 4 项）：副本携带安全策略绑定——不携带
+	// 2026-09-20 约定（样式批第 4 项）：副本携带安全策略绑定——不携带
 	// 会在「启用副本」时形成零防护静默缺口。同事务 INSERT SELECT（与上游/
 	// 路径规则复制同口径），成功消息明示携带数量。rank 一并携带——读路径
 	// 按 (rank ASC, policy_id ASC) 排序（GetSecurityPoliciesForRule），丢
@@ -4773,7 +4773,7 @@ func updateUpstreamTx(ctx context.Context, tx *sql.Tx, row, incoming storedUpstr
 	return nil
 }
 
-// BatchRuleBlockPages 已停用（2026-11 用户裁定：规则级阶段拦截页停用，
+// BatchRuleBlockPages 已停用（2026-11 约定：规则级阶段拦截页停用，
 // 写侧停写）：路由保留（R4「已发布稳定版公开 API 面不删」），请求体
 // {rule_ids:[], block_page_stage1_id, block_page_stage1_status,
 // block_page_stage3_id, block_page_stage3_status} 接受但四字段一律忽略——
@@ -4851,7 +4851,7 @@ func (h *Handlers) BatchRuleBlockPages(c *gin.Context) {
 	//（与 handlers/caddy.go 的锁序契约一致）。
 	h.caddyOpMu.Lock()
 	defer h.caddyOpMu.Unlock()
-	// 规则级阶段拦截页停用（2026-11 用户裁定：写侧停写）：本端点保留路由
+	// 规则级阶段拦截页停用（2026-11 约定：写侧停写）：本端点保留路由
 	// （R4 已发布公开 API 面不删），请求体四字段接受并忽略——零写入、零渲染、
 	// 零版本推进（不触发 lb_rules 行级同步触发器）。响应形状保持不变
 	// （bound=0；unchanged=存在的 http 规则数；skipped=不存在/TCP 规则），
@@ -4980,7 +4980,7 @@ func (h *Handlers) EnableRule(c *gin.Context) {
 		writeInternalErrorKey(c, http.StatusInternalServerError, "rule.precheckConfigFailed", err)
 		return
 	}
-	// 2026-09-07 裁定：启用路径与保存路径同口径（叠加本进程真实管理口的
+	// 2026-09-07 约定：启用路径与保存路径同口径（叠加本进程真实管理口的
 	// 层——包级校验只覆盖默认口 8000/2019）。
 	if err := h.validateRuleListenPortForSave(ruleProtocol, rulePort); err != nil {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "rule.enablePortConflict", apimsg.ErrMsg(err)))
@@ -5431,7 +5431,7 @@ type certJobStatusSemantics struct {
 //   - waiting_ca：CA 限流冷却（可达 1–3 小时，无 worker）。保存路径放行——
 //     冷却期内连改名称/上游都 409 与同族端点口径矛盾（caqueue 明文「冷却期
 //     不应拦截删除/禁用」），改域风险由提交后迁移与退役补偿覆盖；脱离 ACME
-//     路径仍阻塞——CA 排队在途同属在途段（2026-10-19 收窄裁定）。
+//     路径仍阻塞——CA 排队在途同属在途段（2026-10-19 收窄约定）。
 //   - downloaded：证书已签发、仅部署退避重试（无 worker），材料已在库——两处
 //     都放行。
 //   - queued/pending：未起动（queue 中可复活）。保存路径阻塞——needJob/入队
@@ -5687,7 +5687,7 @@ func (h *Handlers) DisableRule(c *gin.Context) {
 		return
 	}
 
-	// UX 快路径预检（用户裁决）：与 DeleteRule 同款——有 worker 正在执行签发
+	// UX 快路径预检（约定）：与 DeleteRule 同款——有 worker 正在执行签发
 	// 时禁用会进入有界取消等待（最长 2 分钟），秒回 409 优于请求悬挂。仅拦
 	// 「执行中」；TOCTOU 窗口落入既有超时中止+回滚保护，正确性不变。
 	if qm := services.GetCAQueueManager(); qm != nil && qm.HasRunningJobForRule(caddyID) {

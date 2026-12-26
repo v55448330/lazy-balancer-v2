@@ -185,7 +185,7 @@ func TestTaskEngineWire_CertWaitingCANextSlotResolves(t *testing.T) {
 	t.Fatal("cert-issuance 未注册")
 }
 
-// Given 引擎完成全量注册（2026-10-03 裁定后）。
+// Given 引擎完成全量注册（2026-10-03 约定后）。
 // When DescribeAll + 两角色调度。
 // Then cert-issuance/cluster-sync/security-events-ingestion 均为真实可控
 // 常驻（Controllable=true）；cluster-sync 为 RoleAny+RestartOnRoleFlip——
@@ -221,7 +221,7 @@ func TestTaskEngineWire_DaemonsFullyControllable(t *testing.T) {
 // Given 主节点角色（is_master=1）——cluster-sync 真实启动（主分支巡检）。
 // When 状态聚合。
 // Then cluster-sync 显示运行中（真实 daemon 实态，非状态镜像——2026-10-03
-// 裁定废除 masterSyncServingStatus）。
+// 约定废除 masterSyncServingStatus）。
 func TestTaskEngineWire_MasterSyncShowsServing(t *testing.T) {
 	te := newWireTestEngine(t)
 	if _, err := db.DB.Exec(`UPDATE global_config SET is_master=1 WHERE id=1`); err != nil {
@@ -321,7 +321,7 @@ func TestTaskEngineWire_MasterOnlyFamiliesTriggerRejectedOnSlave(t *testing.T) {
 	}
 }
 
-// 类型派生触发规则（2026-10-11 用户裁定，取代 ManualRun 白名单手段）：
+// 类型派生触发规则（2026-10-11 约定，取代 ManualRun 白名单手段）：
 // CanTrigger 纯由任务类型派生——定时/循环/触发均可手动调度，常驻族恒不可
 // （启停语义，由调度开关+重启承担）。config-watchdog（循环）此前被白名单
 // 遗漏无「运行」操作，即白名单手段的结构性缺陷实例。

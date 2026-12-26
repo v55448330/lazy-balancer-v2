@@ -45,7 +45,7 @@
     </el-alert>
 
     <el-card class="ds-card">
-      <!-- 策略搜索与类型 tab 同排（设计规范 §27.32，2026-11-26 用户裁定）：
+      <!-- 策略搜索与类型 tab 同排（设计规范 §27.32，2026-11-26 约定）：
            检索框贴 tab 行右侧、只按策略名过滤，不再单独占一整行工具条；
            分类筛选下拉已删除（tab 本身就是分类）。 -->
       <div class="policy-tabs-row">
@@ -152,7 +152,7 @@
         </el-table-column>
 
       </el-table>
-      <!-- 与其他表格页同款分页器（2026-09-25 用户裁定）：右对齐 + 16px 上距 -->
+      <!-- 与其他表格页同款分页器（2026-09-25 约定）：右对齐 + 16px 上距 -->
       <div>
         <TablePager
           v-model:current-page="policyPage"
@@ -174,7 +174,7 @@
           <DialogSectionHeader :title="t('app.security.policies.migrate.willCreate', { n: migrateChildTypes.length })" tone="warning" />
           <div class="dialog-panel">
             <div class="migrate-preview-tags">
-              <!-- 四阶段恒出（2026-09-21 用户裁定：与查看弹框/流程弹框同口径）——
+              <!-- 四阶段恒出（2026-09-21 约定：与查看弹框/流程弹框同口径）——
                    空阶段灰态标注「未启用 · 不生成」，不再整段缺席 -->
               <StatusTag v-for="type in (['stage0', 'stage1', 'stage2', 'stage3', 'response_headers'] as const)" :key="type" :tone="migrateChildTone(migrateChildTypes.includes(type))">
                 {{ migrateChildTypes.includes(type) ? t('app.security.policies.migrate.childWithType', { name: presetName(migratePolicy), type: POLICY_TYPE_SHORT_LABELS[type] }) : t('app.security.policies.migrate.childDisabled', { type: POLICY_TYPE_SHORT_LABELS[type] }) }}
@@ -264,7 +264,7 @@
         <div v-show="currentStep === WIZARD_STEP.BASIC" class="step-content">
           <el-form label-position="left" label-width="auto" :model="form" :disabled="formFrozen">
             <!-- 策略类型：新建时选择（决定步骤条与表单裁剪）；编辑时固定展示。
-                 与 el-form-item label 完全同构（用户裁定）；radio 不用 el-radio-group
+                 与 el-form-item label 完全同构（约定）；radio 不用 el-radio-group
                  包组——组容器 DIV 会被 EP 注册为表单输入 id 触发 Firefox label-for 告警，
                  改为同 model-value 的独立 radio 纵向列表（首行与输入框基线对齐） -->
             <el-form-item v-if="editingId === null" :label="t('app.security.policies.editor.typeLabel')" required>
@@ -296,7 +296,7 @@
         </div>
         <!-- Step: 阶段 0 · 信任名单（stage0 编辑器表单：信任名单内联+引用 + 保留检测记录开关） -->
         <div v-show="currentStep === WIZARD_STEP.TRUST" class="step-content">
-          <!-- 「将应用于 N 条已关联规则」投影条已撤销（2026-11-30 用户裁定）：任何策略都靠
+          <!-- 「将应用于 N 条已关联规则」投影条已撤销（2026-11-30 约定）：任何策略都靠
                关联规则生效，逐步骤重复这句没有信息量、还占弹框高度；关联规则及其数量只在
                「关联规则」步骤呈现（信任名单 / WAF / 访问控制 / 拦截页步骤同此）。 -->
           <el-form label-position="left" label-width="auto" :model="form" :disabled="formFrozen">
@@ -310,7 +310,7 @@
             </el-form-item>
             <el-form-item :label="t('app.security.policies.common.refListLabel')">
               <el-select v-model="ipWhitelistRefs" multiple filterable :placeholder="t('app.security.policies.common.refListPlaceholder')" style="width: 100%">
-                <!-- 内置威胁名单仅可用于 IP ACL 黑名单（2026-09-24 用户裁定），信任名单不可引用 -->
+                <!-- 内置威胁名单仅可用于 IP ACL 黑名单（2026-09-24 约定），信任名单不可引用 -->
                 <el-option-group v-if="customIpLists.length > 0" :label="t('app.security.policies.common.groupCustom')">
                   <el-option v-for="l in customIpLists" :key="l.id" :label="t('app.security.policies.common.listWithNameCount', { name: presetName(l), count: l.entry_count })" :value="l.id" />
                 </el-option-group>
@@ -338,7 +338,7 @@
             <!-- 分区 1 · 检测模式：单选组直接挂在分区标题下（标题即字段名），四态语义说明落在单选组下方。 -->
             <DialogSectionHeader :title="t('app.security.policies.waf.modeLabel')" />
             <!-- 分区标题即字段名：单选组直接挂在分区标题下、左缘与标题同缘（与 CC 步骤
-                 同一口径，2026-11-26 用户裁定），不再套一行同名 label 把控件推到标签列之后；
+                 同一口径，2026-11-26 约定），不再套一行同名 label 把控件推到标签列之后；
                  单选组无可视 label，由 aria-label 承担可访问名称。 -->
             <div class="mode-choice-row">
               <el-radio-group v-model="form.mode" class="mode-radio-group" :aria-label="t('app.security.policies.waf.modeLabel')">
@@ -579,7 +579,7 @@
               <el-switch v-model="form.ip_acl_enabled" />
             </el-form-item>
               <template v-if="form.ip_acl_enabled">
-                <!-- 单选说明右置（2026-11-30 用户裁定：说明下沉到字段级）：模式口径紧贴单选组；
+                <!-- 单选说明右置（2026-11-30 约定：说明下沉到字段级）：模式口径紧贴单选组；
                      历史绕过模式的口径同样跟在单选组后。 -->
               <el-form-item :label="t('app.security.policies.common.modeLabel')" for="radio---12">
                 <input type="text" id="radio---12" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
@@ -617,13 +617,13 @@
                    分区级纯文本提醒（§27.36），el-form 直接子级，不包字段壳。 -->
               <FormNote v-if="aclSectionAlert" block tone="warning"><p>{{ aclSectionAlert }}</p></FormNote>
               </template>
-            <!-- 区域之间不画分隔线（2026-12-20 用户裁定：向导各步骤统一去线），靠分区标题与标题上间距分界。 -->
+            <!-- 区域之间不画分隔线（2026-12-20 约定：向导各步骤统一去线），靠分区标题与标题上间距分界。 -->
             <DialogSectionHeader :title="t('app.security.policies.geo.divider')" />
             <el-form-item :label="t('app.security.policies.common.enableLabel')">
               <!-- 开关即生效状态：关闭提交 geoip_mode='off'（后端零发射），名单
                    保留不清单（重开即复用）；从 off 重开时控制模式回落 deny。 -->
               <el-switch v-model="form.geoip_enabled" @change="onGeoipEnabledChange" />
-              <!-- 开关说明贴在同一行（2026-11-26 用户裁定：启用开关与其描述间距过大——
+              <!-- 开关说明贴在同一行（2026-11-26 约定：启用开关与其描述间距过大——
                    旧实现把它放成下一条 form-item，空出一整行）；IPv6 库两态口径不变。 -->
               <!-- 长口径说明（两句话、含 IPv4/IPv6 与拦截模式分支）：语义上就是块说明，
                    强制下置整宽块——行内只允许单行（§27.32），长句在行内会被挤成 2 行并
@@ -639,7 +639,7 @@
                 </el-radio-group>
               </el-form-item>
               <el-form-item :label="t('app.security.policies.geo.regionLabel')">
-                <!-- （用户裁决）：区域精确到市——省级联选择；只选省 =
+                <!-- （约定）：区域精确到市——省级联选择；只选省 =
                      整省生效（存量语义），展开选市 = 省+市联合匹配（省/市 形态）。
                      v2.3.7 修正：独立「海外」一级叶子取消——「海外国家」父节点
                      可勾选，勾选 = 全部海外（解析失败/IPv6 兜底哨兵 ∪ 全部
@@ -678,17 +678,17 @@
           </el-form>
         </div>
         <!-- 阶段 2 · CC 防护：突刺/4xx/多UA 触发、人机挑战与豁免（配额限流已下线）。
-             版式（设计规范 §27.32，2026-11-26 第四轮用户裁定）：防护模式 / 触发后动作
+             版式（设计规范 §27.32，2026-11-26 约定）：防护模式 / 触发后动作
              升级为带彩条的分区标题（DialogSectionHeader），标题下的单选组左缘与标题同缘
              ——不再挂在 144px 标签列之后右移；控件无可视 label 时以 aria-label 承担可访问
              名称（不重复分区标题）。右上「将应用于 N 条已关联规则」提示撤销（关联规则步骤
-             已有同一信息）。分区之间不画分隔线（2026-12-20 用户裁定），靠分区标题与标题上间距分界。 -->
+             已有同一信息）。分区之间不画分隔线（2026-12-20 约定），靠分区标题与标题上间距分界。 -->
         <div v-show="currentStep === WIZARD_STEP.CC && typeAllowsCC" class="step-content cc-step">
           <el-form label-position="left" label-width="auto" :model="form" :disabled="formFrozen">
             <!-- 分区 1 · 防护模式（三档单选，消灭「智能触发 vs CC检测开关」重复）：
                  none=off / always=force（恒挑战）/ anomaly=auto+检测开（阈值触发）。 -->
             <DialogSectionHeader :title="t('app.security.policies.human.whenLabel')" />
-            <!-- 与阶段 3「WAF 检测模式」同形（2026-12-19 用户裁定）：单选组不套字段壳，左缘=标题左缘，
+            <!-- 与阶段 3「WAF 检测模式」同形（2026-12-19 约定）：单选组不套字段壳，左缘=标题左缘，
                  可访问名由 aria-label 承担；说明见单选组下方的说明块。 -->
             <div class="mode-choice-row">
               <el-radio-group class="cc-choice-group" :model-value="ccIntervention" :aria-label="t('app.security.policies.human.whenLabel')" @update:model-value="onInterventionChange">
@@ -798,7 +798,7 @@
                 <FormNote :text="t('app.security.policies.human.ccQueueWaitTip', { sec: form.cc_rps_window })" />
               </el-form-item>
               <!-- 豁免路径：只跳过人机挑战，其后的 WAF/IP 检查照常；作为「触发后动作」分区的最后一个字段，
-                   分区之间不画分隔线（2026-12-20 用户裁定）。 -->
+                   分区之间不画分隔线（2026-12-20 约定）。 -->
               <el-form-item :label="t('app.security.policies.human.exemptPathsLabel')">
                 <el-select v-model="form.human_exempt_paths" multiple filterable allow-create default-first-option :placeholder="t('app.security.policies.human.exemptPathsTip')" style="width: 100%" />
                 <FormNote block scope="field"><p>{{ t('app.security.policies.human.exemptIpGuide') }}</p></FormNote>
@@ -881,7 +881,7 @@
           </el-form>
         </div>
 
-        <!-- Step 4: 关联规则（2026-11-26 用户裁定：内容左对齐满宽，不再挂在 144px
+        <!-- Step 4: 关联规则（2026-11-26 约定：内容左对齐满宽，不再挂在 144px
              标签列之后只占右侧；分区标题用既有「关联规则」词条） -->
         <div v-show="currentStep === WIZARD_STEP.BINDINGS" class="step-content">
           <DialogSectionHeader :title="t('app.security.policies.step.bindings')" />
@@ -892,7 +892,7 @@
                   <el-icon class="rule-picker-arrow"><ArrowDown /></el-icon>
                 </div>
                 <!-- TCP 规则提示：与下方行首协议标签同左缘（卡片边框 1 + 内边距 12）、
-                     12px warning、与列表间距 4（2026-11-26 用户裁定：原先不同左缘且无间距）。 -->
+                     12px warning、与列表间距 4（2026-11-26 约定：原先不同左缘且无间距）。 -->
                 <div v-if="hasTcpBoundRule" class="tcp-warn-note" role="note">{{ t('app.security.policies.bind.tcpWarn') }}</div>
                 <div v-if="boundRuleRows.length > 0" class="bound-rule-list">
                   <div v-for="row in boundRuleRows" :key="row.caddyId" class="bound-rule-row">
@@ -900,7 +900,7 @@
                       <StatusTag v-if="row.protocol === 'tcp'" class="proto-tcp-tag rule-proto-badge" tone="info">TCP</StatusTag>
                       <StatusTag v-else tone="primary" class="rule-proto-badge">HTTP</StatusTag>
                       <span class="bound-rule-name" :title="boundRuleTitle(row)">{{ row.name }}</span>
-                      <!-- 策略顺序=执行序（用户裁定）：上移/下移调整本策略在该规则绑定链中的
+                      <!-- 策略顺序=执行序（约定）：上移/下移调整本策略在该规则绑定链中的
                            位置，只暂存（bindingOrderEdits），随「保存」按新序整链提交；
                            与页面显示无关（拦截页按触发策略归因，见拦截页步骤注记）。 -->
                       <span class="bound-rule-order">
@@ -970,7 +970,7 @@
             <!-- 阶段 2「无状态码项」的只读说明，与本步骤的配置提醒（所选页面已失效 / 当前配置
                  不会产生该阶段拦截）互斥，共用本分区唯一的分区级说明块名额（R2）。
                  归属汇总（已关联 N 条 / 兜底 / TCP 差异）只在“关联规则”步骤呈现
-                 （2026-11-30 用户裁定：两步重复）。阶段 2 状态码/响应方式由处置动作语义决定
+                 （2026-11-30 约定：两步重复）。阶段 2 状态码/响应方式由处置动作语义决定
                  （challenge/queue=200、reject=429；响应自动匹配浏览器 HTML/API JSON），不提供选择器。 -->
             <FormNote v-if="editorPolicyType === 'stage2' || blockPageWarnings.length > 0" block>
               <p v-if="editorPolicyType === 'stage2'">{{ t('app.security.policies.human.ccStatusResponseNote') }}</p>
@@ -994,7 +994,7 @@
                 <el-radio-button value="json">{{ t('app.security.policies.bp.responseJson') }}</el-radio-button>
               </el-radio-group>
               <!-- 「自动」的判定口径（枚举请求头）是「拦截响应」字段的字段级说明：
-                   贴在控件列左缘、用满剩余宽，不再孤立悬挂在步骤顶部（2026-11-26 用户裁定）。 -->
+                   贴在控件列左缘、用满剩余宽，不再孤立悬挂在步骤顶部（2026-11-26 约定）。 -->
               <FormNote block scope="field">
                 <p>{{ t('app.security.policies.bp.responseTip') }}</p>
               </FormNote>
@@ -1121,7 +1121,7 @@
         <div class="rule-picker-list">
           <el-checkbox-group v-model="pickerSelected">
             <div v-for="rule in pickerFilteredRules" :key="rule.caddy_id" class="rule-picker-item">
-              <!-- 协议徽标在行首（用户裁定：徽标与下方描述同缩进 16）；复选框只包名称/地址，
+              <!-- 协议徽标在行首（约定：徽标与下方描述同缩进 16）；复选框只包名称/地址，
                    点名称仍可勾选。 -->
               <div class="rule-picker-main">
                 <StatusTag v-if="rule.protocol === 'tcp'" class="proto-tcp-tag rule-picker-proto" tone="info">TCP</StatusTag>
@@ -1206,7 +1206,7 @@
     />
   </div>
 
-    <!-- 默认策略弹框（第六轮交互裁定）：地址列表区前置 + 可折叠行（展开显
+    <!-- 默认策略弹框（交互约定）：地址列表区前置 + 可折叠行（展开显
          用途/策略内容/引用列表）+ 行尾实时状态标签；结果态同构复用行布局。 -->
     <el-dialog
       v-model="defaultsVisible"
@@ -1406,7 +1406,7 @@ interface ChainEntry { policyId: number | null; name: string; name_key?: string;
 interface BoundRuleRow { caddyId: string; name: string; protocol: string; domain: string; listenPort: number; enableTls: boolean; chain: ChainEntry[]; showPerfTip: boolean }
 interface BlockPage { id: number; name: string; content?: string; name_key?: string }
 
-// ── 默认策略弹框（用户裁定 2026-11-20 第五轮）──
+// ── 默认策略弹框（约定 2026-11-20）──
 // name_key 是预置内容的语言无关稳定码（internal/models/default_presets.go 单源）：
 // 库内中文名只作身份判据/审计母本，界面按码查词条渲染。
 interface DefaultCatalogList { key: string; name: string; name_key?: string; desc: string; category: string; status: string }
@@ -1782,7 +1782,7 @@ const stage3ChipOn = (row: PolicySummary): boolean => {
 // 内容摘要列（按类型一行摘要）：stage0=信任条数+模式、stage1=模式+ACL+GeoIP、
 // stage2=CC 防护（挑战模式/方式 + CC 检测）、stage3=WAF 模式+自定义+CRS 组、mixed=混合（任务 2）
 
-// 关联规则链条目：一律按绑定链顺序显示「N.名称」（2026-11-12 用户裁定：
+// 关联规则链条目：一律按绑定链顺序显示「N.名称」（2026-11-12 约定：
 // 不再为阶段 0 使用特殊措辞；阶段语义由颜色区分，本策略加粗）。
 const chainEntryStageKey = (entry: ChainEntry): string => {
   const raw = entry.isSelf
@@ -1830,7 +1830,7 @@ const policySummaryLine = (row: PolicySummary): string => {
     return t('app.security.policies.summary.trustSummary', { n: count, mode: trustHitMode(row.policy_type, row.trust_detection) === 'detection' ? t('app.security.policies.stage0.modeDetection') : t('app.security.policies.stage0.modePass') })
   }
   if (type === 'stage2') {
-    // 阶段 2 · CC 防护（2026-11-12 用户裁定）：人机挑战与 CC 异常检测同属一条策略。
+    // 阶段 2 · CC 防护（2026-11-12 约定）：人机挑战与 CC 异常检测同属一条策略。
     const parts: string[] = []
     if (row.human_verify_mode && row.human_verify_mode !== 'off') {
       const modeLabel = row.human_verify_mode === 'force'
@@ -1872,7 +1872,7 @@ const policySummaryLine = (row: PolicySummary): string => {
   return t('app.security.policies.summary.mixedCombo')
 }
 
-// ── 绑定执行序编辑（用户裁定：策略顺序=执行序）：关联规则行内上移/下移只暂存
+// ── 绑定执行序编辑（约定：策略顺序=执行序）：关联规则行内上移/下移只暂存
 // 本策略在该规则绑定链中的新位置（完整有序 policy_id 列表），随向导「保存」
 // 按新序调 PUT /security/rules/:caddy_id/policies 整链提交——后端按提交序持久化
 // rank，读路径（渲染链/GET /security/bindings）返回 rank 序。执行序与拦截页
@@ -1904,7 +1904,7 @@ const bindingOrderPending = (caddyId: string): boolean => {
 }
 const orderEditedRules = computed<string[]>(() => boundRules.value.filter((caddyId) => bindingOrderPending(caddyId)))
 
-// 同阶段排序约束（用户裁定 2026-11-12）：策略顺序=执行序，但只允许在同阶段
+// 同阶段排序约束（约定 2026-11-12）：策略顺序=执行序，但只允许在同阶段
 // 内调整——跨阶段排序违反「阶段1 预检→阶段2 CC 防护→阶段3 内容防护(WAF)」
 // 原则。阶段 0（信任）恒置顶不参与交换；其余阶段各自成组。
 const chainStageGroupOf = (id: number): string => policyTypeById.value.get(id) ?? 'stage3'
@@ -1940,7 +1940,7 @@ const moveSelfInChain = (caddyId: string, direction: -1 | 1): void => {
   bindingOrderEdits.value = { ...bindingOrderEdits.value, [caddyId]: next }
 }
 
-// ── 混合策略一键更新迁移（用户裁定）：预演（子策略/重映射/上限风险）→ POST split → 汇总 ──
+// ── 混合策略一键更新迁移（约定）：预演（子策略/重映射/上限风险）→ POST split → 汇总 ──
 interface MigratePolicyResult {
   created: Array<{ id: number; name: string; policy_type: string }>
   remapped: number
@@ -2133,7 +2133,7 @@ const viewPolicySections = computed<ViewPolicySection[]>(() => {
         // 与列表摘要同口径——ip_acl_enabled 开启即展示模式（即使名单为空），
         // 内容门只用于阶段能力/类型推断
         { label: t('app.security.policies.acl.divider'), value: d.ip_acl_enabled === true || hasIPACLControl(d) ? formatAclModeDetail(ipLists.value, d) : t('app.security.policies.common.notEnabled') },
-        // 信任名单只归阶段 0 段（2026-09-21 用户裁定：独立阶段 0，阶段 1 不再重复展示）
+        // 信任名单只归阶段 0 段（2026-09-21 约定：独立阶段 0，阶段 1 不再重复展示）
         { label: t('app.security.policies.geo.geoBlockLabel'), value: (d.geoip_mode ?? 'off') !== 'off'
           ? t('app.security.policies.view.geoModeRegions', { mode: hasOwn(GEOIP_MODE_LABELS, geoipMode) ? GEOIP_MODE_LABELS[geoipMode] : geoipMode || t('app.security.policies.view.geoModeUnset'), n: geoCount })
           : (geoCount > 0 ? t('app.security.policies.summary.geoClosedKeep', { n: geoCount }) : t('app.security.policies.common.notEnabled')) },
@@ -2240,9 +2240,9 @@ const ipWhitelistRefs = ref<number[]>([])
 // 仅需条数的口径（列表页摘要/向导 hint）一律走 entry_count，不背条目。
 interface IPListRefOption { id: number; name: string; name_key?: string; category?: string; entry_count: number; system?: boolean; entries?: Array<{ value: string; remark: string }> }
 const ipLists = ref<IPListRefOption[]>([])
-// 引用选择器分组（2026-09-24 用户裁定）：内置威胁名单恒置顶，与自定义列表
+// 引用选择器分组（2026-09-24 约定）：内置威胁名单恒置顶，与自定义列表
 // 分组展示（el-option-group 自带分隔线+组标题）。
-// 搜索引擎爬虫名单不是威胁（2026-12-19 用户裁定）：按后端播种的 category 从
+// 搜索引擎爬虫名单不是威胁（2026-12-19 约定）：按后端播种的 category 从
 // 「内置威胁名单」分组里分出来自成一组；它仍是系统名单，只在内置名单可引用的
 // 黑名单模式出现。
 const isCrawlerList = (row: IPListRefOption): boolean => row.category === CRAWLER_LIST_CATEGORY
@@ -2461,7 +2461,7 @@ const EDITOR_SUBTITLES: Record<SecurityPolicyType, string> = {
   mixed: t('app.security.policies.editor.subMixed'),
 }
 
-// 单职化（2026-11-12 用户裁定，四阶段）：一条策略只含一个阶段——
+// 单职化（2026-11-12 约定，四阶段）：一条策略只含一个阶段——
 // stage2=CC 防护（人机挑战是它的动作）、stage3=内容防护（WAF），互斥不共存；
 // mixed 兼容组例外。旧编号 stage4 已在读入侧归一，不再参与谓词。
 const typeAllowsStage = (stage: 0 | 1 | 2 | 3): boolean =>
@@ -2479,7 +2479,7 @@ const visibleSteps = computed<readonly WizardStep[]>(() => {
   if (typeAllowsStage(1)) steps.push(WIZARD_STEP.IP_ACL)
   if (typeAllowsStage(2)) steps.push(WIZARD_STEP.CC)
   if (typeAllowsStage(3)) steps.push(WIZARD_STEP.WAF_RULES)
-  // 阶段 0（直通/记录不拦截）无拦截页步骤；阶段 2 可配挑战页（2026-09-25 用户裁定）
+  // 阶段 0（直通/记录不拦截）无拦截页步骤；阶段 2 可配挑战页（2026-09-25 约定）
   if (editorPolicyType.value !== 'stage0') steps.push(WIZARD_STEP.BLOCK_PAGE)
   steps.push(WIZARD_STEP.BINDINGS, WIZARD_STEP.PREVIEW)
   return steps
@@ -2497,7 +2497,7 @@ watch(visibleSteps, (steps) => {
 
 const rulePickerVisible = ref(false)
 const pickerSearch = ref('')
-// 协议筛选（默认 HTTP）：全部/HTTP/TCP 三档。默认档不是「全部」是有意裁定——
+// 协议筛选（默认 HTTP）：全部/HTTP/TCP 三档。默认档不是「全部」是有意约定——
 // TCP（L4 阶段 0/1）放开前选择器只见 HTTP，放开后混排，默认 HTTP 保持既有视野。
 const pickerProtoFilter = ref<'all' | 'http' | 'tcp'>('http')
 const pickerSelected = ref<string[]>([])
@@ -2590,7 +2590,7 @@ const fetchData = async (): Promise<boolean> => {
       auxLoadFailures.value = []
       return false
     }
-    // 阶段序严格排序（2026-11-12 用户裁定，四阶段）：stage0→stage3，mixed 垫底。
+    // 阶段序严格排序（2026-11-12 约定，四阶段）：stage0→stage3，mixed 垫底。
     // 同阶段按名称 localeCompare 稳定；policyTypeOf 已归一旧编号，无 stage4 档。
     policies.value = (polRes.value.data || []).slice().sort((a, b) => {
       const order = { stage0: 0, stage1: 1, stage2: 2, stage3: 3, response_headers: 4, mixed: 5 }
@@ -2740,7 +2740,7 @@ const crsGroupOptions = computed(() => {
     const info = parseCrsFilename(rule.filename)
     const code = info?.code
     // 系统基础组（01/49/59）不提供选择——后端强制加载；99 通用误报豁免非检测
-    // 组（全部规则时自动包含），同样不提供选项（v2.3.x 用户裁定）
+    // 组（全部规则时自动包含），同样不提供选项（v2.3.x 约定）
     if (!code || seen.has(code) || CRS_INFRA_GROUP_CODES.includes(code) || CRS_HIDDEN_GROUP_CODES.includes(code)) continue
     seen.set(code, `${crsOptionPhase(rule.filename)} · 9${code} · ${crsCategoryLabel(rule.category)}`)
   }
@@ -2976,7 +2976,7 @@ const crsFieldsOff = computed(() => form.value.mode === 'off' || form.value.mode
 const exclusionFieldsOff = computed(() => form.value.mode === 'off')
 
 
-// 内置威胁名单仅可用于黑名单模式（2026-09-24 用户裁定，与后端
+// 内置威胁名单仅可用于黑名单模式（2026-09-24 约定，与后端
 // validateBuiltinThreatListRefs 同口径）：模式切到白名单/免检测时，
 // 已选的内置名单引用自动剥离并提示（否则保存将被后端 400 拒绝）
 watch(() => form.value.ip_acl_mode, (mode) => {
@@ -3011,7 +3011,7 @@ const aclListTip = computed(() => (hasOwn(ACL_MODE_TIPS, form.value.ip_acl_mode)
   ? ACL_MODE_TIPS[form.value.ip_acl_mode]
   : ''))
 // 与后端口径一致：ACL 启用且列表非空，或黑名单非空（内联与引用列表合并计数）。
-// 2026-09-21：信任名单（ip_whitelist）不再计入——信任恒归独立阶段 0（用户裁定），
+// 2026-09-21：信任名单（ip_whitelist）不再计入——信任恒归独立阶段 0（约定），
 // 计入会把纯信任策略误判为跨阶段 mixed 并在阶段 1 投出空行。
 // 地域拦截启用口径与后端 PolicyHasGeoIP 一致：geoip_mode !== 'off' 且区域名单非空
 //（off 为关闭哨兵：区域保留不清单，重开即复用）
@@ -3051,7 +3051,7 @@ const jumpToStep = (step: WizardStep): void => {
 }
 
 const validateIpAclList = (): boolean => {
-  // 白名单空生效集不再在此阻断（用户裁定 warning-not-block）：保存流在
+  // 白名单空生效集不再在此阻断（约定 warning-not-block）：保存流在
   // handleSave 里以 ElMessageBox.confirm 显性确认「关联规则将拒绝所有请求」后
   // 照常保存；本函数只保留格式类校验（关闭开关后隐藏的条目不得点名）。
   // 校验只作用于生效字段（与渲染门同源）：关闭 IP 访问控制后内联名单按保留语义
@@ -3135,7 +3135,7 @@ const pickerFilteredRules = computed(() => {
   return candidates.filter(matched)
 })
 
-// 选择器不再分页（2026-11-26 用户裁定：底部分页器无效且多余）——候选全量渲染，
+// 选择器不再分页（2026-11-26 约定：底部分页器无效且多余）——候选全量渲染，
 // 容器内部滚动；搜索/协议筛选即时收敛清单。selected 与筛选无关，切档不丢已选。
 // 全选作用于当前筛选出且可选择的全部规则（已达绑定上限/CC 防护冲突的规则不可选）。
 
@@ -3485,7 +3485,7 @@ const bindingsSummaryLine = computed<string>(() => {
   return t('app.security.policies.bp.bindingsAttribution', { n: total, winner: winnerPart })
 })
 
-// 拦截页步骤的配置提醒（2026-11-30 用户裁定：归属汇总只在“关联规则”步骤呈现，本步骤不再
+// 拦截页步骤的配置提醒（2026-11-30 约定：归属汇总只在“关联规则”步骤呈现，本步骤不再
 // 重复）：①所选页面已失效（已删除/内容为空）→ 警示 + 兜底说明；②当前配置不会产生该阶段
 // 拦截 → 页面用不上（能力门行）。类型门先行：阶段 0 策略无拦截页概念，不出任何提示。
 const blockPageWarnings = computed<Array<{ text: string; tone: 'info' | 'warning' }>>(() => {
@@ -3523,7 +3523,7 @@ const boundRuleRows = computed<BoundRuleRow[]>(() => boundRules.value.map((caddy
   }
 }))
 
-// 步骤顶紧凑预警（用户裁定：三条灰横幅按预警语义收敛为两条条件行——
+// 步骤顶紧凑预警（约定：三条灰横幅按预警语义收敛为两条条件行——
 // TCP 断连注记仅在绑定 TCP 规则时出现）。
 const boundRuleWarnPerf = computed(() => editorPolicyType.value !== 'response_headers' && boundRuleRows.value.some((r) => r.showPerfTip))
 const hasTcpBoundRule = computed(() => boundRuleRows.value.some((r) => r.protocol === 'tcp'))
@@ -4170,7 +4170,7 @@ const handleSave = async () => {
     currentStep.value = WIZARD_STEP.IP_ACL
     return
   }
-  // 白名单空生效集：warning-not-block（用户裁定）。不再阻断保存，改为显性确认
+  // 白名单空生效集：warning-not-block（约定）。不再阻断保存，改为显性确认
   // 后照常保存（与 ipListSaveGuard 先例同形态）；运行时 fail-closed 恒拒语义
   // 不变，确认文案与渲染事实一致。
   if (typeAllowsStage(1) && form.value.ip_acl_enabled && form.value.ip_acl_mode === 'allow' && aclSaveCount.value === 0) {
@@ -4351,7 +4351,7 @@ const handleSave = async () => {
         : t('app.security.policies.msg.bindPartialFail'))
       return
     }
-    // 绑定执行序应用（用户裁定：策略顺序=执行序）：随批量端点 orders 字段单事务
+    // 绑定执行序应用（约定：策略顺序=执行序）：随批量端点 orders 字段单事务
     // 应用——N 条规则一次渲染+一次 reload（逐规则整链 PUT 是 N×渲染+reload 的
     // 保存耗时回归，v2.2.0 批量绑定同因修过一次）。单规则校验失败进 skipped
     // 不整体拒绝：坏规则保持「顺序待保存」待下次保存重试，好规则即时清标记；
@@ -4465,7 +4465,7 @@ function handleDelete(row: PolicySummary) {
 // {enabled}（权限门、重启用悬空引用门、操作审计与 Caddy 生效链路都是同一条路径）。
 // 开关 v-model 先行翻转：进入函数时 row.enabled 已是目标状态。
 const policyTogglingId = ref<number | null>(null)
-// 启停确认的受影响规则清单（2026-11-26 用户裁定）：/security/bindings 已按规则给出
+// 启停确认的受影响规则清单（2026-11-26 约定）：/security/bindings 已按规则给出
 // 绑定链，筛出包含本策略的规则；规则 display name 由 allRules 对照，缺失回落 caddy_id。
 const affectedRuleNamesFor = (policyId: number): string[] => {
   const nameByCaddyId = new Map(allRules.value.map((r) => [String(r.caddy_id), r.name]))
@@ -4609,7 +4609,7 @@ onMounted(async () => {
 
 .mode-radio-group :deep(.el-radio__label) { white-space: nowrap; }
 .mode-radio-group { flex-wrap: wrap; row-gap: 4px; }
-/* 列表：策略搜索与类型 tab 同排（§27.32，2026-11-26 用户裁定）——检索框贴 tab 行
+/* 列表：策略搜索与类型 tab 同排（§27.32，2026-11-26 约定）——检索框贴 tab 行
  * 右侧，不再独占工具行；tab 折行时检索框仍右吸附。 */
 .policy-tabs-row { display: flex; align-items: flex-start; gap: 16px; }
 .policy-tabs-row .policy-type-tabs { flex: 1 1 auto; min-width: 0; }
@@ -4619,13 +4619,13 @@ onMounted(async () => {
   .policy-tabs-row { flex-wrap: wrap; }
   .policy-tabs-row .policy-search { flex: 1 1 auto; width: 100%; }
 }
-/* CC 步骤（§27.32，2026-11-26 第四轮用户裁定）：
+/* CC 步骤（§27.32，2026-11-26 约定）：
  * - 防护模式 / 触发后动作 = 带彩条分区标题（DialogSectionHeader），单选组左缘与标题
  *   同缘（弹框表单 label 上置后没有 144px 左标签列，控件不右移）；
- * - 分区之间不画分隔线（2026-12-20 用户裁定）：分区标题的上间距走全局节奏；
+ * - 分区之间不画分隔线（2026-12-20 约定）：分区标题的上间距走全局节奏；
  *   说明一律落在它解释的控件下方（§27.36），标题后不再挂说明块。 */
 /* CC 步骤的单选组（防护模式 / 触发后动作 / 验证方式）：与 WAF 检测模式同形的普通单选
-   （2026-12-19 用户裁定，取代「分段按钮均分铺满」与随后的「每段 160」），按内容宽左对齐。 */
+   （2026-12-19 约定，取代「分段按钮均分铺满」与随后的「每段 160」），按内容宽左对齐。 */
 .cc-choice-group { flex-wrap: wrap; row-gap: 4px; }
 .cc-choice-group :deep(.el-radio__label) { white-space: nowrap; }
 .wizard-steps { margin-bottom: var(--form-section-gap); }
@@ -4688,7 +4688,7 @@ onMounted(async () => {
 .rule-picker-arrow { color: var(--text-muted); font-size: var(--fs-note); }
 
 .bound-rule-list { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
-/* TCP 断连说明（§27.32，2026-11-26 用户裁定）：左缘与下方行的协议徽标同缘
+/* TCP 断连说明（§27.32，2026-11-26 约定）：左缘与下方行的协议徽标同缘
    （卡片边框 1 + 内边距 12 = 13px），12px warning；**允许折行**——nowrap 会让英文长句
    溢出容器、与相邻文本视觉重叠（zh 960 宽看不出，en/窄屏实测重叠）。上下各 8，
    与卡片列表间距 4。 */
@@ -4723,7 +4723,7 @@ onMounted(async () => {
 .binding-order-chip.stage-3 { background: var(--cyan-bg); color: var(--cyan); border-color: var(--cyan-border); }
 .binding-order-chip.stage-mixed { background: var(--surface-hover); color: var(--text-regular); border-color: var(--border); }
 
-/* 描述与协议徽标同缩进（2026-11-26 用户裁定）：行首徽标 x = 条目左内边距 16，
+/* 描述与协议徽标同缩进（2026-11-26 约定）：行首徽标 x = 条目左内边距 16，
    下方绑定链与落点文字走同一条左缘（margin-left 0；旧 24px 比徽标右偏）。 */
 .rule-binding-preview { margin: 2px 0 4px 0; }
 .rule-binding-preview.is-empty { margin-top: 8px; }
@@ -4757,7 +4757,7 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  /* 缩进 16（2026-11-26 用户裁定）：徽标与下方描述共用本条目的同一左缘。 */
+  /* 缩进 16（2026-11-26 约定）：徽标与下方描述共用本条目的同一左缘。 */
   padding: 8px 16px;
   border-bottom: 1px solid var(--surface-hover);
 }

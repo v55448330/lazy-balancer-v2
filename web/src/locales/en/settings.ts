@@ -1,4 +1,4 @@
-// i18n batch F (settings family, 8 files): app.settings.*; en per .omp/local/i18n-style-guide.md.
+// i18n batch F (settings family, 8 files): app.settings.*; en per the i18n style guide.
 export default {
   "app": {
     "settings": {

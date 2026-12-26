@@ -1,6 +1,6 @@
 package handlers
 
-// 自定义路由「直接返回/301 跳转」（2026-10-10 用户裁定）保存侧校验：
+// 自定义路由「直接返回/301 跳转」（2026-10-10 约定）保存侧校验：
 // response_mode ∈ {''转发, static 静态响应, redirect 301 跳转}；
 // static=常用状态码白名单 + 响应体 ≤64 字符 + 格式 {plain/json/html}，禁 redirect_to/上游；
 // redirect=目标必填（/ 开头相对路径或 http(s) 绝对 URL，拒 CRLF），禁 body/上游。

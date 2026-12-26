@@ -392,7 +392,7 @@ func parseGitHubTagFromLocation(location string) (string, error) {
 }
 
 // gitHubAPIToken 读取可选 GITHUB_TOKEN（global_config.github_token，
-// 2026-09-25 用户裁定）：未认证 GitHub API 限流 60/h/IP（共享出口 IP 常被打满
+// 2026-09-25 约定）：未认证 GitHub API 限流 60/h/IP（共享出口 IP 常被打满
 // 致自动更新连日 403），令牌提升至 5000/h。仅用于
 // api.github.com 直连——绝不随请求发往第三方加速代理（防泄漏）。
 func gitHubAPIToken() string {

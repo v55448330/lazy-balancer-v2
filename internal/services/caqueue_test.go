@@ -2337,7 +2337,7 @@ func TestCAQueue_loadCAProvider_deleted_explicit_id_still_falls_back(t *testing.
 	_, staleQueue := manager.queues[9999]
 	manager.mu.Unlock()
 
-	// Then：回退到首个启用提供商并持久化该 ID（用户裁定方案 A）
+	// Then：回退到首个启用提供商并持久化该 ID（约定方案 A）
 	if enqueueErr != nil {
 		t.Fatalf("enqueue err=%v, want nil（已删除 ID 保留历史回退）", enqueueErr)
 	}

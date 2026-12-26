@@ -18,8 +18,8 @@ const LAND_BASE_RGB: Rgb = [44, 66, 96]
  *  语义不变），整形只发生在查色路径。 */
 const HEAT_GAMMA = 1.5
 
-/** Oklab 控制点（感知均匀设计，v2.4.x 用户裁定）：低段蓝→青蓝压缩（少量
- *  攻击≈底色语义），中段经 暖灰→琥珀→橙 过渡到红（用户裁定：中间色用橙
+/** Oklab 控制点（感知均匀设计，v2.4.x 约定）：低段蓝→青蓝压缩（少量
+ *  攻击≈底色语义），中段经 暖灰→琥珀→橙 过渡到红（约定：中间色用橙
  *  不用紫——紫与前后红/蓝亮度相近、区分度弱，橙的热力语义更直觉），
  *  高段 橙红→亮红 逐级拉开。插值在 Oklab 空间折线进行（不穿 RGB 暗浊带），
  *  出界色度按比例收缩回 sRGB 色域。 */
@@ -98,7 +98,7 @@ function heatRgb(t: number): Rgb {
   )
 }
 
-// 地图/地球未命中国家点阵同色、同不透明度（用户裁定：沿用地图原透明度）。
+// 地图/地球未命中国家点阵同色、同不透明度（约定：沿用地图原透明度）。
 export const DOT_LAND = `rgb(${LAND_BASE_RGB[0]},${LAND_BASE_RGB[1]},${LAND_BASE_RGB[2]})`
 
 /** pointy-top 六边形单位顶点（地图点阵复用；避免逐点三角函数计算）。 */
@@ -187,7 +187,7 @@ function heatLegendTickLabel(value: number): string {
   return `${Number.isInteger(k) ? k : k.toFixed(1)}k`
 }
 
-/** 热力颜色过渡动画器（v2.4.x 用户裁定「按建议处理」可选加项）：数据轮询
+/** 热力颜色过渡动画器（v2.4.x 约定「按建议处理」可选加项）：数据轮询
  *  刷新时国家颜色向目标色指数平滑收敛（τ=100ms，约 0.4~0.5s 视觉收敛），消除
  *  max 变化引发的全屏跳色。首帧吸附目标色（无渐入残影）；收敛后 advance
  *  恒 false（引擎停止重绘，热路径零开销）。两引擎各持一个实例，键=国家名。 */
@@ -487,7 +487,7 @@ export function arcOriginForLocation(ipLocation: string): Centroid {
 }
 
 /** 中国领土口径：世界边界数据中 Taiwan 为独立条目，但威胁大屏按中国的一部分
- *  展示/高亮/下钻（用户裁定 2026-10-18）。所有国家名消费点在查表前归一到
+ *  展示/高亮/下钻（约定 2026-10-18）。所有国家名消费点在查表前归一到
  *  中国，计数在写入时合并。 */
 export function normalizeCountryName(name: string): string {
   return name === 'Taiwan' || name === '台湾' ? '中国' : name

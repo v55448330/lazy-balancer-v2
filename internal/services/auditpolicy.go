@@ -32,7 +32,7 @@ var auditRoutePolicies = map[string]AuditPolicy{
 	// v2.1.8 MFA：公开 verify 与登录同语义（挑战令牌即凭据，handler 已细分记录
 	// 认证拒绝/登录成功）；自助端点 handler 显式记录启用/禁用（用户认证对象）；
 	// recovery-codes 重生成成功由 handler 显式记录「生成/恢复码」（2026-09-05
-	// 审计裁定——纯会话门下旧码全作废+明文下发登录可用凭证，须留痕）；setup
+	// 约定——纯会话门下旧码全作废+明文下发登录可用凭证，须留痕）；setup
 	// 已升 Explicit（重绑时 handler 记录「重新绑定/用户认证」的 pending 密钥
 	// 轮换，首绑不记——由 activate 记「启用」）；verify-step 为内部动作，显式
 	// 登记 Skip 以固定契约；admin reset handler 记录「重置/用户认证」。读端点
@@ -182,7 +182,7 @@ var auditRoutePolicies = map[string]AuditPolicy{
 	// config-watchdog/maintenance-retention/expiry-check 等，全量分流清单见
 	// audit_policy_test.go 的族对表钉测）。
 	// handler 按 TaskTriggerSelfRecordsAudit 分流：非自记族显式补记「触发」，
-	// 自记族跳过（保 任务体单记裁定，operator 经 RunContext 归人）。
+	// 自记族跳过（保 任务体单记约定，operator 经 RunContext 归人）。
 	"POST /api/v1/system/tasks/:id/trigger": AuditPolicyExplicit,
 	"POST /api/v1/system/tasks/:id/toggle":  AuditPolicyExplicit,
 	"POST /api/v1/system/tasks/:id/cancel":  AuditPolicyExplicit,
@@ -233,7 +233,7 @@ var auditRoutePolicies = map[string]AuditPolicy{
 	"POST /api/v1/security/policies/:id/split":            AuditPolicyExplicit,
 	"PUT /api/v1/security/crs/auto-update":                AuditPolicyExplicit,
 	"PUT /api/v1/security/crs/schedule":                   AuditPolicyExplicit,
-	// 三库手动更新端点：审计由任务体 defer 单记（2026-09-29 用户裁定 +
+	// 三库手动更新端点：审计由任务体 defer 单记（2026-09-29 约定 +
 	// 收敛——handler 补记已撤，operator 经 RunContext 归人）——中间件不记。
 	"POST /api/v1/security/crs/update":             AuditPolicySkip,
 	"PUT /api/v1/security/ip2region/auto-update":   AuditPolicyExplicit,
@@ -276,7 +276,7 @@ var readOnlyWriteRoutes = map[string]struct{}{
 	// 云备份还原预览：只做解密与校验、不落库（与导入校验同口径，明确不留痕）。
 	"POST /api/v1/settings/cloud-backup/restore/preview": {},
 	"POST /api/v1/config/preview":                        {},
-	// 2026-09-10 裁定(全项目审计·权限模型执行缺口,同日用户终裁):仅移除
+	// 2026-09-10 约定(全项目审计·权限模型执行缺口,同日用户终裁):仅移除
 	// admin-tls/inspect——上传/解析管理面 TLS 证书属管理面编辑流,非管理员禁用。
 	// certificate-configs 两条 test 路由已移出
 	// 只读白名单——providers.Validate 会真实 Present+CleanUp DNS TXT 记录（非读
@@ -318,7 +318,7 @@ func ClassifyAuditRoute(method, path string) AuditPolicy {
 }
 
 // taskTriggerSelfAuditIDs 手动触发审计自记族
-//   - threat/crs/ip2region：manager run 的 defer 每轮单记（2026-09-29 用户裁定
+//   - threat/crs/ip2region：manager run 的 defer 每轮单记（2026-09-29 约定
 //     收敛），operator 经 RunContext 归人；
 //   - crawlerbot-update：源更新入口 defer 自记（crawler_update.go）；
 //   - auto-backup：备份执行器（handlers/autobackup.go）按结果记「备份/备份失败」；
@@ -342,7 +342,7 @@ var taskTriggerSelfAuditIDs = map[string]struct{}{
 }
 
 // TaskTriggerSelfRecordsAudit 报告任务族的任务体是否自记手动触发审计——
-// trigger handler 据此分流：自记族不复记（单记裁定），非自记族补记「触发」。
+// trigger handler 据此分流：自记族不复记（单记约定），非自记族补记「触发」。
 func TaskTriggerSelfRecordsAudit(id string) bool {
 	_, ok := taskTriggerSelfAuditIDs[id]
 	return ok

@@ -51,7 +51,7 @@ test('授权与云服务分框，保留激活、隐私共享、八项目录；�
   assert.doesNotMatch(src, /PRO_FEATURE_SCOPES|Object\.keys\(PRO_|licensed\.has/)
   assert.match(src, /feature\.key === 'cloud_mgmt'/)
   assert.match(src, /cloud_backup/)
-  // 2026-12-20 用户裁定（DS-MD-1）：聚合策略版本只是本机对已安装内容算出的指纹，没有可读含义，不再展示。
+  // 2026-12-20 约定（DS-MD-1）：聚合策略版本只是本机对已安装内容算出的指纹，没有可读含义，不再展示。
   assert.doesNotMatch(src, /managed_defense\?\.policy_version/)
   assert.match(src, /last_known_good_version/)
   assert.match(src, /error_code/)

@@ -10,7 +10,7 @@ import (
 	"github.com/mholt/caddy-l4/layer4"
 )
 
-// TCP 拦截提示（2026-11-06 用户裁定）：denied 分支在断连前写入提示文本
+// TCP 拦截提示（2026-11-06 约定）：denied 分支在断连前写入提示文本
 // （渲染侧单源生成，Provision 校验形状）；透传形态（allow_sample/trust_detect）
 // 不写。
 

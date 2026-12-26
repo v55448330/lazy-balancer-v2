@@ -651,7 +651,7 @@ func (s *CertIssuer) Issue(ctx context.Context, jobID int, ruleID, domains strin
 		if ctx.Err() != nil {
 			return fmt.Errorf("CA provider test canceled: %w", err)
 		}
-		// （复核修正）：审计报告称 from=creating_account 恒不命中，
+		// （复核修正）：此前判断 from=creating_account 恒不命中，
 		// 但上方 logger.Log("creating_account", …) 已先行迁移状态（from=全部
 		// 非 disabled），原 CAS 实际可命中——报告前提证伪。改用 failJob（from=
 		// 全部非终态）作为防御：若 logger.Log 的状态迁移因瞬时 DB 错误未落库，
@@ -848,7 +848,7 @@ func (s *CertIssuer) redeployDownloadedInLock(ctx context.Context, jobID int, ma
 	}
 	if s.caddyReloader != nil {
 		err := s.caddyReloader()
-		// 2026-09-07 裁定：fast-path 重载与主路径（536/:539）统一留痕。
+		// 2026-09-07 约定：fast-path 重载与主路径（536/:539）统一留痕。
 		s.auditFastPathReload(jobID, material, err)
 		if err != nil {
 			return s.deploymentFailedFrom(jobID, material, JobMessage("cert.jobReloadAfterRedeployFailed", err), fmt.Errorf("reload Caddy after certificate redeploy: %w", err), redeployFailureStatuses)
@@ -1177,7 +1177,7 @@ func restoreCertificateDeployment(snapshot CertFilesSnapshot, reloader func() er
 	}
 	if reloader != nil {
 		err := reloader()
-		// 2026-09-07 裁定：回滚重载同口径留痕（成功回滚=DB 态重渲染；失败=旧配置保留）。
+		// 2026-09-07 约定：回滚重载同口径留痕（成功回滚=DB 态重渲染；失败=旧配置保留）。
 		recordSystemReloadAudit("certificate_issued", err)
 		if err != nil {
 			return fmt.Errorf("reload Caddy after certificate rollback: %w", err)

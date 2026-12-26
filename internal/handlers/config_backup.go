@@ -546,7 +546,7 @@ var backupTableNullDefaults = map[string]map[string]any{
 		// 逐上游回源域名（db.go upstreams DDL）：NOT NULL DEFAULT ''。
 		"origin_domain": "",
 	},
-	// 绑定顺序列（2026-11 用户裁定）：手造/旧版本备份缺键被 restoreRowStatement
+	// 绑定顺序列（2026-11 约定）：手造/旧版本备份缺键被 restoreRowStatement
 	// 按现存列过滤（rank 落 DDL 默认 0=旧语义）；显式 NULL 归一 0。
 	"security_policy_bindings": {"rank": int64(0)},
 	"users": {
@@ -1230,7 +1230,7 @@ func sanitizeNodeRowsForRestore(rows []map[string]any) {
 		if hash, _ := row["cluster_token_hash"].(string); hash != "" {
 			row["cluster_token_delivered"] = 1
 		} else {
-			// （裁定）：无令牌哈希的节点无法通过集群认证，恢复
+			// （约定）：无令牌哈希的节点无法通过集群认证，恢复
 			// 「approved 死行」只会得到一个永不在线的假节点——一律恢复为
 			// pending（重新注册语义）；同时显式清除陈旧 delivered 标记
 			// （原实现只置 1 从不清 0，手造备份可造出「已下发但无令牌」）。
@@ -1389,7 +1389,7 @@ func restoreRowStatement(table string, row map[string]any, valid map[string]bool
 // tcpRuleDeadFieldsResetSQL：TCP 行 HTTP 专属死值清零（HTTP 头/健康检查/
 // 压缩/请求体/NTLM/force_http1 + TLS 来源、跳转与材料 + 代理超时族七列 +
 // 自定义路由 + dynamic_dns + strategy(cookie/空串) + dns_family(ipv4)
-// + log_enabled，共 28 列 SET；规则级阶段页四列已停用（2026-11 裁定）不入列）
+// + log_enabled，共 28 列 SET；规则级阶段页四列已停用（2026-11 约定）不入列）
 // ——字面量单源已下沉 db 包（启动迁移与导入归一共用同一常量，消灭跨包
 // 双份逐字镜像的漂移面）；本别名仅保留 handlers 包内既有引用点与派生
 // （下方单规则变体）。列数与 db.TCPRuleDeadFieldsResetSQL 注释同源。
@@ -1622,7 +1622,7 @@ func validateBackupRuleReferences(tables map[string][]map[string]any) error {
 	upstreamsByRule := make(map[string][]models.Upstream)
 	for index, row := range tables["upstreams"] {
 		ruleID := backupString(row["rule_id"])
-		// （裁定）：显式 weight<1 响亮拒绝，不再沿用「0→1 静默归一」
+		// （约定）：显式 weight<1 响亮拒绝，不再沿用「0→1 静默归一」
 		// 兼容语义（与保存侧 validateRuleUpstreams 的门同口径——该门
 		// 对模型 0 值一律拒绝，故缺键/NULL 必须先归位）。缺键/NULL 按 schema
 		// DEFAULT 1 归位（backupTableNullDefaults 同值——旧库/手造备份的 NULL
@@ -2811,7 +2811,7 @@ func validateV2BackupRules(tables map[string][]map[string]any, portGates ...func
 	for _, row := range rows {
 		backupRuleIDs = append(backupRuleIDs, backupString(row["caddy_id"]))
 	}
-	// 阶段拦截页引用校验已随功能停用删除（2026-11 用户裁定：写侧停写、
+	// 阶段拦截页引用校验已随功能停用删除（2026-11 约定：写侧停写、
 	// 渲染链零消费）：旧备份包的悬空页引用/畸形状态码不再构成导入拒绝理由。
 	for index, rule := range rows {
 		if err := validateRuleTextLengths(backupString(rule["name"]), backupString(rule["description"])); err != nil {
@@ -2825,7 +2825,7 @@ func validateV2BackupRules(tables map[string][]map[string]any, portGates ...func
 		if err := validatePort(protocol, listenPort); err != nil {
 			return fmt.Errorf("规则 #%d：%w", index+1, err)
 		}
-		// （用户裁决：系统不支持通配符域名）：创建/更新（rules.go CanonicalDomains）、
+		// （约定：系统不支持通配符域名）：创建/更新（rules.go CanonicalDomains）、
 		// 启用/复制（:2136/:2327 同门）、v1 导入（isValidDomain 拒绝 '*'）均拒绝通配与非法
 		// 形态，v2 导入是最后一个能把它带入运行库的门（此前仅 acme_dns 行有
 		// ValidateACMEDomainsForIssuance 门，manual/无 TLS 行的域名原样落库）。与保存侧 :609/:613
@@ -2880,7 +2880,7 @@ func validateV2BackupRules(tables map[string][]map[string]any, portGates ...func
 		if backupBooleanEnabled(rule["ntlm_compatible"]) && len(ntlmComboUpstreamsByRule[ruleID]) > 0 {
 			return fmt.Errorf("规则 #%d：NTLM 兼容不支持与“HTTPS 上游 + origin_domain”组合（上游 %s）：该组合下连接走 TLS 直连通道，将旁路 NTLM 接管并泄漏连接", index+1, strings.Join(ntlmComboUpstreamsByRule[ruleID], ", "))
 		}
-		// 阶段拦截页四列（block_page_stage*）已停用（2026-11 用户裁定）：
+		// 阶段拦截页四列（block_page_stage*）已停用（2026-11 约定）：
 		// 渲染链零消费、写侧停写——旧备份包指向已删页/畸形状态码一律放行
 		// （落库为死值，仅随下次导出/快照搬运），不构成导入拒绝理由。
 		enabledHosts := enabledHostsByRule[ruleID]
@@ -3645,7 +3645,7 @@ func validateV2BackupSecurityPoliciesWithQuerier(ctx context.Context, tables map
 		if utf8.RuneCountInString(backupString(policy["description"])) > securityDescriptionMaxRunes {
 			return fmt.Errorf("安全策略 #%d（%s）：策略描述不能超过 %d 字符", index+1, name, securityDescriptionMaxRunes)
 		}
-		// 只校验「字符串形态且可解析为整数数组」的引用（既有形状宽容裁定：
+		// 只校验「字符串形态且可解析为整数数组」的引用（既有形状宽容约定：
 		// 内嵌对象/顶层字符串数组保持原样存储）。
 		if rawCR, exists := policy["custom_rules"]; exists && rawCR != nil {
 			if crText, ok := rawCR.(string); ok && strings.TrimSpace(crText) != "" {
@@ -3973,7 +3973,7 @@ func validateV2BackupSecurityPoliciesWithQuerier(ctx context.Context, tables map
 		if message := validateBuiltinIPListRefs(builtinIPLists, aclRefIDs, wlRefIDs, excludedRefIDs, ipACLMode); message != "" {
 			return fmt.Errorf("安全策略 #%d（%s）：%s", index+1, name, message)
 		}
-		// 空白名单导入已放开（2026-11 用户裁定）：allow 模式空生效集允许导入
+		// 空白名单导入已放开（2026-11 约定）：allow 模式空生效集允许导入
 		// ——渲染层空 allow 集恒拒（fail-closed，语义不变）；写入门（策略保存/
 		// 导入）取消后由前端确认弹窗承担「关联规则将拒绝所有请求」的警示。
 	}
@@ -5386,7 +5386,7 @@ func ip2regionTagFromBackup(tables map[string][]map[string]any) string {
 
 // backupContainsUsername 报告备份 users 表是否包含指定账户。自锁门使用
 // 导入全量替换 users/api_keys 且递增 password_version 吊销现有 JWT，备份缺少
-// 操作者自身账户时导入后需用备份内账户重新登录——2026-09-18 裁定降级为
+// 操作者自身账户时导入后需用备份内账户重新登录——2026-09-18 约定降级为
 // warning+照常导入(见下方 operatorReplaced)。
 func backupContainsUsername(users []map[string]any, username string) bool {
 	for _, row := range users {
@@ -5599,7 +5599,7 @@ func skipEmptyBlockPages(tables map[string][]map[string]any) importWarnings {
 	if len(skipped) > 0 {
 		// 策略 block_page_id 是活引用（拦截页逐策略归因消费），被跳过页面的
 		// 引用必须清空（悬挂 JOIN 无页 = 跟随兜底）。规则级阶段页四列已停用
-		// （2026-11 用户裁定），不再清理（死值无害）。
+		// （2026-11 约定），不再清理（死值无害）。
 		for _, policy := range tables["security_policies"] {
 			if _, hit := skipped[backupInt(policy["block_page_id"])]; hit {
 				policy["block_page_id"] = 0
@@ -5610,7 +5610,7 @@ func skipEmptyBlockPages(tables map[string][]map[string]any) importWarnings {
 }
 
 // normalizeBlockPageContentTypes 把导入备份中 security_block_pages.content_type
-// 的白名单外值归一为默认 text/html; charset=utf-8（用户裁定，
+// 的白名单外值归一为默认 text/html; charset=utf-8（约定，
 // 与 mode 枚举门同口径的导入侧值域收敛）——CRUD 写侧有
 // models.ValidBlockPageContentType 把守，备份导入是带外通道：手造备份可将
 // 含 CRLF 的任意字符串落库为 content_type 渲染进响应头。渲染侧
@@ -5623,7 +5623,7 @@ func normalizeBlockPageContentTypes(tables map[string][]map[string]any) {
 	for _, row := range rows {
 		// 非字符串值静默归一默认（有意从宽，与 skipEmptyBlockPages 软跳过同
 		// 哲学：导入鲁棒性优先，值域收敛不落 400——与 mode 枚举门「非字符串
-		// 拒绝」口径不同属有意差异，裁定保留）。
+		// 拒绝」口径不同属有意差异，约定保留）。
 		contentType, _ := row["content_type"].(string)
 		if !models.ValidBlockPageContentType(contentType) {
 			row["content_type"] = models.DefaultBlockPageContentType
@@ -6247,7 +6247,7 @@ func (h *Handlers) buildLbbakExport(ctx context.Context, sel []string) (payload 
 	}
 	sum := sha256.Sum256(checksumPayload)
 	backup.Meta.Checksum = hex.EncodeToString(sum[:])
-	// v2.3.0(用户裁定 2026-09-18):导出恒为 lbbak tar.gz 包——勾选「规则库
+	// v2.3.0(约定 2026-09-18):导出恒为 lbbak tar.gz 包——勾选「规则库
 	// 数据库」时附 CRS/IP2Region 文件本体,未勾选时仅 config.json;纯 JSON 仅作
 	// 旧备份导入兼容,不再产出。
 	backupJSON, err := json.Marshal(backup)
@@ -6691,7 +6691,7 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 	configClampNotes := chain.ConfigClampNotes
 	ctx := c.Request.Context()
 	importUsername := c.GetString("username")
-	// 2026-09-18 用户裁定:「备份不含操作者账户」不再硬阻断——①分类导入可
+	// 2026-09-18 约定:「备份不含操作者账户」不再硬阻断——①分类导入可
 	// 能未选系统数据(操作者仍在);②即使勾了系统数据导致操作者被替换,也尊
 	// 重用户选择。降级为响应 warning+审计警告,导入照常(操作者 JWT 由下方
 	// password_version 递增吊销,需用备份内账户重新登录)。
@@ -6856,7 +6856,7 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 		err = failImportLockedStage(c, session, action, "导入锁内实时依赖复核失败", err, "backup.importLockedStageLiveDataChangedRolledBack")
 		return
 	}
-	// 「规则→阶段拦截页」锁内复核已随功能停用删除（2026-11 用户裁定）。
+	// 「规则→阶段拦截页」锁内复核已随功能停用删除（2026-11 约定）。
 	_, ipListsCarried := backup.Tables["security_ip_lists"]
 	_, customRulesCarried := backup.Tables["security_custom_rules"]
 	if len(backup.Tables["security_policies"]) > 0 && (!ipListsCarried || !customRulesCarried) {
@@ -7003,7 +7003,7 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 	if localUserNames != nil {
 		attributionMismatches = collectImportAttributionMismatches(ctx, tx, backup.Tables, localUserNames)
 	}
-	// 规则三面同构（2026-10-11 用户裁定；收敛）：导入的规则行
+	// 规则三面同构（2026-10-11 约定；收敛）：导入的规则行
 	// 在事务内做 TCP 死值清零（七字段+TLS 三字段）+ lb_rules/path_rules 时间戳
 	// 平面格式归一——与 normalizeRuleForTransport 传输归一/启动迁移同一清单
 	// （不归一则导入后主端 DB 重新回到三态并存）。此前是平行手写 SQL 归一块
@@ -7178,7 +7178,7 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 		}
 	}
 	// 归属重映射仅在操作者存在时执行——操作者行缺失时写 NULL 会抹掉
-	// 全部规则归属（操作者非空但缺席备份的场景已降级为 warning 警告（2026-09-18 裁定）；
+	// 全部规则归属（操作者非空但缺席备份的场景已降级为 warning 警告（2026-09-18 约定）；
 	// 此分支兜底无操作者上下文的路径）。
 	if importUserID.Valid && rulesReplaced {
 		if _, err := tx.ExecContext(ctx, "UPDATE lb_rules SET updated_by=?", importUserID); err != nil {
@@ -7210,7 +7210,7 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 	}
 	oidcConverged := false
 	if backup.Config != nil {
-		// G（2026-09-20 用户裁定「配置收敛」）：备份含全局配置区但不含
+		// G（2026-09-20 约定「配置收敛」）：备份含全局配置区但不含
 		// oidc_config 键（旧版本/未配置 OIDC 时导出）→ OIDC 配置随备份收敛
 		// 清空——PATCH 语义的 UPDATE 只写备份携带键，不收敛会留下「OIDC
 		// 启用（live 残留）+ 用户被备份 users 表替换清空」的不一致死态。
@@ -7266,7 +7266,7 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 			// SetManagedDefenseAutoUpdate 的 ErrCloudServicesDisabled 判据）：持有
 			// 云端凭据的在线节点在云服务关闭期间，备份里的开启值不落库——否则云
 			// 服务重新开启前自动更新绕过保存路径门自行开始，违背「云服务关闭后
-			// 各项不自动恢复、逐项重开」裁定。无凭据节点（社区版/离线授权）没有
+			// 各项不自动恢复、逐项重开」约定。无凭据节点（社区版/离线授权）没有
 			// 开关概念，开关可写（执行面出站门保证零出站）。两条偏好共用一条
 			// 结构化警告，不逐列重复。
 			if (column == "lazysoft_rule_packs_auto_update" || column == "lazysoft_ip_feed_auto_update") && value == int64(1) && !services.CloudServicesUsable() {
@@ -7293,7 +7293,7 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 	counts := importCountsDetail(backup.Tables)
 	// lbbak:文件落盘必须在 session.commit 之前——commit 内的 Caddy 应用
 	// (ApplyConfigFromTxCertAwareForce)要读到新 CRS 文件;xdb 落盘后立即
-	// 热换内存缓存(完整更新流程,2026-09-18 用户裁定)。
+	// 热换内存缓存(完整更新流程,2026-09-18 约定)。
 	wafApply := lbbakWafApplyResult{}
 	respondAfterWafFailure := func(status int, key string, args ...any) {
 		failureWarnings := append([]string{}, skipWarnings.render()...)
@@ -7477,8 +7477,8 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 	// 零新流量 ≤1 tick 重封（与「删除即解封」同型撤销，两接线点不覆盖导入
 	// 面）。门控=备份实际携带该表（迟到表「缺席=保留本地」形态本地名单未动，
 	// 计数桶保留）；此时点在 session.commit 之后且仍持 caddyOpMu（beginConfigImport
-	// 取锁），与 handlers 解封清桶（同锁临界区）全序、无回滚副作用。Ruling
-	// （2026-10-15 主审裁定）：选 ResetAutobanCounters 整体清桶而非按名单差集
+	// 取锁），与 handlers 解封清桶（同锁临界区）全序、无回滚副作用。约定
+	// （2026-10-15 约定）：选 ResetAutobanCounters 整体清桶而非按名单差集
 	// ForgetIPs——导入是全量替换语义：导入后名单世界=备份行集合（预置名单可
 	// 缺席/换 id/换条目），旧计数桶的全部前提失效；差集需跨事务快照旧条目+解析
 	// 备份 entries+按值比对，且覆盖不了「预置名单随备份整体消失」形态，复杂而不
@@ -8082,7 +8082,7 @@ func importRestoredCounts(tables map[string][]map[string]any) []importRestoredCo
 // 界面唯一数据源是结构化字段：restored（统计徽章）、notices（重要提示）、
 // rule_warnings（规则级警告，按词条键分桶）、reauth_required（会话已吊销→
 // 按钮「重新登录」）。summary 与 warnings 是中文母本平铺，只留作日志/审计/
-// 兼容口径——界面不得再解析这两处的正文（2026-11-25 裁定：后端只下发稳定键
+// 兼容口径——界面不得再解析这两处的正文（2026-11-25 约定：后端只下发稳定键
 // 与结构化参数，文案由前端按界面语言渲染）。
 func importResultPayload(counts string, tables map[string][]map[string]any, notices importWarnings, conflicts []disabledRuleConflict, reauthRequired bool) gin.H {
 	payload := importResultNoticeFields(importRestoredCounts(tables), notices, conflicts, reauthRequired)

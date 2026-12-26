@@ -25,7 +25,7 @@ export const referencedOptionLabel = (o: ReferencedOptionSource & { readonly nam
   o.enabled ? o.name : t('common.app.views.misc.disabledOptionSuffix', { name: o.name })
 
 /** CA 提供商代码 → 品牌显示名。品牌名是专有名词，不随界面语言变化；
- * 表格 / 弹框里不再直出全小写代码（2026-11-30 用户裁定）。未知代码原样显示。 */
+ * 表格 / 弹框里不再直出全小写代码（2026-11-30 约定）。未知代码原样显示。 */
 const CA_PROVIDER_BRANDS: Record<string, string> = {
   letsencrypt: "Let's Encrypt",
   zerossl: "ZeroSSL",

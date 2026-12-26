@@ -218,7 +218,7 @@ func ruleNameMap() map[string]string {
 
 // joinRequestMetadata 请求明细叠加归属地（逐行 enrichIPLocation，进程内缓存
 // 吸收重复 IP）+ 规则名映射（X-LB-Rule-ID → lb_rules.name；2026-11-12 用户
-// 裁定：去 WAF 列，增反代数据）。
+// 约定：去 WAF 列，增反代数据）。
 func joinRequestMetadata(entries []requestEntry) {
 	names := ruleNameMap()
 	for i := range entries {

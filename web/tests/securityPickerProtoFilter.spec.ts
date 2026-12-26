@@ -1,4 +1,4 @@
-// 策略关联规则 / 绑定规则弹框的协议筛选（2026-10-31 用户裁定）：
+// 策略关联规则 / 绑定规则弹框的协议筛选（2026-10-31 约定）：
 //   ①两处选择器加协议筛选控件（全部/HTTP/TCP，默认 HTTP）——TCP（L4 阶段 0/1）
 //     放开后选择器混排 HTTP/TCP，默认只看 HTTP 保持既有选择视野；
 //   ②列表行显著标注协议类型：TCP 青色徽标走全局 .proto-tcp-tag 单源
@@ -32,7 +32,7 @@ test('策略向导关联规则选择器：筛选作用于候选列表（已取�
   assert.match(filtered, /=== 'all'/, '全部档不按协议收窄')
   assert.match(filtered, /=== 'tcp'/, 'TCP 档只列 TCP 规则')
   assert.match(filtered, /rule\.protocol/, '按规则协议字段过滤')
-  // 2026-11-26 用户裁定：底部分页器无效且多余 → 清单全量渲染、容器内部滚动。
+  // 2026-11-26 约定：底部分页器无效且多余 → 清单全量渲染、容器内部滚动。
   assert.doesNotMatch(policies, /pickerPagedRules|PICKER_PAGE_SIZE/, '选择器不得再分页')
 })
 

@@ -13,7 +13,7 @@ import (
 	"lazy-balancer-v2/internal/services"
 )
 
-// （用户裁定，2026-10-19 收窄）：规则脱离 ACME（证书源改手动 / 禁用 TLS）时，
+// （约定，2026-10-19 收窄）：规则脱离 ACME（证书源改手动 / 禁用 TLS）时，
 // 该规则关联的证书签发任务**执行中先 409，其余一律删除**——「执行中/CA 往返
 // 在途」状态集（executingACMEJobStatuses）保留在途行并拒绝本次编辑，避免与
 // CA 往返中的任务竞争；queued/pending（未起动）、issued/failed/disabled（终态）
@@ -133,7 +133,7 @@ func TestUpdateRule_tlsUnchanged_keepsCertJobs(t *testing.T) {
 	}
 }
 
-// 孤儿自愈（用户裁定）：规则**早已**是手动证书（v2.3.5 时代转换语义
+// 孤儿自愈（约定）：规则**早已**是手动证书（v2.3.5 时代转换语义
 // 遗留的残留行），重存（manual→manual，无转换事件）同样按终态删除孤儿行。
 // 实现与钉测同批落盘（终态判定超集自然覆盖）——基线钉豁免 RED。
 func TestUpdateRule_manualResave_healsOrphanCertJobs(t *testing.T) {

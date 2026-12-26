@@ -635,7 +635,7 @@ func TestPolicyWhitelistEnabled_acceptsNumericJSON(t *testing.T) {
 	}
 }
 
-// OIDC 集成数据必须随集群同步(2026-09-18 用户实测:从节点 OIDC 用户变本地
+// OIDC 集成数据必须随集群同步(2026-09-18 实测:从节点 OIDC 用户变本地
 // 账号、OIDC 未启用)。钉两个不变量:①users 节携带 auth_provider/oidc_
 // subject/oidc_issuer 且 apply 落库;②global 节携带 oidc_config 且 apply 落库。
 func TestSyncService_applySnapshot_preservesOIDCIdentityAndConfig(t *testing.T) {

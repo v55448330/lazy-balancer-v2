@@ -3,7 +3,7 @@
 //   - layer4.handlers.lb_l4_sec：TCP 安全路由的事件合成/上报与连接计数
 //     （阶段 0/1 IP 控制在 L4 的消费端，路由形状见 L4 阶段契约 C2）；
 //   - layer4.matchers.lb_geoip：连接级 GeoIP 匹配器（查库失败/缺库 fail-open，
-//     用户已裁定）；
+//     约定）；
 //   - admin.api.lb_l4_conn_stats：GET /lb/l4-conn-stats 连接计数端点（契约
 //     C3）+ GET /lb/l4-shipper-stats 投递/丢弃计数端点（丢弃可观测）。
 //
@@ -104,7 +104,7 @@ func parseRegionRow(region string) (regionRow, bool) {
 //   - 其余条目：前缀匹配（省条目命中省 或 省/市 形态的 Loc）。
 //
 // 国家列不可解析的行（regionRow 解析失败/查库失败）在 Match 入口已 fail-open
-// 返回，不进入本函数——与 HTTP 侧 fail-closed 哨兵的差异为契约裁定的 L4
+// 返回，不进入本函数——与 HTTP 侧 fail-closed 哨兵的差异为契约约定的 L4
 // fail-open 语义。
 func geoipLocMatches(country, loc string, countries []string) bool {
 	for _, entry := range countries {
@@ -137,7 +137,7 @@ func geoipLocMatches(country, loc string, countries []string) bool {
 // 降级 fail-open——比短暂旧数据更伤），并标记下次 Provision 强制重建。
 // 双协议：缓存键为（v4 路径, v6 有效路径）二元组，v6 形态（modTime/size）
 // 变化同样触发重建；v6 健康门（xdb 头校验）失败降级为 v6 禁用（v6 查询
-// fail-open 放行，用户裁定语义），v4 链不受影响。
+// fail-open 放行，约定语义），v4 链不受影响。
 // 采样是纯读路径：探测（v6 头读 + v4/v6 stat）按 TTL 窗口节流，窗口内复用
 // 上次探测投影（首批与过界实测），换库收敛最多延迟一个窗口（reloader 周期
 // 远大于 TTL）；v4 stat 失败不落缓存，失败形态逐采样实测。
@@ -285,7 +285,7 @@ func probeSearcherFiles(path, v6Path string) searcherProbe {
 // sharedGeoIPSearcher 返回按（v4 路径, v6 有效路径）共享的单例（fail-stale
 // 语义见类型注释）。v6Path 为空或健康门不过时按「v6 禁用」构造——绑定库
 // 双协议 API 对禁用族的 Search 返回空串，matcher 侧 fail-open 放行（用户
-// 裁定语义不变，仅作用于不可解析形态）。
+// 约定语义不变，仅作用于不可解析形态）。
 func sharedGeoIPSearcher(path, v6Path string) (*service.Ip2Region, error) {
 	probe, probed := sharedSearcherProbes.get(path, v6Path)
 	if !probed {
@@ -388,7 +388,7 @@ func probeV6FormUnchanged(cached *sharedSearcherEntry, probe searcherProbe) bool
 // L4GeoIPMatcher 按客户端归属地匹配连接。Mode 直接表达「连接应否断连」的
 // 阻断谓词：deny（缺省）=归属∈名单断连；allow=归属∉名单断连。所有不可判定
 // 形态（缺库/查库失败/IP 不可解析/私网与保留地址）一律返回 (false, nil)——
-// fail-open 放行（用户裁定；匹配失败不应扩大为断连，allow 模式由 matcher
+// fail-open 放行（约定；匹配失败不应扩大为断连，allow 模式由 matcher
 // 自身编码方向，渲染侧不用 not 包裹——not 会把不可判定反转为断连）。
 type L4GeoIPMatcher struct {
 	// Countries 是地域条目，值域与 HTTP 侧策略 geoip_countries 同域：
@@ -420,7 +420,7 @@ func (*L4GeoIPMatcher) CaddyModule() caddy.ModuleInfo {
 }
 
 // Provision 编译条目并预热共享 searcher；库不可用降级 fail-open（不拒绝
-// 配置加载——地域库缺失不应阻断整个 L4 站点，与用户裁定的 fail-open 同向）。
+// 配置加载——地域库缺失不应阻断整个 L4 站点，与约定的 fail-open 同向）。
 // 不钉住实例：Match 每次经 sharedGeoIPSearcher 取共享单例（探测 TTL 节流），
 // 换库重建/缺库恢复无需 Caddy reload 即收敛——Provision 期钉死实例会让
 // matcher 恒查旧库，重建失败边角还会永久持有已闭池的旧实例。

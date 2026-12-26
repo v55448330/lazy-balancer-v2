@@ -1,6 +1,6 @@
 package handlers
 
-// OIDC 登录限制（用户裁定 2026-12-25）：
+// OIDC 登录限制（约定 2026-12-25）：
 //   - 开 OIDC 必须显式选择「允许全体」或配置至少一项限制（存量两项名单都空的配置按
 //     允许全体迁移，不把已部署用户锁在外面）；
 //   - 允许名单三类：邮箱域 / 用户组 / 精确邮箱（精确邮箱要求 IdP 标记已验证）；
@@ -305,7 +305,7 @@ func TestOIDCSettingsUpdate_loginRestrictionValidation(t *testing.T) {
 	}
 }
 
-// ── 安全评审修复（2026-12-25）────────────────────────────────────────────────
+// ── 安全审查修复（2026-12-25）────────────────────────────────────────────────
 
 // Given 一份从未启用过的配置（库里没有 allow_all_users 键、名单为空）
 // When 不带 allow_all_users、只把 enabled 置为 true 保存
@@ -515,7 +515,7 @@ func TestOIDCSettingsUpdate_auditCoversLoginRestrictionFields(t *testing.T) {
 	}
 }
 
-// ── 用户裁定（2026-12-25）：未启用即清空；从节点禁止 OIDC 首登 ────────────────
+// ── 约定（2026-12-25）：未启用即清空；从节点禁止 OIDC 首登 ────────────────
 
 // Given 已启用并配置好的 OIDC
 // When 管理员关闭启用开关保存

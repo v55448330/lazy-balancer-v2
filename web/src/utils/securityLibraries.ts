@@ -8,7 +8,7 @@
 // 状态词表：missing=库文件/目录缺失（danger）、not-installed=库未安装（info）、
 // never=从未更新（info）、cancelled=已取消（info）、failed/running/checking/
 // downloading/installing/reloading/success/idle 与后端 update_status 同词。
-// 文件缺失与未安装的用户可见词统一「未安装」（版本列 2026-09-24 用户裁定的
+// 文件缺失与未安装的用户可见词统一「未安装」（版本列 2026-09-24 约定的
 // 用词）：同一行/同一卡片的两个单元格不得用两个词描述同一事实；二者区别由
 // 色调承载（缺失=danger，未安装=info）。
 import { compareVersion } from './securityStages.ts'

@@ -15,7 +15,7 @@ import zhViews from '../src/locales/zh/views.ts'
 // 取错行（同名键在别的对象里前置出现即断言错对象）。
 
 test('stage0 信任释义：流程弹框/阶段投影语义锚跨文件一致；向导三句为直白文案', () => {
-  // 2026-11-30 用户裁定：向导里的 trustTip/detectOn/detectOff 改为直白文案（用户：“AI 味过重、
+  // 2026-11-30 约定：向导里的 trustTip/detectOn/detectOff 改为直白文案（用户：“AI 味过重、
   // 看不懂”），不再承担术语锚；流程弹框脚注与阶段投影两处仍钉核心语义短语。
   const variants: Array<{ source: string; path: string; value: string; anchors: string[] }> = [
     {

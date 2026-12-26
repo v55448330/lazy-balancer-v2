@@ -1,6 +1,6 @@
 package notify
 
-// webhook GET/自定义头 + 每通道结果落库 + 订阅通道选择钉测（2026-11-19 第二轮重构）。
+// webhook GET/自定义头 + 每通道结果落库 + 订阅通道选择钉测（2026-11-19 重构）。
 // httptest 真 server 抓包断言 method/headers/query payload；真实 SQLite 断言
 // notification_delivery_channels 落行与 channel_ids 过滤。
 

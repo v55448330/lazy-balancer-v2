@@ -226,7 +226,7 @@ func runRuleStatsAggregation(ctx context.Context) error {
 	return nil
 }
 
-// —— 每日规则命中汇总子步骤（原 rule-stats-report 任务，2026-12-23 用户裁定任务聚合）——
+// —— 每日规则命中汇总子步骤（原 rule-stats-report 任务，2026-12-23 约定任务聚合）——
 // 挂 cloud-agent 常驻循环（循环顶部 + 连接期资格复核节拍两个调用点）：墙钟 24h
 // 门控（daemon 启动后首轮即做）+ 独立超时 + 单飞；汇总与上传解耦——上传本身已随
 // 心跳（CloudHeartbeatMetrics.RuleHits）。失败的汇总只向 tasks/cloud-agent.log 留

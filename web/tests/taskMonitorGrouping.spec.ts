@@ -75,7 +75,7 @@ test('DS-TB-28 页签文案：分类名走 categories 词条，数量经 .tm-cou
 })
 
 test('DS-TB-29 强制安全任务：调度列渲染禁用的开关，不新增状态标签', () => {
-  // 后端对强制任务的关闭请求恒 409。用户裁定（2026-12-24）：任务状态标准没有「必须运行」这个状态，
+  // 后端对强制任务的关闭请求恒 409。约定（2026-12-24）：任务状态标准没有「必须运行」这个状态，
   // 允许系统禁用调度按钮——所以调度列渲染保持开启态的禁用开关 + 说明，不渲染任何状态标签。
   assert.match(page, /mandatory_safety\?: boolean/)
   const cell = section(page, 'v-if="row.mandatory_safety"', '</el-tooltip>')
@@ -95,7 +95,7 @@ test('DS-TB-29 强制安全任务：调度列渲染禁用的开关，不新增�
 })
 
 test('DS-TB-29 强制安全任务：操作列「重启」同样不可操作（后端 control stop/restart 恒 409）', () => {
-  // 2026-12-25 隔离实例实录：调度开关守住了（toggle 409），但「重启」走 control restart——
+  // 2026-12-25 隔离实例实测：调度开关守住了（toggle 409），但「重启」走 control restart——
   // 内部先 StopLoop 再起、还会落停止偏好，对强制任务一发就停。后端三条路已同一把锁
   // （task_entitlement_admission_test TestControlSystemTask_mandatorySafetyTaskCannotBeStopped）；
   // 前端不得留一个点了必然 409 的按钮——与调度列同款：禁用 + 同一条说明，不新增词条。

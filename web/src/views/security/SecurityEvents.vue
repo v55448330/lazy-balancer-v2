@@ -10,7 +10,7 @@
     </PageHeader>
 
     <!-- 自动封禁状态卡：状态/口径/窗口/阈值/时长/今日封禁/名单数；
-         配置入口=点击卡片主体（2026-10-14 裁定：废除「配置」按钮），按钮区仅留
+         配置入口=点击卡片主体（2026-10-14 约定：废除「配置」按钮），按钮区仅留
          启用/禁用 toggle（直接切换业务开关并联动调度；「立即执行」废除——任务只能
          由「启用后按配置调度执行」） -->
     <el-card class="ds-card autoban-card" v-loading="autobanStatusLoading">
@@ -133,7 +133,7 @@
         </el-table>
         <FormNote v-if="(autobanStatus.suggestions?.length ?? 0) >= 50" block>{{ t('app.security.events.suggestionsLimit') }}</FormNote>
       </template>
-      <!-- 当前封禁折叠区块已并入「封禁与累犯」合并弹框（用户裁定：两视图
+      <!-- 当前封禁折叠区块已并入「封禁与累犯」合并弹框（约定：两视图
            入口收敛，卡片不再内嵌表格）。 -->
     </el-card>
 
@@ -204,7 +204,7 @@
           <el-option :label="t('app.security.events.bodyAnomaly')" value="请求体异常" :title="t('app.security.events.bodyAnomalyHint')" />
           <el-option label="WAF·CRS" value="WAF·CRS" :title="t('app.security.events.wafCrsHint')" />
           <el-option :label="t('app.security.events.wafCustom')" value="WAF·自定义" :title="t('app.security.events.wafCustomHint')" />
-          <!-- CC 防护（2026-11-13 用户裁定新增）：value=后端族键「CC 防护」，
+          <!-- CC 防护（2026-11-13 约定新增）：value=后端族键「CC 防护」，
                形态条件 humanFamilyCondition（human_* 整族），与前端单源
                TRIGGERED_CATEGORIES 同名同序。 -->
           <el-option :label="t('app.security.events.stageHuman')" value="CC 防护" :title="t('app.security.events.ccProtectionHint')" />
@@ -264,15 +264,15 @@
             <span v-else>—</span>
           </template>
         </el-table-column>
-        <!-- 用户裁定:内容上限 ~190-200px(IPv4 126+gap+归属地 72),定宽 196 不再挤占方法/URI-->
+        <!-- 约定:内容上限 ~190-200px(IPv4 126+gap+归属地 72),定宽 196 不再挤占方法/URI-->
         <el-table-column :label="t('app.security.events.colClientIp')" width="196">
           <template #default="{ row }">
             <IPLocationAction :ip="row.client_ip" :location="row.ip_location" />
           </template>
         </el-table-column>
         <!-- OPTIONS 为最长方法名(7 字符),80 定宽 -->
-        <!-- 方法列统一徽标（用户裁定：两协议都加，样式=el-tag 上一版）；
-             disable-transitions 根治翻页时挂载动画引发的行内右飘（用户实测 bug）。 -->
+        <!-- 方法列统一徽标（约定：两协议都加，样式=el-tag 上一版）；
+             disable-transitions 根治翻页时挂载动画引发的行内右飘（实测 bug）。 -->
         <el-table-column prop="method" :label="t('app.security.events.colMethod')" width="80">
           <template #default="{ row }">
             <StatusTag v-if="row.event_type === 'tcp'" disable-transitions class="proto-tcp-tag" tone="info">TCP</StatusTag>
@@ -325,7 +325,7 @@
          + 口径/窗口变更重置提示 -->
     <el-dialog v-model="autobanDialogVisible" width="min(960px, 94vw)" append-to-body class="autoban-config-dialog dlg-form" :close-on-click-modal="false" :close-on-press-escape="!autobanSaving" :show-close="!autobanSaving">
       <template #header>
-        <!-- 喂入门=四维统计口径（2026-11-13 多选裁定）：WAF 命中按 blocked/logged
+        <!-- 喂入门=四维统计口径（2026-11-13 多选约定）：WAF 命中按 blocked/logged
              计数（CRS 与自定义两族，阶段门 autobanStage3Eligible，已验证爬虫豁免
              autobanSourceEligible 独立排除）；人机挑战发放/失败按 challenge_issued/
              challenge_failed 维度计数（挑战通过永不计）。IP 访问控制/地域/威胁情报/
@@ -335,7 +335,7 @@
       </template>
       <div class="autoban-section-desc">{{ t('app.security.events.sectionBanDesc') }}</div>
       <!-- 预设档位卡片（常显）：三档人话预设，选中整组回填；改参数落自定义。
-           说明行右侧内联观察模式开关（合并独立行，省高度；用户裁定精美+紧凑）。 -->
+           说明行右侧内联观察模式开关（合并独立行，省高度；约定精美+紧凑）。 -->
       <div class="autoban-preset-hint">
         <span>{{ t('app.security.events.presetHint') }}</span>
         <span class="autoban-dryrun-inline">
@@ -354,7 +354,7 @@
       </div>
       <el-form label-position="left" label-width="auto" :model="autobanForm" size="small" :disabled="autobanSaving" class="autoban-form">
         <!-- 高级参数折叠：两列网格——短项两两一行，宽项（口径共享说明/升级阶梯）跨全列；
-             evidence 条件字段成组保证列对齐（用户裁定）。标签与全站同形态：在左、与控件同行（§27.34）。 -->
+             evidence 条件字段成组保证列对齐（约定）。标签与全站同形态：在左、与控件同行（§27.34）。 -->
         <el-collapse v-model="autobanAdvancedOpen" class="autoban-advanced">
           <el-collapse-item :title="t('app.security.events.advancedTitle')" name="advanced">
             <div class="autoban-grid">
@@ -433,7 +433,7 @@
       </template>
     </el-dialog>
 
-    <!-- 封禁与累犯合并弹框（用户裁定：当前封禁列表与累犯弹框入口收敛为
+    <!-- 封禁与累犯合并弹框（约定：当前封禁列表与累犯弹框入口收敛为
          双 tab——「正在发生的封禁」与「历史前科记账」正交视图）。
          tab1 当前封禁：名单条目全功能（搜索/来源/剩余时长/解封/分页）；
          tab2 累犯前科：RecidivismTable 共享组件（总览下钻同款）。 -->
@@ -725,7 +725,7 @@ const autobanConfigTooltip = computed(() => {
 })
 const autobanScopeText = computed(() => autobanScopeTextOf(autobanStatus.value.scope))
 const autobanDurationText = computed(() => autobanDurationLabel(autobanStatus.value.duration))
-// 累犯升级开启时「封禁时长」语义收窄为「首封时长」（用户裁定方案 A）：
+// 累犯升级开启时「封禁时长」语义收窄为「首封时长」（约定方案 A）：
 // 弹框标签/状态卡摘要同口径切换；判据与后端 autobanEscalatedDuration 档位
 // 映射同口径（standard：首封配置时长→二次 24h→三次起永久；aggressive：首封
 // 配置时长→二次起永久）。阶梯口径在累犯升级项 hint 披露，时长项不挂角标。
@@ -836,7 +836,7 @@ const saveAutobanConfig = async (): Promise<void> => {
   if (autobanForm.value.scope.length === 0) {
     toast.warning(t('app.security.events.scopeEmpty')); return
   }
-  // 保存二次确认（用户裁定 2026-10-14）：启用入口=完整须知+建议框（按钮「确认启用」）；
+  // 保存二次确认（约定 2026-10-14）：启用入口=完整须知+建议框（按钮「确认启用」）；
   // 已启用的编辑入口=简化确认（按钮「确认保存」，不带启用描述警告）。
   // 弹框无启用开关（外卡片持有启停职责）——payload enabled 恒 true（启用或保持）。
   if (autobanStatus.value.enabled) {
@@ -857,7 +857,7 @@ const saveAutobanConfig = async (): Promise<void> => {
   finally { autobanSaving.value = false }
 }
 
-// 启用二次确认（2026-10-14 用户裁定）：enabled 关→开的保存动作先确认——
+// 启用二次确认（2026-10-14 约定）：enabled 关→开的保存动作先确认——
 // 威胁库+CRS+地域拦截已覆盖绝大多数恶意请求，自动封禁定位是少量高频攻击者
 // 的资源救济；建议观察模式起步校准后转正式。取消=不保存。
 // 排版：dangerouslyUseHTMLString 精排两段（启用前须知三条列表 + 使用建议正文），
@@ -909,9 +909,9 @@ const confirmAutobanApply = async (): Promise<boolean> => {
   }
 }
 
-// 启用/禁用直切业务开关（2026-10-14 裁定）：保存即联动调度——enabled=true
+// 启用/禁用直切业务开关（2026-10-14 约定）：保存即联动调度——enabled=true
 // 开 autoban 循环调度、false 停。PUT 需全量七项配置，从状态卡实态回填。
-// 启用入口（用户裁定 2026-10-14）：先弹配置框（表单预置开启），在配置框内
+// 启用入口（约定 2026-10-14）：先弹配置框（表单预置开启），在配置框内
 // 保存/启用时才弹启用确认框——卡片按钮不直接确认启用。
 const openAutobanConfigForEnable = (): void => {
   openAutobanConfig()
@@ -956,7 +956,7 @@ const toggleAutobanEnabled = async (): Promise<void> => {
 // —— 封禁与累犯合并弹框（双 tab）：tab1 当前封禁全功能（搜索/来源/分页/解封），
 //    tab2 累犯前科（RecidivismTable 共享组件）。数据源=名单 API（list_id 由
 //    status 投影）；名单条目含手动封禁与到期残留（与累犯记账正交）。 ——
-// ip_location：名单详情按需富化的归属地（请求带 with_location=1，2026-12-04 用户裁定——
+// ip_location：名单详情按需富化的归属地（请求带 with_location=1，2026-12-04 约定——
 // 与累犯表/事件日志同源）；旧响应/未富化时缺省，单元格与 IP 快捷弹框头部不显示。
 interface AutobanBanEntry { value: string; remark: string; created_at?: string; expires_at?: string; automatic?: boolean; ip_location?: string }
 const banConsoleVisible = ref(false)
@@ -1071,7 +1071,7 @@ const startAutobanEnforcement = async (): Promise<void> => {
 // evidence 双分数展示判据（classic 不渲染分段）。
 const autobanIsEvidence = computed(() => (autobanStatus.value.counting_mode ?? 'classic') === 'evidence')
 
-// 触发阶段分类（追加需求，用户裁定）：IP ACL 族=黑白名单/信任/地域/
+// 触发阶段分类（追加需求，约定）：IP ACL 族=黑白名单/信任/地域/
 // 威胁库预检，统一展示「IP 访问控制」；WAF 含 CRS 与自定义两源；请求体异常独立。
 // 原 isIpAclFamily 谓词与 stageCategory 口径重叠（且被其包含
 // ——链接门 `isIpAclFamily || stageCategory==='trust'` 等价于 stageCategory ∈
@@ -1304,7 +1304,7 @@ const pageSize = ref(20)
 const total = ref(0)
 const logStorageRefreshKey = ref(0)
 
-// 触发阶段筛选为固定预置九类（用户裁定：固定预置值，不接受任意值）。
+// 触发阶段筛选为固定预置九类（约定：固定预置值，不接受任意值）。
 // 令牌 → 后端族段映射与序列化单源在 utils/triggeredFilter
 // 原实现内联在本文件、无行为测试）。
 const filters = ref({ action: '', event_type: '', ip: '', uri: '', rule_name: '', rule_triggered: [...TRIGGERED_CATEGORIES] as string[], policy_name: '', timeRange: null as [string, string] | null })
@@ -1424,7 +1424,7 @@ const refreshPage = (): void => {
 /* 自动封禁状态卡——*/
 .autoban-card { margin-bottom: 16px; }
 .autoban-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-/* 卡片主体=配置入口（2026-10-14 裁定）：标题/参数区可点，hover 灰底+pointer 反馈；
+/* 卡片主体=配置入口（2026-10-14 约定）：标题/参数区可点，hover 灰底+pointer 反馈；
    padding+负 margin 扩大热区而不改变行内布局 */
 .autoban-main { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: 1; min-width: 0; cursor: pointer; padding: 4px; margin: 0px; }
 .autoban-main:hover { background: var(--surface-head); }
@@ -1544,7 +1544,7 @@ const refreshPage = (): void => {
    全选（九类全勾）导致整列粗体，覆写回 normal（选中色与右侧 ✓ 保留） */
 .triggered-filter-popper .el-select-dropdown__item.is-selected { font-weight: normal; }
 
-/* 自动封禁启用确认框（dangerouslyUseHTMLString 精排，2026-10-14 裁定）：
+/* 自动封禁启用确认框（dangerouslyUseHTMLString 精排，2026-10-14 约定）：
    MessageBox 挂 body，scoped 样式不可达 → 全局作用域。两段式（启用前须知四条
    列表 + 使用建议正文），13px 正文紧凑排布，弹框宽 540px（customStyle 指定） */
 .autoban-confirm { text-align: left; }

@@ -32,7 +32,7 @@ interface StagedAdminTlsCert {
 }
 
 const githubTokenInput = ref('')
-// 清除标记（用户裁定三态语义：nil=保持/空串=清除/非空=覆盖）
+// 清除标记（约定三态语义：nil=保持/空串=清除/非空=覆盖）
 const githubTokenClearPending = ref(false)
 // 安全事件保留/行数上限 dirty：只在用户实际编辑过时提交对应键（未编辑省略，
 // 后端保持现值——库值 0=自动 不被展示归一值物化）。

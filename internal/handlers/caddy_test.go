@@ -323,7 +323,7 @@ func TestStopCaddy_returns_500_when_stop_command_fails(t *testing.T) {
 }
 
 func TestValidateConfig_validates_submitted_config(t *testing.T) {
-	// 2026-09-06 裁定 ④' 收口：本端点改走 caddy CLI 真 validate-only——校验
+	// 2026-09-06 约定 ④' 收口：本端点改走 caddy CLI 真 validate-only——校验
 	// 零运行时扰动（与 apidocs「不触发 Caddy」承诺对齐）；CLI 不可用回退
 	// c 的 load+回弹口径。
 	newBackupTestHandlers(t)
@@ -554,7 +554,7 @@ func TestReloadCaddy_records_failure_audit_with_error_detail(t *testing.T) {
 	}
 }
 
-// 裁定 2026-09-07：撤 UpdateConfig 的 pre-tx /load 探针（与 ④'「探针已撤除」
+// 约定 2026-09-07：撤 UpdateConfig 的 pre-tx /load 探针（与 ④'「探针已撤除」
 // 对齐；SQL 失败分支不再有已交换的运行配置需回弹= 根因消解）。
 func TestUpdateConfig_appliesExactlyOnce(t *testing.T) {
 	preserveApplicationLogLevel(t, "")
@@ -749,7 +749,7 @@ func TestStartCaddy_zombieSupervisorFallsBackToDirectSpawn(t *testing.T) {
 	}
 }
 
-// 采样契约（用户裁定）：threat_traffic_sample_n 仅 -1（自适应）/0（关闭）；
+// 采样契约（约定）：threat_traffic_sample_n 仅 -1（自适应）/0（关闭）；
 // 全量与固定 2..64 已废除，写侧 400。
 func TestUpdateConfig_samplingContractOnlyAdaptiveOffFull(t *testing.T) {
 	handler := newBackupTestHandlers(t)

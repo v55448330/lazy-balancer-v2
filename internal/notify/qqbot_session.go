@@ -313,7 +313,7 @@ func sendQQRESTMarkdown(ctx context.Context, openid, md, appid, secret string) e
 }
 
 // normalizeQQMarkdown QQ markdown 换行规范：段落间空行分隔（单换行不渲染分段），
-// 但表格/列表/代码块行须保持连续单换行——空行会断表（用户实测表格不渲染根因：
+// 但表格/列表/代码块行须保持连续单换行——空行会断表（实测表格不渲染根因：
 // 旧实现把全部 \n 翻倍，表格行间插空行致 markdown 表格语法失效）。
 func normalizeQQMarkdown(md string) string {
 	lines := strings.Split(md, "\n")

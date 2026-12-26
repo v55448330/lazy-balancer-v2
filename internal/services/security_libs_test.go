@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// 缺库降级（2026-09-24 用户裁定）：CRS 规则库或 IP2Region 库缺失时，
+// 缺库降级（2026-09-24 约定）：CRS 规则库或 IP2Region 库缺失时，
 // 所有安全规则（预检/ACL/限流/WAF/GeoIP/信任直通包裹）整体不渲染——
 // coraza Include 缺失文件会让 caddy validate 拒绝整份配置（负载均衡也被
 // 拖死），降级为安全段缺席 + 告警，由用户补库后恢复。

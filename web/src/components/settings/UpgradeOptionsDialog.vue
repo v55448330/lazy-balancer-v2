@@ -30,7 +30,7 @@
           </ul>
 
           <!-- 在线升级结论：可升级 → 签名摘要 + 「升级到此版本」；否则说明原因，官网更新日志始终是手工路径。
-               停机提示不放在这里（2026-12-26 用户裁定）：它只出现在点击后的升级确认框里。 -->
+               停机提示不放在这里（2026-12-26 约定）：它只出现在点击后的升级确认框里。 -->
           <div v-if="option.preflight.ready" class="release-upgrade">
             <DialogSectionHeader :title="t('app.settings.appUpgrade.preflightTitle')" />
             <FormRow :label="t('app.settings.appUpgrade.signedDigest')">
@@ -96,7 +96,7 @@ const emit = defineEmits<{
 const { t, te } = useI18n()
 
 // 「升级到此版本」会停机并替换容器，是不可逆动作：先经警告确认，确认后才把所选选项
-// 交给宿主启动（2026-12-26 用户裁定）。主节点与从节点两条升级路径都经过这里。
+// 交给宿主启动（2026-12-26 约定）。主节点与从节点两条升级路径都经过这里。
 const confirmStart = async (option: AppUpgradeReleaseOption): Promise<void> => {
   try {
     await ElMessageBox.confirm(

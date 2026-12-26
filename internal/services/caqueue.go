@@ -1843,7 +1843,7 @@ func loadCAProvider(id int) (models.CAProvider, error) {
 	// 把任务签到另一 CA（消耗其配额）并持久化改写 cert_jobs.ca_provider_id，
 	// 规则 UI 仍显示原提供商，仅有一条 resolved= 应用日志。改为显性失败（经
 	// enqueueLocked 落 failed + job 日志/审计）。「已删除」仍保留回退：历史/
-	// 导入任务的提供商行被清理后，续签链按首个启用提供商延续（用户裁定方案 A）。
+	// 导入任务的提供商行被清理后，续签链按首个启用提供商延续（约定方案 A）。
 	if explicitID != 0 {
 		var enabled bool
 		var name string
@@ -1942,7 +1942,7 @@ func recordJobFailure(jobID int, fromSet []string, message CertJobMessage, error
 	}
 	// 留痕分档：429 非上限=签发限流（WARN，含恢复时间）；429 达上限（窗口
 	// NULL、自动重试停止）=任务日志升为 ERROR 并以 max_attempts 结果码单列，
-	// 审计动作维持「签发限流」（用户裁定）；其余=签发失败（ERROR）。
+	// 审计动作维持「签发限流」（约定）；其余=签发失败（ERROR）。
 	level := "ERROR"
 	auditDetail := []AuditPart{AuditJobPart(jobID), AuditResultPart("failed")}
 	if errorCode == "429" {

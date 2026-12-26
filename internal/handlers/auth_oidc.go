@@ -1,15 +1,15 @@
 package handlers
 
-// OIDC 集成(2026-09-17 v2.3.0,用户裁定方案):
+// OIDC 集成(2026-09-17 v2.3.0,约定方案):
 //   · 单提供商,核心 4 项配置(issuer/client_id/client_secret/enabled)——端点经
 //     OIDC Discovery 自动获取,用户零高级配置;另支持可选访问白名单
 //     (allowed_email_domains/allowed_groups,缺省空=不限制,fail-visible 拒登)
 //   · OIDC 用户不绑定本地账号:每次首登独立 JIT 开户(auth_provider='oidc',
 //     默认普通角色),重复登录按 (issuer, subject) 命中
 //   · 写保护矩阵:绑本地 MFA→TOTP 弹码;OIDC 会话(auth_method=oidc)与本地
-//     MFA 体系完全解耦,经 mfaStepUpGuard 显式直通(v2.3.0 用户裁定);
+//     MFA 体系完全解耦,经 mfaStepUpGuard 显式直通(v2.3.0 约定);
 //     锁定仅密码路径(OIDC 失败不计入,防「伪造回调锁死账号」DoS)
-//   · 配置随 global_config 集群快照自动同步;从节点回调独立闭环（注：主端 users 节变更触发重放时会抹除本节点 JIT 行——该行存续期内签发的 JWT 将 401「用户不存在」，经 IdP 重新登录即自愈重建。 历史补证：抹除由漂移守卫自触发（本地 users 节哈希分叉→强制重放），首次仅在从节点登录的 OIDC 用户每个同步周期需重认证，直至在主端登录。裁定：最小动作=声明，不采用保留模式）→只读 JWT
+//   · 配置随 global_config 集群快照自动同步;从节点回调独立闭环（注：主端 users 节变更触发重放时会抹除本节点 JIT 行——该行存续期内签发的 JWT 将 401「用户不存在」，经 IdP 重新登录即自愈重建。 历史补证：抹除由漂移守卫自触发（本地 users 节哈希分叉→强制重放），首次仅在从节点登录的 OIDC 用户每个同步周期需重认证，直至在主端登录。约定：最小动作=声明，不采用保留模式）→只读 JWT
 
 import (
 	"context"
@@ -58,13 +58,13 @@ type OIDCConfig struct {
 	DisplayName  string `json:"display_name"`
 	// AllowedEmailDomains / AllowedGroups JIT 与重复登录的访问白名单
 	// （可选，均空=不限制，保持历史行为）。JIT 开户默认 user 角色 ×
-	// 「所有登录用户全局只读（含证书私钥，已裁定设计）」意味着开启 OIDC 即对
+	// 「所有登录用户全局只读（含证书私钥，已约定设计）」意味着开启 OIDC 即对
 	// IdP 全体可认证用户开放面板只读——白名单是面板侧唯一收口。
 	// fail-visible：配置了名单但 IdP 未返回 email/groups 声明 → 拒登，
 	// 不静默放行。登录每次回调都判定（IdP 侧变更即时生效），不止首登 JIT。
 	AllowedEmailDomains []string `json:"allowed_email_domains,omitempty"`
 	AllowedGroups       []string `json:"allowed_groups,omitempty"`
-	// 登录限制（用户裁定 2026-12-25）：开 OIDC 必须显式选择「允许全体」或配置至少
+	// 登录限制（约定 2026-12-25）：开 OIDC 必须显式选择「允许全体」或配置至少
 	// 一项限制——不允许默认对 IdP 全体可认证用户开门。存量配置（没有这些字段、
 	// 两项名单都空）按允许全体迁移，不把已部署用户锁在外面（见 allowsAll）。
 	//
@@ -945,7 +945,7 @@ func (h *Handlers) OIDCStatus(c *gin.Context) {
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"enabled": true, "display_name": name}})
 }
 
-// trustedProxyRemoteAddr（2026-09-19 用户裁定按建议收窄)
+// trustedProxyRemoteAddr（2026-09-19 约定按建议收窄)
 // 仅当直连对端为回环/私网(RFC1918+ULA+链路本地,即可信反代)时才采信
 // X-Forwarded-Proto/Host。解析失败(畸形/空)一律 false——宁可回退请求自身
 // 基址也不采信可疑来源。
@@ -1130,7 +1130,7 @@ func (h *Handlers) OIDCLogin(c *gin.Context) {
 		return true
 	})
 	// 在册 state 条目封顶——未认证泛洪不得无限放大内存(上限远高于
-	// 正常未完成登录量级;到达即拒绝,不影响「回调失败不计锁定」裁定)。
+	// 正常未完成登录量级;到达即拒绝,不影响「回调失败不计锁定」约定)。
 	// 改为原子预留（CAS 递增），后续失败路径经 defer 释放——
 	// 检查与入册不再有 TOCTOU 窗口。
 	if !reserveOIDCStateSlot() {
@@ -1343,7 +1343,7 @@ func createOIDCUserWithRetry(ctx context.Context, issuer, subject, base, display
 		}
 		if err == nil {
 			// password_hash 置空:bcrypt 对空哈希恒败,OIDC 用户密码登录天然不可用。
-			// 新登录的 OIDC 用户一律建为「禁用 + 普通角色」（用户裁定 2026-12-25）：
+			// 新登录的 OIDC 用户一律建为「禁用 + 普通角色」（约定 2026-12-25）：
 			// 角色与启用由管理员在用户管理里决定，首登不发会话。
 			res, err = db.DB.ExecContext(ctx, "INSERT INTO users (username, password_hash, role, display_name, is_enabled, auth_provider, oidc_subject, oidc_issuer) VALUES (?, '', 'user', ?, 0, 'oidc', ?, ?)",
 				candidate, displayName, subject, issuer)
@@ -1552,14 +1552,14 @@ func (h *Handlers) OIDCCallback(c *gin.Context) {
 		// 显示名是 IdP 源属性——重复登录按最新 claims 刷新（否则
 		// 永久停留在首次开户快照，而 UI 明示「由认证服务管理」）。role/
 		// is_enabled/username 仍由本地管理；username 刷新涉及唯一冲突与历史
-		// 链接，本轮保留本地值（报告裁定：单独策略）。
+		// 链接，本轮保留本地值（报告约定：单独策略）。
 		// 刷新失败不阻断登录（与 touchLastLogin 同口径）：显示名是派生展示
 		// 属性、非授权前提，瞬时写失败（WAL 长占/锁）不应把用户挡在认证之外，
 		// 下次登录自愈。写侧 SQL 自带「值有变才写」判据，claims 空白回退
 		// 用户名同样只在值确实变化时落库。
 		refreshOIDCDisplayName(c.Request.Context(), ident.id, ident.username, oidcDisplayName(claims.Name, ident.username))
 	case errors.Is(err, sql.ErrNoRows):
-		// 从节点禁止首登（用户裁定 2026-12-25）：待启用账号只能在主节点建——管理员
+		// 从节点禁止首登（约定 2026-12-25）：待启用账号只能在主节点建——管理员
 		// 在主节点的用户管理里才看得到它、才能启用；从节点建的行会被下一次同步抹掉，
 		// 用户每次重试都算首登、提醒反复发。已启用的老用户走上面的命中分支，不受影响。
 		// 角色读取失败按从节点处理（fail-closed：宁可让用户去主节点，也不在错误的节点建号）。
@@ -1601,7 +1601,7 @@ func (h *Handlers) OIDCCallback(c *gin.Context) {
 		}
 		if created {
 			// 首登：账号已建为待启用——审计留痕、发一次「OIDC 新用户待启用」事件
-			//（走通知事件规则），回待启用提示，不发会话（用户裁定 2026-12-25）。
+			//（走通知事件规则），回待启用提示，不发会话（约定 2026-12-25）。
 			services.RecordAuditLog(ident.username, "创建", "用户认证", services.FormatAuditDetail(services.AuditTextPart("audit.oidcFirstLoginProvisioned", cfg.Issuer), services.AuditResultPart("success")), c.ClientIP())
 			notify.Publish(notify.Event{Type: notify.EvtOIDCUserPending,
 				Fields: map[string]string{"1": ident.username}})
@@ -1626,7 +1626,7 @@ func (h *Handlers) OIDCCallback(c *gin.Context) {
 	userID, username, role, passwordVersion := ident.id, ident.username, ident.role, ident.passwordVersion
 
 	// 签发本站 JWT(与密码登录同构;auth_method=oidc 标记会话来源——本地
-	// MFA 族功能对 OIDC 用户整体豁免,v2.3.0 用户裁定)。
+	// MFA 族功能对 OIDC 用户整体豁免,v2.3.0 约定)。
 	token, expiresAt, err := signSessionJWT(h.cfg.JWTSecret, userID, username, role, passwordVersion, 0, "oidc")
 	if err != nil {
 		fail("auth.oidcTokenSignFailed", services.AuditDetail{})
@@ -1822,7 +1822,7 @@ func (h *Handlers) OIDCSettingsUpdate(c *gin.Context) {
 		}
 		cfg.AllowedGroups = groups
 	}
-	// 登录限制（用户裁定 2026-12-25）：nil=不动，空数组=清除。
+	// 登录限制（约定 2026-12-25）：nil=不动，空数组=清除。
 	if req.AllowAllUsers != nil {
 		v := *req.AllowAllUsers
 		cfg.AllowAllUsers = &v
@@ -1856,7 +1856,7 @@ func (h *Handlers) OIDCSettingsUpdate(c *gin.Context) {
 		}
 		*list.dst = normalized
 	}
-	// 未启用即清空（用户裁定 2026-12-25）：关闭 OIDC 不保留任何表单与配置——
+	// 未启用即清空（约定 2026-12-25）：关闭 OIDC 不保留任何表单与配置——
 	// 「填好但没开」的配置因此不存在。清空同时让 provider 缓存失效。
 	if !cfg.Enabled {
 		if cfg.Issuer != "" {

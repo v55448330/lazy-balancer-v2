@@ -132,7 +132,7 @@ func TestGenerateCaddyConfig_tlsWithoutRedirectNoWrapper(t *testing.T) {
 	}
 }
 
-// 形状④（默认端口豁免，用户裁定）：443 默认端口维持既有 80→443 跳转通道
+// 形状④（默认端口豁免，约定）：443 默认端口维持既有 80→443 跳转通道
 // （redirectRoutes on :80），同端口包装器只服务非标端口——明文 443 保持既有
 // 姿态（Go 栈 400），80 跳转照常发射（Location 无端口后缀）。
 func TestGenerateCaddyConfig_defaultPort443ExcludedFromSamePortWrapper(t *testing.T) {

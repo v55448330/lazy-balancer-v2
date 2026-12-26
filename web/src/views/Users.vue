@@ -26,7 +26,7 @@
     <SectionCard v-if="showForm" class="form-card" :title="editingUser ? t('common.app.views.users.editTitle') : t('common.app.views.users.createTitle')">
       <template #icon><el-icon><User /></el-icon></template>
       <el-form label-position="left" label-width="auto" :model="form" :disabled="isReadOnly || submitting">
-        <!-- 2026-09-19 用户裁定布局:左列 用户名/显示名称/角色;右列 密码组
+        <!-- 2026-09-19 约定布局:左列 用户名/显示名称/角色;右列 密码组
              (编辑=新密码+确认新密码,创建=密码+确认密码);OIDC 用户右列示数据来源 -->
         <el-row :gutter="16">
           <el-col :span="12">
@@ -54,7 +54,7 @@
             </el-form-item>
           </el-col>
           <el-col :span="12">
-            <!-- v2.3.0:OIDC 用户密码/显示名源自 IdP,不可本地改(用户裁定) -->
+            <!-- v2.3.0:OIDC 用户密码/显示名源自 IdP,不可本地改(约定) -->
             <template v-if="!editingIsOIDC">
               <el-form-item :label="editingUser ? t('common.app.views.users.newPassword') : t('common.app.views.users.password')">
                 <el-input v-model="form.password" type="password" show-password minlength="8" maxlength="24" :placeholder="editingUser ? t('common.app.views.users.keepPwdHint') : t('common.app.views.users.pwdRuleHint')" />
@@ -322,7 +322,7 @@ let usersRequestSeq = 0
 const form = ref({
   username: '',
   password: '',
-  // 2026-09-19 用户裁定:密码修改需二次确认——填写新密码时须一致
+  // 2026-09-19 约定:密码修改需二次确认——填写新密码时须一致
   password_confirm: '',
   display_name: '',
   role: 'user',
@@ -442,7 +442,7 @@ const handleSubmit = async () => {
 const editUser = (user: UserListItem) => {
   // 非管理员整页只读（个人自助在个人资料弹框）
   if (isReadOnly.value || submitting.value) return
-  // 复审回归修复：编辑必须置 editingUser，否则 handleSubmit 走 POST 误建用户
+  // 回归修复：编辑必须置 editingUser，否则 handleSubmit 走 POST 误建用户
   editingUser.value = user
   form.value = {
     username: user.username,
@@ -613,7 +613,7 @@ const resetPassword = async (row: UserListItem) => {
   }
 }
 
-// 调整（用户裁决）：重置需确认 + 操作者 MFA 校验（自己启用过 MFA 则
+// 调整（约定）：重置需确认 + 操作者 MFA 校验（自己启用过 MFA 则
 // 弹码验证——后端同门校验）；admin 或本人可重置。
 const resetMfa = async (row: UserListItem): Promise<void> => {
   if (isReadOnly.value || submitting.value || submittingUserId.value === row.id || operatingUserIds.value.has(row.id) || switchingIds.value.has(row.id)) return
@@ -629,7 +629,7 @@ const resetMfa = async (row: UserListItem): Promise<void> => {
         // 同片刚被守卫/登录消费，重放保护必拒）。普通确认框样式（与删除用户一致）。
         await ElMessageBox.confirm(t('common.app.views.users.resetMfaMessage'), t('common.app.views.users.resetMfaTitleNamed', { name: row.username }), { type: 'warning', confirmButtonText: t('common.app.views.users.confirmReset'), cancelButtonText: t('common.app.views.users.cancel') })
       } else {
-        // 用户裁决（N+10）：重置 MFA 与登录是仅有的两个允许恢复码的入口
+        // 约定（N+10）：重置 MFA 与登录是仅有的两个允许恢复码的入口
         //（后端 MFAVerifyCode 消费口径）；step-up 写守卫链已收口为仅 TOTP。
         const r = await lbOpen({
           title: t('common.app.views.users.resetMfa'),
@@ -687,7 +687,7 @@ onMounted(() => {
 .user-avatar {
   width: 36px;
   height: 36px;
-  /* 全站零圆角（2026-11-26 用户裁定）：头像同为方形，与侧栏账户头像同形状。 */
+  /* 全站零圆角（2026-11-26 约定）：头像同为方形，与侧栏账户头像同形状。 */
   border-radius: 0;
   display: flex;
   align-items: center;

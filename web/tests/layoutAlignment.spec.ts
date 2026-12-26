@@ -1,4 +1,4 @@
-// 三处对齐修复的机械钉测（2026-11-22 用户裁定样式项）：
+// 三处对齐修复的机械钉测（2026-11-22 约定样式项）：
 //   1) 规则库「定时更新」卡片：时间选择框高度=左侧星期选择框高度且垂直居中；
 //   2) IP 地址列表 tab：搜索框与「+新建列表」按钮垂直居中对齐；
 //   3) 自定义规则条件行：删除按钮与左侧输入框垂直对齐。
@@ -11,7 +11,7 @@ test('定时更新卡片：两输入框严格同高 28px（原生容器锚定 + 
   const editor = code('src/components/RuleLibScheduleEditor.vue')
   const controls = cssDeclarations(editor, '.schedule-editor__controls')
   assert.equal(controls.get('align-items'), 'center', '控件行垂直居中')
-  // 终版（2026-11-22 用户裁定「不接受一高一低」，浏览器实测 heightDelta=0/centerDelta=0）：
+  // 终版（2026-11-22 约定「不接受一高一低」，浏览器实测 heightDelta=0/centerDelta=0）：
   // ①锚定必须用原生容器（.schedule-editor__controls 有 data-v）——el-time-picker/
   //   el-select 组件根只透传 class 不带 scoped attr，挂在 .schedule-editor__time[data-v]
   //   的 :deep 从不匹配（历轮全灭根因）；
@@ -26,7 +26,7 @@ test('定时更新卡片：两输入框严格同高 28px（原生容器锚定 + 
 })
 
 test('IP 地址列表 tab：搜索框与新建按钮在 tab 切换同行右对齐（垂直居中，按钮小尺寸）', () => {
-  // 2026-11-30 用户裁定：工具并入 tab 行以节省页面高度（DS-FT-13 同款）；工具列 flex 垂直居中。
+  // 2026-11-30 约定：工具并入 tab 行以节省页面高度（DS-FT-13 同款）；工具列 flex 垂直居中。
   const page = code('src/views/security/SecurityRules.vue')
   const tools = cssDeclarations(page, '.rules-tab-tools')
   assert.equal(tools.get('align-items'), 'center', '工具列必须显式垂直居中（默认 stretch 会把按钮拉高错位）')

@@ -51,7 +51,7 @@ var backupSemanticBoolColumns = map[string][]string{
 	"security_ip2region_version": {"auto_update", "v6_enabled"},
 }
 
-// 复核豁免（携裁定）：声明为 INTEGER 0/1（或 BOOLEAN）但非布尔语义/无需类型门
+// 复核豁免（携约定）：声明为 INTEGER 0/1（或 BOOLEAN）但非布尔语义/无需类型门
 // 的列。
 var backupSemanticBoolExemptions = map[string]string{
 	"lb_rules.server_tokens_hidden": "三态 0/1/2（rules.go 保存侧允许 2），非布尔列",

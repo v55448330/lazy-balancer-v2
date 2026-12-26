@@ -1,7 +1,7 @@
 package handlers
 
 // 整表保存（PUT /security/ip-lists/:id 携带 entries）新增条目=主动处置钉
-//（用户裁定「手动加入任何名单=抹累犯前科+停计数」的整表编辑面）：
+//（约定「手动加入任何名单=抹累犯前科+停计数」的整表编辑面）：
 //   - new−old 新增差集逐 IP 同事务删除累犯行（identity 经 AutobanEntryIdentity
 //     归一）+ AutobanForgetIPs 清计数桶/观察建议——适用所有名单，不只预置；
 //   - 元数据-only（不带 entries）与无新增值（原样/仅移除）不触发处置。

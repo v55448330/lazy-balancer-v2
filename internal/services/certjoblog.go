@@ -133,7 +133,7 @@ type CertJobFileLogger struct {
 }
 
 // certJobLogWriteLocks 按 ruleID 串行化写与轮转（2026-09-05 证书域审计
-// 裁定）：每次写日志都新建实例（Issue 的 jobLogger / WriteCertJobLog*），实例级
+// 约定）：每次写日志都新建实例（Issue 的 jobLogger / WriteCertJobLog*），实例级
 // 锁防不了跨实例并发轮转的 check-then-rename 交错——两个实例同时越过大小阈值
 // 时，后者的 os.Rename(path, path+".1") 会覆盖前者刚轮转出的 .1，丢一整代
 // 历史。条目随最后持有者释放回收（refCountedLockTable）：规则可反复创建/删除，

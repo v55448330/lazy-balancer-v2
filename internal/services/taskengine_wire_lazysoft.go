@@ -789,7 +789,7 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 		Run:         withEntitlementTaskAdmission(RulePackUpdateTaskID, runRulePackUpdateTask),
 	})
 
-	// 众包情报上报已并入 cloud-agent 常驻循环的墙钟子步骤（2026-12-24 用户裁定任务
+	// 众包情报上报已并入 cloud-agent 常驻循环的墙钟子步骤（2026-12-24 约定任务
 	// 聚合；原 crowd-telemetry-report 任务退役，无兼容别名——它是业务驱动任务，不写
 	// 调度偏好，旧行按注册表外残行清理；开关写入经 crowdTelemetryOptInChanged 对齐
 	// 子步骤）。
@@ -818,7 +818,7 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 	// 默认清单启动（强制安全任务不吃偏好停止态）。
 
 	// 每日规则命中统计已并入 cloud-agent 常驻循环的墙钟子步骤（2026-12-23 用户
-	// 裁定任务聚合；原 rule-stats-report 任务退役，无兼容别名——旧调度偏好行由
+	// 约定任务聚合；原 rule-stats-report 任务退役，无兼容别名——旧调度偏好行由
 	// applyTaskLoopPrefs 按注册表外残行清理，不折算停止态）。
 
 	// rule-pack-update 刻意不在默认启动清单：只有用户明确开启才周期执行。

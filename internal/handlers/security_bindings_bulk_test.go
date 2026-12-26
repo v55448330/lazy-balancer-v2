@@ -14,7 +14,7 @@ import (
 	"lazy-balancer-v2/internal/services"
 )
 
-// 策略侧批量绑定端点（用户裁定）：POST /security/policies/:id/bindings/bulk
+// 策略侧批量绑定端点（约定）：POST /security/policies/:id/bindings/bulk
 // {"bind":["lb_a"],"unbind":["lb_c"]}——「策略保存/绑定规则弹框（策略模式）」
 // 前端此前逐规则调 bind/unbind 单条端点，每条独立全链渲染+validate+/load
 //（N×~500ms，后端配置锁串行化）。本端点单事务内批量增删**本策略**的绑定行，

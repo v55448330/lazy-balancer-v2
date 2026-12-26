@@ -2,7 +2,7 @@ package services
 
 // 历史 用户反馈批次钉（SPEC §6.5 业务摘要行）：每个真实执行轮在
 // tasks/{id}.log 留业务结论——「无临期证书/清理 N 条/摄取 N 条/配置一致」。
-// 收敛（2026-10-03 裁定）：一致轮不再逐轮记录，收敛为小时级心跳；
+// 收敛（2026-10-03 约定）：一致轮不再逐轮记录，收敛为小时级心跳；
 // 漂移/异常轮照旧逐轮留痕。
 
 import (
@@ -105,7 +105,7 @@ func TestTaskLogf_WatchdogSummaryShape(t *testing.T) {
 	}
 }
 
-// 收敛（2026-10-03 裁定）：手动证书巡检全正常轮（无过期无临期）零任务
+// 收敛（2026-10-03 约定）：手动证书巡检全正常轮（无过期无临期）零任务
 // 日志行；仅异常轮（过期或临期>0）记一行带计数的业务结论行。
 func TestTaskLogf_CertManualPoll_exceptionRoundsOnly(t *testing.T) {
 	_, database := newClusterTestService(t)
@@ -181,7 +181,7 @@ var expectedTaskKinds = map[string]taskengine.Kind{
 	"autoban":                   taskengine.KindPeriodic,
 	// 云端任务族（专业版）：纳管代理常驻 + 定时族（托管内容更新，与其它规则库
 	// 同一星期 + 时间排程）；规则命中统计与众包情报上报已并入 cloud-agent 子步骤、
-	// 授权到期检查已并入运行态巡检子步骤——2026-12-23/24 用户裁定任务聚合
+	// 授权到期检查已并入运行态巡检子步骤——2026-12-23/24 约定任务聚合
 	"cloud-agent":      taskengine.KindDaemon,
 	"rule-pack-update": taskengine.KindScheduled,
 	"cloud-backup":     taskengine.KindScheduled,
@@ -194,7 +194,7 @@ var expectedTaskKinds = map[string]taskengine.Kind{
 	"startup:config-load": taskengine.KindOneshot,
 	AppUpgradeTaskID:      taskengine.KindOneshot,
 	// 通知中心（2026-11-18）：投递常驻/日报定时/QQ+飞书长连出站；节点统计上报
-	// 已并入 cluster-sync 从节点循环（2026-12-23 用户裁定任务聚合）
+	// 已并入 cluster-sync 从节点循环（2026-12-23 约定任务聚合）
 	"notification-delivery":     taskengine.KindDaemon,
 	"qq-bot-connection":         taskengine.KindDaemon,
 	"feishu-bot-connection":     taskengine.KindDaemon,

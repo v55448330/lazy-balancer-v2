@@ -2,7 +2,7 @@ package services
 
 // B2：ACME 失败语义统一（waiting_ca 停车状态退役）。
 //
-// 目标语义（用户裁定，不可再改设计）：
+// 目标语义（约定，不可再改设计）：
 //   - 429 与其它失败统一：任何签发失败都落 failed，不再产生 waiting_ca；
 //   - 失败即：renewal_attempts+1、写 ca_available_after（429 用 Retry-After，
 //     其余走 computeBackoff 1h/2h/3h 阶梯，同封顶 3h）、写 last_error_code、

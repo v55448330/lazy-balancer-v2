@@ -161,7 +161,7 @@ test('阶段 2 承载人机/CC 全字段；其余类型裁剪该族（与后端�
   assert.equal(s2.cc_4xx_ratio, 70)
   assert.equal(s2.cc_session_anomaly, false)
   assert.equal(s2.cc_session_ua_threshold, 5)
-  // IP 级放行与挑战页已退役（2026-11-12 用户裁定）：载荷不得再出现该两键
+  // IP 级放行与挑战页已退役（2026-11-12 约定）：载荷不得再出现该两键
   assert.equal('human_exempt_ips' in s2, false, '豁免 IP 已退役（阶段 0 信任名单为唯一入口）')
   assert.equal('human_challenge_page_id' in s2, false, '自定义挑战页已退役（拦截页覆盖）')
   // stage3（WAF）不承载人机/CC 族：十字段全部缺席（后端 outOfStageZeroFamilies 同口径）。

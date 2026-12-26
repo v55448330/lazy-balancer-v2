@@ -369,7 +369,7 @@ func (h *Handlers) buildMetricsDashboard(ctx context.Context) metricsDashboardOu
 		return metricsDashboardOutcome{status: http.StatusInternalServerError, key: "metrics.ruleUpstreamReadFailed"}
 	}
 
-	// Block 标签+4xx 扣除(2026-09-15 用户裁定,方案 B):blocked 来自
+	// Block 标签+4xx 扣除(2026-09-15 约定,方案 B):blocked 来自
 	// lb_security_blocked_counter 插件(lazybalancer_security_blocked_total,
 	// 与 status_4xx 同源同抓取零延迟);4xx 显示扣除安全拦截——不再双计。
 	blockedByRule := metricsIndex.blockedByRule

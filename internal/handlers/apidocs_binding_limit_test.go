@@ -1,7 +1,7 @@
 package handlers
 
 // OpenAPI 契约文本与实现上限单源：单规则安全策略绑定上限已按用户
-// 裁定升为 maxBindingsPerRule=10，apidocs 的错误码/正文仍停留在 max_8/「最多
+// 约定升为 maxBindingsPerRule=10，apidocs 的错误码/正文仍停留在 max_8/「最多
 // 8 条」——消费方按文档匹配错误码会失配。
 
 import (

@@ -12,7 +12,7 @@ var ErrUpgradeOptionNotFound = errors.New("所选版本不在该节点的可选�
 // OptionsFor 替另一个节点（主节点面板里的某个从节点）列可选版本：只按那个节点的 currentVersion
 // 筛选，不看本节点自己的版本。结论只含本节点能判定的事实——清单验签、比目标节点新、以及目标
 // 节点上报的运行形态；不签发令牌，也不替它做磁盘空间之类的本机检查：真正的预检由目标节点
-// 收到清单后自己重做（Preflight），主节点这里只是让面板能展示与选择（2026-12-21 用户裁定）。
+// 收到清单后自己重做（Preflight），主节点这里只是让面板能展示与选择（2026-12-21 约定）。
 func (s *Service) OptionsFor(ctx context.Context, currentVersion, runtimeShape string) (CheckResult, error) {
 	catalogURL := strings.TrimSpace(s.catalogURL)
 	if catalogURL == "" {

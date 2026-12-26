@@ -76,7 +76,7 @@ func TestInitialize_migrates_cluster_columns_and_token_table(t *testing.T) {
 	}
 }
 
-// 2026-09-09 裁定:WAF 模式四态化存量迁移——mode=off 且挂启用中自定义规则的
+// 2026-09-09 约定:WAF 模式四态化存量迁移——mode=off 且挂启用中自定义规则的
 // 策略迁移 custom_only(行为零突变);off 且无启用自定义规则的策略保持 off。
 func TestMigrateSecurityPolicyCustomOnlyMode(t *testing.T) {
 	dir := t.TempDir()

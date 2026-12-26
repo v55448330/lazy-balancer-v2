@@ -1,7 +1,7 @@
 package services
 
 // 结构守卫：生产代码中「INSERT INTO lb_rules (」
-// 手写字面量唯一豁免=config_import_v1.go（v1 遗留转换器，窄清单语义已裁定
+// 手写字面量唯一豁免=config_import_v1.go（v1 遗留转换器，窄清单语义已约定
 // 维持）；其余站点必须经 LbRuleInsertSQL 单源生成——新增列漏改某一处即
 // 「保存成功但与快照/副本不同形」。
 
@@ -246,7 +246,7 @@ func TestUpdateRuleSetColumns_matchSingleSource(t *testing.T) {
 
 	// 编辑不写主键/外键与创建审计列（id 自增、caddy_id 为 WHERE 键、
 	// created_* 由创建路径落库）。
-	// 阶段拦截页 4 列是**有意分叉**（2026-11 用户裁定：功能停用、写侧停写、
+	// 阶段拦截页 4 列是**有意分叉**（2026-11 约定：功能停用、写侧停写、
 	// DB 列保留）：specs 恒携带（备份/集群快照字节往返需要），UpdateRule SET
 	// 不再写（请求字段被忽略）。分叉由 handlers.updateRuleSetExemptColumns 的
 	// 停用条目显式登记，非漏列。

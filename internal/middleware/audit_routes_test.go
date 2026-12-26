@@ -39,7 +39,7 @@ func TestSetupRouter_writeRoutesHaveExplicitAuditClassification(t *testing.T) {
 		// 「启用」）；recovery-codes 已升为 Explicit（handler 显式记录「生成/
 		// 恢复码」），两者均不再属有意跳过。
 		"POST /api/v1/auth/mfa/verify-step": {},
-		// 三库手动更新：审计由任务体 defer 单记（2026-09-29 用户裁定 + 历史
+		// 三库手动更新：审计由任务体 defer 单记（2026-09-29 约定 + 历史
 		// 收敛——handler 补记已撤、operator 经 RunContext 归人）。
 		"POST /api/v1/security/crs/update":         {},
 		"POST /api/v1/security/ip2region/update":   {},
@@ -67,7 +67,7 @@ func TestSetupRouter_writeRoutesHaveExplicitAuditClassification(t *testing.T) {
 		"POST /api/v1/cluster/nodes/:id/app-upgrade/check": {},
 		// 任务触发：已升 Explicit——17 个可手动触发族中 11 族
 		// 任务体零审计，handler 对非自记族显式补记「触发/任务监控」（自记族
-		// 跳过，保 单记裁定），不再属有意跳过。
+		// 跳过，保 单记约定），不再属有意跳过。
 	}
 	// 直接消费包级单一事实源（middleware.go 的 writeMethods）：此前本测试
 	// 自建局部副本（且类型不同）遮蔽它，包级集合扩方法时本测试会静默按旧四

@@ -909,7 +909,7 @@ func decodeSnapshotEnvelope(body io.Reader) (models.ClusterSnapshot, error) {
 	return envelope.Data, nil
 }
 
-// syncRoundSuccessLines 同步轮成功分支的任务日志行（2026-10-03 用户裁定
+// syncRoundSuccessLines 同步轮成功分支的任务日志行（2026-10-03 约定
 // 零噪音）：304 无变化轮零日志（存活证据=/cluster/status 最近同步时间+
 // UI 轮询）；应用轮记版本；上轮失败后恢复记一次（在前）。
 func syncRoundSuccessLines(prevFailed bool, res SyncResult) []string {
@@ -1144,7 +1144,7 @@ func (s *SyncService) Pull(ctx context.Context) (result SyncResult, err error) {
 		return SyncResult{AppliedVersion: appliedVersion}, nil
 	}
 	// 未跟随的重定向(跨主机):给可行动错误,而非让空 body 落进 JSON 解析报
-	//「unexpected end of JSON input」(2026-09-18 用户实测踩坑)
+	//「unexpected end of JSON input」(2026-09-18 实测)
 	if isHTTPRedirect(resp.StatusCode) {
 		// 自愈类错误：运维改回主节点地址即恢复，必须保留后置副作用标记
 		// （304 补偿重拉的唯一触发器）。
@@ -1613,7 +1613,7 @@ const syncBrandingFailureMarkerPrefix = "apply_ok_branding_failed"
 const syncCommitUncertainMarkerPrefix = "snapshot_commit_uncertain"
 
 // MarkStartupFallbackPending 在启动 last-good 回退成功后写入与 applySnapshot
-// 同语义的 apply_ok_reload_failed 补偿标记（裁定 2026-09-07）：Pull 的 304
+// 同语义的 apply_ok_reload_failed 补偿标记（约定 2026-09-07）：Pull 的 304
 // 分支识别该标记后全量重拉，使从节点在主节点无变更时也能收敛到 DB 最新渲染，
 // 消除「同步正常 + 运行旧配置」的静默窗口。主节点写入无害（从不 Pull，标记
 // 由下次成功 apply 的 recordCaddyApplyResult(nil) 清除语义覆盖，此处仅从节点
@@ -1978,7 +1978,7 @@ func verifySnapshotConsistency(snapshot models.ClusterSnapshot) {
 }
 
 func (s *SyncService) run(ctx context.Context) {
-	prevRoundFailed := false // 失败→成功跃迁记一次恢复（零噪音裁定配套）
+	prevRoundFailed := false // 失败→成功跃迁记一次恢复（零噪音约定配套）
 	loadState := s.loadRunState
 	if loadState == nil {
 		loadState = func(ctx context.Context) (bool, string, int, error) {
@@ -2094,7 +2094,7 @@ func (s *SyncService) run(ctx context.Context) {
 			} else {
 				s.state.Store(uint32(syncStateRunning))
 				retryDelay = time.Second
-				// 2026-10-03 用户裁定零噪音：304 无变化轮零日志（原每轮刷
+				// 2026-10-03 约定零噪音：304 无变化轮零日志（原每轮刷
 				// 「同步轮完成」且 304/增量回放合并一句，无法区分也无信息量）。
 				for _, line := range syncRoundSuccessLines(prevRoundFailed, pullRes) {
 					TaskLogf("cluster-sync", "sync", "%s", line)

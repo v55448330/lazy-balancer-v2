@@ -107,7 +107,7 @@ type L4SecHandler struct {
 	XdbV6Path string `json:"xdb_v6_path,omitempty"`
 
 	// BlockNotice 可选：断连路由（reason 形态）在 close 前向客户端写入的
-	// 一行提示文本（TCP 拦截提示，2026-11-06 用户裁定——渲染侧单源生成，
+	// 一行提示文本（TCP 拦截提示，2026-11-06 约定——渲染侧单源生成，
 	// 无配置项）。Provision 校验形状（无控制字符、≤256 字节、UTF-8 允许）；
 	// 写入期统一追加 \r\n。透传形态（allow_sample/trust_detect）不写。
 	BlockNotice string `json:"block_notice,omitempty"`
@@ -211,7 +211,7 @@ func (h *L4SecHandler) Handle(cx *layer4.Connection, next layer4.Handler) error 
 		// 信任检测（logged）：事件行 is_interrupted=false（摄取侧 action=logged，
 		// 仅记录不拦截）；连接到达上游=正常流量口径计 allowed（与 HTTP 信任检测
 		// 请求计入流量统计一致），denied 不动；另按检测放行拆分单独计入 logged
-		// （归因明细；2026-11-08 用户裁定：读侧 normal = allowed 全额，信任检测
+		// （归因明细；2026-11-08 约定：读侧 normal = allowed 全额，信任检测
 		// 连接计入正常列，不再扣减 logged）；透传后续 handler
 		// （渲染侧 proxy）。
 		h.counters.logged.Add(1)

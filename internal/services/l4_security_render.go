@@ -1,7 +1,7 @@
 package services
 
 // L4（TCP 规则）阶段 0/1 安全路由渲染（本文件与 caddyl4sec/ 模块为该能力的
-// 单一事实源；历史协作文档 .omp/local/l4-stage01-contract.md 已重写为实现
+// 单一事实源；历史协作文档已重写为实现
 // 快照描述，不再是权威契约——与其分叉时以代码为准）：
 //
 //	① 信任直通（零事件零开销）→ ①b 信任检测（trust_detection=1：logged 事件
@@ -32,7 +32,7 @@ import (
 // l4SecHandlerID / l4SecGeoipMatcherID / l4SecIPFileMatcherID 是 caddyl4sec
 // 模块注册 ID 的渲染侧字面量（契约 C2 固定；模块侧同名注册由契约对账测试
 // 钉住。lb_ipfile 为仓内模块，绕开 caddy-l4 v0.1.3 上游 remote_ip_list 的残留缺陷（②Match 路径持锁重读+
-// ③watcher 出错退出仍在；①Cleanup 死锁 v0.1.3 已修）——主审裁定，A2 交付前不得发版渲染引用）。
+// ③watcher 出错退出仍在；①Cleanup 死锁 v0.1.3 已修）——约定，A2 交付前不得发版渲染引用）。
 const (
 	l4SecHandlerID       = "lb_l4_sec"
 	l4SecGeoipMatcherID  = "lb_geoip"
@@ -125,7 +125,7 @@ func buildTCPSecurityRoutes(rule SingleRuleConfig, proxyHandler map[string]inter
 		})
 	}
 
-	// ①b 信任检测（trust_detection=1，与 HTTP 行为一致性裁定）：保留检测信任
+	// ①b 信任检测（trust_detection=1，与 HTTP 行为一致性约定）：保留检测信任
 	// 命中 → [（lb_l4_pp →）lb_l4_sec(reason=trust_detect) → proxy]——
 	// 产 logged 事件（is_interrupted=false，action=logged；段位沿用 HTTP 保留
 	// 检测 id:12，评分/归因走摄取侧既有预检分支零新增）后直通上游。caddy-l4
@@ -217,7 +217,7 @@ func buildTCPSecurityRoutes(rule SingleRuleConfig, proxyHandler map[string]inter
 
 	// ⑤ 逐策略 GeoIP（policy_id 精确归因）：matcher 直接编码阻断方向——
 	// deny 模式命中名单地区断连；allow 模式名单外地区断连（mode:allow，
-	// 无 not 包裹）。查库失败/私网/IPv6 由模块 fail-open 放行（用户裁定；
+	// 无 not 包裹）。查库失败/私网/IPv6 由模块 fail-open 放行（约定；
 	// 私网豁免在模块层承担，与 HTTP 链首私网豁免同语义）。
 	for _, policy := range policies {
 		// 发射门与 HTTP 链 PolicyHasGeoIP 同一口径（mode≠off 且名单非空）。
@@ -297,7 +297,7 @@ func buildTCPSecurityRoutesWithDegradation(rule SingleRuleConfig, proxyHandler m
 
 // l4IPFileMatchers 是文件族匹配器集（layer4.matchers.lb_ipfile，仓内模块，
 // 绕开 caddy-l4 v0.1.3 上游 remote_ip_list 的残留缺陷（②Match 路径持锁重读+
-// ③watcher 出错退出仍在；①Cleanup 死锁 v0.1.3 已修）——主审裁定）：
+// ③watcher 出错退出仍在；①Cleanup 死锁 v0.1.3 已修）——约定）：
 // 每实例单文件键 file；match 数组跨 matcher set 为 OR——多文件=多 set，
 // 任一文件命中即该集命中。本渲染器每条安全路由恰好投影一个名单文件。
 func l4IPFileMatchers(paths ...string) []interface{} {
@@ -399,7 +399,7 @@ func l4SecCloseRoute(rule SingleRuleConfig, matchSets []interface{}, cid, reason
 		handle = append(handle, pp)
 	}
 	secHandler := l4SecEventHandler(cid, reason, policyID)
-	// TCP 拦截提示（2026-11-06 用户裁定）：断连前写入一行提示文本——全局
+	// TCP 拦截提示（2026-11-06 约定）：断连前写入一行提示文本——全局
 	// 固定文案（branding app_name 注入），无配置项；透传路由（trust_detect/
 	// allow_sample）不发射。
 	applyTCPBlockNotice(secHandler)

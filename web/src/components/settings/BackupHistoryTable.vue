@@ -109,7 +109,7 @@ const formatSize = (bytes: number): string => (!bytes || bytes <= 0 ? '-' : form
 
 <style scoped>
 .backup-history-panel { min-height: 80px; }
-/* 内容列只显范围标签，单行不换行（明细在 hover tooltip，2026-09-21 用户裁定） */
+/* 内容列只显范围标签，单行不换行（明细在 hover tooltip，2026-09-21 约定） */
 .backup-history-scope-text { white-space: nowrap; }
 .backup-history-scope-text.is-warning { color: var(--el-color-warning); }
 </style>

@@ -27,7 +27,7 @@ import (
 func setupAppUpgradeHandlerTest(t *testing.T) (*Handlers, *appUpgradeCatalog, *taskengine.Engine) {
 	t.Helper()
 	h := newBackupTestHandlers(t)
-	// 「检查升级」的唯一来源是官网版本目录（2026-12-21 用户裁定）：不配云服务、
+	// 「检查升级」的唯一来源是官网版本目录（2026-12-21 约定）：不配云服务、
 	// 不授专业版——无授权节点同样可以检查与升级，这些用例就按这个前提搭。
 	services.ConfigureLazySoftCloud("", "")
 	t.Cleanup(func() { services.ConfigureLazySoftCloud("", "") })
@@ -47,7 +47,7 @@ func setupAppUpgradeHandlerTest(t *testing.T) (*Handlers, *appUpgradeCatalog, *t
 	}
 	services.SetAppUpgradeService(service)
 	t.Cleanup(func() { services.SetAppUpgradeService(nil) })
-	// 运行形态门（2026-12-20 用户裁定）：这些用例验证签名清单校验与统一任务
+	// 运行形态门（2026-12-20 约定）：这些用例验证签名清单校验与统一任务
 	// 生命周期，前提是 compose 形态（守护心跳新鲜）；形态本身由本文件的
 	// runtime-shape 用例专测。
 	writeGuardianHeartbeatForTest(t, filepath.Join(h.cfg.DataDir, "app-upgrades"))
@@ -177,7 +177,7 @@ func TestCheckAppUpgrade_readsCatalogFromConfiguredMirror(t *testing.T) {
 }
 
 // Given 节点同时配了两把钥匙：授权 / 规则库用的根公钥（LazySoftPublicKeyB64）与发布清单专用公钥
-// （LazySoftReleaseKeyB64）；目录条目由专用密钥签发（2026-12-26 用户裁定：自动更新的清单只由专用密钥签）。
+// （LazySoftReleaseKeyB64）；目录条目由专用密钥签发（2026-12-26 约定：自动更新的清单只由专用密钥签）。
 // When 用户点「检查升级」。
 // Then 验签只看专用公钥：专用公钥配对 → Ready；只有根公钥配对 → 该版本不可在线升级（签名检查项 failed、不签发令牌）。
 func TestCheckAppUpgrade_verifiesCatalogWithReleaseKeyNotRootKey(t *testing.T) {

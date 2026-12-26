@@ -238,7 +238,7 @@ func TestLogin_resetFailureIsLoggedWithoutRevokingJWT(t *testing.T) {
 	})
 }
 
-// 2026-09 用户裁定：登录失败锁定受「登录失败锁定」开关控制——开关关闭时
+// 2026-09 约定：登录失败锁定受「登录失败锁定」开关控制——开关关闭时
 // 连续失败只计数不锁定，第 6 次仍按密码正误返回（无 429）。
 func TestLogin_lockoutDisabledBySwitch(t *testing.T) {
 	database := setupAuthTestDB(t)

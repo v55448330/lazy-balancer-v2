@@ -167,7 +167,7 @@ func TestQQBindScan_e2e(t *testing.T) {
 		t.Fatalf("poll=%+v, want bound+APP_MOCK+OPENID_MOCK", poll.Data)
 	}
 
-	// ③ 凭据不落全局键（2026-12-08 裁定：没有全局概念）——只记入本人待钉记录，
+	// ③ 凭据不落全局键（2026-12-08 约定：没有全局概念）——只记入本人待钉记录，
 	// 保存通道时钉进本人通道
 	for _, key := range []string{"notify.qq_appid", "notify.qq_secret"} {
 		var n int

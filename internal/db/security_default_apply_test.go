@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// ApplyDefaultSecurityPolicies（用户裁定 2026-11-20 第五轮）：默认策略改为
+// ApplyDefaultSecurityPolicies（约定 2026-11-20）：默认策略改为
 // 按需创建——启动不再自动播种；面板「默认策略」按钮驱动 apply，逐项
 // created/exists/rebuilt，脏引用（策略引用的地址列表已删）删除重建。
 func TestApplyDefaultSecurityPolicies_firstRunCreatesEmptyLists(t *testing.T) {
@@ -34,7 +34,7 @@ func TestApplyDefaultSecurityPolicies_firstRunCreatesEmptyLists(t *testing.T) {
 			t.Fatalf("first run %q status=%q want created", it.Name, it.Status)
 		}
 	}
-	// 地址列表必须空条目（用户裁定：只建列表与引用关系，不填条目）
+	// 地址列表必须空条目（约定：只建列表与引用关系，不填条目）
 	for _, name := range []string{"信任名单地址列表", "手动黑名单地址列表"} {
 		var entries string
 		if err := database.QueryRow(`SELECT entries FROM security_ip_lists WHERE name=? AND system=0`, name).Scan(&entries); err != nil {
@@ -138,7 +138,7 @@ func TestApplyDefaultSecurityPolicies_dirtyRefRebuilds(t *testing.T) {
 	}
 }
 
-// 重建路径必须迁移规则绑定（2026-11-21 用户实测：绑定悬空——删策略重建后
+// 重建路径必须迁移规则绑定（2026-11-21 实测：绑定悬空——删策略重建后
 // 绑定仍指向旧 id，渲染层静默跳过，安全链不生成）；apply 同时清理全部悬空
 // 绑定（指向已不存在策略的历史行）。
 func TestApplyDefaultSecurityPolicies_rebuildMigratesBindings(t *testing.T) {
@@ -277,7 +277,7 @@ func TestApplyDefaultSecurityPolicies_resetRecreates(t *testing.T) {
 }
 
 // 目录 JSON 契约：数组字段恒为 []（null 会让前端展开/取长崩渲染——
-// 2026-11-20 用户实测 TypeError: system_list_refs is not iterable）。
+// 2026-11-20 实测 TypeError: system_list_refs is not iterable）。
 func TestGetDefaultSecurityCatalog_noNullArrays(t *testing.T) {
 	database := openMigrationTestDB(t)
 	if err := createTables(); err != nil {
@@ -310,7 +310,7 @@ func TestGetDefaultSecurityCatalog_noNullArrays(t *testing.T) {
 }
 
 // 目录须带实时状态（missing/exists/dirty）与策略内容行——预览态行尾标签
-// 「未创建」与展开详情的数据源（2026-11-20 第六轮用户裁定）。
+// 「未创建」与展开详情的数据源（2026-11-20 约定）。
 func TestGetDefaultSecurityCatalog_liveStatusAndContent(t *testing.T) {
 	database := openMigrationTestDB(t)
 	if err := createTables(); err != nil {
@@ -775,7 +775,7 @@ func TestGlobalConfigCCColumns_retired(t *testing.T) {
 }
 
 // 旧备份恢复形态（行存在但 is_default_policy=0、描述带种子前缀、refs 为空）：apply
-// 事务内先补标，再按「已存在但与默认定义不一致 → 更新」处理（2026-12-02 用户裁定）——
+// 事务内先补标，再按「已存在但与默认定义不一致 → 更新」处理（2026-12-02 约定）——
 // 不重复创建同名默认策略，而是按默认定义重建并报 updated。
 func TestApplyDefaultSecurityPolicies_legacyRowHealedInTx(t *testing.T) {
 	database := openMigrationTestDB(t)

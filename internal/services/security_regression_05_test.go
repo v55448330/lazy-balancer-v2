@@ -380,7 +380,7 @@ func TestThreatIplistHasEntries_fastFirstWithoutExpansion(t *testing.T) {
 
 // SetClusterMode 成功响应（含明文 HTTP 警告变体）的中文母本必须在 catalog。
 // 英文译文归前端词条，由 web/tests/apiMessagesParity.spec.ts 的键集合对等守卫钉住；
-// 后端不再登记译文（2026-11-25 裁定）。
+// 后端不再登记译文（2026-11-25 约定）。
 func TestClusterModeSwitchMessages_catalogChineseMother(t *testing.T) {
 	cases := []struct{ key, zh string }{
 		{"cluster.switchedToSlaveAwaitingApproval", "已切换为从节点，等待主节点审批"},

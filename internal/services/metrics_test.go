@@ -267,7 +267,7 @@ func TestMetricsService_parsePrometheusMetrics_parses_and_validates_bucket_count
 		wantP50 int
 		wantErr bool
 	}{
-		// 插值语义（2026-10-09 裁定）：单桶 le=0.1 计 20 → P50 rank=10 →
+		// 插值语义（2026-10-09 约定）：单桶 le=0.1 计 20 → P50 rank=10 →
 		// fraction=0.5 → 50ms（旧桶边语义为 100ms——本用例真契约=科学计数法可解析）
 		{name: "scientific notation", count: "2e1", wantP50: 50},
 		{name: "invalid value", count: "invalid", wantErr: true},
@@ -323,7 +323,7 @@ func TestMetricsService_parsePrometheusMetrics_aggregates_histograms_across_host
 	if err != nil {
 		t.Fatalf("parse metrics: %v", err)
 	}
-	// 插值语义（2026-10-09 裁定）：聚合 0.1→10/0.5→20/1→29/+Inf→30，total=30。
+	// 插值语义（2026-10-09 约定）：聚合 0.1→10/0.5→20/1→29/+Inf→30，total=30。
 	// P50 rank=15 → (0.1,0.5] fraction=0.5 → 300ms；P95 rank=28.5 → (0.5,1]
 	// fraction≈0.944 → 972ms；P99 rank=29.7 → fraction>1 收敛上界 → 1000ms。
 	if metrics.latencyP50 != 300 || metrics.latencyP95 != 972 || metrics.latencyP99 != 1000 {
@@ -496,7 +496,7 @@ func TestMetricsService_updateOverview_counts_online_nodes_dynamically(t *testin
 }
 
 func TestMetricsServiceCleanupHistory_stillCleansWhenGlobalConfigDropped(t *testing.T) {
-	// retention 配置读取失败时清理不得静默跳过——2026-09-15 用户裁定
+	// retention 配置读取失败时清理不得静默跳过——2026-09-15 约定
 	// 后配置读取路径已移除(固定 7 天窗口),本测试保留极端形态回归:配置表
 	// 不存在时清理仍按 7 天窗口执行。
 	// Given：过期（100 天）与近期（当前）各 1 条历史；DROP global_config

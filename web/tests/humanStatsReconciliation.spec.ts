@@ -61,7 +61,7 @@ test('词条 zh/en 成对且语义与后端归因词一致', () => {
   }
   // 图例与后端 AutobanCCTriggerReasonLabel 归因词同一维度（速率/4xx激增/多 UA）：
   // 速率图例统一叫「请求速率」；后端归因词是写进名单备注的数据值，保持「突刺」；
-  // session_anomaly 前后端统一叫「多 UA」（2026-12-19 用户裁定）。
+  // session_anomaly 前后端统一叫「多 UA」（2026-12-19 约定）。
   assert.ok(zh.includes('"triggerRps": "请求速率"'), '速率图例统一叫「请求速率」')
   assert.ok(zh.includes('"trigger4xx": "4xx激增"'), '4xx激增词条与后端归因词一致')
   assert.ok(zh.includes('"triggerSession": "多 UA"'), '多 UA 词条与后端归因词一致')

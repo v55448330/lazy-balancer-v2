@@ -135,7 +135,7 @@ test('response binding is a single independent section with conflict and TLS gat
 
 test('rule flow: the timeline is the request chain ending at upstream; response headers sit in the upstream panel', () => {
   const flow = code('src/components/RuleFlowDialog.vue')
-  // 2026-12-20 用户裁定（DS-RH-6）：主时间线只画请求路径 接入 → 阶段 0-3 → 上游。
+  // 2026-12-20 约定（DS-RH-6）：主时间线只画请求路径 接入 → 阶段 0-3 → 上游。
   const nodes = section(flow, 'const flowNodes = computed<FlowNode[]>', 'const stage1Footnote = computed')
   assert.match(nodes, /key: 'upstream', title: t\('common\.app\.rules\.common\.upstream'\), subtitle: target\.upstreamSummary/, '末节点 = 上游')
   assert.doesNotMatch(nodes, /key: 'client'|key: 'response-headers'|key: 'response-source'/, '时间线不再有响应来源 / 响应安全头 / 客户端节点')
@@ -373,7 +373,7 @@ test('non-HSTS response policies still allow plaintext HTTP while every response
 
 test('all-disabled response bindings are distinguished from zero bindings in rule flow', () => {
   const flow = code('src/components/RuleFlowDialog.vue')
-  // 2026-12-20 用户裁定（DS-RH-6）：不再有响应安全头节点副标题——零绑定与全部禁用在「响应阶段」小节里区分。
+  // 2026-12-20 约定（DS-RH-6）：不再有响应安全头节点副标题——零绑定与全部禁用在「响应阶段」小节里区分。
   const stage = section(flow, '<div v-if="!isTcp" class="flow-response-group">', '</el-collapse-transition>')
   assert.match(stage, /v-if="responsePolicies\.length === 0" class="flow-stage-empty">\{\{ t\('app\.security\.policies\.responseHeaders\.flowNoPolicy'\) \}\}/, '零绑定 = 未绑定提示')
   assert.match(stage, /:class="\{ 'is-disabled': !policy\.enabled \}"[\s\S]*?common\.app\.rules\.list\.disabled/, '全部禁用 = 逐条显示禁用标签')

@@ -67,7 +67,7 @@ func TestClassifyAuditRouteMatrix(t *testing.T) {
 		// 任务触发：升 Explicit——handler 按
 		// TaskTriggerSelfRecordsAudit 分流补记（非自记族）/跳过（自记族）。
 		{"POST", "/api/v1/system/tasks/:id/trigger", AuditPolicyExplicit},
-		// 三库手动更新：审计由任务体 defer 单记（2026-09-29 裁定+）。
+		// 三库手动更新：审计由任务体 defer 单记（2026-09-29 约定+）。
 		{"POST", "/api/v1/security/crs/update", AuditPolicySkip},
 		{"POST", "/api/v1/security/custom-rules", AuditPolicyExplicit},
 		{"PUT", "/api/v1/security/custom-rules/:id", AuditPolicyExplicit},

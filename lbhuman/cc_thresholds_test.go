@@ -2,7 +2,7 @@ package lbhuman
 
 import "testing"
 
-// CC 阈值两项新维度（2026-12 用户裁定 A+B）：
+// CC 阈值两项新维度（2026-12 约定 A+B）：
 //   - cc_min_requests：4xx 比例与会话异常共用的样本下限（替代写死的 >=20）；
 //   - cc_4xx_count：窗口内 4xx 次数 ≥ N 即触发，独立于比例、不受样本下限约束。
 // evalCC 以 ccThresholds 结构接收阈值；原因优先级 rps_spike > 4xx_ratio >

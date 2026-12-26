@@ -271,7 +271,7 @@ func TestRenderDBTruth_GlobalTimeoutsDirectEmit(t *testing.T) {
 
 func TestRenderDBTruth_KeepaliveOmissionSemanticsUnchanged(t *testing.T) {
 	// 类型②省略型回归钉：upstream_keepalive_timeout 0=省略（继承 Caddy/Go
-	// Transport 默认 2 分钟，用户裁定）——本批治理不改其语义。
+	// Transport 默认 2 分钟，约定）——本批治理不改其语义。
 	_, database := newClusterTestService(t)
 	seedGenerationRule(t, database, "lb-truth-keepalive", false)
 
@@ -398,7 +398,7 @@ func TestRenderDBTruth_SecurityAnomalyThresholdInvalidFailVisible(t *testing.T) 
 
 func TestRenderDBTruth_BlockStatusCodeZeroFollowsDefault403(t *testing.T) {
 	// 类型②省略型回归钉：0=未设置，跟随默认 403（static_response 必须显式
-	// 状态码，省略以默认值替换实现——反兜底白名单 Ruling 披露）。
+	// 状态码，省略以默认值替换实现——反兜底白名单 约定 披露）。
 	routes := buildBlockPageAttributionRoute(483, "<html>bp</html>", "", 0, "", "auto")
 	route := routes[len(routes)-1]
 	resp := route["handle"].([]interface{})[0].(map[string]interface{})

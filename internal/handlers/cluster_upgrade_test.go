@@ -25,7 +25,7 @@ import (
 	"lazy-balancer-v2/internal/taskengine"
 )
 
-// 主节点面板「升级版本」（2026-12-21 用户裁定）：主节点把官网目录里的签名清单经集群服务控制
+// 主节点面板「升级版本」（2026-12-21 约定）：主节点把官网目录里的签名清单经集群服务控制
 // 通道交给从节点；从节点自己验签、校验形态后经自己的守护容器升级。以下用例覆盖两侧。
 
 func signedUpgradeManifest(t *testing.T, private ed25519.PrivateKey, version, digestHex string) models.ClusterUpgradeManifest {

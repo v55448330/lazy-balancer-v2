@@ -104,7 +104,7 @@ func quoteJSONForTest(s string) string {
 
 // 创建 QQ 通道钉住凭据：本人扫码绑定（openid 匹配）优先→显式凭据原样；钉住后重复保存
 // 幂等复用；存量行（启动迁移已钉入当时的全局凭据）同一 openid 再保存按幂等复用。
-// 2026-12-07 裁定：不再回退全局，对不上绑定也没有本人同 openid 通道的 openid 提示先扫码。
+// 2026-12-07 约定：不再回退全局，对不上绑定也没有本人同 openid 通道的 openid 提示先扫码。
 func TestChannelCreatePinsQQCredentials(t *testing.T) {
 	env := setupQQBindMock(t)
 	setupSecurityPolicyTestDB(t)
@@ -156,12 +156,12 @@ func TestChannelCreatePinsQQCredentials(t *testing.T) {
 	}
 }
 
-// 更新通道 target 缺凭据：QQ 不再钉全局（2026-12-07 裁定）——本人没绑定、名下也没有
+// 更新通道 target 缺凭据：QQ 不再钉全局（2026-12-07 约定）——本人没绑定、名下也没有
 // 带凭据的同类型通道 → 提示先绑定，行不变；本人绑定后钉本人的。
 func TestChannelUpdatePinsCredentials(t *testing.T) {
 	setupSecurityPolicyTestDB(t)
 	router := newMultiBotChannelRouter(t, 42)
-	// 全局凭据已退役（2026-12-08 裁定）：干扰前提改为他人（user 43）名下一台带凭据 bot
+	// 全局凭据已退役（2026-12-08 约定）：干扰前提改为他人（user 43）名下一台带凭据 bot
 	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES (43, 'qq', 'other-bot', '{"openid":"o43","appid":"APP_A","secret":"SEC_A"}', 1)`); err != nil {
 		t.Fatal(err)
 	}

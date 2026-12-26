@@ -19,7 +19,7 @@ func (s stubListProvider) BuildCredentialsJSON(map[string]string) (map[string]in
 }
 
 // List 原实现直出注册表 map 遍历序,/dns-providers 响应
-// 顺序随进程随机——改为稳定切片：DNSPod(腾讯云)恒首位(2026-11-05 用户裁定
+// 顺序随进程随机——改为稳定切片：DNSPod(腾讯云)恒首位(2026-11-05 约定
 // 「腾讯云排到第一位」),其余按 Code 升序。
 func TestList_returnsProvidersSortedByCode(t *testing.T) {
 	// Given:乱序注册一批 stub provider(测试结束清出,恢复真实注册表)

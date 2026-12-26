@@ -42,7 +42,7 @@ func registerNotificationTasks(te *taskengine.Engine) {
 		// 必须换代重启：不声明则 promote 后旧代仍跑从分支，投递主循环永不启动。
 		RestartOnRoleFlip: true,
 		Run: func(rc taskengine.RunContext) error {
-			// 集群集中汇聚（2026-11-22 用户裁定）：通道/订阅/日报配置只在主节点，
+			// 集群集中汇聚（2026-11-22 约定）：通道/订阅/日报配置只在主节点，
 			// 从节点不本地投递（无通道配置=空转），只承载事件 spool 重传循环；
 			// 从节点事件经 Publish 即时推送到主节点总线，由主节点统一订阅匹配与投递。
 			// 从节点：无通道配置，投递收敛主节点；本 daemon 承载事件 spool 重传
@@ -73,7 +73,7 @@ func registerNotificationTasks(te *taskengine.Engine) {
 		Description: "按各用户配置时间渲染昨日摘要（请求/拦截/攻击 TOP/证书/集群/封禁）并按用户订阅通道投递",
 		Category:    "通知",
 		Kind:        taskengine.KindScheduled,
-		// 集群集中汇聚（2026-11-22 用户裁定）：通道/订阅/日报配置只在主节点，
+		// 集群集中汇聚（2026-11-22 约定）：通道/订阅/日报配置只在主节点，
 		// 日报只在主节点渲染投递（集群口径=主节点本地+各从节点上报统计）。
 		// 从节点若也跑本任务，会为本地用户落 pending 行而无通道可用（空转堆积）。
 		RunsOn:     taskengine.RoleMasterOnly,
@@ -83,7 +83,7 @@ func registerNotificationTasks(te *taskengine.Engine) {
 		},
 	})
 
-	// 节点统计上报任务已并入 cluster-sync 从节点同步循环（2026-12-23 用户裁定
+	// 节点统计上报任务已并入 cluster-sync 从节点同步循环（2026-12-23 约定
 	// 任务聚合；排程槽 helper 由从节点循环消费，见下方 nextNodeStatsSlot）。
 
 	mustRegisterTask(te, taskengine.Descriptor{
@@ -122,7 +122,7 @@ func registerNotificationTasks(te *taskengine.Engine) {
 		},
 	})
 
-	// API 密钥临期预警已并入到期检查 expiry-check（2026-12-24 用户裁定任务
+	// API 密钥临期预警已并入到期检查 expiry-check（2026-12-24 约定任务
 	// 聚合）：发布体 notify.CheckAPIKeyExpiry 不变，作为仅主节点子步骤随
 	// 1h 轮执行，每日至多一次由任务体的内存日门承担（原 24h 周期即其去重）。
 }
@@ -156,7 +156,7 @@ func registerNotificationTasks(te *taskengine.Engine) {
 // 手动/延迟重试调用，见 handlers 的 clusterNodeStatsDateInWindow）。
 // 本组槽 helper（nextNodeStatsSlot/nodeStatsSlotAt/nodeStatsSlotGrace）由并入
 // 后的 cluster-sync 从节点同步循环消费（原独立任务 notification-node-stats-report
-// 已退役，2026-12-23 用户裁定任务聚合）。
+// 已退役，2026-12-23 约定任务聚合）。
 func nextNodeStatsSlot(now time.Time) time.Time {
 	loc := CurrentLocation()
 	if loc == nil {

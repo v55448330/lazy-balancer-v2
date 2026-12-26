@@ -264,7 +264,7 @@ test('onOpened 取到终态（非运行中）→ 仍起空闲轮询；联动刷�
   }
 })
 
-// —— 2026-12-02 用户裁定：更新详情弹框日志持续自动刷新，且允许关闭（参照任务日志弹框）——
+// —— 2026-12-02 约定：更新详情弹框日志持续自动刷新，且允许关闭（参照任务日志弹框）——
 // 弹框打开期间恒轮询（任务进行中 2s / 空闲 5s，测试注入 10/20ms），终态不再停表；
 // autoRefresh=false 即停、true 即续；终态成功的联动刷新对同一运行只触发一次。
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))

@@ -19,7 +19,7 @@ const (
 	// 默认值单源=db.Default*（DDL/启动迁移/读侧
 	// COALESCE/导入归一同一常量族），本包别名仅供包内可读性。
 	securityEventsRetentionDefaultDays = db.DefaultSecurityEventsRetentionDays
-	securityEventsRetentionDefaultMax  = db.DefaultSecurityEventsRowCap // 2026-09-14 用户裁定:10 万→100 万(索引全覆盖,无查询性能影响)
+	securityEventsRetentionDefaultMax  = db.DefaultSecurityEventsRowCap // 2026-09-14 约定:10 万→100 万(索引全覆盖,无查询性能影响)
 	// securityEventsRetentionDeleteBatch 是年龄裁剪与 count 超限裁剪共用的单批
 	// 删除行数（E 起年龄裁剪亦按此批次执行，同口径）：大批量单语句 DELETE
 	// 会长时间持指标库写锁，阻塞摄取 tick。

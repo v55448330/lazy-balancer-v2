@@ -128,7 +128,7 @@ func feishuContent(msgType string, msg Message, text string) (string, error) {
 
 const tagMd = "md"
 
-// feishuCardBody 卡片正文整形（2026-12-08 e2e 实测裁定）：飞书卡片 lark_md 的
+// feishuCardBody 卡片正文整形（2026-12-08 e2e 实测约定）：飞书卡片 lark_md 的
 // 单 \n 是软换行，formatBotText/BindConfirmReply/事件模板的多行正文（分隔线、
 // 署名、空标签行）直接进卡片会糊成一段。整形规则：
 //   - 纯分隔线行（--- / ———— / ───）剔除——卡片 header/footer 已有分隔面；
@@ -152,7 +152,7 @@ func feishuCardBody(text string) string {
 			continue
 		}
 		// 已知标签 KV 行 → 列表项且标签加粗（与模板标签行同形态；已是列表行的
-		// 不重复加）。2026-12-08 四轮实测裁定：标签有的加粗有的不加粗=样式不一致。
+		// 不重复加）。2026-12-08 多轮实测约定：标签有的加粗有的不加粗=样式不一致。
 		if !strings.HasPrefix(t, "* ") && !strings.HasPrefix(t, "- ") {
 			if m := feishuKvLabelRe.FindStringSubmatch(t); m != nil {
 				t = "* **" + m[1] + "**" + strings.TrimPrefix(t, m[1])
@@ -201,7 +201,7 @@ var feishuEmptyLabelRowRe = regexp.MustCompile(`^\* \*\*[^*]+\*\*[：:]\s*$`)
 
 // feishuKvLabelRe 已知标签前缀的 KV 行（channelValidationBody/模板的固定标签
 // 集，中英双语）——卡片路径转成列表项，与模板标签行统一形态（2026-12-08 二轮
-// 实测裁定：前后标签行样式必须一致）。闭集匹配避免误改用户自定义正文。
+// 实测约定：前后标签行样式必须一致）。闭集匹配避免误改用户自定义正文。
 var feishuKvLabelRe = regexp.MustCompile(`^((?:通道|状态|说明|级别|事件名称|所属节点|发生时间|Level|Event name|Node|Occurred at))[：:]`)
 
 func marshalJSON(v any) (string, error) {

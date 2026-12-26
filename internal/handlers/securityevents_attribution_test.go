@@ -10,7 +10,7 @@ import (
 	"lazy-balancer-v2/internal/services"
 )
 
-// F2（安全评审）：归属 SQL 的 stage2 过滤在 ON 子句，非 stage2 绑定以 p.*=NULL
+// F2：归属 SQL 的 stage2 过滤在 ON 子句，非 stage2 绑定以 p.*=NULL
 // 存活；规则只有 stage3（WAF）绑定、无 stage2 时，LIMIT 1 会选中 WAF 绑定，
 // COALESCE(b.policy_id,0) 返回 WAF 策略 id（名称空）。人机事件 policy_id 必须
 // 仅在真实 stage2 匹配时取值，否则为 0。

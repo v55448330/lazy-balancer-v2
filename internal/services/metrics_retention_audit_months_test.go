@@ -7,8 +7,8 @@ import (
 	"lazy-balancer-v2/internal/db"
 )
 
-// 2026-09-15 用户裁定:指标历史固定保留最近 7 天,不读任何配置项
-// (覆盖复用「日志保留」的裁定);metrics_retention_days 死列已清退。
+// 2026-09-15 约定:指标历史固定保留最近 7 天,不读任何配置项
+// (覆盖复用「日志保留」的约定);metrics_retention_days 死列已清退。
 func setupMetricsRetentionTest(t *testing.T) {
 	t.Helper()
 	// 复用单源隔离夹具：四句柄（含 db.GetDB 原子句柄）成对保存/还原。
@@ -60,7 +60,7 @@ func countMetricsRow(t *testing.T, ruleID string) int {
 	return n
 }
 
-// 固定 7 天窗口(2026-09-15 用户裁定):8 天前清理、5 天前/当前保留。
+// 固定 7 天窗口(2026-09-15 约定):8 天前清理、5 天前/当前保留。
 func TestMetricsServiceCleanupHistory_usesFixedSevenDayWindow(t *testing.T) {
 	// Given：默认配置 + 8 天前/5 天前/当前各 1 行
 	setupMetricsRetentionTest(t)
@@ -112,7 +112,7 @@ func TestMetricsServiceCleanupHistory_sevenDayBoundaryIsUTCBased(t *testing.T) {
 	}
 }
 
-// audit_retention_months=12（=360 天）也不扩窗——固定 7 天(用户裁定:
+// audit_retention_months=12（=360 天）也不扩窗——固定 7 天(约定:
 // 指标类数据独立于日志保留配置)。
 func TestMetricsServiceCleanupHistory_ignoresAuditRetentionMonths(t *testing.T) {
 	// Given

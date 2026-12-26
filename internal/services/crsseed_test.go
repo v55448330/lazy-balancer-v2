@@ -97,7 +97,7 @@ func TestSeedCRSRules_seedsFromSnapshotWhenVersionDiffers(t *testing.T) {
 	if string(setup) != "# snapshot setup" {
 		t.Fatalf("crs-setup.conf=%q, want snapshot setup", setup)
 	}
-	// 裁定后骨架仅重建 audit；custom 死目录不再创建（防回归）。
+	// 约定后骨架仅重建 audit；custom 死目录不再创建（防回归）。
 	if info, err := os.Stat(filepath.Join(root, "waf", "audit")); err != nil || !info.IsDir() {
 		t.Fatalf("waf/audit missing after seed: %v", err)
 	}

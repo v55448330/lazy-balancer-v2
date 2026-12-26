@@ -63,7 +63,7 @@ func TestSeedSystemIPLists_normalizesAutobanPresetDescription(t *testing.T) {
 	if err := SeedSystemIPLists(database); err != nil {
 		t.Fatalf("seed system lists: %v", err)
 	}
-	// 「删除条目即解封」裁定前的旧种子文案（原一次性 UPDATE 补丁已退役）。
+	// 「删除条目即解封」约定前的旧种子文案（原一次性 UPDATE 补丁已退役）。
 	if _, err := database.Exec(`UPDATE security_ip_lists SET description='自动封禁命中 IP（自动封禁任务维护；可手动追加或解封）'
 		WHERE name='自动封禁名单' AND system=1`); err != nil {
 		t.Fatalf("drift autoban description: %v", err)

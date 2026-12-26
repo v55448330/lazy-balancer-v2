@@ -220,7 +220,7 @@ var securityRowsErrPolicyColumns = []string{
 // TestSecurityRowsErrPolicyColumns_matchProjectionArity 钉住假库列清单与生产
 // 投影 securityPolicySelectColumns 的顶层列数一致（顶层逗号数+1，COALESCE(...)
 // 括号内逗号不计）：投影增列而夹具未跟进时，拆分钉测会因 Scan 列数错在绑定
-// 迭代注入点之前 500 而空转（41≠43 实录，注入的错误从未触发）。
+// 迭代注入点之前 500 而空转（41≠43 的实际记录，注入的错误从未触发）。
 func TestSecurityRowsErrPolicyColumns_matchProjectionArity(t *testing.T) {
 	depth := 0
 	count := 1

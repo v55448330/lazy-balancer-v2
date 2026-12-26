@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// TCP 拦截提示（2026-11-06 用户裁定）：无配置项，全局固定默认文案——
+// TCP 拦截提示（2026-11-06 约定）：无配置项，全局固定默认文案——
 // "Connection blocked by " + branding app_name（空/未注入回退 "Lazy Balancer v2"）。
 // 断连路由（deny/blacklist/allow/geoip）的 lb_l4_sec 载荷恒发射 block_notice；
 // trust_detect / allow_sample 透传形态不发射。

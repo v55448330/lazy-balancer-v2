@@ -41,7 +41,7 @@ func newServiceForTest(t *testing.T, public ed25519.PublicKey) *Service {
 }
 
 // newComposeServiceForTest 在基础夹具上补齐 compose 前提（守护心跳新鲜）。
-// 运行形态门（2026-12-20 用户裁定）生效后，升级流程的既有钉测测的是签名、
+// 运行形态门（2026-12-20 约定）生效后，升级流程的既有钉测测的是签名、
 // 备份、单任务、交接、预检项——不是形态；它们的前提由本夹具显式满足，
 // 断言保持原样。形态本身由 shape_test.go 专测。
 func newComposeServiceForTest(t *testing.T, public ed25519.PublicKey) *Service {

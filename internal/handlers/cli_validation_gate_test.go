@@ -14,7 +14,7 @@ import (
 	"lazy-balancer-v2/internal/services"
 )
 
-// 2026-09-06 裁定 ④'（修正）：任意 Caddy 修改三层校验——前端表单 + 后端字段
+// 2026-09-06 约定 ④'（修正）：任意 Caddy 修改三层校验——前端表单 + 后端字段
 // + Caddy CLI（真 validate-only：provision 不运行不绑端口）。CLI 层校验的输入
 // 是事务视图渲染出的最终全量配置（校验=将应用），拒绝→回滚 400 不落库；
 // 校验器不可用（二进制缺失/超时）→ 记日志放行，事务内 apply 仍是最终门控。
@@ -113,7 +113,7 @@ func TestSecurityWrite_cliRejectionBlocksCommit(t *testing.T) {
 	}
 }
 
-// 边界补齐（裁定 ④'）：逃生口与导入同样过 CLI 校验层。
+// 边界补齐（约定 ④'）：逃生口与导入同样过 CLI 校验层。
 func TestPutCaddyConfig_cliRejectionBlocksSave(t *testing.T) {
 	// Given：CLI 校验桩拒绝
 	handler, _, _ := newAuditRuleHandlers(t, 0)
@@ -178,7 +178,7 @@ func TestImportConfigBackup_cliRejectionAbortsImport(t *testing.T) {
 	}
 }
 
-// 乱填保障闭环（2026-09-06 补充裁定）：CLI 校验器不可用 + admin 传输失败 =
+// 乱填保障闭环（2026-09-06 补充约定）：CLI 校验器不可用 + admin 传输失败 =
 // 配置未经任何 Caddy 级校验且无法应用——此情形下不得退化提交（无法排除
 // 坏配置），必须回滚并明确报错。传输错误可能发生在 Caddy 已
 // 应用候选之后，分支必须回滚到已提交视图运行配置并持久化失败横幅。
@@ -216,7 +216,7 @@ func TestSecurityWrite_unvalidatedApplyFailsClosed(t *testing.T) {
 	}
 }
 
-// 裁定 2026-09-07：规则×5 apply 错误统一映射——配置拒绝→400（中文），
+// 约定 2026-09-07：规则×5 apply 错误统一映射——配置拒绝→400（中文），
 // ErrUnvalidatedApply/传输失败→500；DisableRule 文案中文化。
 func TestRuleWrites_applyErrorStatusMapping(t *testing.T) {
 	tests := []struct {

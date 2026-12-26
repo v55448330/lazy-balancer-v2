@@ -6,7 +6,7 @@ import (
 	"lazy-balancer-v2/internal/db"
 )
 
-// 用户裁定（2026-11-13）：自动封禁统计口径单选改四维多选
+// 约定（2026-11-13）：自动封禁统计口径单选改四维多选
 // （拦截 blocked / 检测 logged / 挑战发放 challenge_issued / 挑战失败
 // challenge_failed），count_human_failed 开关退役（语义并入 challenge_failed）。
 // scope 存逗号分隔集合；默认四维全选。
@@ -125,7 +125,7 @@ func TestObserveBatch_wafDimensionsRespectScope(t *testing.T) {
 	}
 }
 
-// 新装默认口径=四维全选（用户裁定）。
+// 新装默认口径=四维全选（约定）。
 func TestAutobanDefaultScope_allFourDimensions(t *testing.T) {
 	if db.DefaultAutobanScope != "blocked,logged,challenge_issued,challenge_failed" {
 		t.Fatalf("DefaultAutobanScope=%q, want 四维全选", db.DefaultAutobanScope)

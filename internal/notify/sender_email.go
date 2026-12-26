@@ -126,7 +126,7 @@ func emailHTMLBody(bodyTemplate, bodyFormat string, msg Message) bool {
 	return bodyFormat != "text"
 }
 
-// emailLetterFrame 邮件信函外框（日报与事件邮件共用，2026-12-08 用户裁定）：
+// emailLetterFrame 邮件信函外框（日报与事件邮件共用，2026-12-08 约定）：
 // 浅灰画布 + 居中白卡 + 品牌行（内嵌 logo，MIME cid）+ 品牌色横线 + 正文。
 // accent=横线色（事件随级别，日报恒品牌蓝）。全程直角、无渐变。
 func emailLetterFrame(brand, accent, inner string) string {

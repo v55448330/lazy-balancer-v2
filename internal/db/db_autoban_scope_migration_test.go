@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// 口径单选→多选一次性迁移（2026-11-13 用户裁定）：旧 scope+count_human_failed
+// 口径单选→多选一次性迁移（2026-11-13 约定）：旧 scope+count_human_failed
 // 开关映射为四维集合，marker 幂等，旧列删除。映射语义镜像
 // services.MigrateLegacyAutobanScope（db 不反向依赖 services）。
 

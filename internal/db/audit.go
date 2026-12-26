@@ -93,7 +93,7 @@ func InitializeAuditDB(dataDir string) error {
 }
 
 // auditDetailKeyColumn/auditDetailParamsColumn 是键化明细的两列（方案 C 第 2/3 步，
-// 2026-11-25 用户批准）。两列可空、无默认：历史行保持 NULL（只读展示 detail 文本
+// 2026-11-25 约定）。两列可空、无默认：历史行保持 NULL（只读展示 detail 文本
 // 并按其原文检索），新行写「段键（"|" 连接）+ JSON 二维参数数组」。
 const (
 	auditDetailKeyColumn    = "detail_key"

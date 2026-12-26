@@ -96,7 +96,7 @@ test('重签松绑：冷却中可点且确认弹框含配额警示；就绪判�
   assert.doesNotMatch(page + code('src/views/settings/TaskMonitor.vue'), /certJobRetryReady/, '退役工具不得回潮')
 })
 
-// ── 续签语境状态口径（2026-10-30 裁定）：failed 按续签语境细分（失败/续签失败/
+// ── 续签语境状态口径（2026-10-30 约定）：failed 按续签语境细分（失败/续签失败/
 // 需人工），全部标签 ≤4 字；hover 为派生口径，CA 原文只在「日志」对话框。 ──
 
 const CAP = goConstInt('internal/db/db.go', 'DefaultCertRenewalAttempts')

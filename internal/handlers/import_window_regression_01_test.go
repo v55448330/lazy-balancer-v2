@@ -72,7 +72,7 @@ func TestRevalidateImportTrustedProxyRefsAgainstCarriedLists(t *testing.T) {
 	}
 }
 
-// 规则级阶段拦截页停用（2026-11 用户裁定）：锁内「规则→阶段页」引用复核
+// 规则级阶段拦截页停用（2026-11 约定）：锁内「规则→阶段页」引用复核
 // 已删除——备份行的悬空页引用/有码无页形态不再构成导入拒绝理由（渲染链零
 // 消费，四列仅随备份/快照搬运）。本用例钉停用后的放行口径。
 func TestRevalidateImportStageBlockPagesRemoved(t *testing.T) {

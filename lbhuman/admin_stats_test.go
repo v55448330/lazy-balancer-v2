@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// CC「封禁」响应选项退役（2026-11-13 用户裁定）：CC 统一走挑战页，真正的封禁
+// CC「封禁」响应选项退役（2026-11-13 约定）：CC 统一走挑战页，真正的封禁
 // 由自动封禁管线（挑战发放/失败达阈值）承载。stats 端点不再返回 bans 计数。
 func TestServeHumanStats_noBansField(t *testing.T) {
 	rec := httptest.NewRecorder()

@@ -685,7 +685,7 @@ const onChallengeVisibleChange = (visible: boolean) => {
   syncChallengeTimer()
 }
 
-// 通过率口径（2026-11-13 用户裁定）：挑战成功（human_pass）不再计入安全事件，
+// 通过率口径（2026-11-13 约定）：挑战成功（human_pass）不再计入安全事件，
 // 通过/失败计数以 admin 端点（humanStats，进程累计）为权威源；事件表仅承载
 // 发放/失败。零样本显性 —。
 const humanPassRate = computed(() => {
@@ -928,7 +928,7 @@ onMounted(() => { void reloadAll() })
 
 <style scoped>
 /* 统一卡体系：全页 el-card 一律直角细边、无投影、卡头 14px/600、body 18×24。
- * 状态条与图表/事件/Top10 卡共用同一容器观感（用户裁定彻底重设计）。 */
+ * 状态条与图表/事件/Top10 卡共用同一容器观感（约定彻底重设计）。 */
 .overview-card.el-card,
 .el-card { --el-card-border-color: var(--border); --el-card-border-radius: 0; }
 .status-strip-card.el-card { border: 1px solid var(--border); }
@@ -967,7 +967,7 @@ onMounted(() => { void reloadAll() })
 .strip-sub:first-of-type { margin-top: 2px; }
 .strip-sub + .strip-sub { margin-top: 4px; }
 .proto-split-label { font-weight: 700; }
-/* 「昨日」文案加粗（用户裁定）：数值保持常规粗细，仅标签词加重提升对比 */
+/* 「昨日」文案加粗（约定）：数值保持常规粗细，仅标签词加重提升对比 */
 .strip-sub-label { font-weight: 700; }
 .proto-split-item { display: inline-flex; align-items: center; gap: 4px; }
 .proto-dot { width: 8px; height: 8px; border-radius: 0; margin-right: 4px; }

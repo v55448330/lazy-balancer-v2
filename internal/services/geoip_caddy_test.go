@@ -166,7 +166,7 @@ func TestBuildIPPrecheckDirectives_geoipDetectionPolicyStillDenies(t *testing.T)
 // TestBuildIPPrecheckDirectives_geoipMultiPolicyOrderAndTrust：多策略逐策略
 // GeoIP 链按策略序依次发射于黑名单并集之后、SecMarker 之前；策略有启用信任
 // 名单时追加第三续段（REMOTE_ADDR !@ipMatch 信任集）——预检信任∪ DetectionOnly
-// 是事务级全局的（2026-09-20 裁定：信任 IP 对 GeoIP 全局放行），续段抑制
+// 是事务级全局的（2026-09-20 约定：信任 IP 对 GeoIP 全局放行），续段抑制
 // 本策略链对自有信任 IP 的自欺事件。
 func TestBuildIPPrecheckDirectives_geoipMultiPolicyOrderAndTrust(t *testing.T) {
 	p1 := &models.SecurityPolicy{
@@ -179,7 +179,7 @@ func TestBuildIPPrecheckDirectives_geoipMultiPolicyOrderAndTrust(t *testing.T) {
 	directives := mustDirectives(buildIPPrecheckDirectives([]*models.SecurityPolicy{p1, p2}, "lb_test"))
 	idx1 := strings.Index(directives, "id:800003,")
 	idx2 := strings.Index(directives, "id:800005,")
-	// 全局豁免钉（2026-09-20 裁定）：信任并集 DetectionOnly 必须先于全部 GeoIP
+	// 全局豁免钉（2026-09-20 约定）：信任并集 DetectionOnly 必须先于全部 GeoIP
 	// 链——信任 IP 进入预检即 DetectionOnly，任何策略的 GeoIP 链只记录不拦。
 	trustSwitchIdx := strings.Index(directives, `id:3,phase:1,pass,nolog,ctl:ruleEngine=DetectionOnly`)
 	if trustSwitchIdx < 0 || trustSwitchIdx > idx1 {

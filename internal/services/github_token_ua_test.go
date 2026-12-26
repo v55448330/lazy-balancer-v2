@@ -1,6 +1,6 @@
 package services
 
-// GitHub API 令牌与 （2026-09-25 用户裁定，修复）
+// GitHub API 令牌与 （2026-09-25 约定，修复）
 // 未认证 GitHub API 限流 60 次/小时/IP——共享出口 IP 常被打满致 CRS/IP2Region
 // 自动更新连日 403；可选 GITHUB_TOKEN（global_config.github_token）提升至
 // 5000/h，UA 为 GitHub 要求的请求卫生。令牌仅随 api.github.com 直连发送——

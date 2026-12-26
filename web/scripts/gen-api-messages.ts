@@ -1,6 +1,6 @@
 // 后端消息键 + 前端接口消息词条 → 前端渲染表的生成器（设计规范 §25-8）。
 //
-// 职责边界（2026-11-25 项目所有者裁定：后端只下发稳定键与参数，文案只归前端）：
+// 职责边界（2026-11-25 约定：后端只下发稳定键与参数，文案只归前端）：
 //   - 后端目录（internal/i18n/catalog_*.go）只有「键 + 中文母本」，是接口契约与
 //     message 兜底原文的来源，不含任何英文译文；
 //   - 前端词条 src/locales/apiMessages.en.json 是英文的唯一维护源（手写）；
@@ -121,7 +121,7 @@ const renderMap = (pairs: ReadonlyArray<readonly [string, string]>): string => {
   return `{\n${lines.join('\n')}\n}`
 }
 
-/** 前端自带的英文词条（2026-11-25 裁定：后端不再翻译，英文译文归前端）。 */
+/** 前端自带的英文词条（2026-11-25 约定：后端不再翻译，英文译文归前端）。 */
 export const FRONTEND_EN_FILE = 'src/locales/apiMessages.en.json'
 
 /**

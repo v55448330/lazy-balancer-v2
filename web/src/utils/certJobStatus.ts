@@ -92,7 +92,7 @@ export const certJobStatusTone = (status: CertJobStatus): CertJobStatusTone => {
   console.warn('Unknown cert job status:', status)
   return 'info'
 }
-// ── 续签语境状态口径（2026-10-30 裁定）───────────────────────────────
+// ── 续签语境状态口径（2026-10-30 约定）───────────────────────────────
 // failed 细分为 失败（首次签发失败）/ 续签失败（旧证书在场，续签失败）/
 // 需人工（自动重试达上限），全部标签 ≤4 字；状态 hover 走派生口径，CA 原文
 // （message）只在「日志」对话框呈现。
@@ -189,7 +189,7 @@ const certJobNextRetryPart = (job: CertJobRenewalViewFields, now: number, clock:
 
 /**
  * hover 段落拼接：常规分隔「 · 」，全角闭括号后省前导空格（「（上限 M）· 下次」
- * 的中文排版口径，与裁定文案逐字一致）。
+ * 的中文排版口径，与约定文案逐字一致）。
  */
 const joinHoverParts = (parts: string[]): string =>
   parts.reduce((acc, part) => (acc ? acc + (/）$/.test(acc) ? '' : ' ') + '· ' + part : part), '')

@@ -43,7 +43,7 @@ func securityErrKeyed(status int, key string, cause error, args ...any) models.A
 }
 
 // serviceErrResponse 服务层校验错误进响应：带稳定键的按键 + 参数下发（前端按界面语言
-// 渲染）；没有键的是键化裁定之前的遗留文案，仍按中文母本直出——这类写点只减不增
+// 渲染）；没有键的是键化约定之前的遗留文案，仍按中文母本直出——这类写点只减不增
 // （TestServiceErrMsgSites_ratchet）。
 func serviceErrResponse(status int, err error) models.APIResponse {
 	var keyed *services.ValidationError

@@ -406,7 +406,7 @@ func countCRSUpdateFailedAudits(t *testing.T) int {
 	return n
 }
 
-// （2026-09-29 裁定口径）：操作审计由 run() 的 defer 每轮单记——
+// （2026-09-29 约定口径）：操作审计由 run() 的 defer 每轮单记——
 // fail() 本体零审计（曾内联「仅首败审计」，与 defer 双记已撤）。
 func TestCRSUpdateFail_auditRecordedByRunDeferPerRun(t *testing.T) {
 	m := newTestCRSManager(t)

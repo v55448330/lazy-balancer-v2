@@ -6,7 +6,7 @@
 //   - admin.api.lb_human：GET /lb/human/stats 挑战/通过/失败计数端点
 //     （TrafficStatsAdmin 同模式：admin.api 模块随编译自动挂载）。
 //
-// 设计裁定（2026-11-12 用户确认）：检测在自动封禁配置（global_config），
+// 设计约定（2026-11-12）：检测在自动封禁配置（global_config），
 // 策略只配模式/方式/有效期/豁免；挑战页并入拦截页模块（M2 滑块）。
 // 零磁盘 I/O：计数器/挑战 token/cookie nonce 全部进程内内存。
 //

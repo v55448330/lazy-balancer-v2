@@ -116,7 +116,7 @@ func NewCAProviderService(dataDir ...string) *CAProviderService {
 }
 
 // ListCAProviders returns all CA providers with actual credentials.
-// CA 凭证（含 ZeroSSL EAB）对全体登录用户明文可读为 2026-09-05 用户裁定口径
+// CA 凭证（含 ZeroSSL EAB）对全体登录用户明文可读为 2026-09-05 约定口径
 // （所有登录用户至少全局只读、内部可信）；勿按 DNS 凭证掩码口径「修复」——
 // DNS 掩码与 CA 明文并存是有意差异。
 // 列表直接返回 []models.CAProvider，删除与模型 1:1
@@ -144,7 +144,7 @@ func (s *CAProviderService) ListCAProviders() ([]models.CAProvider, error) {
 }
 
 // GetCAProvider returns a CA provider by ID, including credentials.
-// 凭证明文可读口径同 ListCAProviders：2026-09-05 用户裁定，全员可读、仅
+// 凭证明文可读口径同 ListCAProviders：2026-09-05 约定，全员可读、仅
 // admin 可写（写侧收敛见路由分组），与 DNS 凭证掩码为有意差异。
 func (s *CAProviderService) GetCAProvider(id int) (models.CAProvider, error) {
 	var p models.CAProvider
@@ -290,7 +290,7 @@ func (s *CAProviderService) UpdateCAProvider(id int, req models.UpdateCAProvider
 		existing.Provider = *req.Provider
 	}
 	// DirectoryURL 非用户可写字段（任何取值都被官方固定 URL 覆写，
-	// 裁定删除死参数与审计失真源）。
+	// 约定删除死参数与审计失真源）。
 	if req.Credentials != nil {
 		existing.Credentials = *req.Credentials
 	}

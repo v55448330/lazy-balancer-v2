@@ -7,7 +7,7 @@
 //     模块随编译自动挂载，无需配置启用——caddygeoip TrafficStatsAdmin
 //     同模式），按最新优先输出。
 //
-// 设计裁定（2026-11-11 用户确认）：不读取访问日志、零磁盘 I/O；容量为
+// 设计约定（2026-11-11）：不读取访问日志、零磁盘 I/O；容量为
 // 编译期固定值不做设置项。LB 面板打开时才经 admin API 拉取快照。
 //
 // 并发模型：写侧 8 分片互斥（分片=下标取模），读侧依次取全部分片锁——
@@ -28,7 +28,7 @@ import (
 	"github.com/caddyserver/caddy/v2/modules/caddyhttp"
 )
 
-// RingCapacity 环形缓冲容量（编译期常量，用户裁定不做设置项）。
+// RingCapacity 环形缓冲容量（编译期常量，约定不做设置项）。
 const RingCapacity = 50000
 
 // ringShards 写侧分片数（临界区分摊）。

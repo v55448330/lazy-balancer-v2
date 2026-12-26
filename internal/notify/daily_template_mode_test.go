@@ -1,6 +1,6 @@
 package notify
 
-// 日报「模板模式」变量全量替换钉测（2026-11-22 用户裁定：模块选择与自定义
+// 日报「模板模式」变量全量替换钉测（2026-11-22 约定：模块选择与自定义
 // 正文模板二选一——选模板时用户自行写样式+放置变量，全部日常变量可用）。
 // 缺陷形态：机器人模板只认 7 个日报变量子集；邮件/Webhook 模板对日报变量
 // 完全不替换（原样保留 {{requests}}），模板对日报形同无效。
@@ -88,7 +88,7 @@ func TestRenderDaily_includesNodesSummaryAllFormats(t *testing.T) {
 	}
 }
 
-// 级别汉化（用户裁定 2026-11-22 第三轮）：中文消息里不再出现英文级别词——
+// 级别汉化（约定 2026-11-22）：中文消息里不再出现英文级别词——
 // 机器人/邮件模板 {{level}} 渲染中文；webhook 默认载荷保留机器枚举并补 level_label。
 func TestLevelLabelZh_rendersInTemplates(t *testing.T) {
 	if got := levelLabelZh("critical"); got != "严重" || levelLabelZh("warn") != "警告" || levelLabelZh("info") != "信息" {

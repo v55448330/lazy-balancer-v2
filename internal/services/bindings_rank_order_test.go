@@ -1,6 +1,6 @@
 package services
 
-// 绑定顺序（rank）钉测（2026-11 用户裁定：绑定链上移/下移，请求序即执行序）。
+// 绑定顺序（rank）钉测（2026-11 约定：绑定链上移/下移，请求序即执行序）。
 //   - 读路径次序键 = (rank ASC, policy_id ASC)：rank=0 遗留行按 policy_id 兜底，
 //     升级后旧库行为与旧版唯一执行序逐点等价（回填 1..N 即此序）。
 //   - 快照转储按 (rule_caddy_id, rank, policy_id) 确定性排序：同集合 + 同 rank 的

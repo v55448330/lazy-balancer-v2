@@ -51,7 +51,7 @@ func TestBuildCorazaDirectives_BypassAndTrustListUseDistinctIDs(t *testing.T) {
 	directives := mustDirectives(BuildCorazaDirectives(policy, nil, "", false, 0, "lb_test"))
 
 	// Then the 绕过 rule keeps id:3 (Off+auditOff,超授权外保持);
-	// 信任名单 id:5 改 DetectionOnly(2026-09-15 用户裁定:信任流量全评估+
+	// 信任名单 id:5 改 DetectionOnly(2026-09-15 约定:信任流量全评估+
 	// 事件记录动作=检测,不再静默)——两语义共存无重复 SecRule id。
 	// v2.3.x：名单经 @ipListFast 文件投影——形状钉 id/动作，内容钉文件。
 	绕过Rule := `"id:3,phase:1,pass,nolog,ctl:ruleEngine=Off,ctl:auditEngine=Off"`
@@ -99,7 +99,7 @@ func TestBuildCorazaDirectives_TrustListPrecedesACLRules(t *testing.T) {
 	directives := mustDirectives(BuildCorazaDirectives(policy, nil, "", false, 0, "lb_test"))
 
 	// Then the trust-list rule takes id:3 (no 绕过 rule present)——
-	// DetectionOnly short-circuit(2026-09-15 用户裁定:信任可见放行)emitted
+	// DetectionOnly short-circuit(2026-09-15 约定:信任可见放行)emitted
 	// before the ACL deny rule
 	trustRule := `"id:3,phase:1,pass,nolog,ctl:ruleEngine=DetectionOnly"`
 	aclRule := `SecRule REMOTE_ADDR "!@ipListFast `
@@ -397,7 +397,7 @@ func TestBuildCorazaDirectives_flagsBodyProcessorErrors(t *testing.T) {
 	}
 }
 
-// 2026-09-09 裁定:WAF 模式四态化——off 收敛为「CRS 与自定义规则均不生效」,
+// 2026-09-09 约定:WAF 模式四态化——off 收敛为「CRS 与自定义规则均不生效」,
 // 新增 custom_only(CRS 不生效、仅自定义规则,计分动作无 949 评估链退化为检测
 // 计分)。发射契约:off 不再因自定义规则而开引擎;custom_only 开引擎、发射
 // 自定义规则与 body processor 激活规则(自定义 body 规则需要解析),零 CRS Include。

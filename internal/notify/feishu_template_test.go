@@ -8,7 +8,7 @@ import (
 )
 
 func TestDefaultEventTemplate_feishu(t *testing.T) {
-	// Given 卡片原生版式（2026-12-08 e2e 实测裁定）：多行正文包 **…** 在 lark_md
+	// Given 卡片原生版式（2026-12-08 e2e 实测约定）：多行正文包 **…** 在 lark_md
 	// 是坏 markdown（** 字面量残留），分隔线 --- 进卡片与 header/footer 重复——
 	// 正文裸放 + 标签列表 + 页脚引用；分隔线由卡片结构承载。
 	const want = "{{body}}\n* **级别**： {{level}}\n* **事件名称**：{{event_title}}\n* **所属节点**：{{node}}\n* **发生时间**：{{time}}\n> {{brand}} 通知中心"

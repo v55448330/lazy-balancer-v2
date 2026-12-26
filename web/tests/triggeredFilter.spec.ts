@@ -90,7 +90,7 @@ test('族段跨栈对表：前端段必须是后端 ruleTriggeredFamilyPrefixes 
 })
 
 test('事件页筛选下拉必须逐类渲染 TRIGGERED_CATEGORIES（数组改了但选项漏改必红）', () => {
-  // 真实缺口实录（2026-11-13 新增 CC 防护）：只扩了 TRIGGERED_CATEGORIES 与后端
+  // 曾出现的真实缺口（2026-11-13 新增 CC 防护）：只扩了 TRIGGERED_CATEGORIES 与后端
   // 族表，模板里 el-option 是逐条硬编码的——UI 仍无该选项，用户点不到，而
   // 数组/后端对表全绿。故按「单源类别 → 模板 value」逐类正向钉。
   const page = code('src/views/security/SecurityEvents.vue')

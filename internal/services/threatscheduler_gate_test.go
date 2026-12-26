@@ -7,7 +7,7 @@ import (
 	"lazy-balancer-v2/internal/db"
 )
 
-// 威胁库自动更新总开关（v2.3.2 用户裁定）：global_config.threat_auto_update
+// 威胁库自动更新总开关（v2.3.2 约定）：global_config.threat_auto_update
 // 为任务级总闸（卡片父行开关）；逐源 update_enabled 决定任务更新哪些源
 // （弹框内开关）。调度器：总闸关闭时整任务不启动（即使源全开且到期）。
 //

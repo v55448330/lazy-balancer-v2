@@ -388,7 +388,7 @@ func TestCRSUpdateRun_preservedOverridesBakSurvivesNextRunFailure(t *testing.T) 
 	}
 }
 
-// 裁定 2026-09-07（残余项处置）：CRS 更新触发的真实 Caddy 重载统一留痕。
+// 约定 2026-09-07（残余项处置）：CRS 更新触发的真实 Caddy 重载统一留痕。
 func TestCRSUpdate_recordsReloadAudit(t *testing.T) {
 	m := newTestCRSManager(t)
 	seedCRSVersionRow(t, "v4.14.0", true)

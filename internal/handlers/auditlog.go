@@ -307,7 +307,7 @@ func buildAuditLogFilters(c *gin.Context, loc *time.Location) (string, []interfa
 		args = append(args, a1)
 	}
 	if v := strings.TrimSpace(c.Query("keyword")); v != "" {
-		// 检索降级口径（方案 C 第 2/3 步，用户批准）：键化行按「段键名 + 参数
+		// 检索降级口径（方案 C 第 2/3 步，约定）：键化行按「段键名 + 参数
 		// 原文」命中（detail_params 是 JSON，参数值以原文存于其中），历史行仍按
 		// detail 母本原文命中。三列同条件 OR——两类行都不因另一类存在而漏检。
 		// 界面在搜索框旁标注「历史明细按原文检索」。

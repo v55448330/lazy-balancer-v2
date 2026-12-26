@@ -102,7 +102,7 @@ func TestQQTokenCachePerAppID(t *testing.T) {
 }
 
 // 出站凭据钉住：target 带 appid/secret 用第二 bot 鉴权；无凭据的 target 不再回退
-// 全局（2026-12-07 用户裁定：QQ 通道一律带属主自己绑定的机器人），按未绑定机器人失败。
+// 全局（2026-12-07 约定：QQ 通道一律带属主自己绑定的机器人），按未绑定机器人失败。
 func TestQQSendUsesTargetPinnedCredentials(t *testing.T) {
 	newNotifyConnectorDB(t)
 	m := setupQQPlatformMock(t)

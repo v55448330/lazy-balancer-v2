@@ -2061,7 +2061,7 @@ func TestSanitizeLegacyCustomRulePatterns_survivesNullColumns(t *testing.T) {
 }
 
 func TestInitialize_backfillsLegacyTimeoutColumnsAndNormalizesZeroOnRestart(t *testing.T) {
-	// 库值唯一真相（批 1+2，2026-10-14 用户裁定）改判：http_read/write/idle_timeout
+	// 库值唯一真相（批 1+2，2026-10-14 约定）改判：http_read/write/idle_timeout
 	// 为类型①值型列（0 无效）——旧 「显式 0 跨重启保留」语义随渲染层
 	// 「0=省略」形态一并废除：新增列一次性回填照旧（60/60/120），此后每启动
 	// 幂等回填把 0/NULL 行归默认（带外直写/旧备份恢复的脏行在下次启动收敛）。
@@ -3649,7 +3649,7 @@ func TestInitialize_carriesUpstreamHostColumnsThroughPkRebuild(t *testing.T) {
 	}
 }
 
-// 自定义路由静态响应/301 跳转（2026-10-10 用户裁定）：path_rules 补五列——
+// 自定义路由静态响应/301 跳转（2026-10-10 约定）：path_rules 补五列——
 // response_mode(”=转发/static/redirect)/response_status/response_body/
 // response_content_type/redirect_to。path_rules 不经 migrateLbRulesPrimaryKey
 // 重建（仅 lb_rules/upstreams），fresh DDL + ensureNewColumns 双通道即可。
@@ -3725,7 +3725,7 @@ func TestRunMigrations_addsPathRuleResponseColumnsToLegacyRows(t *testing.T) {
 	}
 }
 
-// 库值唯一真相（批 3，2026-10-14/15 用户裁定）：global_config.cert_expiry_days
+// 库值唯一真相（批 3，2026-10-14/15 约定）：global_config.cert_expiry_days
 // 类型①值型列——写侧 [1,365] 校验+ 导入钳制
 // 之外的最后防线：NULL/<=0 随启动幂等回填 30；用户已设有效值（>0）恒不触碰。
 func TestInitialize_backfillsCertExpiryDays(t *testing.T) {

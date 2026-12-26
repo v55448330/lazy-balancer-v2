@@ -10,7 +10,7 @@ import (
 	"lazy-balancer-v2/internal/db"
 )
 
-// G（2026-09-20 用户裁定「配置收敛」）：导入含全局配置区但不含 oidc_config
+// G（2026-09-20 约定「配置收敛」）：导入含全局配置区但不含 oidc_config
 // 键的备份（旧版本/未配置 OIDC 时导出）时，OIDC 配置随备份收敛清空——否则
 // 出现「OIDC 启用（live 残留）+ 用户被备份替换清空」的不一致死态
 // （PATCH 语义的 UPDATE 只写备份携带键，users 表却是整表替换）。

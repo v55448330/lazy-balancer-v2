@@ -6,7 +6,7 @@ package caddyl4sec
 // allow/fallback_policy 字段不进 NewConn，属死配置。**caddy-l4 v0.1.3 已修复**
 //（go-proxyproto v0.16，Allow/Deny/FallbackPolicy 进逐连接 policy 回调，
 // 默认 IGNORE；module cache modules/l4proxyprotocol/handler.go 实证）。
-// lb_l4_pp 保留（主审裁定）：渲染侧受信代理解析单源展开 + 逐连接显式策略，
+// lb_l4_pp 保留（约定）：渲染侧受信代理解析单源展开 + 逐连接显式策略，
 // 不依赖上游版本默认值——对端 ∈ Allow（受信代理网段）→ USE（采信声明源）；
 // 其余 → IGNORE（头被消费不采信，按直连地址处理；无头直连照常透传）。
 import (

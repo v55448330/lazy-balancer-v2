@@ -18,7 +18,7 @@ const eventsFile = 'src/views/security/SecurityEvents.vue'
 const overviewFile = 'src/views/security/SecurityOverview.vue'
 
 // ── 弹框三段留白（2026-11-26 二次修订：钉在 Element 部件上，不依赖组件类名）──
-// 用户实测「编辑消息模板」语言行贴头暴露的分层错误：留白曾挂在 .dlg-form 类上，
+// 实测「编辑消息模板」语言行贴头暴露的分层错误：留白曾挂在 .dlg-form 类上，
 // 未挂类的自定义布局弹框全部裸奔。现在三段 padding 由 main.css 直接钉在
 // .el-dialog__header / __body / __footer 部件上，任何弹框都拿到同一套留白。
 test('弹框三段留白钉在 Element 部件上：header 20/24/16、body 16/24/16、footer 8/24/16', () => {
@@ -152,7 +152,7 @@ test('总览累犯下钻：状态未就绪禁用，写门提示区分加载中/�
 })
 
 // ── 触发详情 ACL 模式词：空/未知模式与阶段投影同口径（未配置模式） ──
-// formatAclModeDetail 裁定：空/未知 ip_acl_mode 名单存在但渲染侧零发射——
+// formatAclModeDetail 约定：空/未知 ip_acl_mode 名单存在但渲染侧零发射——
 // 显「未配置模式」而非「黑名单模式」。弹框摘要/hero 内联/命中位置三处同族。
 test('ACL 模式词：空/未知模式显「未配置模式」，deny/allow/绕过 回归不动（zh/en 成对）', () => {
   const dialog = code(dialogFile)

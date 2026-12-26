@@ -1,4 +1,4 @@
-// Package services —— 爬虫地址库定时更新任务（v2.3.8 用户裁定：厂商 IP
+// Package services —— 爬虫地址库定时更新任务（v2.3.8 约定：厂商 IP
 // 名单必须自动保鲜，独立源表/排程/日志/管理面，不并入威胁情报库）。
 //
 // 机制：security_crawler_sources 源表（Google/OpenAI/Bing/360 官方 JSON/表）

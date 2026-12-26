@@ -221,7 +221,7 @@ func WatchdogCheckOnce(ctx context.Context) (runErr error) {
 	// 的事实源，回滚撤不回已落库的行——「配置漂移/配置恢复」必须与状态由
 	// 同一判定点产出，否则取消轮会留下与横幅相反的结论。
 	emitConfigDriftEvent(driftEvent)
-	// 日志收敛（2026-10-03 裁定，「日志只记真实执行」延伸）：一致轮
+	// 日志收敛（2026-10-03 约定，「日志只记真实执行」延伸）：一致轮
 	// 零逐轮行，每 configWatchdogHeartbeatRounds 轮（60s×60≈1h）一条心跳；
 	// 漂移期逐轮漂移行与恢复事件照旧（task_runs 维持失败留痕不膨胀）。
 	// 只有真实完成的检查轮才累加干净轮——整轮跳过（规则/运行配置

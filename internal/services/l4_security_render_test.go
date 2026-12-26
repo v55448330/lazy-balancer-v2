@@ -1,6 +1,6 @@
 package services
 
-// L4（TCP 规则）阶段 0/1 安全渲染 RED 测试（契约 C2，见 .omp/local/l4-stage01-contract.md）：
+// L4（TCP 规则）阶段 0/1 安全渲染 RED 测试（契约 C2）：
 //   - 绑定启用策略集的 TCP 规则渲染 routes 短路链：信任直通 → deny → 独立黑名单 →
 //     allow 交集外 → allow 交集豁免直通 → 逐策略 GeoIP → 兜底采样+proxy；
 //   - 模块 ID 固定 layer4.handlers.lb_l4_sec / layer4.matchers.lb_geoip / layer4.matchers.lb_ipfile（与 caddyl4sec
@@ -906,7 +906,7 @@ func TestL4SecSampleHandler_emitsDerivedXdbPath(t *testing.T) {
 }
 
 // 对照：默认路径（=插件 Provision 兜底默认）必须省略 xdb_path——渲染字节
-// 稳定裁定（loadConfig 同字节短路不变量依赖之）。
+// 稳定约定（loadConfig 同字节短路不变量依赖之）。
 func TestL4SecSampleHandler_defaultPathOmitted(t *testing.T) {
 	old := ip2regionLivePath
 	ip2regionLivePath = defaultIP2RegionLivePath

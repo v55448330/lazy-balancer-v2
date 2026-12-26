@@ -1259,7 +1259,7 @@ func installGlobalConfigVersionTrigger(t *testing.T, database *sql.DB) {
 	}
 }
 
-// 三分类合并(2026-09-19 用户裁定):全局配置并入系统数据节(恒同步不可
+// 三分类合并(2026-09-19 约定):全局配置并入系统数据节(恒同步不可
 // 禁用)——BasicSettings/CaddyConfig 不再受任何开关裁剪,快照恒携带。
 func TestClusterSnapshot_alwaysCarriesGlobalSettings(t *testing.T) {
 	// Given

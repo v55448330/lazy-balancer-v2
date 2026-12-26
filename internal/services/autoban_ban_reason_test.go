@@ -1,7 +1,7 @@
 package services
 
 // 自动封禁触发原因归因钉：名单条目备注从占位符「自动封禁」升级为具体
-// 触发原因（用户裁定）——累犯升档=「累犯·<原因>」，首封/关闭档=直接原因。
+// 触发原因（约定）——累犯升档=「累犯·<原因>」，首封/关闭档=直接原因。
 //   - 原因分类：人机验证挑战/失败、CRS 拦截/检测、自定义规则拦截/检测
 //     （值域=喂入点实际可达形态，阶段 3 族门内）；
 //   - 桶窗口内按类别计数，候选透传主原因（计数最多，平局按固定优先序）；
@@ -164,7 +164,7 @@ func TestAutobanMerge_escalatedBanRemarkHasRecidPrefix(t *testing.T) {
 
 // Given escalation=off + 已有累犯行 + 候选主原因。
 // When merge。
-// Then 备注=直接原因（关闭档不冠累犯前缀——用户裁定）。
+// Then 备注=直接原因（关闭档不冠累犯前缀——约定）。
 func TestAutobanMerge_escalationOffRemarkNoPrefix(t *testing.T) {
 	installAutobanFixture(t, "2026-11-15 10:00:00")
 	seedAutobanRecidivismRows(t, [4]string{"45.33.32.206", "2", "2026-11-14 10:00:00", "24h"})

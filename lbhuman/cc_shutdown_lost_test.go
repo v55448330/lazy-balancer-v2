@@ -1,7 +1,7 @@
 package lbhuman
 
 // 停机尾部事件对账钉测：FlushHumanEvents 把队列内未投递事件计入
-// shutdown_lost（人机通道无 spool 是裁定，但丢失量必须可观测）。
+// shutdown_lost（人机通道无 spool 是约定，但丢失量必须可观测）。
 
 import (
 	"testing"

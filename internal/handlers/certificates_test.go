@@ -392,7 +392,7 @@ func TestIssueCertificate_records_each_rule_and_batch_failure(t *testing.T) {
 		})
 	}
 	response := httptest.NewRecorder()
-	// （2026-09-06 裁定）：批量路径需显式 {"all":true} 确认
+	// （2026-09-06 约定）：批量路径需显式 {"all":true} 确认
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/certificates/issue", strings.NewReader(`{"all":true}`)))
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("all-task failure status=%d body=%s, want 500", response.Code, response.Body.String())
@@ -403,7 +403,7 @@ func TestIssueCertificate_records_each_rule_and_batch_failure(t *testing.T) {
 		t.Fatalf("force batch query failure: %v", err)
 	}
 	response = httptest.NewRecorder()
-	// （2026-09-06 裁定）：批量路径需显式 {"all":true} 确认
+	// （2026-09-06 约定）：批量路径需显式 {"all":true} 确认
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/certificates/issue", strings.NewReader(`{"all":true}`)))
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("batch query status=%d body=%s, want 500", response.Code, response.Body.String())
@@ -503,7 +503,7 @@ func TestIssueCertificate_batch_preserves_running_jobs(t *testing.T) {
 	router.POST("/certificates/issue", h.IssueCertificate)
 	response := httptest.NewRecorder()
 
-	// （2026-09-06 裁定）：批量路径需显式 {"all":true} 确认
+	// （2026-09-06 约定）：批量路径需显式 {"all":true} 确认
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/certificates/issue", strings.NewReader(`{"all":true}`)))
 
 	// 执行中的任务（creating_order）保持不变；已部署任务（downloaded）按
@@ -571,7 +571,7 @@ func TestMaskedDNSCredentialsRoundtrip(t *testing.T) {
 	}
 }
 
-// （2026-09-05 证书域审计裁定）：删除 DNS 提供商配置前必须检查
+// （2026-09-05 证书域约定）：删除 DNS 提供商配置前必须检查
 // lb_rules.acme_config_id 引用（全部规则，不限 enabled）——被引用时 409 并列出
 // 引用规则，避免删除后下一次续签/首签静默失败（"未选择可用的 DNS 提供商"）。
 func TestDeleteCertificateConfig_blocked_when_referenced_by_rules(t *testing.T) {
@@ -647,7 +647,7 @@ func latestDNSConfigTestAudit(t *testing.T) (string, string) {
 	return action, detail
 }
 
-// （2026-09-05 证书域审计裁定）：无 id 的保存前凭证测试（前端 saveConfig
+// （2026-09-05 证书域约定）：无 id 的保存前凭证测试（前端 saveConfig
 // 先调 /certificate-configs/test）此前审计 detail 落「配置 0」——改为语义化来源
 // 标注「来源：保存前测试」；有 id 路径保留「配置 N」。
 func TestCertificateConfigPreSaveTest_audit_marks_source_instead_of_config_zero(t *testing.T) {
@@ -736,7 +736,7 @@ func TestCertificateConfig_testPreQueryFailureRecordsAudit(t *testing.T) {
 	}
 }
 
-// （2026-09-05 证书域审计裁定）：批量签发须显式确认——请求体必填其一
+// （2026-09-05 证书域约定）：批量签发须显式确认——请求体必填其一
 // caddy_id（单规则定向）或 {"all":true}（全量重签，含已签发任务，消耗 CA 配额）；
 // 空 body / {} 不再隐式触发全量重签；两者同传以 caddy_id 为准。
 func TestIssueCertificate_bulk_requires_explicit_all_confirmation(t *testing.T) {
@@ -816,7 +816,7 @@ func TestIssueCertificate_bulk_requires_explicit_all_confirmation(t *testing.T) 
 
 // DNS 凭证最小可见性从「属主非 admin」扩为「属主非 admin 或
 // Key 只读」——admin 的只读 API Key(机器身份)不得经列表端点读明文凭证;
-// admin JWT 路径不受影响(2026-09-05 用户裁定的 CA 凭证明文口径不在本端点)。
+// admin JWT 路径不受影响(2026-09-05 约定的 CA 凭证明文口径不在本端点)。
 func TestListCertificateConfigs_masksCredentials_forReadOnlyAPIKey(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	if _, err := db.DB.Exec(`INSERT INTO certificate_configs (name, dns_provider, dns_credentials, enabled)

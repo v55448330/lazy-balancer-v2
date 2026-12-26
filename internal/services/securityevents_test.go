@@ -2158,7 +2158,7 @@ func TestSecurityEventsAttribution_OverlappingCRSGroupPicksLowestPolicyID(t *tes
 }
 
 // 回归：属主非首绑定 + 组号——六位分支未命中后必须回落组号归因，
-// 而非回退首启用策略（第五轮遮蔽组号分支的回归面）。
+// 而非回退首启用策略（遮蔽组号分支的回归面）。
 func TestSecurityEventsAttribution_GroupOwnerNotFirstBound(t *testing.T) {
 	pid, pname := securityEventsSeedAttrPolicy(t, "942001", []struct {
 		id         int
@@ -2176,7 +2176,7 @@ func TestSecurityEventsAttribution_GroupOwnerNotFirstBound(t *testing.T) {
 	}
 }
 
-// （2026-09-05 安全核心域审计裁定修复）：mode=off 策略不得认领 CRS 事件。
+// （2026-09-05 安全核心域约定修复）：mode=off 策略不得认领 CRS 事件。
 // Given：lb_rule1 绑定两条启用策略——低 id 策略 mode='off'（crs_rule_groups 空
 // =发射端「包含全部 CRS」语义），高 id 策略 mode='blocking'（空组合同样全量）。
 // When：摄取 audit rule_triggered="942100"（CRS 事件，只能由 blocking 策略发出）。
@@ -3647,7 +3647,7 @@ func TestSecurityEventsCustomRulesEventSurface_requiresEmittableRule(t *testing.
 	}
 }
 
-// 阶段 0 信任策略（stage0）对非 IP 族零发射面（2026-11-04 裁定：信任 IP 一律
+// 阶段 0 信任策略（stage0）对非 IP 族零发射面（2026-11-04 约定：信任 IP 一律
 // 跳过全部安全阶段直达上游——直通=纯跳过零 coraza 事务，保留检测的唯一事件
 // id:12 logged 由链尾独立最小信任引擎发射，主链引擎/预检的 id:12 恒不匹配）；
 // mode=off 门恒拒，含信任 wl：wl 在能力面也仅 logged 语义——对非 IP 族的任何

@@ -19,7 +19,7 @@ import (
 // 管理员重置 MFA 的双层验证死锁——重置端点自带验码（handlers/mfa.go 第一层）
 // 与 mfaStepUpGuard（第二层）在同一 TOTP 时间片内互斥：守卫验码（verify-step）消费
 // 时间片后，第一层重放保护必然拒绝同片码 → 401 → 踢出登录 → 连续失败触发 10 分钟
-// 锁定。用户裁决语义：守卫开 → 直接使用守卫验码（第一层豁免，含登录 60 秒内场景）；
+// 锁定。约定语义：守卫开 → 直接使用守卫验码（第一层豁免，含登录 60 秒内场景）；
 // 守卫关 → 第一层正常验码（重放保护照旧）。
 
 func mfaResetCurrentCode(t *testing.T, secret string, now time.Time) string {
@@ -186,7 +186,7 @@ func TestMFAResetByAdmin_operatorWithoutMfa_noCodeRequired(t *testing.T) {
 	}
 }
 
-// 场景 5（审计 问题-3，用户裁决）：mfaStepUpGuard 按设计豁免
+// 场景 5：mfaStepUpGuard 按设计豁免
 // auth_type != "jwt" 的机器身份（API Key/MCP）——守卫对这类请求从不验码，
 // 故「守卫已验码」的豁免理由不成立，第一层必须照常要求操作者 TOTP 码；
 // 防劫持语义对机器身份同样保持。豁免仅适用于守卫真正验过码的

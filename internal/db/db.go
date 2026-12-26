@@ -73,7 +73,7 @@ func openSQLiteDB(path string, pool sqlitePoolConfig) (*sql.DB, error) {
 	return database, nil
 }
 
-// 库值唯一真相（批 1+2，2026-10-14 用户裁定）类型①值型列默认值——渲染层
+// 库值唯一真相（批 1+2，2026-10-14 约定）类型①值型列默认值——渲染层
 // 写死兜底废除后，默认值的唯一入口：fresh DDL DEFAULT、启动迁移回填
 // （defaultUpdates，幂等 UPDATE WHERE IS NULL OR <=0）、导入/快照/传输归一
 // 门。语义约定：这些列 0 无效（库恒有效），渲染直读，无效即显性报错。
@@ -142,7 +142,7 @@ const (
 	// 四处引用，调整边界只改这里。
 	MaxSecurityEventsRetentionDays = 3650
 	MaxSecurityEventsRowCap        = 100000000
-	// 通知投递记录保留（用户裁定：滚动清理，基础设置可配）：默认 30 天，
+	// 通知投递记录保留（约定：滚动清理，基础设置可配）：默认 30 天，
 	// 上限同安全事件 3650 天；0/负=非法（写侧钳制），清理任务按此裁剪
 	// notification_deliveries + notification_delivery_channels。
 	DefaultNotificationDeliveryRetentionDays = 30
@@ -1430,7 +1430,7 @@ var newColumnsRegistry = map[string]string{
 	// 集群事件来源节点（2026-11-22 集中汇聚）：从节点上报事件以 nodes.name
 	// 落行，投递模板 {{node}} 可见；主节点本地事件为空（=本机）。
 	"notification_deliveries.node": "TEXT NOT NULL DEFAULT ''",
-	// 投递行原因键化两列（多语言裁定：后端存「键 + 参数」，中文母本仍在 error）：
+	// 投递行原因键化两列（多语言约定：后端存「键 + 参数」，中文母本仍在 error）：
 	// error_key=发送前终止原因的稳定键；error_params=槽位参数（JSON 字符串数组）。
 	// 可空无默认：NULL=无键（发送器错误原文/键化前的历史行），前端回落 error 原文。
 	"notification_deliveries.error_key":    "TEXT",
@@ -1488,7 +1488,7 @@ var newColumnsRegistry = map[string]string{
 	"security_custom_rules.updated_by":      "INTEGER DEFAULT 0",
 	"security_custom_rules.condition_logic": "TEXT NOT NULL DEFAULT 'and'",
 	"security_policies.policy_type":         "TEXT NOT NULL DEFAULT ''",
-	// 绑定顺序列（2026-11 用户裁定）：每规则内执行序，1..N；0=未排序遗留行
+	// 绑定顺序列（2026-11 约定）：每规则内执行序，1..N；0=未排序遗留行
 	// （读路径 (rank ASC, policy_id ASC) 兜底为旧 policy_id 序）。
 	"security_policy_bindings.rank":                              "INTEGER NOT NULL DEFAULT 0",
 	"security_policies.trust_detection":                          "BOOLEAN NOT NULL DEFAULT 0",
@@ -1553,7 +1553,7 @@ var newColumnsRegistry = map[string]string{
 	// 一次性迁移旗标列：迁移函数只读/置位，列创建统一走本登记点
 	// （幂等 ensureNewColumns），不再各自 pragma 探测 + ALTER。
 	"global_config.waf_mode4_migrated": "BOOLEAN DEFAULT 0",
-	// 阶段合并一次性门（2026-11-12 用户裁定）：人机 stage3 → CC stage2，旧 WAF stage4 → stage3。
+	// 阶段合并一次性门（2026-11-12 约定）：人机 stage3 → CC stage2，旧 WAF stage4 → stage3。
 	"global_config.policy_stage_merge_v1": "BOOLEAN DEFAULT 0",
 	// 阶段合并修复门（2026-11-13）：v1 旧判据把 v2.4.3 存量 WAF(stage3) 误改型
 	// stage2，本门一次性把「stage2 ∧ 无 CC 特征 ∧ 有 WAF 特征」的行还原 stage3。
@@ -1624,7 +1624,7 @@ var newColumnsRegistry = map[string]string{
 	"cert_jobs.last_error_code":                     "VARCHAR(20)",
 	"cert_jobs.deployment_attempts":                 "INTEGER DEFAULT 0",
 	"cert_jobs.deployment_available_after":          "DATETIME",
-	// 任务消息键化（2026-11-25 裁定）：message 继续写中文母本（历史行/日志/审计
+	// 任务消息键化（2026-11-25 约定）：message 继续写中文母本（历史行/日志/审计
 	// 回落），message_key + message_params 供前端按界面语言渲染。可空无默认：
 	// 存量行与未键化阶段细节保持 NULL，读侧按「无键回落原文」处理。
 	"cert_jobs.message_key":    "TEXT",
@@ -1755,7 +1755,7 @@ var newColumnsRegistry = map[string]string{
 	"security_policies.block_page_id":             "INTEGER DEFAULT 0",
 	"security_block_pages.created_by":             "INTEGER DEFAULT 0",
 	"security_block_pages.updated_by":             "INTEGER DEFAULT 0",
-	// 内置备选拦截页标志（2026-09-25 裁定）：id 9001 限流/9002 维护，与
+	// 内置备选拦截页标志（2026-09-25 约定）：id 9001 限流/9002 维护，与
 	// is_default 同门禁（不可编辑/删除），仅作模板手动选用，无自动绑定。
 	"security_block_pages.is_builtin":   "BOOLEAN DEFAULT FALSE",
 	"security_block_pages.content_type": "TEXT DEFAULT 'text/html; charset=utf-8'",
@@ -1819,7 +1819,7 @@ var newColumnsRegistry = map[string]string{
 	"global_config.applied_waf_ref_version": "INTEGER DEFAULT 0",
 	// 自动封禁十项配置列：启用/阈值/窗口分钟/封禁时长（枚举
 	// '10m','30m','1h','6h','12h','24h','permanent'）/统计口径（四维多选集合
-	// 'blocked,logged,challenge_issued,challenge_failed'，2026-11-13 用户裁定）/
+	// 'blocked,logged,challenge_issued,challenge_failed'，2026-11-13 约定）/
 	// 观察模式（1=默认 dry-run，仅记录建议不落名单）/累犯渐进升级
 	// （off/standard/aggressive，默认 off 保持固定时长现行行为）。
 	// 全部 NOT NULL——语义零值即合法值（关/100/5/'1h'/四维全选/观察/off），无 NULL 分支。
@@ -1870,24 +1870,24 @@ func runMigrations() error {
 	if _, err := DB.Exec("DROP TABLE IF EXISTS config_versions"); err != nil {
 		return fmt.Errorf("failed to drop config_versions: %w", err)
 	}
-	// 配额限流下线（2026-11-12 用户裁定）：阶段 2 仅保留 CC 人机挑战。
+	// 配额限流下线（2026-11-12 约定）：阶段 2 仅保留 CC 人机挑战。
 	// 物理删除 rate_limit_* 列；旧备份/快照字段由导入/同步侧裁剪。
 	if err := retireRateLimitQuota(); err != nil {
 		return err
 	}
-	// CC「封禁」响应退役（2026-11-13 用户裁定）：物理删除 cc_response 列；
+	// CC「封禁」响应退役（2026-11-13 约定）：物理删除 cc_response 列；
 	// 旧备份/快照字段由导入/同步侧裁剪。
 	if err := retireCCResponse(); err != nil {
 		return err
 	}
 	_, _ = DB.Exec(`DELETE FROM security_block_pages WHERE id=4 AND is_builtin=1 AND name='Human Verification Page'`)
-	// 内置人机页 9005/9006 是策略可选挑战页载体（2026-11-13 用户裁定推翻
-	// 11-12 退役裁定）：迁移不再删除 9005——空占位/旧名/漂移行统一由
+	// 内置人机页 9005/9006 是策略可选挑战页载体（2026-11-13 约定推翻
+	// 11-12 退役约定）：迁移不再删除 9005——空占位/旧名/漂移行统一由
 	// SeedDefaultBlockPage 播种自愈归位（身份守卫=is_builtin 或库存名）。
 	if _, err := dropColumnIfExists("global_config", "access_log_enabled"); err != nil {
 		return err
 	}
-	// （2026-09-05/06 审计裁定）：metrics_public/metrics_origins 为零
+	// （2026-09-05/06 约定）：metrics_public/metrics_origins 为零
 	// 消费死列（历史上预留给「指标公开访问/CORS」设想，从未接线）；
 	// metrics_retention_days 是旧可配置指标保留期列——现行保留期固定 7 天
 	//（services cleanupHistory 写死，不读 audit_retention_months）——三列
@@ -1901,7 +1901,7 @@ func runMigrations() error {
 
 	// ca_providers columns are created by createTables; here we only add columns to existing tables.
 	// fresh DDL 不追平 newColumns 为既定口径，
-	// 适用表——global_config（单行表，原裁定见下文 threat_schedule 段注释）、
+	// 适用表——global_config（单行表，原约定见下文 threat_schedule 段注释）、
 	// security_threat_sources（content_hash/raw_hash）、security_crs_version
 	//（update_status/message/last_checked/next_update/trigger/started_at/
 	// finished_at/consecutive_failures 八列；姊妹表 security_ip2region_version
@@ -1913,11 +1913,11 @@ func runMigrations() error {
 	newColumns := newColumnsRegistry
 	// 四个全局超时列的 0→推荐默认回填原为「仅新增列时执行一次」——
 	// 当时渲染层把 0 当作「省略=用 Caddy 默认」的有效值，每启动无条件回填会
-	// 静默改写用户显式设置的 0。批 1+2（库值唯一真相，2026-10-14 用户裁定）
+	// 静默改写用户显式设置的 0。批 1+2（库值唯一真相，2026-10-14 约定）
 	// 推翻该口径：http_read/write/idle_timeout 三列转为类型①值型（0 无效），
 	// 回填改为每启动幂等 UPDATE（defaultUpdates，WHERE IS NULL OR <=0——0 已非
 	// 合法用户选择，归一不是改写）；此处三列一次性回填随之退役。
-	// upstream_keepalive_timeout 保持类型②省略型（0=省略= 用户裁定，继承
+	// upstream_keepalive_timeout 保持类型②省略型（0=省略= 约定，继承
 	// Caddy/Go Transport 默认 2 分钟）——「新增列时代存量行为 0」的一次性形状
 	// 防御保留，显式 60 是写侧合法值，任何迁移不得改写。
 	newColumnBackfills := map[string]string{
@@ -1934,7 +1934,7 @@ func runMigrations() error {
 		// S3 补标逐字同源——setupAdminPredicateParity 启动期自检看守；
 		// 已有标记则不覆盖）。
 		"users.is_setup_admin": setupAdminColumnBackfill,
-		// 绑定顺序（2026-11 用户裁定：绑定链支持上移/下移，执行序由用户可控）：
+		// 绑定顺序（2026-11 约定：绑定链支持上移/下移，执行序由用户可控）：
 		// 新增 rank 列当刻把存量绑定按「每条规则内 policy_id ASC」回填为
 		// 1..N——与旧版唯一执行序（policy_id ASC）逐点等价，升级零行为漂移。
 		// 回填是相关性计数（非窗口函数，SQLite 全版本可用）；rank=0 的遗留行
@@ -2051,7 +2051,7 @@ func runMigrations() error {
 	if err := migrateThreatTrafficSampleUnified(); err != nil {
 		return err
 	}
-	// 内置备选拦截页（2026-09-25 裁定）：必须在 ensureNewColumns 之后执行——存量库
+	// 内置备选拦截页（2026-09-25 约定）：必须在 ensureNewColumns 之后执行——存量库
 	// 的 security_block_pages 无 is_builtin 列，schema 阶段插入会直接失败阻断启动
 	// （dev 实证）；限流/维护两页仅作模板手动选用，无自动绑定。
 	builtinPages, err := builtinBlockPageCount()
@@ -2158,7 +2158,7 @@ func runMigrations() error {
 		// 校验的合法值，原 COALESCE 口径会在每次启动把用户显式设置的 60
 		// 静默抹为 0（循环复现）。
 		updateWhere("global_config", "upstream_keepalive_timeout=0", "upstream_keepalive_timeout IS NULL"),
-		// 库值唯一真相（批 1+2，2026-10-14 用户裁定）：类型①值型列每启动幂等
+		// 库值唯一真相（批 1+2，2026-10-14 约定）：类型①值型列每启动幂等
 		// 回填——NULL/<=0 归默认（fresh DDL NOT NULL+DEFAULT、newColumns 补列、
 		// 写侧 400、导入/快照/传输归一门之外的最后防线：带外直写/旧备份恢复的
 		// 脏行在下次启动收敛）。用户已设有效值（>0）恒不触碰。渲染层对这批列
@@ -2217,7 +2217,7 @@ func runMigrations() error {
 		updateWhere("global_config", fmt.Sprintf("autoban_confirm_floor_ratio='%s'", DefaultAutobanConfirmFloorRatio), "autoban_confirm_floor_ratio IS NULL OR autoban_confirm_floor_ratio NOT IN ('0.2','0.4','0.6')"),
 		// 安全事件保留两列的**上界**每启动收敛（与写入侧/导入钳制/从端 apply
 		// 同一上界常量）。下界（<=0）由一次性 marker 迁移处理——marker 置位后
-		// 运行期显式 0 不得被重启改写（既有裁定），故此处只判越上界：带外直写
+		// 运行期显式 0 不得被重启改写（既有约定），故此处只判越上界：带外直写
 		// 或旧版本写入的超大值在下次启动归默认，避免保留窗口长期超出治理范围。
 		updateWhere("global_config", fmt.Sprintf("security_events_retention_days=%d", DefaultSecurityEventsRetentionDays), fmt.Sprintf("security_events_retention_days IS NULL OR security_events_retention_days>%d", MaxSecurityEventsRetentionDays)),
 		updateWhere("global_config", fmt.Sprintf("security_events_row_cap=%d", DefaultSecurityEventsRowCap), fmt.Sprintf("security_events_row_cap IS NULL OR security_events_row_cap>%d", MaxSecurityEventsRowCap)),
@@ -2473,7 +2473,7 @@ func runMigrations() error {
 		return fmt.Errorf("failed to backfill NULL certificate_configs.created_at: %w", err)
 	}
 
-	// 策略实体单职化（2026-09-20 用户裁定「实体拆分」）：policy_type 列经
+	// 策略实体单职化（2026-09-20 约定「实体拆分」）：policy_type 列经
 	// newColumns 加入后存量行为 ''——按内容推断一次性回填（models.InferPolicyType
 	// 单一事实源；幂等：仅 '' 行参与，显式值不被覆盖，重跑无副作用）。
 	{
@@ -2634,13 +2634,13 @@ func runMigrations() error {
 		{"lb_rules", "security_headers_hsts_include_subdomains"},
 		{"lb_rules", "security_headers_csp_mode"},
 		{"lb_rules", "security_headers_csp_value"},
-		// 人机验证豁免 IP 退役（2026-11-12 用户裁定）：IP 级放行唯一入口=阶段 0
+		// 人机验证豁免 IP 退役（2026-11-12 约定）：IP 级放行唯一入口=阶段 0
 		// 信任名单（命中跳过整条安全链），单列一种"只跳挑战"的放行面只会制造歧义。
 		{"security_policies", "human_exempt_ips"},
 		// 自定义挑战页退役（同上）：挑战页由 lb_human 插件内置渲染，拦截页已覆盖
 		// 页面定制场景；challenge_page_id 无消费方。
 		{"security_policies", "human_challenge_page_id"},
-		// NAT 会话精修退役（用户裁定：系统设计最终以封禁 IP 为主）：
+		// NAT 会话精修退役（约定：系统设计最终以封禁 IP 为主）：
 		// nat_detection/nat_fingerprint_threshold 两列读写、备份、集群快照
 		// 与版本触发器均已摘除，存量值随列一并删除。
 		{"global_config", "autoban_nat_detection"},
@@ -2704,7 +2704,7 @@ func runMigrations() error {
 		return err
 	}
 
-	// 存量内置名单专业化改名（2026-09-24 用户裁定，保 id）——须在种子前执行，
+	// 存量内置名单专业化改名（2026-09-24 约定，保 id）——须在种子前执行，
 	// 否则按新名查重落空会插入第二组名单行。
 	if err := migrateThreatSystemListNames(); err != nil {
 		return err
@@ -2728,7 +2728,7 @@ func runMigrations() error {
 	// 分支）统一承担（种子即文案真相，幂等 UPDATE）——此处不再保留
 	// 针对单一文案的一次性补丁。
 
-	// 规则三面同构迁移（2026-10-11 用户裁定「如果没有就都应该没有/时间戳格式
+	// 规则三面同构迁移（2026-10-11 约定「如果没有就都应该没有/时间戳格式
 	// 统一」）：TCP 死值清零（bump cluster_version 触发从端下轮收敛）+ 时间戳
 	// 格式归一（RFC3339/+00:00/平面 三态并存 → SQLite 平面 UTC）。
 	if err := migrateTCPRuleDeadFields(); err != nil {
@@ -2837,7 +2837,7 @@ func migrateCloudBackupPlanColumns() error {
 // migrateDropDeadMFALockColumns:users.mfa_failed_attempts/
 // mfa_locked_until 是残留死列——现行锁定走 login_failed_attempts/
 // login_locked_until(auth.go),该二列零消费(仅残留清零写与快照搬运)。删除
-// 列+全部搬运/清零写点;集群同步不做向下兼容(2026-09-09 裁定),新旧快照
+// 列+全部搬运/清零写点;集群同步不做向下兼容(2026-09-09 约定),新旧快照
 // 字段集不一致由同版本升级前提保证。幂等:列存在才 DROP。
 func migrateDropDeadMFALockColumns() error {
 	for _, col := range []string{"mfa_failed_attempts", "mfa_locked_until"} {
@@ -2853,13 +2853,13 @@ func migrateDropDeadMFALockColumns() error {
 	return nil
 }
 
-// migrateDropMergedSyncSwitchColumns(2026-09-19 三分类合并,用户裁定):
+// migrateDropMergedSyncSwitchColumns(2026-09-19 三分类合并,约定):
 // sync_global_config(全局配置并入系统数据节,恒同步)与 sync_waf_files
 // (规则库并入安全防护开关)两列随开关删除——readSyncSwitches/UpdateSettings/
 // 快照触发器 OF 列表均已不再引用。同步删除 cluster_applied_sections 的
 // global_config 陈旧行清除;waf_files 记账行数据(哈希域=纯 ref 含版本
 // 标签)搬入 global_config 专用列后一并删除——表严格 3 行与 syncSections
-// 同构(方案A,2026-09-19 裁定)。幂等:列存在才 DROP;搬运仅目标列空时
+// 同构(方案A,2026-09-19 约定)。幂等:列存在才 DROP;搬运仅目标列空时
 // 执行,重启不回灌;行删除恒幂等。
 func migrateDropMergedSyncSwitchColumns() error {
 	for _, col := range []string{"sync_global_config", "sync_waf_files"} {
@@ -2952,7 +2952,7 @@ func discardedLegacyAppliedBookkeeping() (bool, []any, error) {
 	return true, []any{legacyHash, legacyVersion, targetHash, targetVersion}, nil
 }
 
-// migrateSecurityPolicyCustomOnlyMode(2026-09-09 裁定):WAF 模式四态化后
+// migrateSecurityPolicyCustomOnlyMode(2026-09-09 约定):WAF 模式四态化后
 // off 收敛为「CRS 与自定义规则均不生效」。存量 mode=off 且挂启用中自定义规则
 // 的策略自动迁移 custom_only,保持原有防护行为零突变。两种存储形状都识别:
 // 早期内嵌对象(元素含 $.enabled)与 v2.1.0 起的规则 ID 数组(元素为整数,
@@ -6348,7 +6348,7 @@ func migrateSyncSwitches() error {
 	if err := DB.QueryRow("SELECT COALESCE(sync_switches_migrated,0) FROM global_config WHERE id=1").Scan(&done); err != nil && err != sql.ErrNoRows {
 		return err
 	}
-	// 系统数据恒同步(2026-09-11 裁定):存量 sync_users=0 回填 1——幂等
+	// 系统数据恒同步(2026-09-11 约定):存量 sync_users=0 回填 1——幂等
 	// UPDATE(合法态恒 1,零副作用),移出 marker 门:已迁移库(marker=1)的
 	// 存量 0 值同样回填,Status API 与四处强制点显示一致。
 	// 探测门：sync_users 已是 1 的收敛库零命中，不取写锁。
@@ -6472,7 +6472,7 @@ func migrateTCPRuleSecurityPolicyBindings() error {
 	return nil
 }
 
-// normalizeRuleTimestampsMigration（2026-10-11 用户裁定「时间戳格式本来就应该
+// normalizeRuleTimestampsMigration（2026-10-11 约定「时间戳格式本来就应该
 // 统一」）：lb_rules/path_rules 的 created_at/updated_at 历史三种并存格式
 // （RFC3339 Z[旧版 Go 直写]/Go time +00:00[从端落库]/SQLite 平面[datetime('now')]）
 // 统一为 SQLite 平面格式（UTC 存储=audit 先例，展示层按配置时区转换）。
@@ -6544,10 +6544,10 @@ func normalizeRuleTimestampsMigration() error {
 	return nil
 }
 
-// migrateTCPRuleDeadFields（2026-10-11 用户裁定「如果没有就都应该没有」）：
+// migrateTCPRuleDeadFields（2026-10-11 约定「如果没有就都应该没有」）：
 // 主端存量 TCP 行的 HTTP 专属死字段清零——与 normalizeRuleForTransport
 // 及保存族同口径归一。此前仅导出侧归一，用户
-// 裁定改为存储也归零：主端 DB、导出 canonical、从端落库三面同值，快照缓存
+// 约定改为存储也归零：主端 DB、导出 canonical、从端落库三面同值，快照缓存
 // 的 canonical 变化由本迁移写侧触发 cluster_version bump 随下轮同步收敛。
 // WHERE 谓词与归一函数逐字对齐：enable_tls=1 即入选（
 // 此前要求证书材料非空会漏掉「TCP+enable_tls=1+双空证书」形态的存量行）。
@@ -6594,7 +6594,7 @@ const tcpDeadFieldsResetSetProjection = `UPDATE lb_rules SET
 // TCPRuleDeadFieldsResetSQL：TCP 行 HTTP 专属死值清零（HTTP 头/健康检查/
 // 压缩/请求体/NTLM/force_http1 + TLS 来源、跳转与材料 + 代理超时族七列 +
 // 自定义路由 + dynamic_dns + strategy(cookie/空串) + dns_family(ipv4)
-// + log_enabled，共 28 列 SET；规则级阶段页四列已停用（2026-11 裁定）故不入列）的 SQL 字面量单源——启动迁移（migrateTCPRuleDeadFields）
+// + log_enabled，共 28 列 SET；规则级阶段页四列已停用（2026-11 约定）故不入列）的 SQL 字面量单源——启动迁移（migrateTCPRuleDeadFields）
 // 与导入归一（handlers normalizeRuleRowsForTransport）共用本常量；此前跨包
 // 双份逐字镜像靠测试字符串 parity 维系，任一侧扩列漏同步即终态漂移。
 // WHERE 谓词与探测共用 tcpDeadFieldsStalePredicate（单一出处，禁止再抄第二份）。
@@ -6808,7 +6808,7 @@ func retireRateLimitQuota() error {
 	return nil
 }
 
-// retireCCResponse 删除已退役的 CC「封禁」响应列（2026-11-13 用户裁定：CC 统一
+// retireCCResponse 删除已退役的 CC「封禁」响应列（2026-11-13 约定：CC 统一
 // 走挑战页，封禁由自动封禁管线承载）。列删除后旧备份/旧快照的 cc_response 由
 // 导入/同步侧裁剪（不进入 INSERT）。幂等：列不存在时零操作。
 func retireCCResponse() error {
@@ -6930,7 +6930,7 @@ func backfillHumanEventPolicyAttribution() error {
 	return nil
 }
 
-// cleanupHumanPassEvents 一次性清理存量 human_pass 事件（2026-11-13 用户裁定：
+// cleanupHumanPassEvents 一次性清理存量 human_pass 事件（2026-11-13 约定：
 // 挑战成功是放行结果，不是安全事件）。新事件已在摄取侧跳过落库；此处清理历史
 // 行，metrics_meta 标记保证只跑一次。
 func cleanupHumanPassEvents() error {
@@ -6973,7 +6973,7 @@ func cleanupHumanPassEvents() error {
 }
 
 // migrateAutobanScopeMultiselect 一次性把旧单值口径（blocked/logged/all）+
-// count_human_failed 开关迁移为四维多选集合（2026-11-13 用户裁定），随后删除
+// count_human_failed 开关迁移为四维多选集合（2026-11-13 约定），随后删除
 // 退役的 count_human_failed 列。marker 置位后不再触碰运行期写值。
 // 映射语义与 services.MigrateLegacyAutobanScope 单源同口径（db 包不反向依赖
 // services，此处内联镜像；改一处必须同步另一处，db_autoban_scope_migration_test 钉测对齐）。
@@ -7067,7 +7067,7 @@ func validAutobanScopeSet(scope string) bool {
 	return count > 0
 }
 
-// migratePolicyStagesV1 阶段合并（2026-11-12 用户裁定，一次性）：
+// migratePolicyStagesV1 阶段合并（2026-11-12 约定，一次性）：
 //
 //	CC 防护 = 阶段 2（人机挑战）——旧人机策略(stage3)并入同规则的 CC
 //	策略(stage2)：吸收人机模式/方式/有效期/豁免与 cc_* 阈值（配额限流列
@@ -7298,7 +7298,7 @@ func repairPolicyStageMergeV2() error {
 	return nil
 }
 
-// ── 默认策略目录与按需创建（用户裁定 2026-11-20 第五轮）──
+// ── 默认策略目录与按需创建（约定 2026-11-20）──
 // 启动不再自动播种；面板「默认策略」按钮驱动 ApplyDefaultSecurityPolicies：
 // 逐项检查地址列表与策略——缺失创建、已存在复用、脏引用（引用的列表已删）
 // 删除重建。地址列表只建列表与引用关系，不填条目。
@@ -7462,7 +7462,7 @@ func GetDefaultSecurityCatalog() (DefaultSecurityCatalog, error) {
 	}
 	for _, sd := range defaultPolicySeeds {
 		// ListRefs/SystemListRefs 恒空切片起底——nil 会序列化为 null，
-		// 前端展开 ...null 直接崩渲染（2026-11-20 用户实测）。
+		// 前端展开 ...null 直接崩渲染（2026-11-20 实测）。
 		cp := DefaultCatalogPolicy{Name: sd.name, NameKey: models.DefaultCatalogPresetKey(sd.name), Desc: sd.desc, PolicyType: sd.ptype, Content: sd.content, ListRefs: []string{}, SystemListRefs: []string{}, Status: "missing"}
 		cp.ListRefs = append(cp.ListRefs, sd.ipWLRefKeys...)
 		cp.ListRefs = append(cp.ListRefs, sd.ipACLRefKeys...)
@@ -7747,7 +7747,7 @@ func ApplyDefaultSecurityPolicies(actorID int64) ([]DefaultApplyItem, error) {
 	return applyDefaultSecurityPolicies(actorID, false)
 }
 
-// ApplyDefaultSecurityPoliciesReset 重新创建（用户裁定 2026-11-21）：全部默认
+// ApplyDefaultSecurityPoliciesReset 重新创建（约定 2026-11-21）：全部默认
 // 策略（is_default_policy=1）删除重建（恢复默认字段值，绑定迁移到新 id，
 // status=rebuilt）；删除按「名 + 本列」覆盖全部命中行（历史重复默认行一并
 // 收敛为一行）；地址列表不动（保留用户条目），用户自建同名策略不动。
@@ -7826,7 +7826,7 @@ func applyDefaultSecurityPolicies(actorID int64, reset bool) ([]DefaultApplyItem
 			var existingEnabled int
 			status := "created"
 			// 重建前捕获旧绑定（rule_caddy_id, rank）——重建后重指到新 id，否则
-			// 绑定悬空、渲染层静默跳过该策略（2026-11-21 用户实测安全链不生成）。
+			// 绑定悬空、渲染层静默跳过该策略（2026-11-21 实测安全链不生成）。
 			type boundRule struct {
 				ruleCaddyID string
 				rank        int64

@@ -525,7 +525,7 @@ func TestGetRuleCaddyConfig_serverContextFollowsRunningConfig(t *testing.T) {
 
 // caddy-config 的证书上下文与 GetRule 同敏感级口径：私钥字段（load_files 的
 // 私钥文件路径、load_pem 的 PEM 正文）不向非管理员/只读 Key 明文返回。
-// Ruling：掩码而非升 admin 组——配置查看框对所有登录用户可用，证书/策略
+// 约定：掩码而非升 admin 组——配置查看框对所有登录用户可用，证书/策略
 // 上下文对排障有价值，唯独私钥字段对只读身份无用，掩码后置 key_redacted 供
 // 前端区分「未配置」与「已隐藏」。
 func TestGetRuleCaddyConfig_masksTLSKeyForNonPrivilegedIdentities(t *testing.T) {

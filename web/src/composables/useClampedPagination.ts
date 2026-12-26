@@ -1,7 +1,7 @@
 import { computed, watch, type ComputedRef, type Ref } from 'vue'
 
 /**
- * 页码夹紧 + 分页切片单一范式（用户裁定，取代三处并存实现——
+ * 页码夹紧 + 分页切片单一范式（约定，取代三处并存实现——
  * Rules/SecurityRules 的 watch 夹紧、BlockPages/Policies 的 computed 内副作用
  * 赋值）：列表收缩（删除/搜索收窄）或页大小变化使当前页超出最大页时自动回夹，
  * 杜绝「删除末页末条后空页」。只返回分页切片；最大页是内部夹紧用的中间量

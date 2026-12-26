@@ -352,7 +352,7 @@ func TestEngine_DaemonLifecycle(t *testing.T) {
 	if !e.IsRunning("t-daemon") {
 		t.Fatal("Daemon 运行中应 IsRunning=true")
 	}
-	// 启动即记 success（2026-10-01 用户裁定：成功列体现启动计数——运行期即 +1）
+	// 启动即记 success（2026-10-01 约定：成功列体现启动计数——运行期即 +1）
 	if st := e.Stats24h("t-daemon"); st.Success != 1 || st.Fail != 0 {
 		t.Fatalf("运行期成功列应=1（启动计数）, got %+v", st)
 	}
@@ -869,7 +869,7 @@ func TestEngine_DaemonLifecycleHooksRealStartStop(t *testing.T) {
 	}
 }
 
-// ---- 2026-10-03 用户裁定（与 cluster-sync 生命周期统一同批）：状态镜像
+// ---- 2026-10-03 约定（与 cluster-sync 生命周期统一同批）：状态镜像
 // 角色门——任务不在本角色运行时，其 StatusFn 读到的常是同步来的业务数据
 // （从节点 cert_jobs/update_status 均有主端快照镜像），镜像会伪造本节点
 // running。角色不符一律不采纳（空）→ 视图层呈现本节点实态；主节点行为

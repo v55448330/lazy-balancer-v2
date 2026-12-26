@@ -90,7 +90,7 @@ var legacySecurityEnumBackfills = []string{
 
 // ValidBlockStatusCode 报告 v 是否为拦截状态码合法值：写侧
 // validateSecurityPolicyEnums 白名单（400/401/403/404/503）+ 0=未设置跟随
-// 默认 403（类型②省略型合法值，批 3 Ruling）。导入门（handlers）与集群
+// 默认 403（类型②省略型合法值，批 3 约定）。导入门（handlers）与集群
 // apply 门共用本谓词；合法值集合单一出处=securityBlockStatusCodes。
 func ValidBlockStatusCode(v int) bool {
 	for _, allowed := range securityBlockStatusCodes {

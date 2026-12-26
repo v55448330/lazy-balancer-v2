@@ -1,6 +1,6 @@
 package notify
 
-// QQ 通道一律带属主自己绑定的机器人（2026-12-07 用户裁定）：发送不再回退全局凭据；
+// QQ 通道一律带属主自己绑定的机器人（2026-12-07 约定）：发送不再回退全局凭据；
 // 靠回退发送的存量通道在进程启动时（Bootstrap）一次性钉入当前全局凭据。
 
 import (
@@ -43,7 +43,7 @@ func TestQQResolveCred_noGlobalFallback(t *testing.T) {
 	}
 	// When 通道没带凭据
 	appid, secret := qqResolveCred("", "")
-	// Then 不再回退全局（裁定：QQ 通道一律带属主自己绑定的机器人）
+	// Then 不再回退全局（约定：QQ 通道一律带属主自己绑定的机器人）
 	if appid != "" || secret != "" {
 		t.Fatalf("qqResolveCred 空 → %q/%q, want 不回退（空）", appid, secret)
 	}

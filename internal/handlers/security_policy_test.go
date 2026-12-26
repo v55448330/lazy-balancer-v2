@@ -1109,7 +1109,7 @@ func TestGetSecurityPolicy_toleratesNullNullableColumns(t *testing.T) {
 	}
 }
 
-// 2026-09-09 裁定:WAF 模式四态化——mode 新增 custom_only(CRS 不生效、仅自定义
+// 2026-09-09 约定:WAF 模式四态化——mode 新增 custom_only(CRS 不生效、仅自定义
 // 规则);异常阈值新增 15 档(CRS 严重规则 +5/条,15=3 条严重命中);策略汇总的
 // HasWAF 收敛为「CRS 生效」口径(custom_only 无 CRS → false,自定义规则由
 // HasCustomRules 单独呈现)。
@@ -1192,7 +1192,7 @@ func TestCreateSecurityPolicy_rejectsUnknownMode(t *testing.T) {
 // (2026-09-10 审计):IP ACL allow 模式+空生效名单——发射端 len>0 门静默跳过
 // (「其余一律拒绝」实际全放行 fail-open)。UI 有守卫,API/MCP 直写可绕;按
 // 同型先例在写入侧 400(与 UI 文案同口径)。
-// 空白名单保存已放开（2026-11 用户裁定）：空 allow 集可保存，运行时渲染层
+// 空白名单保存已放开（2026-11 约定）：空 allow 集可保存，运行时渲染层
 // 恒拒（fail-closed）语义不变。
 func TestCreateSecurityPolicy_acceptsAllowModeWithEmptyACLList(t *testing.T) {
 	// Given

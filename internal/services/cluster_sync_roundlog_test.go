@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// 2026-10-03 用户裁定：cluster-sync 同步轮日志零噪音——304 无变化轮零日志，
+// 2026-10-03 约定：cluster-sync 同步轮日志零噪音——304 无变化轮零日志，
 // 应用轮记版本，失败后恢复记一次。钉 syncRoundSuccessLines 的四形状。
 
 func TestSyncRoundSuccessLines_fourShapes(t *testing.T) {

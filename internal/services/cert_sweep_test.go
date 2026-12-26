@@ -159,7 +159,7 @@ func TestCertTicks_skippedRenewalScanIsVisibleAndManualPollStillRuns(t *testing.
 
 // （cert-waiting-ca 形态）+ 收敛：门控放行（有非终态任务）但服务
 // 未运行时记一次跳过行（状态门新文案）；门控拦截（全部终态）时保持静默
-// （2026-09-29 裁定的零扫描门控不得被空转日志破坏）。
+// （2026-09-29 约定的零扫描门控不得被空转日志破坏）。
 func TestCertWaitingCATickOnce_skipLineGatedOnActiveJobs(t *testing.T) {
 	useCertSweepTickTestEnv(t)
 
@@ -335,7 +335,7 @@ func TestTaskEngineWire_certTasksPropagateRunFailures(t *testing.T) {
 		t.Fatalf("续期扫描/状态对账读失败未在证书签发日志留痕（任务监控会看不出失败）: %q", log)
 	}
 	// 30s 补扫承担 waiting_ca 冷却重排 / 滞留 queued 重入队 / 断链部署重试的
-	// 唯一属主（并入 cert-issuance 泵节拍后无独立 task_runs 行——用户裁定接受；
+	// 唯一属主（并入 cert-issuance 泵节拍后无独立 task_runs 行——约定接受；
 	// 失败可见性改由两层日志留痕承担）。经合并任务的补扫子步骤断言同一契约：
 	// 失败不得无信号。
 	ResetCertIssuanceRescanStateForTest()

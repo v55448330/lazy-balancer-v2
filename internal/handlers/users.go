@@ -159,9 +159,9 @@ func (h *Handlers) UpdateUser(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "user.initialAdminCannotBeDemoted"))
 		return
 	}
-	// 2026-09-18 用户裁定:OIDC 用户显示名/密码源自 IdP,管理员亦不可改
+	// 2026-09-18 约定:OIDC 用户显示名/密码源自 IdP,管理员亦不可改
 	// (角色/启停是本地管理语义,不受限)。username 同为 IdP 源属性
-	// (JIT 取 preferred_username),与显示名/密码同一裁定口径一并拦截。
+	// (JIT 取 preferred_username),与显示名/密码同一约定口径一并拦截。
 	// 空 password 键在策略层语义为「不修改」
 	// （validatePasswordPolicy 空值放行、passwordHash 仅非空生成）——携带
 	// 空串不算改密尝试，不得触发 OIDC 门；非空仍拦截。
@@ -507,7 +507,7 @@ func (h *Handlers) DeleteUser(c *gin.Context) {
 	}
 
 	// break-glass 管理入口（setup 创建的首个用户）不可删除——存在另一
-	// 管理员时也不放行（2026-09-18 裁定：提权后的 OIDC 管理员同样不可动）。
+	// 管理员时也不放行（2026-09-18 约定：提权后的 OIDC 管理员同样不可动）。
 	protected, ok := setupAdminProtected(c, id)
 	if !ok {
 		return
@@ -794,7 +794,7 @@ func (h *Handlers) ToggleUserStatus(c *gin.Context) {
 
 // ResetUserPassword 重置密码（管理员重置任意用户 / 非管理员重置本人）。
 // 重置语义：不验证当前密码，也不接受 current_password——自助重置与管理员
-// 重置共用同一语义（用户裁定维持：正常改密走 PATCH /users/me，该端点要求
+// 重置共用同一语义（约定维持：正常改密走 PATCH /users/me，该端点要求
 // current_password；本端点只做「重置」）。授权仍由路由级 adminOrSelfParam
 // 决定，不放宽到他人。成功后 pwd_ver 递增、在册 MFA 挑战吊销。
 func (h *Handlers) ResetUserPassword(c *gin.Context) {
@@ -819,7 +819,7 @@ func (h *Handlers) ResetUserPassword(c *gin.Context) {
 		return
 	}
 	// OIDC 用户无本地密码(bcrypt 恒空),重置/设置本地密码会破坏「OIDC 用户
-	// 密码登录天然不可用」设计——拒绝(2026-09-18 用户裁定)。
+	// 密码登录天然不可用」设计——拒绝(2026-09-18 约定)。
 	oidcUser, err := isOIDCUser(c.Request.Context(), id)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "user.identityLoadFailed"))
@@ -840,7 +840,7 @@ func (h *Handlers) ResetUserPassword(c *gin.Context) {
 		return
 	}
 
-	// 单条 UPDATE 事务（保持事务化改造的回滚完整性）。Key 吊销已按用户裁定
+	// 单条 UPDATE 事务（保持事务化改造的回滚完整性）。Key 吊销已按约定
 	// 移除（改密不吊销 Key，见认证底线）；MFA 挑战吊销保留（下方 revoke）。
 	tx, err := db.DB.BeginTx(c.Request.Context(), nil)
 	if err != nil {

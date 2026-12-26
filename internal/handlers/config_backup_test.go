@@ -341,7 +341,7 @@ func TestSkipEmptyBlockPages_clearsDanglingReferences(t *testing.T) {
 	if len(warnings) != 1 {
 		t.Fatalf("warnings=%v, want one skip", warnings)
 	}
-	// 规则级阶段页已停用（2026-11 用户裁定）：死列不再清理；活引用（策略
+	// 规则级阶段页已停用（2026-11 约定）：死列不再清理；活引用（策略
 	// block_page_id）仍必须清零。
 	rule := tables["lb_rules"][0]
 	if rule["block_page_stage1_id"] != 2 || rule["block_page_stage1_status"] != 403 || rule["block_page_stage3_id"] != 2 || rule["block_page_stage3_status"] != 418 {
@@ -550,7 +550,7 @@ func TestConfigBackup_export_import_roundtrip(t *testing.T) {
 }
 
 func TestConfigBackup_export_preserves_sensitive_columns(t *testing.T) {
-	// Given：备份以完整恢复为目标——机器凭证与 TLS 私钥必须随导出走（用户裁决：
+	// Given：备份以完整恢复为目标——机器凭证与 TLS 私钥必须随导出走（约定：
 	// 导出即完整恢复，剥离会破坏备份意义），与密码/密钥哈希一并完整保留。
 	h := newBackupTestHandlers(t)
 	gin.SetMode(gin.TestMode)
@@ -689,7 +689,7 @@ func TestConfigBackup_exportsVersionTablesAndImportSkips(t *testing.T) {
 	importRequest.Header.Set("Content-Type", "application/json")
 	router.ServeHTTP(importResponse, importRequest)
 
-	// Then（2026-09-18 用户裁定改契约）：纯 JSON 备份不含规则库数据文件——
+	// Then（2026-09-18 约定改契约）：纯 JSON 备份不含规则库数据文件——
 	// 版本表不落库（防记录与本地文件分叉），导入成功且响应带跳过警告。
 	if importResponse.Code != http.StatusOK {
 		t.Fatalf("import status=%d body=%s", importResponse.Code, importResponse.Body.String())
@@ -734,7 +734,7 @@ func TestImportConfigBackup_clamps_excessive_jwt_expiration(t *testing.T) {
 	}
 }
 
-// 裁定：指标保留随日志保留，该键已迁移删除，旧备份含该键被忽略。
+// 约定：指标保留随日志保留，该键已迁移删除，旧备份含该键被忽略。
 func TestImportConfigBackup_ignoresDeadMetricsRetentionDaysKey(t *testing.T) {
 	for _, item := range []struct {
 		name  string
@@ -846,7 +846,7 @@ func TestImportConfigBackup_remaps_rule_updated_by_to_restored_user(t *testing.T
 }
 
 func TestImportConfigBackup_missingOperatorAccount_respectsChoice(t *testing.T) {
-	// 2026-09-18 用户裁定:分类导入落地后,「备份不含操作者账户」不再是硬阻断
+	// 2026-09-18 约定:分类导入落地后,「备份不含操作者账户」不再是硬阻断
 	// ——①用户可能只导入负载规则(users 表不动,操作者仍在);②即使勾了系统数据
 	// 导致操作者被替换,也尊重用户选择——降级为响应 warning + 审计警告,导入照常。
 	// Given
@@ -901,7 +901,7 @@ func TestImportConfigBackup_missingOperatorAccount_respectsChoice(t *testing.T) 
 func TestImportConfigBackup_preserves_backup_rule_attribution_without_operator_context(t *testing.T) {
 	// 归属重映射仅在操作者存在时执行——无操作者上下文时，备份行自带的
 	// updated_by 必须原样保留，不得写 NULL 抹掉全部规则归属（操作者非空但
-	// 缺席备份的场景按 2026-09-18 裁定为 200 + warning，见上一用例）。
+	// 缺席备份的场景按 2026-09-18 约定为 200 + warning，见上一用例）。
 	// Given
 	h := newBackupTestHandlers(t)
 	backup := buildBackup(t, backupFixtureOptions{FillAll: true, Tables: map[string][]map[string]any{
@@ -1580,7 +1580,7 @@ func TestValidateV2Backup_rejects_self_loop_80_tls_redirect_rule(t *testing.T) {
 			wantErrText: "80 端口开启 TLS 跳转无意义",
 		},
 		{
-			// 同族镜像（用户裁定）：443 端口 + 明文 HTTP——HTTPS 默认端口，
+			// 同族镜像（约定）：443 端口 + 明文 HTTP——HTTPS 默认端口，
 			// 导入即逐行 400（与保存/启用/聚合四门同口径；否则「导入成功→
 			// 应用冻结」）。
 			name:        "443 端口明文 HTTP 规则被拒",
@@ -1624,7 +1624,7 @@ func TestValidateV2Backup_rejects_self_loop_80_tls_redirect_rule(t *testing.T) {
 	}
 }
 
-// v2 导入域名规范化门——通配/非法域名整包 400（用户裁决：系统
+// v2 导入域名规范化门——通配/非法域名整包 400（约定：系统
 // 不支持通配符域名），合法域名钳回规范形式。
 func TestValidateV2Backup_rejects_wildcard_domain(t *testing.T) {
 	tests := []struct {
@@ -2701,7 +2701,7 @@ func TestImportConfigBackup_normalizes_null_rows_for_all_backup_tables(t *testin
 	if !dnsProvider.Valid || dnsProvider.String != "dnspod" || !dnsCred.Valid || dnsCred.String != "" || !dnsEnabled.Valid || dnsEnabled.Int64 != 1 {
 		t.Fatalf("certificate_configs defaults: provider=%+v cred=%+v enabled=%+v, want 'dnspod'/''/1", dnsProvider, dnsCred, dnsEnabled)
 	}
-	// 2026-09-18 用户裁定改契约:纯 JSON 备份规则库版本表不落库(防记录与
+	// 2026-09-18 约定改契约:纯 JSON 备份规则库版本表不落库(防记录与
 	// 文件分叉)。security_crs_version 空;security_ip2region_version 保留
 	// schema 种子行(id=1 'unknown',db.go:569)——导入不得写入备份行。
 	var crsRows int

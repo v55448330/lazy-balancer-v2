@@ -5,7 +5,7 @@ import (
 	"sync"
 )
 
-// TCP 拦截提示（2026-11-06 用户裁定）：无配置项，全部 L4 断连路由
+// TCP 拦截提示（2026-11-06 约定）：无配置项，全部 L4 断连路由
 // （deny/blacklist/allow/geoip）的 lb_l4_sec 载荷恒发射 block_notice，
 // 断连前向客户端写入一行提示文本；透传形态（trust_detect/allow_sample）
 // 不发射。文案 = "Connection blocked by " + branding app_name；品牌空/未
@@ -52,7 +52,7 @@ func TCPBlockNoticeBrand() string {
 }
 
 // normalizeTCPNoticeBrand 与 handlers.SyncDefaultLandingText 同款归一口径：
-// 空串或 handlers 默认品牌视为未配置→返回空串，渲染期回退裁定默认文案；
+// 空串或 handlers 默认品牌视为未配置→返回空串，渲染期回退约定默认文案；
 // 用户显式配置原样透传。两处注入面共用本单源语义（handlers 侧经
 // loadBrandingConfig 已把空值填充为 tcpNoticeBrandDefault，归一结果一致）。
 func normalizeTCPNoticeBrand(name string) string {

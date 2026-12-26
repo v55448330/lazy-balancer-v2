@@ -74,7 +74,7 @@ var deploymentLifecycleStatusNames = map[string]bool{
 	"cleanup_warning": true,
 }
 
-// deploymentLifecycleLiteralScanExempt 是「可持有集合字面量」的路径豁免（附裁定）：
+// deploymentLifecycleLiteralScanExempt 是「可持有集合字面量」的路径豁免（附约定）：
 //   - internal/services/jobstate.go：派生点本体（唯一允许持有集合的地方）；
 //   - internal/db/db.go：cert_jobs.status 规范枚举真源（certJobStatuses，db 不能
 //     反向 import services，见该处注释）——它是枚举的声明点，不是部署生命周期

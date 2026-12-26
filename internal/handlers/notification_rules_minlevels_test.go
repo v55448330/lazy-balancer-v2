@@ -33,7 +33,7 @@ func TestNotificationRules_eventMinLevelsReadAndWrite(t *testing.T) {
 	const gid = "group:安全"
 
 	// 未配置时：安全组的 event_min_levels 恰为默认配置（目录默认订阅事件→目录级别，
-	// 非默认事件不带；2026-12-26 用户裁定），顶层仍带三档阈值
+	// 非默认事件不带；2026-12-26 约定），顶层仍带三档阈值
 	status, out := doNotifyRequest(t, r, http.MethodGet, "/notification/rules", "")
 	if status != http.StatusOK {
 		t.Fatalf("GET status=%d", status)

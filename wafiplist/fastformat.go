@@ -191,7 +191,7 @@ func WriteFastFile(path string, v4, v6 []netip.Prefix) error {
 	}
 	if dir, derr := fastFileDirOpen(filepath.Dir(path)); derr == nil {
 		if serr := fastFileDirSync(dir); serr != nil {
-			// Ruling（与 internal/atomicfile 互相对照）：rename 已生效，新 .fast
+			// 约定（与 internal/atomicfile 互相对照）：rename 已生效，新 .fast
 			// 可见且内容完整（写侧 fsync 已完成），目录 fsync 失败只影响「掉电后
 			// rename 本身是否持久」。atomicfile 的簿记文件选择上抛 error 让调用方
 			// 补偿；本路径若返回 error 会让 ipcompile 记「编译失败」并按失败回退，

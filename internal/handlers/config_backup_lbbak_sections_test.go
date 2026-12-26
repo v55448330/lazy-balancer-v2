@@ -289,7 +289,7 @@ func TestLbbakImport_wafFileFailureWarns(t *testing.T) {
 	})
 }
 
-// 三分类合并(2026-09-19 用户裁定):legacy 分类键 global_config 是「系统数据」
+// 三分类合并(2026-09-19 约定):legacy 分类键 global_config 是「系统数据」
 // (users)的别名、waf_files 是「安全防护」(security)的别名——旧书签/脚本的
 // ?sections= 导出必须成功且携带对应表族,不再 400( 死备份哨兵随
 // 分类合并撤销:users 恒有表,「仅全局配置」形态不可达)。

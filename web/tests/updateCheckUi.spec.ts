@@ -1,4 +1,4 @@
-// 「检查更新」入口与弹框的接线钉（DS-UP-3，2026-12-21 用户裁定）：
+// 「检查更新」入口与弹框的接线钉（DS-UP-3，2026-12-21 约定）：
 // 检查统一由「版本与升级」卡头的按钮触发；结果弹框（UpgradeOptionsDialog）按正式版/
 // 测试版分页签展示后端给出的可选版本与各自的升级结论。进页面不做任何自动检查。
 import assert from 'node:assert/strict'
@@ -58,7 +58,7 @@ test('措辞钉：页签叫正式版 / 测试版，按钮点名升级到此版�
     assert.equal(matches.length, 1, `词条 ${key} 应恰有一处`)
     return matches[0][1]
   }
-  // 发布渠道只有「正式版」与「测试版」两个叫法（2026-11-11 用户裁定的命名口径）。
+  // 发布渠道只有「正式版」与「测试版」两个叫法（2026-11-11 约定的命名口径）。
   assert.equal(value(zh, 'stable'), '正式版')
   assert.equal(value(zh, 'beta'), '测试版')
   assert.equal(value(en, 'stable'), 'Stable')

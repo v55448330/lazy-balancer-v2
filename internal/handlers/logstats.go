@@ -591,10 +591,10 @@ func (h *Handlers) GetLogStats(c *gin.Context) {
 		return dirBytesWithEntries(path, readDir(filepath.Dir(path)))
 	}
 
-	// （2026-09-06 裁定）已被 2026-09-15 裁定部分覆盖:指标历史固定保留
+	// （2026-09-06 约定）已被 2026-09-15 约定部分覆盖:指标历史固定保留
 	// 最近 7 天(services/services.go cleanupHistory),不再复用「日志保留」
 	// ConfigSource 类目清单不得再含指标历史。
-	// 历史(用户裁定文案精简):可见文案短化——类目清单移 ConfigSource
+	// 历史(约定文案精简):可见文案短化——类目清单移 ConfigSource
 	// (tooltip 展示),行内只留「每日清理 · 保留 N 个月」。
 	//
 	// 保留口径/事件上限同样按 want 门控——此前三处无条件
@@ -707,7 +707,7 @@ func (h *Handlers) GetLogStats(c *gin.Context) {
 			sz := size
 			byKey("security_events").DBBytes = &sz
 		}
-		// SizeBytes=真实审计日志文件（2026-09-14 用户裁定）。B 形态起该文件只
+		// SizeBytes=真实审计日志文件（2026-09-14 约定）。B 形态起该文件只
 		// 承载旧版本遗留与写侧兜底，**不再是**安全事件的主容量口径：主容量=
 		// 库内行数/行帽（limit_rows+rows）+ 库容量（db_bytes），cache_* 另给出
 		// IPC 失败后的待补采 spool（正常为 0）。保留 size_bytes 旧字段仅为
@@ -761,7 +761,7 @@ func (h *Handlers) GetLogStats(c *gin.Context) {
 			info.SizeBytes, info.RotatedBytes, info.RotatedCount = caddyActive, caddyRotated, caddyRotCount
 		}
 	}
-	// 单一日志数据源（2026-09-29 用户裁定）：三库更新行与任务日志同文件
+	// 单一日志数据源（2026-09-29 约定）：三库更新行与任务日志同文件
 	// （tasks/{crs|ip2region|threat}.log）——统计与内容同源。
 	// 目录取引擎实际装配的任务日志目录（taskengine.LogDir）——统计侧自行按
 	// 运行日志目录推导会在「日志写入器打开失败」（runtimeLogFile 空 → 引擎回落

@@ -29,7 +29,7 @@ func TestLogRotatedBackups_matchServiceWriters(t *testing.T) {
 	}
 }
 
-// 安全事件统计行(2026-09-14 用户裁定):SizeBytes=真实审计日志文件大小
+// 安全事件统计行(2026-09-14 约定):SizeBytes=真实审计日志文件大小
 // (非 metrics.db 库文件);DBBytes=metrics.db 容量(同行展示);LimitRows=
 // 事件上限(进度条语义=条数/上限)。
 func TestGetLogStats_securityEventsRow(t *testing.T) {

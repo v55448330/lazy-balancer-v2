@@ -61,7 +61,7 @@ func TestSyncService_Report_countsOnlyNotYetExpiredCertificates(t *testing.T) {
 	}
 }
 
-// 天粒度上界口径钉（裁定维持的取舍）：健康卡窗口按整天截断
+// 天粒度上界口径钉（约定维持的取舍）：健康卡窗口按整天截断
 // （datetime('+30 days')），窗口内不足整天的行（+29 days +23 hours）计入，
 // 超窗口不足整天的行（+30 days +1 hour）不计——与完整时长口径的边界
 // 分叉是展示面取舍（cluster_report.go 注释披露），本钉固化该口径防漂移。

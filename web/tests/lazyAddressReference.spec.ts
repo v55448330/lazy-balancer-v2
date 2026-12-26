@@ -1,4 +1,4 @@
-// Lazy 地址名单只经「引用名单」选择器引用（2026-12-19 用户裁定）：安全策略里不再有
+// Lazy 地址名单只经「引用名单」选择器引用（2026-12-19 约定）：安全策略里不再有
 // 独立的 Lazy 地址库配置区；有授权且本地已有数据时，两级名单直接出现在内置名单
 // 分组里可选，否则禁用并给出原因。判别性：旧实现是独立组件 LazyAddressReferenceSelector，
 // 以下断言对旧树失败。
@@ -58,7 +58,7 @@ test('爬虫名单不属于威胁名单：内置分组只放威胁名单，爬�
   const src = view()
   // 「内置威胁名单」分组只包含威胁名单（category=恶意 IP 的系统名单 + Lazy 地址库两级）；
   // 搜索引擎爬虫名单（Google/OpenAI/Bing/360，category=搜索引擎爬虫）不是威胁，
-  // 2026-12-19 用户裁定不得混入该分组。
+  // 2026-12-19 约定不得混入该分组。
   const helpers = section(src, 'const builtinIpLists = computed', 'const customIpLists = computed')
   assert.match(helpers, /l\.system && !isCrawlerList\(l\)/, '内置威胁名单分组须排除爬虫名单')
   // 常量单源在 securityStages.ts（名单类别枚举所在文件）：视图只引用、不重复字面量。

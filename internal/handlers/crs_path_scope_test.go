@@ -2,7 +2,7 @@ package handlers
 
 // path 作用域排除（scope=path）写侧校验矩阵。目录数据源由既有
 // GET /security/crs/rule-index 提供（同 services.GetCRSRuleIndex，形状见
-// apidocs.go），本文件不含目录端点用例（冗余端点已按裁定退役）。
+// apidocs.go），本文件不含目录端点用例（冗余端点已按约定退役）。
 
 import (
 	"strings"

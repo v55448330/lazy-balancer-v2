@@ -414,7 +414,7 @@ func (h *Handlers) RetryCertJob(c *gin.Context) {
 }
 
 // retryCertJobByID 重试入队核心（2026-10-11 抽取）：RetryCertJob 端点与
-// TriggerSystemTask 的 cert-job 行触发分支共用——用户裁定 cert-job 行视为
+// TriggerSystemTask 的 cert-job 行触发分支共用——约定 cert-job 行视为
 // 触发任务（可自动调度即可手动调度，证书可重签发）。
 func (h *Handlers) retryCertJobByID(c *gin.Context, id int) {
 	// 导入窗口门与任务监控 toggle/control 同源。
@@ -474,10 +474,10 @@ func (h *Handlers) retryCertJobByID(c *gin.Context, id int) {
 	// 「门禁说冷却中、文案说 0s」的自相矛盾。
 	now := time.Now()
 
-	// 失败冷却不再阻断手动重签（2026-11-02 用户裁定）：冷却只约束自动通道
+	// 失败冷却不再阻断手动重签（2026-11-02 约定）：冷却只约束自动通道
 	// （续期巡检、waiting_ca 补扫、批量全量重签）——任务卡片/任务监控的
 	// 「重签/运行」是知情显式操作，冷却中放行并如实留审计痕迹。其余形状
-	// （退役 409、在途执行中、部署退避窗口）不受裁定影响，按原语义拒绝。
+	// （退役 409、在途执行中、部署退避窗口）不受约定影响，按原语义拒绝。
 	failedCooldownOverride := false
 	cooling, statusCode, messageKey, messageArgs := certJobRetryBlocked(status, updatedAt, createdAt, now)
 	// 审计明细沿用中文母本（语言无关）：下方越过失败冷却的留痕要与迁移前逐字相同。

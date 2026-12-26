@@ -66,7 +66,7 @@ func List() []Provider {
 	for _, p := range registry {
 		list = append(list, p)
 	}
-	// 稳定切片：DNSPod(腾讯云)恒首位（2026-11-05 用户裁定「腾讯云排到第一
+	// 稳定切片：DNSPod(腾讯云)恒首位（2026-11-05 约定「腾讯云排到第一
 	// 位」——此前仅默认选中，列表按 Code 序 aliyun 反而居首），其余按 Code
 	// 升序输出稳定切片。
 	sort.Slice(list, func(i, j int) bool {

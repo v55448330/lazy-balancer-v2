@@ -14,7 +14,7 @@ import (
 // 前端无从渲染），补模板参数时若把实参再抄一份，实参里的函数调用（apimsg.ErrMsg、
 // 脱敏、时间计算）会被执行两次。这里实参只求值一次。
 //
-// 没有「请求语言」参数：响应内容与 Accept-Language 无关（2026-11-25 裁定）。
+// 没有「请求语言」参数：响应内容与 Accept-Language 无关（2026-11-25 约定）。
 func Envelope(code int, key string, args ...any) models.APIResponse {
 	response := models.APIResponse{Code: code, Message: Tf(key, args...), MessageKey: key}
 	if len(args) > 0 {

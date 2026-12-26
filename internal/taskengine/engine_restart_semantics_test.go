@@ -214,7 +214,7 @@ func TestEngine_DaemonRunPanicRecordsFailedWithBackoff(t *testing.T) {
 	}
 }
 
-// ---- 2026-10-03 用户裁定：cluster-sync 纳入统一生命周期（镜像废除）----
+// ---- 2026-10-03 约定：cluster-sync 纳入统一生命周期（镜像废除）----
 // Run 体按角色分流（主=服务面巡检/从=同步轮询）→ 角色真实翻转时 RoleAny
 // 常驻必须换代重启（旧代持旧分支）。RestartOnRoleFlip 由声明方显式开启，
 // 未声明者（security-events-ingestion 等 RoleAny 常驻）翻转不重启。

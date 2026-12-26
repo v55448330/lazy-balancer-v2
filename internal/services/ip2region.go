@@ -23,7 +23,7 @@ import (
 // them at fixtures; production uses the container layout.
 // defaultIP2RegionLivePath 与 caddygeoip 插件 Provision 的 xdb 兜底默认同值
 // ——渲染侧仅在派生值不同于此默认时发射 xdb_path（字节稳定
-// 裁定，见 buildGeoipHandler）。
+// 约定，见 buildGeoipHandler）。
 const defaultIP2RegionLivePath = "/app/data/ip2region.xdb"
 
 // defaultIP2RegionV6LivePath 是 IPv6 库的 live 路径出厂值（与 v4 同目录命名
@@ -65,7 +65,7 @@ func GeoIPDataGeneration() int64 { return ip2regionGeneration.Load() }
 // —— IPv6 库用户开关（security_ip2region_version.v6_enabled）——
 //
 // 语义：v6 关闭（默认）= HTTP 链对 IPv6 客户端维持既有「海外」fail-closed
-// 哨兵、L4 链维持 fail-open 放行（两裁定不变，仅作用于不可解析形态）；v6
+// 哨兵、L4 链维持 fail-open 放行（两约定不变，仅作用于不可解析形态）；v6
 // 开启且库可用 = IPv6 客户端与 v4 同语义解析（海外精确到国家、国内精确到
 // 省）。默认关闭是最小惊讶选择：开启会收窄既有策略的「海外」兜底面（HTTP
 // deny 海外策略对真实中国 v6 客户端从拦截转为放行），属阻断语义变化，须由
@@ -672,7 +672,7 @@ func GetIP2RegionVersion() (string, error) {
 // SetIP2RegionVersion records the installed GeoIP database version and caches provinces.
 func SetIP2RegionVersion(version string) error {
 	// 插入不写 auto_update——沿用 schema DEFAULT TRUE（与迁移播种
-	// ensureIP2RegionVersionRow 的 TRUE、用户裁定一致）；硬编码 0 会让
+	// ensureIP2RegionVersionRow 的 TRUE、约定一致）；硬编码 0 会让
 	// 「行缺失 + Init 先跑」形态静默关闭自动更新。
 	if _, err := db.DB.Exec(`INSERT INTO security_ip2region_version (id, version, updated_at)
 		VALUES (1, ?, datetime('now'))
@@ -1522,7 +1522,7 @@ func writeRegionTreeCache(tree *IP2RegionRegionTree) {
 
 // RebuildRegionTreeCacheForSync 供集群同步/lbbak 导入路径在 xdb 变更后调用
 // ——与更新器 SetIP2RegionVersion 同款后置:树缓存重建+留痕(2026-09-18
-// 用户裁定:同步只是换源,更新流程照走)。
+// 约定:同步只是换源,更新流程照走)。
 // 写入门与启动路径同口径（ip2RegionStartupRepairWritesAllowed）：「文件/版本行/
 // 派生缓存一律不落盘」是本节点只读不变量的显式契约，同步/导入在从节点同样会
 // 执行，此前无条件落盘使该契约在这条路径上出现例外。跳过落盘不影响可用性：

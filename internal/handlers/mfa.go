@@ -113,7 +113,7 @@ func (h *Handlers) MFAVerifyLogin(c *gin.Context) {
 		return
 	}
 
-	// 登录失败锁定（2026-09 用户裁定）：MFA 验证码失败与密码失败同计一个
+	// 登录失败锁定（2026-09 约定）：MFA 验证码失败与密码失败同计一个
 	// 账户级计数（login_*），受「登录失败锁定」开关控制；锁定期间验证步直接
 	// 429，不再消耗挑战次数。
 	// 锁定状态/开关读取失败必须 （500，不消费挑战）——
@@ -238,9 +238,9 @@ func (h *Handlers) MFAStatus(c *gin.Context) {
 // （setup 响应明文返回新 secret + URI，攻击者配好自己的 authenticator 后
 // activate 即夺取 MFA；受害者未启用场景则被强开攻击者控制的 MFA = 永久
 // 登录 DoS）。未启用用户保持无门（首次绑定的可用性优先，会话本身已过密码
-// 认证）。登录后不再有密码输入要求（2026-09 用户裁定），原注释
+// 认证）。登录后不再有密码输入要求（2026-09 约定），原注释
 // 的「密码+验证码双重确认」已过时。
-// rejectOIDCUserMFAOperation v2.3.0 用户裁定:OIDC 用户与本地 MFA 体系完全
+// rejectOIDCUserMFAOperation v2.3.0 约定:OIDC 用户与本地 MFA 体系完全
 // 解耦——对其禁止本地 MFA 的启用/激活/禁用/重置(身份保证在 IdP 侧)。
 // targetUserID=0 表示操作自己(从 JWT 取)。
 func rejectOIDCUserMFAOperation(c *gin.Context, targetUserID int) bool {
@@ -357,7 +357,7 @@ func (h *Handlers) MFASetup(c *gin.Context) {
 		return
 	}
 	if mfaEnabled {
-		// 2026-09 用户裁定：登录后不再有密码输入要求——重绑仅验当前有效验证码
+		// 2026-09 约定：登录后不再有密码输入要求——重绑仅验当前有效验证码
 		//（验码确认保留；验码失败只提示不计数，全系统唯一锁定为
 		// 登录阶段 5 次/10 分钟、受「登录失败锁定」开关控制）。
 		var req struct {
@@ -504,7 +504,7 @@ func (h *Handlers) MFAActivate(c *gin.Context) {
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Message: apimsg.T("auth.mfaEnabled"), MessageKey: "auth.mfaEnabled", Data: gin.H{"recovery_codes": codes}})
 }
 
-// MFADisable POST /auth/mfa/disable — 确认有效验证码后禁用（2026-09 用户裁定：
+// MFADisable POST /auth/mfa/disable — 确认有效验证码后禁用（2026-09 约定：
 // 登录后无密码输入；验码失败只提示不计数，唯一锁定在登录阶段）。
 func (h *Handlers) MFADisable(c *gin.Context) {
 	// 导入窗口 409（同 MFASetup——五个 MFA 写端点同门，先于身份判定）。
@@ -556,7 +556,7 @@ func (h *Handlers) MFADisable(c *gin.Context) {
 }
 
 // MFARecoveryCodes POST /auth/mfa/recovery-codes — 重生成恢复码（2026-09 用户
-// 裁定：登录后不再有密码输入要求，JWT 会话即确认；会话安全为信任边界）。
+// 约定：登录后不再有密码输入要求，JWT 会话即确认；会话安全为信任边界）。
 // 补 OIDC 门——五个 MFA 写入口仅此一处缺席，与
 // setup/activate/disable 同为自助端点，targetUserID=0（操作自己，从 JWT 取）。
 func (h *Handlers) MFARecoveryCodes(c *gin.Context) {
@@ -595,7 +595,7 @@ func (h *Handlers) MFARecoveryCodes(c *gin.Context) {
 		mfaInternalFailure(c, "重生成恢复码", err)
 		return
 	}
-	// （2026-09-05 审计裁定）：恢复码重生成是纯会话门下「旧码全作废+明文
+	// （2026-09-05 约定）：恢复码重生成是纯会话门下「旧码全作废+明文
 	// 下发 10 个登录可用凭证」的高敏动作——成功留痕，与禁用/重置 MFA 同密度。
 	recordAudit(c, "生成", "恢复码", services.FormatAuditDetail(services.AuditTextPart("audit.mfa"), services.AuditTextPart("audit.recoveryCodesInvalidated"), services.AuditResultPart("success")))
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Message: apimsg.T("auth.recoveryCodesRegenerated"), MessageKey: "auth.recoveryCodesRegenerated", Data: gin.H{"recovery_codes": codes}})
@@ -656,7 +656,7 @@ func (h *Handlers) MFAVerifyStep(c *gin.Context) {
 
 // —— 写操作 step-up 判定（路由守卫与 handler 内联副本的单源）——
 
-// step-up 判定的两类基建故障：判定逻辑只有一份，失败口径由调用方按各自裁定
+// step-up 判定的两类基建故障：判定逻辑只有一份，失败口径由调用方按各自约定
 // 保留（路由守卫 fail-open + warn 留痕；特权 Key 创建 fail-closed 500）。
 var (
 	ErrMFAStepUpGuardUnreadable = errors.New("MFA 写操作验证开关读取失败")
@@ -805,7 +805,7 @@ func mfaStepUpVerifiedForDestructiveOp(c *gin.Context) bool {
 
 // mfaVerifyRateLimitedRejection 登录后验码的仅限流门（per-user 滑动窗
 // 5 次失败/60s → 429，成功清零；不置锁不锁定——2026-09「登录后验码只提示
-// 不计数不锁定」裁定保持，本层只是爆破速率收敛）。四处登录后验码入口
+// 不计数不锁定」约定保持，本层只是爆破速率收敛）。四处登录后验码入口
 // （verify-step/禁用/重绑确认/管理员重置前置验码）共用。
 func mfaVerifyRateLimitedRejection(c *gin.Context, userID int) bool {
 	if !services.MFAVerifyAttemptLimited(userID, time.Now()) {
@@ -860,7 +860,7 @@ func (h *Handlers) MFAResetByAdmin(c *gin.Context) {
 	// 操作者自己启用 MFA → 必须验码（本人重置自己的 MFA 也一样——与
 	// MFADisable 的双重确认同语义；无密码项：admin 路由已过 JWT + 用户管理
 	// 确认弹框承担意图确认）。
-	// （用户裁决）：写操作守卫（mfaStepUpGuard）开启时第一层豁免——守卫已对
+	// （约定）：写操作守卫（mfaStepUpGuard）开启时第一层豁免——守卫已对
 	// 本写操作完成验码（60 秒窗内静默放行或 428→verify-step 刷新 mfa_ts；拆除
 	// MFA 另收窄为验码 ≤15s 窄窗，见 mfaDestructiveStepUpWindow），再验
 	// 一次会在 TOTP 重放保护下同片互斥：verify-step 消费时间片后第一层无码可用，

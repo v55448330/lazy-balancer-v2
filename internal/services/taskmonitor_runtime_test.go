@@ -7,11 +7,11 @@ import (
 	"lazy-balancer-v2/internal/db"
 )
 
-// 执行时间口径（2026-10-30 裁定）：cert-job 动态行无独立运行轮次——任务监控
+// 执行时间口径（2026-10-30 约定）：cert-job 动态行无独立运行轮次——任务监控
 // 行的执行时间 = updated_at（最近状态变更），开始/结束同值、耗时 0；语义注明
 // 随行 Description 下发（任务名 hover tooltip）。历史端点
 // （handlers.certJobRunHistory）仍按 started=created_at/finished=updated_at
-// 呈现完整区间（CertJobRunTimes 单源不动），两处语义差异是裁定口径不是漂移。
+// 呈现完整区间（CertJobRunTimes 单源不动），两处语义差异是约定口径不是漂移。
 func TestCollectCertJobRows_runTimesUseUpdatedAt(t *testing.T) {
 	setupIsolatedDB(t)
 	const createdAt = "2020-01-01 08:00:00"

@@ -19,7 +19,7 @@ import (
 	"github.com/pquerna/otp/totp"
 )
 
-// 现行语义（2026-09 用户二次裁定，66b35ce0 移除端点硬门后）：登录后的
+// 现行语义（2026-09 用户二次约定，66b35ce0 移除端点硬门后）：登录后的
 // MFA 验证失败（verify-step 及全部登录后验码入口）只提示 401、不计数不锁定
 // ——全系统唯一锁定在登录阶段（密码+验证码同计 5 次/10 分钟，受「登录失败
 // 锁定」开关控制）。仍生效的硬闸仅剩登录阶段两处：单挑战连续失败 10 次作废
@@ -84,7 +84,7 @@ func wrongMfaCode(t *testing.T, secret string, now time.Time) string {
 	return ""
 }
 
-// 用户裁决：除登录与重置 MFA 外，全部 MFA 入口（含 verify-step）仅接受
+// 约定：除登录与重置 MFA 外，全部 MFA 入口（含 verify-step）仅接受
 // 6 位动态验证码——恢复码属一次性应急登录凭证，不得作为操作授权凭证（导入
 // 配置等写守卫链经此端点）。RED：当前实现接受恢复码，本测试断言拒绝。
 func TestMFAVerifyStep_rejectsRecoveryCode(t *testing.T) {

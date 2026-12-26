@@ -178,7 +178,7 @@ func TestRunAutoBackupOnce_successWritesFileRowAndAudit(t *testing.T) {
 }
 func TestRunAutoBackupOnce_recordsRealAppVersion(t *testing.T) {
 	// Given: 标记版本号——必须原样落 auto_backups.app_version（系统真实版本，
-	// 不受 branding.json 版本覆盖影响，2026-09-21 用户裁定新增「版本号」列）
+	// 不受 branding.json 版本覆盖影响，2026-09-21 约定新增「版本号」列）
 	h := newAutoBackupTestHandlers(t)
 	h.cfg.Version = "v9.9.9-test"
 
@@ -468,7 +468,7 @@ func TestUpdateAutoBackupSettings_validationMatrix(t *testing.T) {
 		})
 	}
 	// 自检:合法载荷必须通过(矩阵有效性前提);保留份数上边界 30 必须通过
-	// (2026-09-19 追加裁定:上限 100→30)。
+	// (2026-09-19 追加约定:上限 100→30)。
 	h := newAutoBackupTestHandlers(t)
 	if response := serveAutoBackupJSON(t, h, http.MethodPut, "/settings/auto-backup", "/settings/auto-backup", valid, h.UpdateAutoBackupSettings); response.Code != http.StatusOK {
 		t.Fatalf("valid payload status=%d body=%s, want 200", response.Code, response.Body.String())
@@ -557,7 +557,7 @@ func TestLoadAutoBackupKeepSetting_outOfRangeFallsBack(t *testing.T) {
 	}
 }
 
-// 三分类合并(2026-09-19 用户裁定):legacy sections 键(global_config→users、
+// 三分类合并(2026-09-19 约定):legacy sections 键(global_config→users、
 // waf_files→security)在保存与读取双侧归一——旧值不再因「仅全局配置」被拒,
 // 重存后落库值即收敛为当前分类键（现为 users/rules/security/cluster 四分类）。
 func TestUpdateAutoBackupSettings_normalizesLegacySectionKeys(t *testing.T) {
@@ -725,7 +725,7 @@ func TestAutoBackupSettings_limitsListAndKeepsLastSuccessBeyondWindow(t *testing
 }
 
 func TestUpdateAutoBackupSettings_enableSetsWatermarkNotImmediateRun(t *testing.T) {
-	// 2026-09-19 用户裁定:启用不得立即触发补跑——off→on 置水位线(=now),
+	// 2026-09-19 约定:启用不得立即触发补跑——off→on 置水位线(=now),
 	// 下一次执行=启用后的下一个到期槽;仅手动触发/停机跨槽补跑属预期。
 	h := newAutoBackupTestHandlers(t)
 	// Given: 既有陈旧 last_run + 关闭态

@@ -687,7 +687,7 @@ func (i *Issuer) waitForDNS(ctx context.Context, fqdn, expected string, timeout 
 			}
 		}
 
-		// （用户裁定）：每轮并行于权威探测公共递归做共识统计。
+		// （约定）：每轮并行于权威探测公共递归做共识统计。
 		// 放行判据二选一：①authReady（上）；②≥MinHits 台递归命中当前期望值
 		// ×连续 MinRounds 轮。权威全 miss 而递归命中的三形态（CNAME 委托/
 		// NS 变更/权威集群分裂）LE 验证均能跟随实际 DNS 状态成功，客户端
@@ -782,7 +782,7 @@ func orNone(list []string) string {
 	return strings.Join(list, ",")
 }
 
-// （用户裁定）：waitForDNS 测试接缝（镜像 recursiveDNS* 先例
+// （约定）：waitForDNS 测试接缝（镜像 recursiveDNS* 先例
 // var 而非 const，测试按比例缩放预算保持墙钟快速，生产代码不得改写）。
 var (
 	// resolveAuthoritativeNSFn 权威 NS 解析入口（测试替换为固定假权威清单）。
@@ -816,7 +816,7 @@ var (
 	propagationDivergenceDiagAfter = 30 * time.Second
 	// 递归共识放行阈值：≥MinHits 台递归命中当前值 × 连续 MinRounds 轮。
 	// MinHits 下限=3、MinRounds 下限=2 由 TestPropagationConsensusDefaults
-	// 钉死（单台/双台缓存超前不得放行，2026-10-13 用户裁定 2→3）。
+	// 钉死（单台/双台缓存超前不得放行，2026-10-13 约定 2→3）。
 	propagationConsensusMinHits   = 3
 	propagationConsensusMinRounds = 2
 	// maxAuthRediscoveries 权威清单一轮全失败后的重发现次数上限（防抖：

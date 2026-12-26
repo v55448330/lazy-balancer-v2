@@ -786,7 +786,7 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 	services.ApplyLogLevel()
 
 	r := gin.New()
-	// 受信代理三判据的口径裁定（2026-10-22）：三 surface 有意分离，不合并——
+	// 受信代理三判据的口径约定（2026-10-22）：三 surface 有意分离，不合并——
 	// ① 面板管理面（本路由）：仅支持直连部署，SetTrustedProxies(nil) 使
 	//   ClientIP 恒为 RemoteAddr；登录限流桶/API Key IP 白名单/审计源 IP 均以此
 	//   为准。面板置于反代后时限流退化为全站共享桶、白名单只能写代理 IP——
@@ -815,7 +815,7 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 	// CORS
 	r.Use(corsMiddleware())
 	// 不协商请求语言：响应内容与 Accept-Language 无关，文案由前端按 message_key
-	// 自己的词条渲染（2026-11-25 裁定）。
+	// 自己的词条渲染（2026-11-25 约定）。
 	// 压缩中间件为本项目实现（internal/middleware/gzip.go）：错误/无体响应保留
 	// Vary，避免把 CORS 的 Vary: Origin 一起删掉。
 	r.Use(gzipMiddleware())
@@ -1145,7 +1145,7 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				admin.POST("/security/ip-lists/:id/ips", h.AddIPToList)
 				admin.POST("/security/ip-lists/:id/remove-ip", h.RemoveIPFromList)
 				// 自动封禁：配置写（主节点门在 handler 内；保存联动
-				// 调度启停——2026-10-14 裁定，/run 端点已废除）
+				// 调度启停——2026-10-14 约定，/run 端点已废除）
 				admin.PUT("/security/autoban", h.UpdateAutobanConfig)
 				// 累犯历史重置/单条取消（主节点门在 handler 内；只清历史记账，
 				// 不动已生效封禁条目）
@@ -1216,7 +1216,7 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				// lists (all authenticated users)
 				business.GET("/mcp/tools", h.GetMCPTools)
 				business.GET("/mcp/ops-playbook", h.GetMCPOpsPlaybook)
-				// 扫码绑定闭环：QQ 产码/轮询绑定状态——登录用户自助（2026-12-07 裁定：
+				// 扫码绑定闭环：QQ 产码/轮询绑定状态——登录用户自助（2026-12-07 约定：
 				// 非管理员的凭据只在保存通道时钉进本人通道）。
 				business.POST("/notification/qq/bind-code", noStoreResponse(), h.PostQQBindCode)
 				business.GET("/notification/qq/bind-code", noStoreResponse(), h.GetQQBindCode)
@@ -1769,7 +1769,7 @@ func instrumentRESTAPICall(c *gin.Context, keyName string) {
 	c.Next()
 }
 
-// sensitiveExportGetRoutes 与写操作同敏感级的导出类 GET（2026-09-24 用户裁定：
+// sensitiveExportGetRoutes 与写操作同敏感级的导出类 GET（2026-09-24 约定：
 // 导入导出/备份视为写入操作）——产物均含私钥/凭证明文。apiKeyReadOnlyGuard
 // （只读 Key 403）与 mfaStepUpGuard（JWT step-up 428）共用同一名单，任一侧
 // 新增敏感 GET 必须登记于此（download 曾只在 step-up 侧在列，只读
@@ -1855,7 +1855,7 @@ func mfaStepUpGuard(database *sql.DB) gin.HandlerFunc {
 		})
 		if decisionErr != nil {
 			if errors.Is(decisionErr, handlers.ErrMFAStepUpGuardUnreadable) {
-				// 2026-09-08 裁定维持：DB 读失败时守卫关闭是
+				// 2026-09-08 约定维持：DB 读失败时守卫关闭是
 				// 有意设计——step-up 是第二因子便利层（jwtAuth 已在前序 fail-closed
 				// 把关），DB 故障时锁死全部写操作不可取。显式留痕（口径与
 				// MFALockoutEnabled 的读失败显性错误一致）。

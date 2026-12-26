@@ -270,7 +270,7 @@ func TestOIDCCallback_jit_blank_username_falls_back(t *testing.T) {
 	}
 }
 
-// OIDC 用户的 username 同为 IdP 源属性——与显示名/密码同一裁定口径,
+// OIDC 用户的 username 同为 IdP 源属性——与显示名/密码同一约定口径,
 // 管理员不可改。
 func TestUpdateUser_rejects_oidc_username_change(t *testing.T) {
 	h := newBackupTestHandlers(t)

@@ -120,7 +120,7 @@
             </div>
             <div class="daily-field">
               <span class="daily-label">{{ t('app.notification.daily.itemsLabel') }}</span>
-              <!-- 大模块勾选（2026-11-21 裁定：项目粒度太细）——模块=项目稳定分组，
+              <!-- 大模块勾选（2026-11-21 约定：项目粒度太细）——模块=项目稳定分组，
                    勾=整组入 items，取消=整组移除；存储仍是 items[]（渲染契约不变）。 -->
               <div class="daily-ch-select">
                 <el-checkbox-group :model-value="dailyModuleChecked" size="small" class="notif-pick-group daily-items" @update:model-value="toggleDailyModule">
@@ -329,7 +329,7 @@
               <el-option v-for="f in dailyFormatOptions" :key="f.value" :value="f.value" :label="f.label" />
             </el-select>
           </div>
-          <!-- 日报渲染模式显式开关（2026-11-22 裁定）：模块拼装/自定义模板二选一可见可切。
+          <!-- 日报渲染模式显式开关（2026-11-22 约定）：模块拼装/自定义模板二选一可见可切。
                §27.33：单选组是字段控件 → 用字段行（标签在左、与控件同行，§27.34）+ 字段级
                说明块；分区级块会与该分区其它块抢占唯一名额（R2）。 -->
           <el-form label-position="left" label-width="auto" v-if="tplMode === 'daily'" class="tpl-mode-form">
@@ -364,7 +364,7 @@
             <template #title><DialogSectionHeader :title="t('app.notification.rules.preview')" /></template>
             <!-- 上半部分即正文源码，预览区直接渲染：HTML iframe / Markdown 渲染；不再提供源码切换。
                  日报内置模板模式：预览同一端点（/notification/daily/preview）渲染内置成品——
-                 与「日报预览」弹框同源（2026-11-22 裁定：预览就该在本弹框里，不再外移提示）。 -->
+                 与「日报预览」弹框同源（2026-11-22 约定：预览就该在本弹框里，不再外移提示）。 -->
             <template v-if="tplMode === 'daily' && tplDailyMode === 'modules'">
               <FormNote block :text="t('app.notification.daily.modeModulesPreviewHint')" />
               <iframe v-if="tplBuiltinPreviewFmt === 'html'" class="tpl-html-preview" sandbox="" :srcdoc="tplBuiltinPreviewText" :title="t('app.notification.rules.preview')" />
@@ -523,7 +523,7 @@ const channelPickTitle = (ch: RuleChannel): string | undefined =>
 // 可选通道集=启用通道（channel_ids 缺省=全部启用通道）；停用通道从草稿移除，
 // 避免保存时把停用通道写回。基线同口径裁剪，禁用联动不产生伪脏草稿。
 const enabledChannelIds = (): number[] => channelOptions.value.filter(c => c.enabled !== false).map(c => c.id)
-// 可发送就绪（2026-11-22 用户裁定）：已停用通道不再允许选择/发送——选择显示
+// 可发送就绪（2026-11-22 约定）：已停用通道不再允许选择/发送——选择显示
 // 自动取消。未测试通道不在此列：后端把「未测」视为可投递（规则草稿保留
 // channel_ids），前端只以提示（channelUntestedHint）引导先测试，不得剪枝/禁选
 // ——否则一次无关保存就会把未测通道写成显式空集，永久停止投递。
@@ -705,7 +705,7 @@ const rules = ref<Rule[]>([])
 const eventRules = computed(() => rules.value.filter(r => r.trigger === 'event'))
 const dailyRule = computed(() => rules.value.find(r => r.trigger === 'daily') ?? null)
 const testingRuleId = ref<string | null>(null)
-// 大模块（2026-11-21 裁定）：模块勾选=整组项目入/出 items
+// 大模块（2026-11-21 约定）：模块勾选=整组项目入/出 items
 const dailyModules = ref<Array<{ id: string; label: string; emoji: string; items: string[] }>>([])
 const dailyModuleChecked = computed<string[]>(() =>
   (dailyModules.value ?? [])
@@ -1347,7 +1347,7 @@ const defaultDailyTplFor = (typ: string, lang: TplLang): string => {
   const c = L.colon
   const row = (label: string, key: string): string => `| ${label} | {{${key}}} |`
   if (typ === 'email') return '<div>{{body}}</div>'
-  // 飞书日报预置（2026-12-08 六轮实测裁定）：卡片单卡表格上限 3 张（11310）——
+  // 飞书日报预置（2026-12-08 多轮实测约定）：卡片单卡表格上限 3 张（11310）——
   // 仅 服务状态/全局概览 两张指标表，其余分节加粗标签列表，多值保持原始多行
   // （不注入 md 表格）；与后端 renderDailyMarkdownFeishu 布局镜像。
   if (typ === 'feishu') return [
@@ -1568,7 +1568,7 @@ const refreshDialogState = async (): Promise<void> => {
   await fetchRules(false)
 }
 
-// 日报渲染模式（显式二选一开关，2026-11-22 裁定）：'modules'=模块拼装（已存
+// 日报渲染模式（显式二选一开关，2026-11-22 约定）：'modules'=模块拼装（已存
 // 模板保留但不生效），'template'=自定义模板独占。初值=通道 style_config
 // daily_mode 显式值，缺省按存量推断（有正文模板键=template，与后端
 // DailyModuleModeEffective 同口径，单源 utils/channelStyle）。
@@ -1782,7 +1782,7 @@ const testRule = async (rule: Rule): Promise<void> => {
 // 500ms 封顶落一次——预览是阅读面，短暂延迟不损失可读性。
 const tplPreviewHtml = shallowRef(mdToHtml(previewText.value))
 watchDebounced(previewText, (raw: string) => { tplPreviewHtml.value = mdToHtml(raw) }, { debounce: 160, maxWait: 500 })
-// 模板弹框内置模板预览（2026-11-22 裁定：独立「日报预览」弹框下线——
+// 模板弹框内置模板预览（2026-11-22 约定：独立「日报预览」弹框下线——
 // 预览统一收敛到编辑消息模板弹框）：同一端点（items=当前「包含模块」勾选，
 // format=当前通道渲染格式）。切换模式/通道/tab 时按需重拉。
 const tplBuiltinPreviewText = ref('')

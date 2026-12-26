@@ -50,7 +50,7 @@ var configLoadRerun func(operator string) error
 // SetConfigLoadRerun 注入手动重载实现。
 func SetConfigLoadRerun(fn func(operator string) error) { configLoadRerun = fn }
 
-// B（后裁定·完全标准化）：常驻服务真实生命周期挂钩——daemon Run
+// B（后约定·完全标准化）：常驻服务真实生命周期挂钩——daemon Run
 // start→阻塞→deferred stop，调度开关/角色翻转即真实启停服务。
 var (
 	syncLifecycleStart, syncLifecycleStop                 func()
@@ -538,7 +538,7 @@ func runCertScanRound(ctx context.Context) error {
 // runAPIKeyExpiryWarnStep API 密钥临期预警子步骤（运行态巡检每小时调用）：仅主
 // 节点；发布侧无自去重，由内存日门做到「每配置时区日历日至多一次」。发布成功
 // 才记日——发布失败下一小时重试，不丢整日预警；重启丢门（当日可再提醒一次），
-// 用户裁定接受。
+// 约定接受。
 func runAPIKeyExpiryWarnStep(ctx context.Context) error {
 	isMaster, roleErr := RoleOf(ctx, db.DB)
 	if roleErr != nil {
@@ -652,7 +652,7 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 	//（2026-12-23 至 12-25 任务聚合：规则命中统计并入 cloud-agent 子步骤，众包上报
 	// 并入云端集中纳管，到期检查四个子步骤按业务归位到证书签发泵与运行态巡检）。
 
-	// 配置漂移看门狗已并入运行态巡检 runtime-config-refresh（2026-12-22 用户裁定任务聚合）：
+	// 配置漂移看门狗已并入运行态巡检 runtime-config-refresh（2026-12-22 约定任务聚合）：
 	// 每 60s 的漂移检查由它的 30s 节拍每两拍执行一次，子步骤带独立超时。
 	// watchdogAdminURLValue 仍由巡检的漂移检查子步骤读取。
 	watchdogAdminURLValue = watchdogAdminURL
@@ -675,17 +675,17 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 		},
 	})
 
-	// 到期检查不再作为独立任务注册（用户裁定任务列表不出现该任务）：四个到期类
+	// 到期检查不再作为独立任务注册（约定任务列表不出现该任务）：四个到期类
 	// 检查归位为宿主任务的子步骤——证书续期扫描与对账、手动证书到期巡检挂证书
 	// 签发泵（taskengine_cert_expiry_steps.go）；API 密钥临期预警、授权到期检查
 	// 挂运行态巡检（taskengine_runtime_patrol.go）。强制安全任务随之改指运行态
 	// 巡检（IsMandatorySafetyTask 单源）。
 
-	// CA 等待补扫已并入证书签发泵 cert-issuance（2026-12-22 用户裁定任务聚合）：
+	// CA 等待补扫已并入证书签发泵 cert-issuance（2026-12-22 约定任务聚合）：
 	// 每 30s 的补扫由泵节拍按墙钟间隔执行为子步骤（带独立超时，一次卡住的补扫
 	// 不得饿死派发），唤醒改经 markCertWaitingCARescanRequested 把补扫标记为待
 	// 执行（泵下一拍即补扫）。工作体 CertWaitingCATickOnce 不变，补扫结论行改写进
-	// 宿主任务日志；用户裁定已接受失去该任务的独立启停
+	// 宿主任务日志；约定已接受失去该任务的独立启停
 	// 开关与逐轮运行历史。见 taskengine_cert_pump.go。
 
 	// ============ 常驻（3）============
@@ -731,7 +731,7 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 			// 派发泵归口引擎节拍：唤醒通道由队列管理器单源提供；管理器未装配
 			//（nil）时 WakeCh/DispatchOnce 均安全退化为纯节拍空转。每个节拍先
 			// 派发再补扫（certIssuanceRescanStep）——补扫卡住时由其独立超时放行，
-			// 不饿死同节拍/后续节拍的派发（裁定附加约束）。
+			// 不饿死同节拍/后续节拍的派发（约定附加约束）。
 			qm := GetCAQueueManager()
 			// 证书到期类子步骤（每 1h：续期扫描与对账、手动证书到期巡检）随本轮泵启动
 			// 对齐首次到期——启动即首轮，重启后不必等到整点。
@@ -757,7 +757,7 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 		},
 	})
 
-	// 集群同步：真实生命周期常驻（2026-10-03 裁定：主从两角色纳入引擎统一
+	// 集群同步：真实生命周期常驻（2026-10-03 约定：主从两角色纳入引擎统一
 	// 生命周期，状态镜像废除）。Run 体按角色分流：
 	// · 从节点=同步轮询（原样——daemonLifecycleRun 挂 SyncService 起停，
 	//   内部 Halted/Resume 状态机全保留，幂等守卫吸收 lifecycle 直调与
@@ -783,7 +783,7 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 	// ============ 定时（3）============
 
 	// 规则与情报库更新：CRS / IP2Region / 威胁情报 / 爬虫地址四个库的自动更新合并为一个
-	// 排程任务（2026-12-22 用户裁定「任务聚合全部采纳」）。每个库的自动更新开关、状态、
+	// 排程任务（2026-12-22 约定「任务聚合全部采纳」）。每个库的自动更新开关、状态、
 	// 版本、手动更新与日志都还在规则集页面；这里只合并引擎层的排程行。合并任务的排程槽 =
 	// 开启中的库里最早的下一个槽，一轮只执行开启且到期的库（见 taskengine_library_update.go）。
 	wireSecurityLibraryFamilies()
@@ -808,7 +808,7 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 		Description: "按固定窗口统计 WAF 安全事件（口径可配：拦截/检测/全部），同一 IP 计数达阈值即写入“自动封禁名单”并在到期后自动解封；默认观察模式仅记录建议不封禁。计数数据源=安全事件采集提交点（仅主节点）",
 		Category:    "安全防护", Kind: taskengine.KindPeriodic, RunsOn: taskengine.RoleMasterOnly,
 		IntervalFn: func() time.Duration { return time.Minute },
-		// 无 EnabledFn（2026-10-14 用户裁定）：调度唯一前提=业务启用（PUT
+		// 无 EnabledFn（2026-10-14 约定）：调度唯一前提=业务启用（PUT
 		// 保存联动启停+启动按库实态对齐）；挂 EnabledFn 会让域 E 调度门在
 		// 调度面静默拦截，到不了 Run 体业务门（未启用空转无落痕）。启停语义
 		// 全在调度开关+事件页业务开关。
@@ -857,7 +857,7 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 		Category:    "系统",
 		Kind:        taskengine.KindOneshot,
 		RunsOn:      taskengine.RoleAny, // R3：BootSync 仅 RoleAny（注册期强制；启动执行面无角色语义）
-		BootSync:    true,               // B1（后裁定）：启动执行=引擎同步触发（面板监听前完成）
+		BootSync:    true,               // B1（后约定）：启动执行=引擎同步触发（面板监听前完成）
 		Run: func(rc taskengine.RunContext) error {
 			// caddy-restart=Caddy 崩溃自愈 watcher 经引擎调度
 			// （曾 watcher 直调执行体绕过引擎——task_runs/单飞/日志双行）。
@@ -869,13 +869,13 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 			if configLoadRerun == nil {
 				return errors.New("配置重载未接线")
 			}
-			return configLoadRerun(rc.Operator) // 启动与手动同体（2026-09-29 裁定）；operator 归因
+			return configLoadRerun(rc.Operator) // 启动与手动同体（2026-09-29 约定）；operator 归因
 		},
 	})
 
 	// ============ 手动触发语义 + 默认调度启动 ============
 
-	// 手动触发=类型派生（2026-10-11 用户裁定，取代 SetManualRun 白名单——
+	// 手动触发=类型派生（2026-10-11 约定，取代 SetManualRun 白名单——
 	// config-watchdog 曾被白名单遗漏致循环任务无「运行」操作）：
 	// 定时/循环/触发均可手动调度；常驻族恒不可（启停即可，启停由调度开关+重启承担）。
 
@@ -892,7 +892,7 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 	//   EnabledFn/NextSlotFn 内含开关判断；notification-daily-report；
 	//   rule-pack-update/cloud-backup 不在本清单——前者由授权∩逐源自动更新
 	//   开关对齐，后者由业务开关对齐；节点统计上报已并入 cluster-sync 从节点
-	//   循环，2026-12-23 用户裁定任务聚合）
+	//   循环，2026-12-23 约定任务聚合）
 	// 默认启动前先读偏好——显式停止的 daemon 必须在任何
 	// StartLoop 副作用（启动记录/首轮执行）之前跳过；否则先启动再 StopLoop
 	// 会留下假启动记录并可能实际跑一轮。
@@ -956,7 +956,7 @@ func InitTaskEngine(watchdogAdminURL, runtimeLogFile string) *taskengine.Engine 
 	// 运行期常驻族（metrics 采集/清理、caddy-restart 监听、限流桶清扫、
 	// API-Key 用量落盘、日志阈值、时区刷新）——标准 v2.2 §6.5 归口项；
 	// rollup 预热已并入 security-events-ingestion 的循环子步骤（2026-12-23 用户
-	// 裁定任务聚合）。描述符与工作体在同包 taskengine_wire_runtime.go。注册必须先于
+	// 约定任务聚合）。描述符与工作体在同包 taskengine_wire_runtime.go。注册必须先于
 	// 偏好套用并消费同一份偏好快照：显式停止的 daemon 注册即保持停止；偏好行
 	// 也因此已归属注册表内任务，不会被套用阶段当注册表外残行清理。
 	registerRuntimeLifecycleTasks(te, taskLoopPrefs)
@@ -1061,7 +1061,7 @@ var businessTaskDrivers = []businessTaskDriver{
 	{id: SecurityLibraryUpdateTaskID, globalAutoUpdatePrefix: "crawler", stateFn: securityLibraryAnyEnabledState},
 	{id: "auto-backup", stateFn: AutoBackupEnabledState},
 	{id: AutobanTaskID, stateFn: autobanEnabledState},
-	// 众包情报上报已并入 cloud-agent 子步骤（2026-12-24 用户裁定任务聚合）：资格门在
+	// 众包情报上报已并入 cloud-agent 子步骤（2026-12-24 约定任务聚合）：资格门在
 	// 子步骤内按节拍判定（crowdTelemetryAdmitted），不再是独立的业务驱动任务。
 	// 云备份：调度唯一前提=设置开启且授权含云端能力并有节点凭据。
 	{id: CloudBackupTaskID, stateFn: CloudBackupEnabledState},

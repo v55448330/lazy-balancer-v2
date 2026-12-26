@@ -1,7 +1,7 @@
 package services
 
 // 请求面轻量清扫（限流桶清扫 ratelimit-bucket-sweep、API Key 使用时间落库 apikey-usage-flusher
-// 先于 2026-12-22 合并为 surface-sweep，2026-12-24 用户裁定任务聚合再并入运行态巡检
+// 先于 2026-12-22 合并为 surface-sweep，2026-12-24 约定任务聚合再并入运行态巡检
 // runtime-config-refresh 的 2s 节拍，成为按 60s 墙钟门控的子步骤）。合并后：
 //   - 清扫节拍里先清扫限流桶、再落库 API Key 使用时间（落库内部仍每小时做一次附表清理）；
 //   - 限流桶清扫未接线（测试 / 极早窗口）时只跳过它，不得阻塞同一节拍里的落库；

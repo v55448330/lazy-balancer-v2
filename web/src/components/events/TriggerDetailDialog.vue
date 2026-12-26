@@ -188,7 +188,7 @@
         </template>
       </div>
 
-      <!-- 处置指引（纯文本说明块，§27.36）：信任名单误报豁免提示（命中系统名单时）+ IP 处置统一在快捷弹框（用户裁定） -->
+      <!-- 处置指引（纯文本说明块，§27.36）：信任名单误报豁免提示（命中系统名单时）+ IP 处置统一在快捷弹框（约定） -->
       <FormNote block>
         <p v-if="memberSystemTip">{{ memberSystemTip }}</p>
         <p>{{ t('common.app.views.trigDetail.ipActionHint') }}</p>
@@ -224,9 +224,9 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import FormNote from '@/components/common/FormNote.vue'
 import { boolTone, eventActionTone, sourceTone, type Tone } from '@/utils/statusTone'
 
-// 历史（用户裁定）：统一触发详情弹框——全部触发类型（IP 黑白名单/地域/威胁
+// 历史（约定）：统一触发详情弹框——全部触发类型（IP 黑白名单/地域/威胁
 // 情报库/信任/WAF·CRS/WAF·自定义/请求体异常）共用同一风格与交互；信息优先，
-// IP 处置动作收敛到 IP 快捷弹框（裁定：触发详情零操作，
+// IP 处置动作收敛到 IP 快捷弹框（约定：触发详情零操作，
 // CRS 排除管理位于 安全防护 → 安全策略 → 策略编辑 → 排除规则）。
 interface TriggerRow {
   id: number
@@ -320,7 +320,7 @@ const categoryLabel = computed(() => {
     case 'waf-crs': return t('common.app.views.trigDetail.categoryWafCrs')
     case 'waf-custom': return t('common.app.views.trigDetail.categoryWafCustom')
     case 'body': return t('common.app.views.trigDetail.categoryBody')
-    // 人机挑战（2026-11-13 用户裁定）：彩色标签显示验证模式（智能触发/始终验证），
+    // 人机挑战（2026-11-13 约定）：彩色标签显示验证模式（智能触发/始终验证），
     // 与右侧 heroStage「阶段 2 · CC 防护」去重；模式未知/未加载回落「人机挑战」。
     case 'human': {
       const mode = policy.value?.human_verify_mode
@@ -333,7 +333,7 @@ const categoryLabel = computed(() => {
 })
 // 命中源 → 色调（单源 utils/statusTone.sourceTone）
 
-// 命中概览（用户裁定：一眼可读）——阶段名 / 命中源
+// 命中概览（约定：一眼可读）——阶段名 / 命中源
 const formatTriggerTime = (v: string): string => formatDate(v)
 
 // 组合语义说明：logged 事件的「为什么不拦」——检测模式策略 或
@@ -401,7 +401,7 @@ const aclModeWord = computed(() => {
   return t('common.app.views.trigDetail.sideUnset')
 })
 
-// 命中源：具体到规则或地址列表（用户裁定：一眼看出触发了哪条规则/哪个列表）
+// 命中源：具体到规则或地址列表（约定：一眼看出触发了哪条规则/哪个列表）
 const heroHitSource = computed(() => {
   const ev = props.row
   if (!ev) return '—'
@@ -834,7 +834,7 @@ const wafSummary = computed(() => {
 // trustHitListsText/trustHitNote/memberSystemTip/exemptingTrustPolicy 各自整表
 // 扫描且每个 CIDR 条目即时重解析。此处 IP 预解析一次（createIpMatcher）、
 // 每个名单只判定一次（hitById 记忆化），六个消费方共享同一次遍历。
-// CIDR 感知匹配是历史用户验收口径——威胁库条目为 CIDR（如 45.148.10.0/24），
+// CIDR 感知匹配是历史验收口径——威胁库条目为 CIDR（如 45.148.10.0/24），
 // 精确串匹配漏报导致「未定位到命中的地址列表」误显。
 const ipHitScan = computed(() => {
   const p = policy.value

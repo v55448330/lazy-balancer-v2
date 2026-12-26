@@ -233,7 +233,7 @@ func TestServeHTTP_earlyHintsNotCountedAsFinalStatus(t *testing.T) {
 	}
 }
 
-// 挑战请求类型分流（2026-11-12 用户裁定）：API/XHR 与非幂等请求不得拿 HTML
+// 挑战请求类型分流（2026-11-12 约定）：API/XHR 与非幂等请求不得拿 HTML
 // 挑战页——前者解析失败，后者重定向会丢请求体。
 func TestChallengeResponseSplitsByRequestType(t *testing.T) {
 	h := &HumanHandler{HumanConfig: HumanConfig{

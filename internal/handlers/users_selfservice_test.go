@@ -97,10 +97,10 @@ func TestResetUserPassword_selfServiceWithoutCurrentPassword(t *testing.T) {
 	}
 }
 
-// 自助重置＝重置语义（用户裁定：维持现状，不补当前密码门）：非管理员对本人
+// 自助重置＝重置语义（约定：维持现状，不补当前密码门）：非管理员对本人
 // 调用 POST /users/:id/reset-password 只提交 new_password 即成功，且新密码真实
 // 生效。该路径从不读取 current_password——与 PATCH /users/me 的当前密码确认门
-// 是两套语义，改动本契约须先改裁定与 API 文档。
+// 是两套语义，改动本契约须先改约定与 API 文档。
 func TestResetUserPassword_selfServiceContractResetSemantics(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	seedUserAuditTest(t, 1, "admin", "admin", true)

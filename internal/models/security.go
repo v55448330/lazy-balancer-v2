@@ -5,9 +5,9 @@ import (
 	"net/netip"
 )
 
-// 策略实体单职化（2026-09-20 用户裁定「实体拆分」）：policy_type ∈
+// 策略实体单职化（2026-09-20 约定「实体拆分」）：policy_type ∈
 // stage0（信任名单策略）/ stage1（IP 访问控制策略：ACL/黑名单/GeoIP+拦截页）/
-// stage2（CC 防护策略：人机挑战 + CC 异常检测，可选拦截页——2026-09-25 用户裁定）/
+// stage2（CC 防护策略：人机挑战 + CC 异常检测，可选拦截页——2026-09-25 约定）/
 // stage3（内容防护/WAF 策略：模式/阈值/CRS/自定义+拦截页）/
 // mixed（存量混合策略兼容组——可编辑不可新建）。类型是编辑约束与分组元数据；
 // 渲染侧仍按功能字段发射（行为零变化）。
@@ -15,7 +15,7 @@ const (
 	PolicyTypeStage0 = "stage0"
 	PolicyTypeStage1 = "stage1"
 	PolicyTypeStage2 = "stage2"
-	// 四阶段（2026-11-12 用户裁定）：阶段 2 = CC 防护（人机挑战 + CC 异常检测；
+	// 四阶段（2026-11-12 约定）：阶段 2 = CC 防护（人机挑战 + CC 异常检测；
 	// 配额限流已下线），阶段 3 = 内容防护（WAF）。PolicyTypeStage4 是 WAF 的旧
 	// 编号，仅作存量兼容（读/导入），写路径经 NormalizePolicyType 归一到 stage3。
 	PolicyTypeStage3 = "stage3" // 内容防护（WAF）
@@ -30,7 +30,7 @@ const (
 // 开启或 CC 检测启用；配额限流 2026-11-12 已下线），G3=WAF（mode∈blocking/
 // detection/custom_only 或自定义规则引用非空）。
 // 推断（InferPolicyType）与拆分迁移（split 按组生成子策略）共用同一份分组
-// 判定，禁止第二份实现。阶段 0（2026-09-20 用户裁定）：信任名单独立成策略
+// 判定，禁止第二份实现。阶段 0（2026-09-20 约定）：信任名单独立成策略
 // 类型——默认直通上游（trust_detection=0，不过后续任何流程），保留检测记录
 // 时（trust_detection=1）按 DetectionOnly 全评估全记录不拦。
 type PolicyFeatureSet struct {
@@ -214,7 +214,7 @@ type SecurityPolicy struct {
 	HumanVerifyType  string          `json:"human_verify_type"`  // slider | js
 	HumanVerifyTTL   int             `json:"human_verify_ttl"`   // 分钟
 	HumanExemptPaths json.RawMessage `json:"human_exempt_paths"` // 路径前缀数组
-	// CC 检测阈值（阶段 2 触发源，2026-11-12 用户裁定：在策略配置，自动封禁引用）
+	// CC 检测阈值（阶段 2 触发源，2026-11-12 约定：在策略配置，自动封禁引用）
 	CCDetectEnabled      bool `json:"cc_detect_enabled"`
 	CCRPSLimit           int  `json:"cc_rps_limit"`
 	CCRPSWindow          int  `json:"cc_rps_window"`
@@ -534,16 +534,16 @@ type SecurityEvent struct {
 type SecurityOverview struct {
 	TodayBlocked int `json:"today_blocked"`
 	// TodayDetected 是今日检测数（攻击口径：logged 且非爬虫放行族、非保留
-	// 检测 id:12——信任名单命中是可见性记录而非攻击，2026-11-04 裁定；可见
+	// 检测 id:12——信任名单命中是可见性记录而非攻击，2026-11-04 约定；可见
 	// 性由 TCP 检测拆分列与事件列表承载）。
 	TodayDetected int `json:"today_detected"`
 	// TodayChallenged 今日人机挑战发放数（action='challenged' 且
 	// rule_triggered='human_challenge'）：挑战是独立结果，不计拦截/检测；
-	// 原始表直算（人机事件逐请求落库——2026-11-13 裁定取消每分钟限流上报；
+	// 原始表直算（人机事件逐请求落库——2026-11-13 约定取消每分钟限流上报；
 	// 今日窗口走 action+event_time 索引范围，量级由保留期/行帽约束）。
 	TodayChallenged int `json:"today_challenged"`
 	// TodayHumanFail 今日挑战失败数（action='challenged'，rule_triggered='human_failed'）。
-	// 挑战成功（human_pass）自 2026-11-13 用户裁定起不计入安全事件，故本响应不再
+	// 挑战成功（human_pass）自 2026-11-13 约定起不计入安全事件，故本响应不再
 	// 提供今日通过数——通过率/通过数由 /security/human/stats（进程累计）承载。
 	TodayHumanFail int `json:"today_human_fail"`
 	// TodayBlockedTCP 是今日拦截的 TCP 协议拆分（event_type='tcp'，原始表
@@ -574,7 +574,7 @@ type SecurityOverview struct {
 	// NormalToday 今日正常请求 = HTTP+TCP 合计口径（HTTP 侧：规则级
 	// requests_total 累计差分 − 今日 per-rule requests_blocked 累计差分 −
 	// 今日 per-rule requests_logged 检测放行差分；TCP 侧同 NormalTodayTCP。
-	// HTTP 三列互斥可加和=总差分；TCP 侧 2026-11-08 用户裁定：信任检测
+	// HTTP 三列互斥可加和=总差分；TCP 侧 2026-11-08 约定：信任检测
 	// 连接是成功代理流量计入正常列，不再与拦截/检测互斥）。
 	// 口径披露：①与安全事件表不逐一对账（含限
 	// 流 429 等差异）；②计数器随 /load/重启归零，差分已钳制（区间内样本值下
@@ -598,7 +598,7 @@ type SecurityOverview struct {
 	// 合计——NormalToday 为 HTTP+TCP 合计；字段为前端「HTTP/TCP」布局对称保留）。
 	NormalTodayHTTP int `json:"normal_today_http"`
 	// NormalTodayTCP 今日正常 TCP 连接 = lb_l4_conn_history 全局行（rule_id=''
-	// ）allowed 的今日本地日界差分（2026-11-08 用户裁定：信任检测 trust_detect
+	// ）allowed 的今日本地日界差分（2026-11-08 约定：信任检测 trust_detect
 	// 连接是成功代理流量，计入正常列——不再从 allowed 扣减同源 logged 差分，
 	// logged 列保留为归因明细；写侧 30s 差分落库时已含 /load 归零钳制：
 	// 重置后首个差分取当前值，不出现负数）。
@@ -612,7 +612,7 @@ type SecurityOverview struct {
 	ActivePolicies      int    `json:"active_policies"`
 	CRSVersion          string `json:"crs_version"`
 	// CRSAvailable/IP2RegionAvailable：库文件级可用性（缺库降级感知面，
-	// 2026-09-24 裁定）——版本号是历史更新记录，库缺失时前端状态标签改「缺失」
+	// 2026-09-24 约定）——版本号是历史更新记录，库缺失时前端状态标签改「缺失」
 	CRSAvailable       bool                 `json:"crs_available"`
 	IP2RegionAvailable bool                 `json:"ip2region_available"`
 	UpdateStatus       string               `json:"update_status"`
@@ -620,7 +620,7 @@ type SecurityOverview struct {
 	TopIPs             []SecurityTopIP      `json:"top_ips"`
 	AttackTypes        []SecurityAttackType `json:"attack_types"`
 	// AttackTypesStage 阶段五桶（信任名单/IP 访问控制/WAF/请求体异常/其他）——
-	// 历史用户裁定：总览分布图默认按阶段，取消勾选切回具体分类
+	// 历史约定：总览分布图默认按阶段，取消勾选切回具体分类
 	AttackTypesStage []SecurityAttackType `json:"attack_types_stage"`
 }
 
@@ -667,7 +667,7 @@ type CRSInfo struct {
 	IsLatest     *bool  `json:"is_latest,omitempty"`
 	UpdateStatus string `json:"update_status"`
 	Message      string `json:"message"`
-	// Available：规则目录真实可用（探针文件在）——缺库降级（2026-09-24 裁定）
+	// Available：规则目录真实可用（探针文件在）——缺库降级（2026-09-24 约定）
 	// 的前端感知面；false 时安全链整体不渲染（渲染门判据见
 	// services.SecurityLibraryStatus 的两类库布尔）。
 	Available bool   `json:"available"`
@@ -784,11 +784,11 @@ type SecurityBlockPage struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Content     string `json:"content"`
-	// JSONContent 是同一页面的 API 变体响应体（2026-11-12 用户裁定：
+	// JSONContent 是同一页面的 API 变体响应体（2026-11-12 约定：
 	// 拦截页支持 HTML + JSON 双档——文档导航返回 HTML，API/XHR 返回 JSON）。
 	// 空串 = 引擎按状态码生成最小 JSON（{code,message}），不阻断 API 客户端。
 	JSONContent string `json:"json_content"`
-	// ContentType 拦截响应的内容类型，可配置（2026-09-25 用户裁定）；
+	// ContentType 拦截响应的内容类型，可配置（2026-09-25 约定）；
 	// 白名单见 BlockPageContentTypeWhitelist，空值按 DefaultBlockPageContentType 归一。
 	ContentType string `json:"content_type"`
 	IsDefault   bool   `json:"is_default"`

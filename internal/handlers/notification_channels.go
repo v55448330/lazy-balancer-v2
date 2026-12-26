@@ -5,7 +5,7 @@ package handlers
 // 权限：登录用户=自己的资源；管理员=全平台元数据（通道目标对非属主脱敏），
 // 跨属主管理动作审计留痕（管理可见性纪律：元数据+聚合计数可见，内容与联系方式脱敏）。
 // 投递错误的可见性另见 notification_deliveries.go：属主与管理员看原文、其余跨属主
-// 为占位（2026-12-07 用户裁定）——管理员代测他人通道的失败回执同样回原始错误。
+// 为占位（2026-12-07 约定）——管理员代测他人通道的失败回执同样回原始错误。
 // 角色判定与 API Key 同口径：c.GetString("role") == "admin"（apiKeyAuth 链注入）。
 
 import (
@@ -371,7 +371,7 @@ func validateChannelTarget(typ, raw string) error {
 }
 
 // requireOwnBotChannel 机器人通道保存前的最后一道（QQ 2026-12-07 / 飞书 2026-12-08
-// 裁定：通道一律带属主自己的机器人，不再回退全局）。QQ：前面（本人绑定 / 管理员
+// 约定：通道一律带属主自己的机器人，不再回退全局）。QQ：前面（本人绑定 / 管理员
 // 显式提交）没带上凭据时，从本人已有的同一 openid 的通道复用；飞书：应用凭据由
 // 用户自己提交（没有可复用的全局凭据），身份排他由 receiverBoundByOther 判定。
 // 返回补齐后的 target 与本人已有的同内容通道 id（>0 时调用方按幂等复用返回，
@@ -459,7 +459,7 @@ func (h *Handlers) CreateNotificationChannel(c *gin.Context) {
 		}
 		styleConfig = notify.CanonicalTemplateScope(normalized, "")
 	}
-	// 机器人凭据（2026-12-07 QQ 裁定：通道一律带属主自己绑定的机器人）：提交里已带
+	// 机器人凭据（2026-12-07 QQ 约定：通道一律带属主自己绑定的机器人）：提交里已带
 	// 凭据的原样保留（管理员经接口配置），否则钉本人这次绑定得到的那份；仍没有就从
 	// 本人已有的同一 openid 的通道复用；全局凭据不钉进任何人的行。
 	target := pinOwnBotChannelTarget(uid, req.Type, req.Target)
@@ -486,7 +486,7 @@ func (h *Handlers) CreateNotificationChannel(c *gin.Context) {
 		return
 	}
 	defer tx.Rollback()
-	// 一个接收身份只属一个用户（2026-12-07 裁定）：冲突回 409 并写明是谁。
+	// 一个接收身份只属一个用户（2026-12-07 约定）：冲突回 409 并写明是谁。
 	if name, taken, err := receiverBoundByOther(tx, uid, req.Type, target); err != nil {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelListQueryFailed", err))
 		return
@@ -689,7 +689,7 @@ func (h *Handlers) UpdateNotificationChannel(c *gin.Context) {
 			target = currentTarget // 键序/空白差异不算目标变更（不清测试结果）
 		} else if !identityKept {
 			// 身份变了才查冲突：只换令牌的重绑（接收者不变）不查——否则存量里跨用户
-			// 重复的接收者（裁定不动的行）永远换不了令牌，删掉重建又 409。
+			// 重复的接收者（约定不动的行）永远换不了令牌，删掉重建又 409。
 			if name, taken, err := receiverBoundByOther(tx, owner, typ, target); err != nil {
 				failTx(err)
 				return
@@ -831,7 +831,7 @@ func (h *Handlers) TestNotificationChannel(c *gin.Context) {
 		// 回写失败不改变回执（测试消息已外发、留痕另落），但必须可追查。
 		services.Logf("error", "notification channel %d: write test result failed: %v", id, err)
 	}
-	// 通道测试留痕投递记录（用户裁定：所有外发消息含测试均可见）。
+	// 通道测试留痕投递记录（约定：所有外发消息含测试均可见）。
 	testErr := ""
 	if err != nil {
 		testErr = err.Error()
@@ -950,7 +950,7 @@ func validateChannelStyle(typ string, raw json.RawMessage) (string, error) {
 				return "", errors.New("msg_type 仅支持 text/markdown")
 			}
 			if typ == channelTypeFeishu && sv != "interactive" {
-				// 2026-12-08 用户裁定：消息形态暂时只允许卡片（interactive）。
+				// 2026-12-08 约定：消息形态暂时只允许卡片（interactive）。
 				// 发送器 post/text 渲染路径保留，放开时改这里与前端禁用态即可。
 				return "", errors.New("msg_type 暂时仅支持卡片（interactive）")
 			}

@@ -237,7 +237,7 @@ type ClusterServiceControlRequest struct {
 	// 从节点审计据此显示操作人，不改变可执行动作；TLS/TOFU 通道下无外部
 	// 伪造面。空串回退「主节点」。
 	Operator string `json:"operator,omitempty"`
-	// Manifest 仅 upgrade 动作携带：目标版本的签名发布清单（2026-12-21 用户裁定：主节点面板可
+	// Manifest 仅 upgrade 动作携带：目标版本的签名发布清单（2026-12-21 约定：主节点面板可
 	// 升级从节点）。票据不覆盖它，但清单自带官方密钥的 Ed25519 签名，从节点用内置公钥自行
 	// 验签并复核版本与运行形态——不信任主节点的判断，中间人也换不了目标镜像。
 	Manifest *ClusterUpgradeManifest `json:"manifest,omitempty"`
@@ -345,7 +345,7 @@ type ClusterHealth struct {
 	LastSyncError    string        `json:"last_sync_error"`
 	SyncErrorCode    SyncErrorCode `json:"sync_error_code,omitempty"`
 	UptimeSec        int64         `json:"uptime_sec"`
-	// v2.3.0(2026-09-18 用户裁定):从节点规则库版本随上报上送——主节点集群
+	// v2.3.0(2026-09-18 约定):从节点规则库版本随上报上送——主节点集群
 	// 管理节点列表状态列 hover 可见,替代登录从节点查看。
 	CRSVersion   string `json:"crs_version,omitempty"`
 	IP2RegionTag string `json:"ip2region_version,omitempty"`
@@ -354,7 +354,7 @@ type ClusterHealth struct {
 	// 空源或全部为空版本时为空串（前端按「未更新」显示）。
 	ThreatVersion  string `json:"threat_version,omitempty"`
 	CrawlerVersion string `json:"crawler_version,omitempty"`
-	// AppUpgrade 本机应用升级状态随每轮上报带回（2026-12-21 用户裁定）：运行形态恒带，
+	// AppUpgrade 本机应用升级状态随每轮上报带回（2026-12-21 约定）：运行形态恒带，
 	// 主节点面板据此决定「升级版本」给不给入口，并显示各从节点的升级进度。加性可选字段。
 	AppUpgrade *ClusterNodeAppUpgradeStatus `json:"app_upgrade,omitempty"`
 }
@@ -392,7 +392,7 @@ type ClusterReport struct {
 	// 消失，运维信号从「某节滞后」退化为「无数据」。旧版本从节点两个字段都不
 	// 携带，仍走清理语义。
 	SectionHashesUnavailable bool `json:"section_hashes_unavailable,omitempty"`
-	// AutobanEvidence 从节点待上送的自动封禁证据增量（2026-12-20 用户裁定：从节点
+	// AutobanEvidence 从节点待上送的自动封禁证据增量（2026-12-20 约定：从节点
 	// 是主节点的镜像，不判定、不落笔，但把本地事件作为证据上送，主节点合并主从
 	// 两侧证据后判定）。omitempty：没有证据时整个键不出现，旧主节点按未知键忽略，
 	// 不影响同一份上报里的同步状态。旧版本从节点不携带（nil），主节点行为不变。
@@ -446,7 +446,7 @@ type ClusterSectionSyncStatus struct {
 
 type ClusterBasicSettings struct {
 	LogLevel *string `json:"log_level,omitempty"`
-	// BrandingJSON 是主节点 branding.json 原文镜像(2026-09-11 裁定):随
+	// BrandingJSON 是主节点 branding.json 原文镜像(2026-09-11 约定):随
 	// 快照下发,从节点落盘本地文件后生效。三分类合并后随系统数据节
 	// (恒同步)恒携带。指针区分旧主端缺席与显式空串。
 	BrandingJSON         *string `json:"branding_json,omitempty"`

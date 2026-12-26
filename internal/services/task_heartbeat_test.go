@@ -3,7 +3,7 @@ package services
 // 常驻任务的业务日志口径：并入过子步骤的常驻任务，无事件时每小时一条心跳行，
 // 覆盖那些「只在状态变化时留痕」的子步骤；事件行照旧立即写。在此之前这些任务
 // 在健康节点上只有 [start]/[done] 启停行（用户反馈：运行态巡检只有启停、没有
-// 业务日志）。心跳口径沿用既有裁定：一致轮不逐轮记录，收敛为小时级心跳。
+// 业务日志）。心跳口径沿用既有约定：一致轮不逐轮记录，收敛为小时级心跳。
 
 import (
 	"context"
@@ -60,7 +60,7 @@ func TestRuntimePatrol_heartbeatCoversSilentSteps(t *testing.T) {
 
 // Given 巡检 Run 启动时写一行节奏说明。When 窗口说明由 heartbeatWindowText 拼接。
 // Then 文案读起来是「每 1 小时一条心跳」——格式串与窗口说明的衔接不得连写或双空格
-// （实录：两次改格式串分别得到「每 1 小时 一条」与「每1 小时一条」）。
+// （实测记录：两次改格式串分别得到「每 1 小时 一条」与「每1 小时一条」）。
 func TestRuntimePatrol_startedLineReadsNaturally(t *testing.T) {
 	newTaskLogDir(t)
 	logRuntimePatrolStarted()
@@ -117,7 +117,7 @@ func TestSyncCloudAgentTaskDriver_eligibleNodeWritesNoStopReason(t *testing.T) {
 // Given 社区版节点启动。When 默认启动清单执行。
 // Then 云端集中纳管不启动（未授权即关闭），它的任务日志一个字都不写——没有启停
 // 行对，也没有原因行。装配段不得往一个没在运行的任务日志里写业务行：用户看到
-// 「调度开关关着的任务出现了新日志」会以为调度被绕过（2026-12-24 用户实录）。
+// 「调度开关关着的任务出现了新日志」会以为调度被绕过（2026-12-24 实测）。
 func TestCloudAgent_communityBootLogsReasonWithoutStartStopPair(t *testing.T) {
 	newTaskLogDir(t)
 	entitlement.SetProvider(nil)

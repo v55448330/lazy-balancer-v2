@@ -58,11 +58,11 @@ test('AppUpgradePanel keeps real stages and visibility polling, with no stored r
   assert.match(summary, /<FormRow v-if="upgradeActivityVisible" :label="t\('app\.settings\.appUpgrade\.stateRow'\)"/)
   for (const label of ['currentVersion', 'stateRow']) assert.match(summary, new RegExp(`appUpgrade\\.${label}`))
   // 状态行文字（DS-UP-1：状态标签 · 目标版本 x · 时间）合并成一段正文，以「·」分隔，字号取面板
-  // 正文令牌——不再靠继承（此前两个裸 span 继承了浏览器默认 16px；2026-12-26 用户裁定修正）。
+  // 正文令牌——不再靠继承（此前两个裸 span 继承了浏览器默认 16px；2026-12-26 约定修正）。
   assert.match(summary, /<span v-if="upgradeStateText" class="upgrade-state-text">\{\{ upgradeStateText \}\}<\/span>/)
   assert.match(panel, /appUpgrade\.targetVersion/)
   assert.match(panel, /\.filter\(Boolean\)\.join\(' · '\)/, '目标版本与时间以「·」分隔')
-  // 升级完成后的稳态（DS-UP-1，2026-12-26 用户裁定）：运行版本已是目标版本 → 标签「已是最新版本」、文字只留时间。
+  // 升级完成后的稳态（DS-UP-1，2026-12-26 约定）：运行版本已是目标版本 → 标签「已是最新版本」、文字只留时间。
   assert.match(panel, /const settledOnTarget = computed\(\(\) =>\s*status\.value\.stage === 'completed' && reachedUpgradeTarget\(props\.currentVersion, status\.value\.target_version \|\| ''\),?\s*\)/)
   assert.match(panel, /if \(settledOnTarget\.value\) return 'latest'/, '稳态标签走 latest 键，不再显示「升级完成」')
   assert.match(panel, /const upgradeStateText = computed\(\(\) =>\s*settledOnTarget\.value\s*\? upgradeStateTime\.value/, '稳态下状态行文字只剩时间')

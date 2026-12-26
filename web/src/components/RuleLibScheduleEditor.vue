@@ -106,7 +106,7 @@ const emitSave = () => {
 .schedule-editor__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .schedule-editor__title { font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); }
 .schedule-editor__hint { font-size: var(--fs-note); color: var(--text-secondary); }
-/* 控件行两输入框严格同高（2026-11-22 用户裁定：「不接受一行两个输入框一高一低」）：
+/* 控件行两输入框严格同高（2026-11-22 约定：「不接受一行两个输入框一高一低」）：
  * 统一 32px——多选框单行标签的**自然高度**就是 32（不压扁、不裁标签），
  * 时间框把全局 28px 输入壳覆写回 32 填满 .el-date-editor 外层（此前 28 顶对齐
  * 于 32 外层=2px 偏差根因）。窄容器标签不换行（nowrap+hidden），高度恒定。

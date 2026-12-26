@@ -162,7 +162,7 @@ func TestInitTaskEngine_nonExemptTasksLoopOn(t *testing.T) {
 	// 付费内容/更新任务在社区版默认真实停调；获权后由同一默认装配开启。
 	// 运行态巡检（授权到期检查已并入）是强制失权收敛安全任务，Community 也必须 loop_on=true；
 	// 它无视停止偏好的那一面由 task_loop_prefs_test.go 与 runtime_config_refresh_test.go 钉。
-	// 规则命中统计已并入 cloud-agent 子步骤（2026-12-23 用户裁定任务聚合），
+	// 规则命中统计已并入 cloud-agent 子步骤（2026-12-23 约定任务聚合），
 	// 社区版下子步骤由授权门静默跳过，无独立调度面可断言。
 	entitlementDriven := map[string]bool{}
 	mandatorySafety := map[string]bool{RuntimeConfigRefreshTaskID: true}

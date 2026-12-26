@@ -14,7 +14,7 @@ var errUpdaterActive = errors.New("upgrade.active")
 // handoff tree. The lock file is never removed: unlinking it would allow two
 // waiters to hold locks on different inodes.
 func acquireHostLock(path string) (func(), error) {
-	// Ruling: 这里直接创建的是无内容、永不 rename 的进程锁 inode，不是配置
+	// 约定: 这里直接创建的是无内容、永不 rename 的进程锁 inode，不是配置
 	// 快照。原子替换会改变 inode 并破坏跨进程 flock 互斥，故不得使用 atomicfile。
 	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {

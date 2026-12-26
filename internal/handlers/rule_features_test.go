@@ -79,7 +79,7 @@ func TestRuleFeatures_rejects_invalid_path_rule_inputs(t *testing.T) {
 			wantError: "权重必须为不小于 1",
 		},
 		{
-			// 与主池 handlers.go（weight<1 响亮拒绝，0→1 静默归一已裁定废除）
+			// 与主池 handlers.go（weight<1 响亮拒绝，0→1 静默归一已约定废除）
 			// 同口径：0 渲染层虽归一为 1，但保存侧不得让 0 落库（「权重 0=停用」
 			// 直觉落空；API/备份导入/集群快照路径均可带 0）。
 			name: "zero custom upstream weight",
@@ -193,7 +193,7 @@ func TestValidateRuleFeatures_rejects_tcp_with_dynamic_dns(t *testing.T) {
 
 // TCP 自愈族：TCP+cookie 源行不再「复制即 400」——
 // 保存族自愈把 HTTP-only 策略归一为默认策略后复制（与此前 400 拒绝的
-// 历史裁定相比，死端被消除；显式创建仍 400，见 CreateRule 门）。
+// 历史约定相比，死端被消除；显式创建仍 400，见 CreateRule 门）。
 func TestDuplicateRule_heals_TCP_with_cookie_strategy(t *testing.T) {
 	// Given：源规则为 TCP + cookie 策略（直改 DB/旧导入残留形态）
 	handler, _ := newRuleFeatureTestHandlersWithCapture(t)

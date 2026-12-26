@@ -256,7 +256,7 @@ func (m *IP2RegionUpdateManager) runWithContext(runCtx context.Context, trigger 
 		m.mu.Unlock()
 	}()
 
-	// 任务自记审计：手动/自动同一审计（用户裁定 2026-09-29）。defer 基准=
+	// 任务自记审计：手动/自动同一审计（约定 2026-09-29）。defer 基准=
 	// 内存 state（曾读 DB 行，slave 早退路径不写行导致
 	// 「更新成功<上轮消息>」+task_runs success 双假；CRS 内存基准即正确形）。
 	defer func() {
@@ -344,7 +344,7 @@ func (m *IP2RegionUpdateManager) runWithContext(runCtx context.Context, trigger 
 	}
 
 	m.setStage(IP2RegionStatusChecking, "查询最新 ip2region 版本")
-	// 任务内重试（2026-09-25 用户裁定）：同 CRS 侧——耗尽才落定，排程槽不污染。
+	// 任务内重试（2026-09-25 约定）：同 CRS 侧——耗尽才落定，排程槽不污染。
 	var tag string
 	err := runWithInTaskRetry(runCtx, func() error {
 		var ferr error

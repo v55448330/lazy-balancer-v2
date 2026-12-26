@@ -112,7 +112,7 @@ func enrichHumanLiveAttribution(rows []humanLiveChallengeSession) {
 }
 
 // maskHumanLiveCredentialIDs 把原始挑战凭据（puzzle_id/JS token）替换为
-// SHA-256 截断指纹（F1 安全评审）：面板是全员可读监控视图，回传原始凭据会让
+// SHA-256 截断指纹（F1 安全审查）：面板是全员可读监控视图，回传原始凭据会让
 // 任何登录用户拿他人 waiting 凭据提交错误答案烧掉尝试次数（griefing）。
 // 指纹稳定（同一会话行标识不变，前端 row-key 可用）且不可逆推凭据；原始 id
 // 仅保留在 loopback Caddy admin 端点供调试。

@@ -200,7 +200,7 @@ func TestCloudHeartbeatMetrics_carriesRuleHitsCrowdStateAndSlaves(t *testing.T) 
 	}
 }
 
-// —— 每日规则命中汇总子步骤（原 rule-stats-report 任务，2026-12-23 用户裁定任务聚合）——
+// —— 每日规则命中汇总子步骤（原 rule-stats-report 任务，2026-12-23 约定任务聚合）——
 // 以下用例取代原 TestRuleStatsReportTask_*（任务体已并入 cloud-agent 循环：
 // 汇总落库/授权门/单飞与墙钟门控/失败留痕全覆盖）。
 // 工作体挂 cloud-agent 常驻循环：墙钟 24h 门控（daemon 启动后首轮即做）+ 独立超时 +

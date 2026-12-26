@@ -447,7 +447,7 @@ func TestAPIDocs_connectionsListExampleKeysMatchImplementation(t *testing.T) {
 // events_shutdown_lost=关停预算内未投递丢弃；cc_triggers=CC 触发原因分布，
 // 经 /lb/human/stats 下发）——代理只解码部分计数会让丢失量/触发分布在面板侧
 // 不可对账。插件键集 ⊇ 代理键集：插件新增键未入代理即红（文档示例同步归
-// apidocs.go，由主审协调 D6）。
+// apidocs.go）。
 func TestGetHumanVerifyStats_passesThroughEventLossCounters(t *testing.T) {
 	setupSecurityPolicyTestDB(t)
 	admin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

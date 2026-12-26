@@ -3,7 +3,7 @@ package handlers
 // MFA 自助写端点(禁用/重绑确认)在 mfa_write_guard
 // 开启时的 428 流程结构性必 401——守卫/verify-step 已消费 TOTP 时间片,前端
 // 自动重试带同码,handler 无条件再验 → 同片重放拒绝。(MFAResetByAdmin)
-// 已裁定同形为 bug 并以 mfa_stepup_verified 标记修复,本测试钉住自助两端点
+// 已约定同形为 bug 并以 mfa_stepup_verified 标记修复,本测试钉住自助两端点
 // 的同款标记优先行为(机器身份无标记→本层验码保持)。
 
 import (

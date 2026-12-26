@@ -1,6 +1,6 @@
 package handlers
 
-// 拦截页 （2026-09-25 用户裁定）：创建/编辑可选内容类型
+// 拦截页 （2026-09-25 约定）：创建/编辑可选内容类型
 // （默认 text/html; charset=utf-8，白名单=text/html、application/json、
 // application/xml、text/plain，均含 charset=utf-8）；列表新增内容类型与
 // 规则引用数（引用该页的规则去重计数=启用策略绑定 ∪ 规则级阶段覆盖）。
@@ -248,7 +248,7 @@ func TestValidateBlockPagePayload_sharedContract(t *testing.T) {
 	}
 }
 
-// 响应模板双档（2026-11-12 用户裁定）：拦截页支持 HTML + JSON 两档——
+// 响应模板双档（2026-11-12 约定）：拦截页支持 HTML + JSON 两档——
 // 创建/列表/更新全链路必须保留 json_content（编辑器唯一数据源；丢失即
 // 「查看→保存」把 API 响应体写掉）。
 func TestSecurityBlockPage_jsonContentRoundTrip(t *testing.T) {

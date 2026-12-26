@@ -41,7 +41,7 @@ func TestCollectCertJobRows_TerminalCounts(t *testing.T) {
 	}
 }
 
-// Given 引擎启动并按 v2.0 四类型注册（2026-10-03 裁定：cluster-sync 主从
+// Given 引擎启动并按 v2.0 四类型注册（2026-10-03 约定：cluster-sync 主从
 // 两角色统一生命周期，镜像废除——主节点上真实启动）。
 // When CollectSystemTasks 视图聚合。
 // Then 常驻族 started_at=最近 boot 行（真实运行者非空；主节点 cluster-sync
@@ -62,7 +62,7 @@ func TestCollectSystemTasks_ContinuousStartedAtAndLoopOn(t *testing.T) {
 			t.Fatalf("%s（常驻）loop_on 应 true（StartLoop 默认开启）", id)
 		}
 	}
-	// cluster-sync（2026-10-03 裁定：统一生命周期，镜像废除）：主节点上
+	// cluster-sync（2026-10-03 约定：统一生命周期，镜像废除）：主节点上
 	// 真实启动——started_at=本代 boot 行（真实运行者，非镜像引擎启动兜底）。
 	if got["cluster-sync"].StartedAt == "" {
 		t.Fatal("真实启动的常驻任务 started_at 应非空（本代 boot 行）")
@@ -88,7 +88,7 @@ func TestCollectSystemTasks_ContinuousStartedAtAndLoopOn(t *testing.T) {
 // '—' 兜底；不再回退引擎进程启动时刻（=uptime 语义，与「空闲」状态矛盾）。
 func TestCollectSystemTasks_DaemonNeverRunStartedAtEmpty(t *testing.T) {
 	te := newWireTestEngine(t)
-	// 真零值形状：从未运行、无状态镜像（2026-10-03 裁定：镜像废除+角色门
+	// 真零值形状：从未运行、无状态镜像（2026-10-03 约定：镜像废除+角色门
 	// ——cluster-sync 已真实运行，不再是任何镜像形态）、调度未开——注册
 	// 测试专用常驻（不 StartLoop）。
 	te.Register(taskengine.Descriptor{ID: "t-never", Family: "t", Name: "从未运行", Kind: taskengine.KindDaemon, RunsOn: taskengine.RoleAny,
@@ -109,7 +109,7 @@ func TestCollectSystemTasks_DaemonNeverRunStartedAtEmpty(t *testing.T) {
 // Given 从节点证书材料物化行（message=「从主节点同步…」、created_at=同步时刻）。
 // When collectCertJobRows。
 // Then 物化行不进任务监控动态行（非签发任务——从节点禁签发，2026-10-01
-// 用户裁定：幽灵行不得因同步时刻新鲜而显示）。
+// 约定：幽灵行不得因同步时刻新鲜而显示）。
 func TestCollectCertJobRows_excludesSyncedMaterialRows(t *testing.T) {
 	setupIsolatedDB(t)
 	now := time.Now().UTC().Format("2006-01-02 15:04:05")
@@ -169,7 +169,7 @@ func TestCollectCertJobRows_truncationProbeAtHundredRows(t *testing.T) {
 
 // Given 超 1 天的 issued 签发任务行。
 // When collectCertJobRows。
-// Then 行存在即显示（2026-10-01 用户裁定——无状态/时间过滤）；但 24h 计数
+// Then 行存在即显示（2026-10-01 约定——无状态/时间过滤）；但 24h 计数
 // 归零（超窗不计数）。
 func TestCollectCertJobRows_oldTerminalStillShown(t *testing.T) {
 	setupIsolatedDB(t)

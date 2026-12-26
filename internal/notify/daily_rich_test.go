@@ -68,7 +68,7 @@ func TestDailyItemIDs_labelsComplete(t *testing.T) {
 	}
 }
 
-// 日报 markdown 多值项表格化设计（2026-11-22 用户裁定：攻击源/攻击路径/
+// 日报 markdown 多值项表格化设计（2026-11-22 约定：攻击源/攻击路径/
 // 证书明细/各节点摘要原为「加粗标签+裸行」无设计）——按内容语义各配表格：
 // 节点摘要=节点/请求/拦截/独立IP/备注五列；TOP 列表=名目/次数两列右对齐；
 // 临期证书=域名/到期日两列。任何行解析失败整项回退旧列表形态（fail-safe）。
@@ -170,7 +170,7 @@ func TestRenderDailyMarkdown_fallbackBlockSeparated(t *testing.T) {
 }
 
 // 自定义模板（QQ markdown）的多值日报变量同样出语义表格（2026-11-22 用户
-// 裁定：模板里 {{top_ips}}/{{cert_expiring}}/{{nodes_summary}} 不能是裸行——
+// 约定：模板里 {{top_ips}}/{{cert_expiring}}/{{nodes_summary}} 不能是裸行——
 // 与内置模板同族设计）。模板提供上下文标签，变量只展开表格本体。
 func TestBotDailyTemplate_multiValueVarsAsTables(t *testing.T) {
 	msg := Message{EventType: EvtDailyReport, Title: "每日日报", Body: "成品",
@@ -194,7 +194,7 @@ func TestBotDailyTemplate_multiValueVarsAsTables(t *testing.T) {
 	}
 }
 
-// 多值块空行契约（2026-11-22 用户实测攻击路径表头被吞成数据行）：标签与表格
+// 多值块空行契约（2026-11-22 实测攻击路径表头被吞成数据行）：标签与表格
 // 之间、相邻块之间必须空行——粘连时 markdown 解析器把下一块标签/表头/分隔行
 // 吞成上一表的正文行。钉内置链与自定义模板变量两侧的产出形态。
 func TestDailyMultiValueBlocksBlankLineSeparated(t *testing.T) {

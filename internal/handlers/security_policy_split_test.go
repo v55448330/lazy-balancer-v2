@@ -14,11 +14,11 @@ import (
 	"lazy-balancer-v2/internal/services"
 )
 
-// 混合策略一键拆分迁移（2026-09-20 用户裁定）：POST /security/policies/:id/split
+// 混合策略一键拆分迁移（2026-09-20 约定）：POST /security/policies/:id/split
 // 仅 mixed 策略可用——按特征组生成「原名（阶段 N）」单职子策略（空组不生成），
 // 全量重映射绑定（合并后超绑定上限的规则进 skipped 并保留原绑定），无 skipped
 // 才删除原策略；单事务单渲染；响应 {created, remapped, skipped, deleted_original}。
-// 绑定上限 2026-11-18 用户裁定 8→10（maxBindingsPerRule）。
+// 绑定上限 2026-11-18 约定 8→10（maxBindingsPerRule）。
 
 func splitRouter(t *testing.T) *gin.Engine {
 	t.Helper()
@@ -232,7 +232,7 @@ func TestSplitSecurityPolicy_partialGroups(t *testing.T) {
 func TestSplitSecurityPolicy_disabledTrustStillSplitsToStage0(t *testing.T) {
 	// Given: mixed 策略携带信任名单条目但信任开关关闭（ip_whitelist_enabled=0）
 	// ——信任名单属阶段 0 能力，拆分必须保留配置生成 stage0 子策略（禁用态），
-	// 不得因开关关闭静默丢条目（2026-09-21 用户裁定：信任恒归独立阶段 0）。
+	// 不得因开关关闭静默丢条目（2026-09-21 约定：信任恒归独立阶段 0）。
 	setupSecurityPolicyTestDB(t)
 	router := splitRouter(t)
 	res, err := db.DB.Exec(`INSERT INTO security_policies (name,mode,ip_whitelist,ip_whitelist_enabled,policy_type,enabled)

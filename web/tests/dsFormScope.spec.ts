@@ -106,7 +106,7 @@ test('DS-NS-4：弹框正文禁横向溢出', () => {
 
 test('DS-NS-5：筛选行非 URI 槽定宽不拉伸', () => {
   const css = code('src/styles/main.css')
-  // DS-FT-12（2026-11-26 用户裁定）：基准 160 可压缩到 96（单行预算），不 grow；URI 占余。
+  // DS-FT-12（2026-11-26 约定）：基准 160 可压缩到 96（单行预算），不 grow；URI 占余。
   assert.match(css, /\.filter-bar\s*>\s*\.filter-select\s*\{\s*flex:\s*0\s+1\s+var\(--filter-select-w\)/, '筛选下拉必须基准定宽（flex:0 1），不得 grow')
   assert.match(css, /\.filter-bar\s*>\s*\.filter-input\s*\{\s*flex:\s*0\s+1\s+var\(--filter-input-w\)/, '筛选文本槽必须基准定宽（flex:0 1）')
   assert.match(css, /\.filter-bar\s*>\s*\.filter-uri\s*\{[^}]*min-width:\s*var\(--filter-uri-min\)/, 'URI 槽最小宽 = URI 令牌')
@@ -164,7 +164,7 @@ test('DS-FM-1：标签行高带统一 32px（开关不再偏上）', () => {
   assert.ok(!/height:\s*var\(--control-h\)/.test(labelRule![0]), '标签不得再写死 height:var(--control-h)')
 })
 
-// ── 说明位置（§27.32，2026-11-26 第四轮用户裁定）──────────────────────────────
+// ── 说明位置（§27.32，2026-11-26 约定）──────────────────────────────
 // 行内**只允许单行**：放得下（不折行、不截断）与控件同行右置，否则下置整宽块。
 // 判定必须实测（FormNote 克隆探针量折行数）；旧「行内优先、可折 2 行」口径已废止。
 const notePlacementViolations = (note: string, css: string): string[] => {

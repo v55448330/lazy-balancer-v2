@@ -30,7 +30,7 @@
             <span v-if="index < flowNodes.length - 1" class="tl-line" aria-hidden="true" />
           </div>
           <div class="tl-main">
-          <!-- 连线=流量路径（2026-09-21 用户裁定）：流量恒从接入到上游，连线无灰态，
+          <!-- 连线=流量路径（2026-09-21 约定）：流量恒从接入到上游，连线无灰态，
                恒为流动主线；阶段启用与否由节点灰态（is-off）承载 -->
           <button
             type="button"
@@ -173,7 +173,7 @@
                 <DialogSectionHeader :title="typedStageByKey(node.key)!.title" />
                 <div class="flow-panel-meta">
                   <!-- TCP（L4）拒绝=断连无拦截页：跟随策略措辞仅 HTTP 渲染面成立。
-                       规则级阶段页覆盖徽标已随触发归因裁定退役。 -->
+                       规则级阶段页覆盖徽标已随触发归因约定退役。 -->
                   <StatusTag v-if="typedStageByKey(node.key)!.stage !== 2" tone="info">{{ isTcp ? t('common.app.rules.flow.interceptUnsupported') : t('common.app.rules.flow.interceptFollowsPolicy') }}</StatusTag>
                   <StatusTag v-if="!typedStageByKey(node.key)!.enabled" tone="info">{{ t('common.app.rules.common.notEnabled') }}</StatusTag>
                 </div>
@@ -219,7 +219,7 @@
                   <el-collapse-transition>
                     <div v-if="expandedPolicyKey === `${typedStageByKey(node.key)!.stage}:${group.key}`" class="flow-policy-details">
                       <template v-if="group.details">
-                        <!-- ACL 明细=列表级汇总（2026-09-24 用户裁定）：不逐条列 IP，
+                        <!-- ACL 明细=列表级汇总（2026-09-24 约定）：不逐条列 IP，
                              只列内联条数+各引用名单的名称/条数（威胁库上万条逐条渲染不可行） -->
                         <template v-if="group.details.aclInlineCount || (group.details.aclLists && group.details.aclLists.length > 0)">
                           <div class="flow-detail-block-title">{{ t('common.app.rules.flow.aclListTitle', { n: (group.details.aclInlineCount ?? 0) + (group.details.aclLists ?? []).reduce((sum, l) => sum + l.count, 0) }) }}</div>
@@ -497,7 +497,7 @@ let certSeq = 0
 // 把 B 锁死在「明细按钮缺失且不可重试」状态）
 let detailsSeq = 0
 
-// 打开即见接入信息（用户裁定：默认选中「接入」，非空白）
+// 打开即见接入信息（约定：默认选中「接入」，非空白）
 const activeNode = ref('access')
 
 // ── 明细懒加载（决策 C：现有只读端点前端拼装）——阶段面板首次选中时拉取三源并附着 ──
@@ -777,7 +777,7 @@ const flowNodes = computed<FlowNode[]>(() => {
     ]
   }
   const nodes: FlowNode[] = [access]
-  // 阶段 0 与 1/2/3 同构恒出：未绑定信任策略时灰态「未启用」（用户裁定 2026-09-21——
+  // 阶段 0 与 1/2/3 同构恒出：未绑定信任策略时灰态「未启用」（约定 2026-09-21——
   // 流程图必须完整呈现五个环节，缺环节比灰态更误导）
   nodes.push({
     key: 'stage0',

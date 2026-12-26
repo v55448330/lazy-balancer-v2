@@ -297,7 +297,7 @@ func TestOIDCSettingsUpdate_reportsStaleIdentitiesOnIssuerChange(t *testing.T) {
 	}
 
 	// 新 issuer 首登沿用 JIT 契约建出一行新身份：普通角色、待启用（新登录的 OIDC
-	// 用户首登不发会话——用户裁定 2026-12-25），回待启用提示。
+	// 用户首登不发会话——约定 2026-12-25），回待启用提示。
 	front := runOIDCLoginFlow(t, router)
 	if strings.Contains(front, "token=") || !strings.Contains(front, url.QueryEscape("auth.oidcAccountPending")) {
 		t.Fatalf("新 issuer 首登应沿用 JIT 契约并回待启用，got redirect: %s", front)

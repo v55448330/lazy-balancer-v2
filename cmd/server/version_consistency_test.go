@@ -1,6 +1,6 @@
 package main
 
-// 版本号硬编码点机械对账（单轨契约，2026-12-01 用户裁定）：仓库全部版本位 =
+// 版本号硬编码点机械对账（单轨契约，2026-12-01 约定）：仓库全部版本位 =
 // 当前发布的镜像 tag——发布测试版时是 v2.5.2-beta（带 -beta 后缀），发布正式版
 // 时是 v2.5.2（不带）。每次发布（两种通道）同步更新 expectedVersion 与全部锚点；
 // 不再有「stable 部署组跟随最近正式版」的双轨：compose 用户拿到的就是当前发布
@@ -39,7 +39,7 @@ var versionAnchors = []versionAnchor{
 	{
 		file:    "docker-compose.yml",
 		pattern: regexp.MustCompile(`image:\s*v55448330/lazy-balancer-v2:(` + versionTagShape + `)`),
-		// 生产文件恰好两处：主容器/主节点守护（2026-12-24 用户裁定：生产只部署
+		// 生产文件恰好两处：主容器/主节点守护（2026-12-24 约定：生产只部署
 		// 单节点 + 升级守护，主从同机是开发形态）。下限=2——静默删掉任一服务的
 		// image 行（该服务改拉任意/更旧 tag）即红；值漂移由逐命中比对另判。
 		minimumHits: 2,
@@ -163,7 +163,7 @@ func TestVersionAnchorsCaptureChannelSuffix(t *testing.T) {
 }
 
 // TestComposeSplitProductionAndLocalClusterFile 生产 compose 只含「单节点 + 升级守护」，
-// 不带参数的 docker compose up -d 启动的就是它（2026-12-24 用户裁定：用户每台机器用
+// 不带参数的 docker compose up -d 启动的就是它（2026-12-24 约定：用户每台机器用
 // 同一份 compose，在面板里加入集群；主从同机只是开发环境形态）。生产文件里不出现
 // 从节点。docker-compose.dev.yml 用于启动本地集群，是独立文件：一条
 // docker compose -f docker-compose.dev.yml up -d 即可，不需要再叠加生产文件、不需要

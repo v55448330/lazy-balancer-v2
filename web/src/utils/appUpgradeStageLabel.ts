@@ -13,7 +13,7 @@ export function appUpgradeStageLabel(value: string, t: Translate, te: HasTransla
   return te(key) ? t(key) : normalized
 }
 
-// 升级完成后的稳态判据（DS-UP-1，2026-12-26 用户裁定）：运行版本与目标版本相同，或版本号前三段
+// 升级完成后的稳态判据（DS-UP-1，2026-12-26 约定）：运行版本与目标版本相同，或版本号前三段
 // 严格更新，才算「已是最新版本」。不借用 compareVersion：它把预发布段按字典序比较，会把同号的
 // 正式版判成高于测试版。
 export function reachedUpgradeTarget(current: string, target: string): boolean {

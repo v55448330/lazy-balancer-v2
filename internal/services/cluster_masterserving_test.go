@@ -1,6 +1,6 @@
 package services
 
-// 2026-10-03 用户裁定：主节点 cluster-sync 纳入任务引擎统一生命周期
+// 2026-10-03 约定：主节点 cluster-sync 纳入任务引擎统一生命周期
 // （真实启动/停止/成功/失败/日志），废除 masterSyncServingStatus 纯状态镜像。
 // 本文件钉四件事：
 // ① 主节点角色下 cluster-sync 引擎真实拉起（boot 行 + running——镜像时代无 boot）；

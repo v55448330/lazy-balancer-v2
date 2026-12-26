@@ -1,4 +1,4 @@
-// 模板预览 Markdown 渲染（2026-11-22 用户裁定方案 B）：marked（GFM+breaks）
+// 模板预览 Markdown 渲染（2026-11-22 约定方案 B）：marked（GFM+breaks）
 // + DOMPurify 消毒，替代此前手写的 QQ 子集渲染器——预览保真以完整 markdown
 // 语义为准（表格对齐/嵌套列表/链接等），不再随 QQ 子集手工追赶。
 // breaks=true：模板按行排版（标题/分隔线/键值行），单换行必须保留为 <br>，

@@ -64,7 +64,7 @@ const isEmpty = computed(() => {
   return !i.limit_rows && !!i.limit_bytes && i.size_bytes === 0 && i.rotated_bytes === 0
 })
 
-// 条数口径形态（安全事件：进度=条数/上限，2026-09-14 用户裁定）——即使行数
+// 条数口径形态（安全事件：进度=条数/上限，2026-09-14 约定）——即使行数
 // 读取失败也保持该形态（进度置 0 且文案标注不可用），不得滑到字节口径。
 // rows_unavailable 是后端的显式披露（行数读取失败）：即使响应里仍带着上一次
 // 的行数（后端改为「保留旧值 + flag」时），也必须按不可用呈现，不能把陈旧
@@ -92,7 +92,7 @@ const cacheCountText = computed(() => {
 const percentage = computed(() => {
   const i = info.value
   if (!i) return 0
-  // 条数上限(安全事件:进度=条数/上限,2026-09-14 用户裁定)
+  // 条数上限(安全事件:进度=条数/上限,2026-09-14 约定)
   if (i.limit_rows) {
     if (rowsUnavailable.value) return 0
     return Math.min(100, Math.round(((i.rows ?? 0) / i.limit_rows) * 100))

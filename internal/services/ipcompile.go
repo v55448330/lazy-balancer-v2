@@ -37,7 +37,7 @@ func iterIPListTextLines(raw []byte, fn func(line string) bool) {
 //  1. 威胁库更新器——下载落盘/heal（threatupdate.go WriteThreatIplistCompiled 与 healThreatFastFromText）；
 //  2. lbbak 导入（config_backup_lbbak.go，持 WafFileLock 调用）。
 //
-// 从节点不同步 .iplist 源文件（只同步 .fast，零编译裁定）；启动路径只渲染 .txt 投影，不触发编译。
+// 从节点不同步 .iplist 源文件（只同步 .fast，零编译约定）；启动路径只渲染 .txt 投影，不触发编译。
 func CompileFromIplistFile(iplistPath string) error {
 	raw, err := readIplistTextBounded(iplistPath)
 	if err != nil {
@@ -91,7 +91,7 @@ func compilePrefixCapHint(newlines int) int {
 }
 
 // CompileFromEntries/CompileFromPrefixes 已删除（新发现，用户
-// 裁定删除）：两函数生产零消费方——注释声称的「自定义列表保存即时编译/
+// 约定删除）：两函数生产零消费方——注释声称的「自定义列表保存即时编译/
 // 渲染层 per-policy 投影」场景不存在（保存路径从不即时编译，per-policy
 // 投影是 .txt 文本形态不写 .fast）。
 

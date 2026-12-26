@@ -2,7 +2,7 @@ package handlers
 
 // 自动封禁端点与预置名单例外钉
 //   GET/PUT /security/autoban 十项配置（校验/审计；保存联动调度启停）
-//   POST /security/autoban/run 已废除（2026-10-14 裁定：调度唯一前提=启用）
+//   POST /security/autoban/run 已废除（2026-10-14 约定：调度唯一前提=启用）
 //   GET  /security/autoban/status 运行态+今日封禁+名单数+观察建议+引用状态
 //   预置「自动封禁名单」（system=1）删 400/条目可改 200/删除条目即解封/导出 TXT
 
@@ -231,7 +231,7 @@ func TestAutobanConfig_putRejectsInvalid(t *testing.T) {
 	}
 }
 
-// ---- 保存联动调度（2026-10-14 用户裁定：调度唯一前提=业务启用） ----
+// ---- 保存联动调度（2026-10-14 约定：调度唯一前提=业务启用） ----
 
 // Given 引擎装配+PUT /security/autoban 保存。
 // When enabled=true / enabled=false。
@@ -284,7 +284,7 @@ func servicesAutobanTodayStr(t *testing.T) string {
 func TestAutobanStatus_shape(t *testing.T) {
 	router := newAutobanTestEnv(t)
 	seedAutobanListEntries(t, `[{"value":"198.51.100.1","remark":"自动封禁","created_at":"`+servicesAutobanTodayStr(t)+`"},{"value":"198.51.100.2","remark":"事件处置"}]`)
-	// 今日封禁=审计事件计数（2026-10-15 用户裁定）：与名单条目现状解耦——
+	// 今日封禁=审计事件计数（2026-10-15 约定）：与名单条目现状解耦——
 	// 种一条今日「自动封禁」审计行，名单条目（含已封禁形态）不再参与计数。
 	if _, err := db.AuditDB.Exec(`INSERT INTO audit_log (username, action, resource, detail, ip_address, created_at) VALUES ('system', ?, 'IP 地址列表', 'IP：198.51.100.1', '', ?)`,
 		services.AutobanAuditAction, servicesAutobanTodayStr(t)); err != nil {
@@ -346,7 +346,7 @@ func TestAutobanStatus_banEffectiveTruthTable(t *testing.T) {
 		{name: "bound deny policy with active entries", entries: `[{"value":"198.51.100.8"}]`, aclEnabled: true, aclMode: "deny", refsField: "ip_acl_list_refs", bind: true, ruleEnabled: true, upstreams: []bool{true}, want: true},
 		{name: "unbound deny policy", entries: `[{"value":"198.51.100.8"}]`, aclEnabled: true, aclMode: "deny", refsField: "ip_acl_list_refs", ruleEnabled: true, upstreams: []bool{true}, want: false},
 		{name: "disabled rule", entries: `[{"value":"198.51.100.8"}]`, aclEnabled: true, aclMode: "deny", refsField: "ip_acl_list_refs", bind: true, ruleEnabled: false, upstreams: []bool{true}, want: false},
-		// 2026-11-21 用户裁定：名单为空≠功能未生效——空名单时封禁链路已就绪
+		// 2026-11-21 约定：名单为空≠功能未生效——空名单时封禁链路已就绪
 		// （写入名单即拦截），黄条不得再以「名单为空」为由误报。
 		{name: "empty list with wired deny policy", entries: `[]`, aclEnabled: true, aclMode: "deny", refsField: "ip_acl_list_refs", bind: true, ruleEnabled: true, upstreams: []bool{true}, want: true},
 		{name: "IP ACL disabled", entries: `[{"value":"198.51.100.8"}]`, aclEnabled: false, aclMode: "deny", refsField: "ip_acl_list_refs", bind: true, ruleEnabled: true, upstreams: []bool{true}, want: false},
@@ -426,7 +426,7 @@ func TestAutobanStatus_banEffectiveTruthTable(t *testing.T) {
 	})
 }
 
-// ban_missing 细分缺失环节（2026-11-21 用户裁定）：策略未引用名单=policy
+// ban_missing 细分缺失环节（2026-11-21 约定）：策略未引用名单=policy
 // （提示创建/引用）；策略就绪但无规则绑定=binding（提示关联规则——不得再
 // 引导去创建策略）。
 func TestAutobanStatus_banMissingDistinguishesLink(t *testing.T) {
@@ -648,7 +648,7 @@ func TestAutobanPreset_addAndRemoveEntries(t *testing.T) {
 	if len(entries) != 1 || entries[0].Value != "203.0.113.5" || entries[0].Remark != services.AutobanManualUnbanRemark {
 		t.Fatalf("追加后条目=%+v（remark 须为手动封禁）", entries)
 	}
-	// 删除条目即解封（2026-10-15 用户裁定）：removed:true + 条目离开名单，
+	// 删除条目即解封（2026-10-15 约定）：removed:true + 条目离开名单，
 	// 无抑制表写入——IP 重新达标会被再次封禁。
 	rec = postJSON(t, router, fmt.Sprintf("/security/ip-lists/%d/remove-ip", id), map[string]any{"value": "203.0.113.5"})
 	if rec.Code != http.StatusOK {
@@ -793,7 +793,7 @@ func TestAutobanConfig_putDisableFlushesExpiredEntries(t *testing.T) {
 	}
 }
 
-// ---- 预置名单三字段锁定（2026-10-14 用户裁定：名称/分类/描述禁改） ----
+// ---- 预置名单三字段锁定（2026-10-14 约定：名称/分类/描述禁改） ----
 
 // Given 预置「自动封禁名单」（名称已禁改）。
 // When PUT 变更分类/描述。

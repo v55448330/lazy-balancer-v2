@@ -320,7 +320,7 @@ type GlobalConfig struct {
 	JWTExpireMinutes     int    `json:"jwt_expire_minutes"`
 	Timezone             string `json:"timezone"`
 	GitHubProxyURL       string `json:"github_proxy_url"`
-	// GitHubToken 可选 GITHUB_TOKEN（2026-09-25 用户裁定）：响应面永不回显
+	// GitHubToken 可选 GITHUB_TOKEN（2026-09-25 约定）：响应面永不回显
 	// 原文（json:"-"），仅 HasGitHubToken 显隐；写路径 UpdateConfigRequest。
 	GitHubToken         string `json:"-"`
 	HasGitHubToken      bool   `json:"has_github_token"`
@@ -403,7 +403,7 @@ type PathRule struct {
 	// 上游 path 改写：空串=原样转发（现状语义）；非空前缀匹配剥匹配前缀后前置、
 	// 精确匹配整体替换（query 均保留，形状经 caddy 2.11.4 引擎实证）。
 	UpstreamPath string `json:"upstream_path"`
-	// 直接返回/301 跳转（2026-10-10 用户裁定）：ResponseMode ''=转发上游（现状）
+	// 直接返回/301 跳转（2026-10-10 约定）：ResponseMode ''=转发上游（现状）
 	// /static=静态响应（Status+Body+ContentType）/redirect=301 跳转（RedirectTo）。
 	ResponseMode        string             `json:"response_mode"`
 	ResponseStatus      int                `json:"response_status"`
@@ -442,7 +442,7 @@ type RuleCertInfo struct {
 	Status        string `json:"status"`          // "valid" | "expiring" | "expired" | "unknown"
 	Error         string `json:"error,omitempty"` // error message when parsing fails
 	// ErrorKey 是 Error 的稳定语义键（有键时前端按界面语言渲染，缺键回落 Error
-	// 原文）。2026-11-25 裁定：后端只下发键 + 原文，展示文案归前端词条。
+	// 原文）。2026-11-25 约定：后端只下发键 + 原文，展示文案归前端词条。
 	ErrorKey string `json:"error_key,omitempty"`
 }
 

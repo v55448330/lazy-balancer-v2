@@ -1,7 +1,7 @@
 // 跨栈对等守卫：前端的接口消息渲染表（src/i18n/apiMessages.ts）必须是「后端键 +
 // 前端词条」的忠实拼装。
 //
-// 职责边界（2026-11-25 项目所有者裁定，多语言标准第 0 节）：后端只下发稳定键
+// 职责边界（2026-11-25 约定，多语言标准第 0 节）：后端只下发稳定键
 // 与结构化参数，展示文案只归前端。于是：
 //   - 后端目录 internal/i18n/catalog_*.go 只有「键 + 中文母本」，不含英文译文；
 //   - src/locales/apiMessages.en.json 是英文的唯一维护源（手写）；
@@ -137,7 +137,7 @@ test('判别自检：注释里的 Register 不算词条，跨行的 Register 报
     /synthetic\.go:1: Register 不是单行/,
     '跨行的 Register 必须报错（单行正则读不全它）',
   )
-  // 畸形：第三参（英文译文）不得出现在后端目录——英文归前端词条（2026-11-25 裁定）。
+  // 畸形：第三参（英文译文）不得出现在后端目录——英文归前端词条（2026-11-25 约定）。
   assert.throws(
     () => parseBackendCatalog('\tRegister("rule.z", "中文", "English")', 'synthetic.go'),
     /synthetic\.go:1: Register 不是单行 \(key, zh\) 形态/,

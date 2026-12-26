@@ -218,7 +218,7 @@ func seedTCPWatchdogRule(t *testing.T, database *sql.DB, ruleID string, listenPo
 	}
 }
 
-// 日志收敛（2026-10-03 裁定，「日志只记真实执行」延伸到常驻循环任务）
+// 日志收敛（2026-10-03 约定，「日志只记真实执行」延伸到常驻循环任务）
 // 一致轮不再逐轮写「配置一致」，收敛为每 60 轮（60s×60≈1h）一条心跳；漂移/
 // 恢复事件留痕不变。设计变更披露： SPEC 的「每轮一行结论」对一致轮不再
 // 成立（task_logf_pin_test.go 的接线钉已同步迁移到心跳形态）。
@@ -730,7 +730,7 @@ func TestUpdateConfigDrift_releasesLockBeforeAuditIO(t *testing.T) {
 // 看门狗已并入运行态巡检 runtime-config-refresh（常驻任务，不可手动触发、不逐拍落运行行）：
 // 这里经合并任务的真实节拍工作体 runtimePatrolTick 断言——未判定的那一拍返回错误，
 // 且看门狗自己的任务日志留「未完成」摘要行。常驻任务的错误不再进 task_runs
-// （用户已裁定接受：看门狗不再有独立的失败运行行）。
+// （约定接受：看门狗不再有独立的失败运行行）。
 func TestConfigWatchdog_uncheckedRoundIsReported(t *testing.T) {
 	// Given：引擎已装配（DB 初始化、任务日志目录已注入）+ Caddy admin 不可达
 	newTaskLogDir(t)

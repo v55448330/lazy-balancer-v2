@@ -70,7 +70,7 @@
           </template>
         </el-table-column>
       </el-table>
-      <!-- 与其他表格页同款分页器（2026-09-25 用户裁定）：右对齐 + 16px 上距，同
+      <!-- 与其他表格页同款分页器（2026-09-25 约定）：右对齐 + 16px 上距，同
            Rules/SecurityRules 的 .rules-pagination 范式 -->
       <div>
         <TablePager
@@ -336,7 +336,7 @@ const handleSave = async () => {
     }
   }
   // 提交口径：页面恒为双档，content_type 固定 text/html（JSON 走 json_content）；
-  // 旧版单档类型不再写回（用户裁定：兼容旧版单一内容不需要）。
+  // 旧版单档类型不再写回（约定：兼容旧版单一内容不需要）。
   const payload = {
     ...form.value,
     content_type: 'text/html; charset=utf-8',
@@ -393,7 +393,7 @@ onMounted(fetchData)
 .block-page-footer-main { display: flex; align-items: center; gap: 12px; margin-left: auto; }
 .block-content-editor { border: 1px solid var(--border); overflow: hidden; }
 /* 验证组件插入：单行工具条（前缀标签 + 三按钮 + ⓘ），长描述移入悬浮
-   tooltip，省出高度给代码编辑器（用户裁定：组件区不得挤占编辑空间）。 */
+   tooltip，省出高度给代码编辑器（约定：组件区不得挤占编辑空间）。 */
 .block-widget-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
 .block-widget-label { font-size: var(--fs-note); color: var(--text-secondary); }
 .block-widget-info { font-size: var(--fs-base); color: var(--text-secondary, var(--text-muted)); cursor: help; }

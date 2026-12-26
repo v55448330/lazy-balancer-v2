@@ -62,7 +62,7 @@ func TestValidateCrawlerEntriesSanity(t *testing.T) {
 	if _, err := validateCrawlerEntriesSanity("so360spider", []string{"140.0.0.0/32"}); err == nil {
 		t.Fatal("与官方段无关的解析结果必须拒绝（错误页/版本串污染）")
 	}
-	// （错误页单条替换整份名单形态，收紧前的旧断言已按裁定反转）。
+	// （错误页单条替换整份名单形态，收紧前的旧断言已按约定反转）。
 	if _, err := validateCrawlerEntriesSanity("so360spider", []string{"42.236.10.0/24"}); err == nil {
 		t.Fatal("仅一条官方段内 IP 的截断名单必须拒绝（覆盖门）")
 	}

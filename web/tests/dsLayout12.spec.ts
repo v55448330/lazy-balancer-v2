@@ -100,7 +100,7 @@ test('DS-DG-3：弹框正文上下留白 ≥16，页脚上距 8（正文→页�
 
 test('DS-DG-2：弹框说明两档作用域（分区级=正文内缘整宽 / 字段级=控件列）', () => {
   const css = code('src/styles/main.css')
-  // 用户裁定（2026-11-26）：按标签宽整体左缩进的旧规则已删除（右移 + 横向溢出）。
+  // 约定（2026-11-26）：按标签宽整体左缩进的旧规则已删除（右移 + 横向溢出）。
   assert.doesNotMatch(css, /margin-left:\s*var\(--dlg-label-w/, '说明不得再按标签宽左缩进')
   // 分区级说明块：整宽、左缘=正文内缘（无额外缩进）、正文禁横向溢出。
   const section = /\.form-note-block\.is-section\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
@@ -109,7 +109,7 @@ test('DS-DG-2：弹框说明两档作用域（分区级=正文内缘整宽 / 字
   assert.match(css, /\.el-dialog__body\s*>\s*\*\s*\{[^}]*max-width:\s*100%/, '正文直接子级 max-width:100%')
   // 字段级说明块位于控件列内（宽度由内容列决定），并有 scope 类名可判。
   assert.match(css, /\.form-note-block\.is-field\s*\{/)
-  // §27.32（2026-11-26 第四轮用户裁定）：70ch 可读行宽上限废止——说明块用满内容宽
+  // §27.32（2026-11-26 约定）：70ch 可读行宽上限废止——说明块用满内容宽
   // （它让长说明提前折行，实测「像被截断」）。
   assert.doesNotMatch(css, /max-width:\s*70ch/, '说明块不得再有 70ch 行宽上限')
 })
@@ -188,7 +188,7 @@ const scopeFieldNoteOf = (events: string, group: string, hint: string): boolean 
 
 test('DS-DG-5：自动封禁口径两组各为左标签字段，口径说明归各自字段（字段级块），不跨列共享', () => {
   // 每组的口径说明是该字段的字段级说明块（左缘 = 控件列、控件下 4），跟在选项组之后。
-  // 2026-12-04 用户实测：跨两列的共享说明左缘落在标签列、离上一行远离下一行近，
+  // 2026-12-04 实测：跨两列的共享说明左缘落在标签列、离上一行远离下一行近，
   // 「看不出描述哪个配置项」——说明归属回到字段（DS-DESC-2 字段级 = 控件左缘）。
   const events = code('src/views/security/SecurityEvents.vue')
   assert.ok(scopeFieldNoteOf(events, 'scopeGroupConfirmed', 'scopeHintConfirmed'), '「确认攻击」字段内缺字段级口径说明')

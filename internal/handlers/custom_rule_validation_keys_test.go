@@ -1,7 +1,7 @@
 package handlers
 
 // 自定义规则校验错误与拦截页 JSON 内容门的键化回执：后端只返回「键 + 参数」，展示文案归
-// 前端词条；服务层错误原文直出响应的写点只减不增（存量是键化裁定之前的遗留）。
+// 前端词条；服务层错误原文直出响应的写点只减不增（存量是键化约定之前的遗留）。
 
 import (
 	"bytes"
@@ -136,7 +136,7 @@ func TestValidateV2BackupRejectsInvalidBlockPageJSON(t *testing.T) {
 }
 
 // serviceErrMsgBaseline 是 handlers 里「服务层错误原文直接进响应」写点的存量
-// （apimsg.ErrMsg(...)）：键化裁定之前的遗留，只减不增——新增校验错误应返回
+// （apimsg.ErrMsg(...)）：键化约定之前的遗留，只减不增——新增校验错误应返回
 // services.ValidationError（键 + 参数），经 serviceErrResponse 下发。修掉存量后把数字
 // 调低；调高即新增违规。
 const serviceErrMsgBaseline = 140

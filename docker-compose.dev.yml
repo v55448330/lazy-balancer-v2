@@ -1,7 +1,7 @@
 # 本地集群文件（开发专用）：在同一台机器上跑「主节点 + 主节点升级守护 + 从节点 +
 # 从节点升级守护」四个容器，用于联调集群功能。生产不使用本文件——用户每台机器只用
 # docker-compose.yml 部署「单节点 + 升级守护」，在面板里把节点切换为从节点加入
-# 集群（2026-12-24 用户裁定）。
+# 集群（2026-12-24 约定）。
 #
 # 本文件是独立文件，一条命令即可启动本地集群，不需要叠加别的文件、不需要 profile：
 #   docker compose -f docker-compose.dev.yml up -d
@@ -75,7 +75,7 @@ services:
         #（--build-arg VERSION 与镜像 tag）、web/src/utils/branding.ts 的
         # appVersion 回退值；发布时另需 buildx --build-arg 显式传参。以上各处
         # 须同步递增。
-        # 单轨口径（2026-12-01 用户裁定）：全部版本位 = 当前发布的镜像 tag——
+        # 单轨口径（2026-12-01 约定）：全部版本位 = 当前发布的镜像 tag——
         # 测试版带 -beta 后缀（如 vX.Y.Z-beta），正式版不带（如 vX.Y.Z）；APP_VERSION
         # 与镜像 tag 逐字相同（契约钉测 cmd/server/version_consistency_test.go）。
         VERSION: v2.5.2-beta
@@ -83,7 +83,7 @@ services:
     network_mode: host
     # Port mapping is not used with host network; Caddy binds directly to host ports.
     volumes:
-      - lb-data:/app/data # named volume：SQLite WAL 不经宿主共享层（gRPC FUSE/VirtioFS 丢页族根治，2026-09-20 两次事故后裁定）
+      - lb-data:/app/data # named volume：SQLite WAL 不经宿主共享层（gRPC FUSE/VirtioFS 丢页族根治，2026-09-20 两次事故后约定）
       - ./logs:/app/logs
       - ./certs:/app/certs
       - ./waf:/app/waf
@@ -107,7 +107,7 @@ services:
     # 下线程数可达数百，Docker 默认值偏紧；配额打满时容器内无法 fork。
     pids_limit: 4096
 
-  # 应用升级守护容器（2026-12-20 用户裁定）：compose 形态下由它接手签名应用升级。
+  # 应用升级守护容器（2026-12-20 约定）：compose 形态下由它接手签名应用升级。
   # 同一镜像、只跑 lazy-balancer-updater watch：每 10s 写一次心跳到共享数据卷
   #（主容器据心跳判定「compose 形态、可自动升级」），发现等更新器的升级计划就执行
   # 一次 apply（拉签名摘要→重建主容器→健康门→失败回滚；维护页期间接管管理端口）。
@@ -201,7 +201,7 @@ services:
     stop_grace_period: 30s
     healthcheck: *common-healthcheck
 
-  # 从节点的升级守护容器（2026-12-21 用户裁定：主节点面板可升级从节点）：与主节点守护
+  # 从节点的升级守护容器（2026-12-21 约定：主节点面板可升级从节点）：与主节点守护
   # 容器同一镜像、同一收窄的特权面，只是接管从节点——共享从节点的数据卷，只重建
   # lazy-balancer-slave 这一个容器；维护页与健康探测落在从节点的宿主侧管理端口
   #（8001，即上方 ports 映射的宿主端口）。主节点经集群服务控制通道下发签名清单，

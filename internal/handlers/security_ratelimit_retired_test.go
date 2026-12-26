@@ -59,7 +59,7 @@ func TestSecurityPolicy_ignoresRetiredRateLimitFields(t *testing.T) {
 	}
 }
 
-// cc_response 退役（2026-11-13 用户裁定：CC 统一走挑战页，封禁由自动封禁管线
+// cc_response 退役（2026-11-13 约定：CC 统一走挑战页，封禁由自动封禁管线
 // 承载）：列已物理删除，详情不暴露该字段，提交携带时被忽略（不报错、不落库）。
 func TestSecurityPolicy_ccResponseRetired(t *testing.T) {
 	setupSecurityPolicyTestDB(t)

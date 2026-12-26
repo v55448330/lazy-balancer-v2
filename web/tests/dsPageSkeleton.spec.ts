@@ -4,7 +4,7 @@ import { compileTemplate, parse as parseSfc } from '@vue/compiler-sfc'
 import type { ElementNode, RootNode, TemplateChildNode } from '@vue/compiler-core'
 import { code, cssDeclarations, source, webFiles } from './_helpers.ts'
 
-// 页面骨架与卡片守卫（设计规范 §27 / 方案 .omp/local/design-system-v1.md §4.1、§4.2、§5.1 dsPageSkeleton）。
+// 页面骨架与卡片守卫（设计规范 §27）。
 //
 // 条款 → 断言映射（§5.5 要求守卫内维护，未映射视为未落地）：
 //   DS-P-1 视图根唯一且 .page     → test 1（模板 AST 顶层根 + 视图登记表）

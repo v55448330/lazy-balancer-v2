@@ -4,9 +4,9 @@
       <el-icon style="font-size: var(--icon-md)"><component :is="icon" /></el-icon>
     </div>
     <div class="dh-copy">
-      <!-- 弹框标题不带竖条（设计规范 §27.32，2026-11-26 用户裁定）：彩色竖条只属于
+      <!-- 弹框标题不带竖条（设计规范 §27.32，2026-11-26 约定）：彩色竖条只属于
            正文分区标题（DialogSectionHeader 的 3×16 .dsh-mark），弹框头由图标块+标题承担。
-           曾在标题前加 3×16 竖条——用户实测指出「竖条加错位置」，已撤销。 -->
+           曾在标题前加 3×16 竖条——实测指出「竖条加错位置」，已撤销。 -->
       <div class="dh-title">{{ title }}</div>
       <div v-if="subtitle" class="dh-sub">{{ subtitle }}</div>
     </div>

@@ -82,7 +82,7 @@ func TestUpdateRule_orphanACME_executingJobConflict409(t *testing.T) {
 	}
 }
 
-// 目标形状二：waiting_ca（CA 冷却等待，裁定点名同属在途段）同样 409。
+// 目标形状二：waiting_ca（CA 冷却等待，约定点名同属在途段）同样 409。
 func TestUpdateRule_orphanACME_waitingCAJobConflict409(t *testing.T) {
 	t.Cleanup(services.SetCertDirForTest(t.TempDir()))
 	harness := newUpdateAuditRuleHandlers(t, "lb_a86_waitca", 0, false)

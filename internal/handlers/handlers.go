@@ -374,7 +374,7 @@ func caddyApplyFailureNote(note string) string {
 func (h *Handlers) caddyApplyNoteLocked() string {
 	err := h.caddyService.GenerateAndApplyConfig()
 	if services.IsSameConfig(err) {
-		err = nil // 同字节短路：无真实重载，也非失败（2026-09-25 审计真实性裁定）
+		err = nil // 同字节短路：无真实重载，也非失败（2026-09-25 审计真实性约定）
 	}
 	h.recordCaddyApplyResult(err)
 	if err != nil {
@@ -441,7 +441,7 @@ func (n *txApplyNote) finalize() {
 // rulesWrittenInTx：事务是否写过 lb_rules（ACME 谓词 miss 补查门控——
 // 规则写路径 true；UpdateConfig/名单/策略等不触碰 lb_rules 的路径 false）。
 func (h *Handlers) applyFromTxNote(c *gin.Context, tx *sql.Tx, reloadDetail services.AuditDetail, rulesWrittenInTx bool) (*txApplyNote, error) {
-	// 裁定 ④'：Caddy CLI 层预检（真 validate-only，零运行时副作用）——校验
+	// 约定 ④'：Caddy CLI 层预检（真 validate-only，零运行时副作用）——校验
 	// 输入即事务视图的最终渲染。校验器不可用时放行（记日志），事务内应用
 	// 仍是最终门控；投影快照失败例外——渲染不可回滚，按乱填保障直接失败。
 	cliValidated := true
@@ -463,12 +463,12 @@ func (h *Handlers) applyFromTxNote(c *gin.Context, tx *sql.Tx, reloadDetail serv
 	applyStart := time.Now()
 	appliedConfig, err := h.caddyService.ApplyConfigFromTx(tx, rulesWrittenInTx)
 	if err != nil {
-		// 审计真实性裁定（2026-09-25 用户裁定）：同字节短路=未发生真实重载——
+		// 审计真实性约定（2026-09-25 约定）：同字节短路=未发生真实重载——
 		// 按成功收尾但 note 不落「重载」审计（否则出现从未发生的重载记录）。
 		if services.IsSameConfig(err) {
 			return &txApplyNote{finish: func() { h.recordCaddyApplyResult(nil) }}, nil
 		}
-		// 乱填保障（2026-09-06 补充裁定）：应用失败且配置未经任何 Caddy 级
+		// 乱填保障（2026-09-06 补充约定）：应用失败且配置未经任何 Caddy 级
 		// 校验（CLI 不可用 + 传输失败同时发生）——无法排除坏配置，标记为
 		// 不可退化提交，调用方必须回滚。
 		if !cliValidated && !services.IsConfigRejected(err) {
@@ -557,7 +557,7 @@ type txApplyFinish struct {
 	Notify *notify.Event
 }
 
-// finishTxApply 事务内应用的统一收尾（2026-09-06 裁定 ①②：只有可渲染配置可落库，
+// finishTxApply 事务内应用的统一收尾（2026-09-06 约定 ①②：只有可渲染配置可落库，
 // 杜绝坏配置持久化后重启全停）。调用方完成事务内写库后调用本方法，三分支：
 //
 //	渲染拒绝（Caddy 4xx / 生成失败）→ 不提交（调用方 defer 回滚）+ 失败审计
@@ -617,7 +617,7 @@ func (h *Handlers) finishTxApply(c *gin.Context, tx *sql.Tx, f txApplyFinish) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.caddyValidationFailedNotSaved", f.Resource, applyErr.Error()))
 		return
 	}
-	// 乱填保障（2026-09-06 补充裁定）：CLI 不可用 + 应用传输失败 = 未经任何
+	// 乱填保障（2026-09-06 补充约定）：CLI 不可用 + 应用传输失败 = 未经任何
 	// Caddy 级校验——不得退化提交（无法排除坏配置），回滚 + 明确提示。
 	if errors.Is(applyErr, services.ErrUnvalidatedApply) {
 		// 同收口：回滚分支磁盘回退到已提交态（零 /load）。
@@ -844,7 +844,7 @@ func validateRuleUpstreams(protocol string, dynamicDNS bool, upstreams []models.
 		if u.Port < 1 || u.Port > 65535 {
 			return 0, fmt.Errorf("上游 #%d：端口 %d 无效（必须在 1-65535 之间）", i+1, u.Port)
 		}
-		// （裁定）：weight<1 响亮拒绝——0→1 静默归一废除
+		// （约定）：weight<1 响亮拒绝——0→1 静默归一废除
 		//（保存/导入同口径，导入侧见 config_backup.go 备份校验）；禁用行的
 		// 权重字段无业务意义但同样不得落 0（UI 载荷边界为禁用行送 1）。
 		if u.Weight < 1 {
@@ -899,7 +899,7 @@ func validateRuleUpstreams(protocol string, dynamicDNS bool, upstreams []models.
 }
 
 // validateRulePayloadBeforeSave 是规则保存的后端字段层校验（三层校验第 2 层，
-// 裁定 2026-09-06 ④'）：协议/端口/策略/域名/上游（主机/端口/权重/协议/查重/
+// 约定 2026-09-06 ④'）：协议/端口/策略/域名/上游（主机/端口/权重/协议/查重/
 // 启用数）/动态 DNS/健康检查/ACME 引用。Caddy 层由 applyFromTxNote 内的
 // CLI 预检（真 validate-only）+ 事务内 ApplyConfigFromTx（最终门控）承担，
 // 校验与应用的输入同为事务视图最终渲染——原「候选并入运行配置」的 merged
@@ -1156,7 +1156,7 @@ func (h *Handlers) validateRulePayloadBeforeSave(req interface{}) error {
 		return fmt.Errorf("健康检查恢复阈值必须 ≥ 1")
 	}
 
-	// 规则级阶段拦截页停用（2026-11 用户裁定：写侧停写）：四字段不再校验
+	// 规则级阶段拦截页停用（2026-11 约定：写侧停写）：四字段不再校验
 	// 也不落库（悬空页引用无害——渲染链零消费，DB 列仅随备份/快照搬运）。
 	return nil
 }
@@ -1195,7 +1195,7 @@ func clampAuditRetentionMonthsOnStartup() {
 // caddyRestartTriggerFile 是监督器(entrypoint)在 Caddy 进程重启后写入的
 // 触发标记——watcher 检测到后调用 ApplyConfigOnStartup 走与容器启动完全
 // 相同的配置载入流程(DB 渲染→校验→admin API 应用),修正 last_good 快照可能
-// 滞后于 DB 的窗口( 用户裁定:自愈配置恢复须与启动初始化同一流程)。
+// 滞后于 DB 的窗口( 约定:自愈配置恢复须与启动初始化同一流程)。
 const caddyRestartTriggerFile = "/tmp/caddy-restarted"
 
 // caddyRestartProcessStart 进程启动时刻
@@ -1501,7 +1501,7 @@ func (h *Handlers) ApplyConfigOnStartup(operator string) error {
 		return err
 	}
 
-	// C 加固（2026-09-25 漂移根因裁定）：host 网络下默认 admin 地址无鉴权共享，
+	// C 加固（2026-09-25 漂移根因约定）：host 网络下默认 admin 地址无鉴权共享，
 	// 外来实例误指会把自身配置 /load 进本实例 Caddy（09-18 多余路由、09-24
 	// 清空路由两次实证）。启动应用前发现运行配置含非本库规则路由时响亮留痕——
 	// 覆盖方（生产恢复）与被覆盖方（误指实例）下次启动都会在审计中可见；
@@ -1522,7 +1522,7 @@ func (h *Handlers) ApplyConfigOnStartup(operator string) error {
 	// 配置）。运行配置保持原样，分叉由看门狗「多余规则路由」横幅持续上报；
 	// 探测失败（admin 不可达等）按无正向证据放行。已初始化实例（≥1 用户）
 	// 的 0 规则状态视为管理意图（规则删除时即已即时应用收敛），不在此守卫
-	// 范围——否则「删光规则后重启」永远无法收敛到空配置（评审截获的陷阱）。
+	// 范围——否则「删光规则后重启」永远无法收敛到空配置（易错点）。
 	// 用户计数查询失败（库损坏/未建表/锁）时 countStartupUsers 留痕 warn 并
 	// 按「无法判定」放行——守卫本轮失明，但不因此阻断启动可用性。
 	if count == 0 {
@@ -1549,12 +1549,12 @@ func (h *Handlers) ApplyConfigOnStartup(operator string) error {
 	// 窗口上界与跳过形态：①渲染成功前，监督器回放的 last-known-good 配置可能
 	// 仍引用崩溃窗口写入的投影（上界=「回放→标记→应用」之间的秒级时长，应用
 	// 完成即收敛）；②已提交视图渲染失败（库数据损坏）时没有可收敛目标——按
-	// 下方裁定回退 last-known-good，投影部分维持原状（需「崩溃窗口+数据损坏」
+	// 下方约定回退 last-known-good，投影部分维持原状（需「崩溃窗口+数据损坏」
 	// 双故障才可达）；③未初始化实例的启动守卫跳过整轮应用，该形态不可能产生
 	// 本实例的名单写入（写名单需认证用户），无待收敛窗口。已提交视图不再引用
 	// 的孤儿投影（策略解绑/规则删除后的旧 scope）不被重写，由 24h GC 回收。
 	if err := h.applyCaddyConfigE(); err != nil {
-		// 2026-09-06 裁定 ③：DB 渲染被拒时回退最后已知正确配置——负载均衡
+		// 2026-09-06 约定 ③：DB 渲染被拒时回退最后已知正确配置——负载均衡
 		// 可用性优先。caddy_apply_error 标记已由 applyCaddyConfigE 落下，
 		// DB↔运行配置分叉对看门狗/前端横幅保持可见，等待人工修复。
 		if fbErr := h.caddyService.ApplyLastKnownGood(); fbErr == nil {
@@ -1562,7 +1562,7 @@ func (h *Handlers) ApplyConfigOnStartup(operator string) error {
 			services.TaskLogf("startup:config-load", "caddy", "Caddy 应用被拒，已回退最后已知正确配置：%v", err)
 			services.Logf("error", "问题: %s", wrapped)
 			services.RecordAuditLog(actor, "启动警告", "系统配置", services.AuditRawDetail(wrapped), "")
-			// 2026-09-07 裁定：从节点追加补偿标记——Pull 的 304 分支识别后
+			// 2026-09-07 约定：从节点追加补偿标记——Pull 的 304 分支识别后
 			// 全量重拉，消除「同步正常+运行旧配置」静默窗口；主节点不经 Pull
 			// 消费该标记，故不写。
 			if isMaster, mErr := services.RoleOf(context.Background(), db.DB); mErr == nil && !isMaster {

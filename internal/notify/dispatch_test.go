@@ -276,7 +276,7 @@ func TestDispatchTemplateRenderAndUnknownEventDropped(t *testing.T) {
 	if err := database.QueryRow(`SELECT body FROM notification_deliveries WHERE event_type=?`, EvtLoginSuccess).Scan(&body); err != nil {
 		t.Fatal(err)
 	}
-	// 2026-11-22 第五轮：正文不再追加节点后缀（详情区已呈现，去重）。
+	// 2026-11-22：正文不再追加节点后缀（详情区已呈现，去重）。
 	want := "用户 alice 于 2026-01-02 03:04:05 登录（10.1.1.1）"
 	if body != want {
 		t.Fatalf("模板参数序渲染错位:\n got %q\nwant %q", body, want)

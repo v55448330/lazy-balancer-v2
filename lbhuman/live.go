@@ -12,7 +12,7 @@ import (
 // 校验/过期推进状态；已结束会话短保留供面板查看最近结果，不落库。
 const (
 	challengeSessionRetention = 5 * time.Minute
-	// 会话上限（2026-11-13 用户裁定提高：内存不是瓶颈，但热路径必须有界）。
+	// 会话上限（2026-11-13 约定提高：内存不是瓶颈，但热路径必须有界）。
 	// 登记/清理只在挑战发放与校验路径触发，不在转发/WAF 热路径；上限内
 	// O(n) 遍历仅在超限时发生，2000 条量级为微秒级。
 	challengeSessionCap = 2000
@@ -88,7 +88,7 @@ func registerChallengeSession(id, kind, ruleID, clientIP, method, uri, ua string
 }
 
 // pruneChallengeSessionsLocked 清理过期超过保留窗的会话（调用方持锁）。
-// 已通过会话按**放行到期**保留（用户裁定 2026-11-13：放行有效期内必须仍能看到
+// 已通过会话按**放行到期**保留（约定 2026-11-13：放行有效期内必须仍能看到
 // 倒计时，否则挑战材料 TTL 一到该行就消失）；其余按挑战材料到期保留。
 func pruneChallengeSessionsLocked(now time.Time) {
 	retentionMS := challengeSessionRetention.Milliseconds()

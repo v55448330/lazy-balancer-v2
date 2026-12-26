@@ -2,7 +2,7 @@ package mcpserver
 
 // 上限跨栈对表钉：MCP schema 的 policy_ids maxItems 必须与后端
 // maxBindingsPerRule 同值（handlers 包常量）——schema 是 Agent 唯一构参契约，
-// 漂移会让 REST 已放开的能力在 MCP 面文档性不可达（上限调整轮实录：schema
+// 漂移会让 REST 已放开的能力在 MCP 面文档性不可达（上限调整时的实测记录：schema
 // 漏随常量同步）。直接读 Go 声明对表（与前端 goConstInt 同形态）。
 
 import (

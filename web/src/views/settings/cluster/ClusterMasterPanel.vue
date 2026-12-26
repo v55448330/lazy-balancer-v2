@@ -19,7 +19,7 @@
         />
         <!-- 说明与帮助图标直接挂在内容区（flex 容器）：单句放得下就与开关同行，放不下才
              下置。旧写法把两者包进行内 span（非 flex 容器）→ FormNote 一律判为下置，帮助
-             图标再被挤到第三行（2026-11-30 用户实测「明明有宽度仍然换行」）。帮助图标
+             图标再被挤到第三行（2026-11-30 实测「明明有宽度仍然换行」）。帮助图标
              紧跟开关、说明在其后：FormNote 以「前一个非说明兄弟」为控件测可用宽度。 -->
         <FieldHelpIcon :content="syncSwitchFreezeHint" />
         <FormNote :text="item.tip" />
@@ -65,7 +65,7 @@
             <template #reference>
               <div class="version-cell">
                 <span class="version-nums">{{ row.reported_version }}<template v-if="row.reported_version < row.current_version"> → {{ row.current_version }}</template></span>
-                <!-- UI(用户裁定):合并状态标签消除换行——分区滞后优先
+                <!-- UI(约定):合并状态标签消除换行——分区滞后优先
                      (节级哈希不一致蕴含版本待同步,hover 明细见 popover 分区列表);
                      两者同现时不再双标签叠行,单标签+数字紧凑呈现。 -->
                 <StatusTag v-if="laggingSectionCount(row as ClusterNodeWithSyncError) > 0" tone="warning">{{ t('common.app.views.cluster.sectionLagging', { count: laggingSectionCount(row as ClusterNodeWithSyncError) }) }}</StatusTag>
@@ -83,7 +83,7 @@
                   <StatusTag v-if="!section.synced" tone="warning">{{ t('common.app.views.cluster.lagging') }}</StatusTag>
                   <StatusTag v-else tone="success">{{ t('common.app.views.cluster.synced') }}</StatusTag>
                 </div>
-                <!-- 全量哈希(2026-09-19 用户裁定):宽度有富裕,完整展示便于
+                <!-- 全量哈希(2026-09-19 约定):宽度有富裕,完整展示便于
                      与对端 DB/节点比对取证;滞后行追加主端哈希行。 -->
                 <div class="section-sync-hash mono-value">{{ section.hash || t('common.app.views.cluster.noRecord') }}</div>
                 <div v-if="!section.synced" class="section-sync-hash section-sync-hash-master">{{ t('common.app.views.cluster.masterHash', { hash: section.master_hash }) }}</div>
@@ -209,7 +209,7 @@ const operationColumnWidth = computed(() => locale.value === 'en' ? 320 : 300)
 const showHealthColumn = computed(() => viewportWidth.value >= 1380)
 const showLastSeenColumn = computed(() => viewportWidth.value >= 1580)
 // 三分类单源 utils/clusterSyncSwitches（父级确认文案同源）；行内注释记录的
-// 合并裁定（全局配置并入系统数据、证书文件随 rules 开关、文件差量并入安全
+// 合并约定（全局配置并入系统数据、证书文件随 rules 开关、文件差量并入安全
 // 防护）随单源一并保留。
 const syncSwitchItems = CLUSTER_SYNC_SWITCHES
 

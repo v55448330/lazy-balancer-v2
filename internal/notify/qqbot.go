@@ -37,11 +37,11 @@ func QQAnyBotConfigured() bool {
 	return len(bots) > 0
 }
 
-// （全局凭据读取 qqBotCredentials 已随全局概念退役移除——2026-12-08 用户裁定：
+// （全局凭据读取 qqBotCredentials 已随全局概念退役移除——2026-12-08 约定：
 // 枚举只扫用户通道凭据 ∪ 活跃绑定会话待钉凭据。）
 
 // qqResolveCred 出站凭据解析：只用通道里钉住的凭据（多机器人各用所属 bot）。
-// 2026-12-07 用户裁定：不再回退全局——QQ 通道一律带属主自己绑定的机器人。成对
+// 2026-12-07 约定：不再回退全局——QQ 通道一律带属主自己绑定的机器人。成对
 // 齐全才算带上，缺一半按没带处理（调用方回「未绑定机器人」）。
 func qqResolveCred(appid, secret string) (string, string) {
 	if qqCredentialsPaired(appid, secret) {
@@ -58,7 +58,7 @@ type qqBotCred struct {
 
 // qqEnumerateBots 枚举 distinct bots：各通道钉住凭据 ∪ 活跃绑定会话待钉凭据，按
 // appid 去重。序=通道按 id 升序（首元素=首 bot，无参在线态兼容锚点）。
-// 缺凭据/坏 JSON 的 target 跳过。全局凭据已退役（2026-12-08 裁定），不在枚举内。
+// 缺凭据/坏 JSON 的 target 跳过。全局凭据已退役（2026-12-08 约定），不在枚举内。
 // 读失败（查询错误/迭代中断）返回错误——空集+nil 会让调用方把「读不了」当成
 // 「无机器人」。
 func qqEnumerateBots() ([]qqBotCred, error) {
@@ -71,7 +71,7 @@ func qqEnumerateBots() ([]qqBotCred, error) {
 		seen[appid] = true
 		bots = append(bots, qqBotCred{AppID: appid, Secret: secret})
 	}
-	// 全局凭据已退役（2026-12-08 用户裁定）：枚举只扫用户通道凭据 ∪ 绑定会话待钉凭据。
+	// 全局凭据已退役（2026-12-08 约定）：枚举只扫用户通道凭据 ∪ 绑定会话待钉凭据。
 	if db.DB != nil {
 		rows, err := db.DB.Query(`SELECT target FROM notification_channels WHERE type='qq' ORDER BY id`)
 		if err != nil {
@@ -145,7 +145,7 @@ func (qqSender) Send(ctx context.Context, targetJSON string, msg Message) error 
 	if a, s := qqTargetCredentialPair(targetJSON); !qqCredentialsPaired(a, s) {
 		return errQQBotUnbound
 	}
-	// 任务即服务（用户裁定）：出站发送闸门=统一任务引擎的真实运行态
+	// 任务即服务（约定）：出站发送闸门=统一任务引擎的真实运行态
 	// （IsRunning 探针），停止常驻任务=无法处理发送，直接失败不静默滞留。
 	// 链接态仅作未装配探针时的回退与 UI 展示，不作发送权威。
 	connected, lastErr, _ := QQLinkStatusFor(qqTargetBotID(targetJSON))
@@ -265,7 +265,7 @@ func RunQQBotConnection(ctx context.Context) error { //scope-exempt: daemon-run-
 		taskLogWarn(ctx, "connect", "QQ 机器人枚举读失败（启动按空集，等待对账重试）: %v", enumErr)
 	}
 	// 0 bot 不退出：常驻等待绑定/保存新增凭据（wake/周期对账上线）。早退会使
-	// 首绑 bot 无 supervisor 对账→连接测试永卡（用户实测 QQ 客户端卡连接中根因）。
+	// 首绑 bot 无 supervisor 对账→连接测试永卡（实测 QQ 客户端卡连接中根因）。
 	var wg sync.WaitGroup
 	defer wg.Wait() // Run 同步等待全部 bot 会话 goroutine 收口（引擎形态②子协程）
 	workers := map[string]*qqBotWorker{}

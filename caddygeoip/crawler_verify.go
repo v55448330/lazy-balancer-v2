@@ -1,5 +1,5 @@
 // Package caddygeoip —— 搜索引擎爬虫验证器（v2.3.8 地域拦截爬虫豁免，方案 B：
-// UA + PTR 双跳验证，2026-10-17 用户裁定）。
+// UA + PTR 双跳验证，2026-10-17 约定）。
 //
 // 验证算法（geoipnames.CrawlerEnginePTRMatch 同源语义）：
 //  1. UA 命中引擎（geoipnames.MatchCrawlerEngine）

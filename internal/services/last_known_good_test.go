@@ -18,7 +18,7 @@ import (
 	"lazy-balancer-v2/internal/config"
 )
 
-// 2026-09-06 裁定 ③（last-known-good 启动兜底）：每次成功 /load 后把已应用
+// 2026-09-06 约定 ③（last-known-good 启动兜底）：每次成功 /load 后把已应用
 // JSON 原子落盘；启动时 DB 渲染被拒可回退应用该文件，保证负载均衡可用性。
 // 本文件锁定两个可观察契约：落盘内容=已应用载荷；ApplyLastKnownGood 把文件
 // 原样送达 /load。
@@ -182,7 +182,7 @@ func TestCaddyService_ApplyLastKnownGood_blocks_while_caddy_op_lock_held(t *test
 	}
 }
 
-// 裁定 2026-09-07：从节点启动 last-good 回退后写 apply_ok_reload_failed
+// 约定 2026-09-07：从节点启动 last-good 回退后写 apply_ok_reload_failed
 // 补偿标记——Pull 的 304 分支识别后全量重拉，消除「同步正常+运行旧配置」的
 // 静默窗口（主节点长期静态时从节点不再卡旧配置直到人工干预）。
 func TestMarkStartupFallbackPending_writesCompensationMarker(t *testing.T) {

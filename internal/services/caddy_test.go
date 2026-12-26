@@ -2106,7 +2106,7 @@ func TestGenerateCaddyConfig_autoHTTPSFullyDisabled(t *testing.T) {
 	}
 }
 
-// 2026-09-17 用户裁定:WAF 按请求量的拦截日志(WARN 引擎 debug + ERROR 插件
+// 2026-09-17 约定:WAF 按请求量的拦截日志(WARN 引擎 debug + ERROR 插件
 // 硬编码,同属 http.handlers.waf 命名空间)不得写入 caddy-server.log——事件
 // 采集走 SecAuditLog→安全事件页(独立链路),服务器运行日志只留服务器事件。
 func TestGenerateCaddyConfig_wafNamespaceExcludedFromServerLog(t *testing.T) {

@@ -37,7 +37,7 @@ export async function loadBranding(): Promise<void> {
   } catch {
     // 使用默认文案
   }
-  // V2 为产品线版本徽章（不可随 app_name 品牌定制消失），2026-09-06 用户裁定固化；
+  // V2 为产品线版本徽章（不可随 app_name 品牌定制消失），2026-09-06 约定固化；
   // app_name 仅定制产品名部分（侧栏/登录页 v2-badge 徽章同此口径）。
   document.title = `${appName.value} V2`
 }

@@ -1,6 +1,6 @@
 package handlers
 
-// 名单写路径投影热路径（2026-10-15 用户裁定；历史补注：受信代理网段引用
+// 名单写路径投影热路径（2026-10-15 约定；历史补注：受信代理网段引用
 // 同样走热路径，原「未被受信代理引用」排除项已退役——见
 // TestAddIPToList_trustedProxyReferencedHotPathZeroReload）：名单-only 变更
 // （条目实际变化）且被启用策略引用时——事务视图渲染重写投影文件 +
@@ -51,7 +51,7 @@ type hotPathIPListFixture struct {
 
 func newHotPathIPListFixture(t *testing.T) *hotPathIPListFixture {
 	t.Helper()
-	// 全局缝隔离：本 fixture 消费者会换 notifyPublish seam（修复批起），
+	// 全局缝隔离：本 fixture 消费者会换 notifyPublish seam，
 	// 未隔离会包级泄漏（TestHandlerGlobalSeamWritersUseIsolatedGlobal 归因失败）。
 	withIsolatedGlobal(t)
 	setupSecurityPolicyTestDB(t)

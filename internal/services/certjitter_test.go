@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// 自动重签时间抖动固定向量表（2026-10-30 裁定）：jitter = FNV-1a32(rule_id) % 21600
+// 自动重签时间抖动固定向量表（2026-10-30 约定）：jitter = FNV-1a32(rule_id) % 21600
 // （0–6h，确定性）。前端镜像实现在 web/src/utils/certJobExpiry.ts
 // certRenewalJitterSeconds，两侧持有同一份字面量向量（certJobExpiry.spec.ts）——
 // 任一侧算法/模数漂移即两侧向量表同时红，跨栈口径永不静默分叉。
@@ -64,7 +64,7 @@ func seedJitterGateJob(t *testing.T, database interface {
 	}
 }
 
-// 扫描侧抖动闸门（2026-10-30 裁定）：有可用证书候选的行按 PEM 实际 NotAfter
+// 扫描侧抖动闸门（2026-10-30 约定）：有可用证书候选的行按 PEM 实际 NotAfter
 // 判定，入队判据 = NotAfter − renewalDays − jitter(rule_id) ≤ now，不足则本轮
 // 跳过。规则 rule-1 的抖动为 7281s（固定向量，<4h）。同一规则、同为未到期、
 // 仅差 2 分钟的两行走向相反结果：早于自身抖动槽 60s 的行已到抖动槽（入队），

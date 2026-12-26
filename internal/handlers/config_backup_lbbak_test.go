@@ -19,7 +19,7 @@ import (
 	"lazy-balancer-v2/internal/services"
 )
 
-// v2.3.0 lbbak 格式(用户裁定):规则库数据库分类含数据文件本体,纯 JSON 不
+// v2.3.0 lbbak 格式(约定):规则库数据库分类含数据文件本体,纯 JSON 不
 // 适合承载——导出为 tar.gz( manifest.json + config.json + waf/* ),逐条目
 // sha256 完整性校验;导入后文件与版本记录原子一致。
 func unpackLbbak(t *testing.T, raw []byte) map[string][]byte {

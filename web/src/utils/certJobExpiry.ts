@@ -64,7 +64,7 @@ export const certRenewalWindowConverged = (days: number): boolean =>
  * 寿命留两天余量），而这已超过后端可执行窗口——按库值直算会把「自动重签
  * 时间」显示成签发后 2–6 天（已经过去的日期），与扫描实际行为相反。
  *
- * 抖动（2026-10-30 裁定）：jitter = FNV-1a32(rule_id) % 21600（0–6h，确定性），
+ * 抖动（2026-10-30 约定）：jitter = FNV-1a32(rule_id) % 21600（0–6h，确定性），
  * 后端续签扫描按 expires_at − 窗口 − jitter 判到期（internal/services/certjitter.go
  * 标准库 hash/fnv 同算法），本列必须显示同一时刻——固定向量表两侧各持一份
  * （certJobExpiry.spec.ts / certjitter_test.go）。rule_id 缺失（旧响应/无主键

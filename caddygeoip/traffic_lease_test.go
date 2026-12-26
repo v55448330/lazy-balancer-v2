@@ -276,7 +276,7 @@ func TestTrafficCollectorAdmin_rejectsNegativeSampleN(t *testing.T) {
 }
 
 // sample_n 越界钳制：租约申请不限身份，sample_n 不设上限会把逐请求事件流
-// 稀释到近似 0（N 越大采样越稀）。Ruling：收敛而非 400——前端只发合法值，
+// 稀释到近似 0（N 越大采样越稀）。约定：收敛而非 400——前端只发合法值，
 // 收敛保持既有契约且不新增错误分支；0 保留「关闭逐请求事件」语义。
 func TestTrafficLease_clampsSampleNToSupportedRange(t *testing.T) {
 	resetTrafficState(t)

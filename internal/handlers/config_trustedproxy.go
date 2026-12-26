@@ -52,7 +52,7 @@ func trustedProxyReadFailure(cause error) error { return &trustedProxyReadError{
 // trustedProxyMaxTotalCIDRs 受信网段总量上限（内联 ∪ 引用展开，按规范化
 // 前缀集合去重后计，与渲染层 seen 同源——重叠网段只计一次）：Caddy static
 // ranges 是逐条装载的集合，无聚合链路——上限防御单一名单（≤2000 条写侧门，
-// 2026-10-14 裁定 500→2000）×多引用的组合膨胀。
+// 2026-10-14 约定 500→2000）×多引用的组合膨胀。
 const trustedProxyMaxTotalCIDRs = 2000
 
 // trustedProxyListSource 名单解析源行（id → 名单行）。builtin 标记

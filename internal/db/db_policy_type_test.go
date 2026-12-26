@@ -64,11 +64,11 @@ func TestRunMigrations_policyTypeColumnAndBackfill(t *testing.T) {
 	}
 }
 
-// 阶段 3 退役面（2026-11-12 用户裁定；2026-11-13 修订人机页条款）：
+// 阶段 3 退役面（2026-11-12 约定；2026-11-13 修订人机页条款）：
 //   - human_exempt_ips / human_challenge_page_id 两列不得再存在于 security_policies
 //     （IP 级放行唯一入口=阶段 0 信任名单；挑战页由 lb_human 内置渲染）；
 //   - 内置人机页 9005/9006 是策略可选的真实挑战页载体（2026-11-13 推翻
-//     「9005 退役」裁定）：迁移不得删除 9005——旧名空占位行由
+//     「9005 退役」约定）：迁移不得删除 9005——旧名空占位行由
 //     SeedDefaultBlockPage 播种自愈归位；自定义页不受影响。
 func TestRunMigrations_retiresHumanExemptIPsAndChallengePage(t *testing.T) {
 	database := openMigrationTestDB(t)

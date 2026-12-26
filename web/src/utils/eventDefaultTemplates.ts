@@ -40,7 +40,7 @@ export const defaultEventTpl = (typ: string, lang: EventTplLang): string => {
     ].join('\n')
   }
   if (typ === 'feishu') {
-    // 卡片原生版式（2026-12-08 e2e 实测裁定）：正文裸放（多行正文包 **…** 是
+    // 卡片原生版式（2026-12-08 e2e 实测约定）：正文裸放（多行正文包 **…** 是
     // 坏 markdown），分隔面由卡片结构承载；标签列表 + 页脚引用收尾。
     return [
       '{{body}}',

@@ -2,7 +2,7 @@ package handlers
 
 import "testing"
 
-// 空白名单导入已放开（2026-11 用户裁定）：空生效集不再是导入拒绝理由
+// 空白名单导入已放开（2026-11 约定）：空生效集不再是导入拒绝理由
 // （运行时渲染层仍恒拒，fail-closed 语义不变）。
 func TestValidateV2BackupSecurityPolicies_acceptsEmptyAllow(t *testing.T) {
 	tables := map[string][]map[string]any{

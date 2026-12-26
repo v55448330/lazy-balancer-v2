@@ -1,4 +1,4 @@
-// 累犯前科表列宽预算（设计规范 §27.40 DS-TB-24，2026-12-04 用户裁定：列宽按内容分配，
+// 累犯前科表列宽预算（设计规范 §27.40 DS-TB-24，2026-12-04 约定：列宽按内容分配，
 // 1920×1080 下单元格不折行——弹框内表格与页面表格同标准；确实放不下才换其他方式）。
 //
 //   DS-TB-24 定宽之和 ≤ 容器（零横滚）+ 短列宽 = 内容预算（不折行、不留大片空白）
@@ -22,7 +22,7 @@ const TABLE_W_1920 = DIALOG_W_1920 - 72
 const TIME_W = 176
 const TIME_COL: Record<string, true> = { recidivismColLastBan: true, recidivismColLastEvent: true }
 /** 各短列的内容预算（1920×1080 实测，中英取较长者）：32 + max(表头宽, 单元格最长内容宽)。
- *  状态列取三态里最宽的限时态标签「封禁中 · 23 小时 59 分」（用户裁定保留内联剩余时长）；
+ *  状态列取三态里最宽的限时态标签「封禁中 · 23 小时 59 分」（约定保留内联剩余时长）；
  *  下次封禁取英文「30 minutes」；操作列取英文表头「Actions」。 */
 const CONTENT_BUDGET: Record<string, number> = {
   recidivismColStatus: 172.3,

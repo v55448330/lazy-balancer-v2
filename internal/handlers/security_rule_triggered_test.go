@@ -115,7 +115,7 @@ func TestRuleTriggeredMultiFilterSQL_partialFamilyPrefix(t *testing.T) {
 	}
 }
 
-// （2026-09-05 安全核心域审计裁定修复）：「自定义规则」筛选 family 必须与
+// （2026-09-05 安全核心域约定修复）：「自定义规则」筛选 family 必须与
 // categorizeAttack 总览口径一致——5 位任意数字 ID（emit=crID+10000）、6 位
 // 1xxxxx-7xxxxx（DB id 10000-789999 发射 id+10000）与 ≥7 位以 1 开头的合成
 // ID（1000000+）归本族；非数字形态不得被长度/前缀判据误并入（与 SQL GLOB
@@ -396,7 +396,7 @@ func TestRuleTriggeredFilterSQL_legacyTrustBypassIdFive(t *testing.T) {
 
 	acl := matchSet(t, "IP 访问控制")
 	// 14 = v2.3.x 威胁情报库预检拦截的历史段，2026-11-25 起并入 IP 访问控制族
-	//（用户裁定：威胁库不做独立归因，「威胁情报库」不再是触发类型）。
+	//（约定：威胁库不做独立归因，「威胁情报库」不再是触发类型）。
 	for _, id := range []string{"2", "4", "7", "14"} {
 		if !acl[id] {
 			t.Errorf("IP 访问控制 family 必须命中 %s: %v", id, acl)
@@ -409,7 +409,7 @@ func TestRuleTriggeredFilterSQL_legacyTrustBypassIdFive(t *testing.T) {
 	}
 }
 
-// CC 防护（人机挑战）筛选族（2026-11-13 用户裁定新增）：rule_triggered 为非数字
+// CC 防护（人机挑战）筛选族（2026-11-13 约定新增）：rule_triggered 为非数字
 // human_*（human_challenge/human_failed，历史含 human_pass）——GLOB 'human_*' 整族
 // 命中，与数字规则 id 族互斥；「CC 防护」标签精确与前缀两路径同口径。
 func TestRuleTriggeredFilterSQL_ccProtectionFamily(t *testing.T) {

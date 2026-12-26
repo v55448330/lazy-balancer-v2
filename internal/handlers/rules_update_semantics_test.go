@@ -14,7 +14,7 @@ import (
 	"lazy-balancer-v2/internal/services"
 )
 
-// (用户 2026-09-19 裁定按建议修)
+// (用户 2026-09-19 约定按建议修)
 // CreateRule/UpdateRule 对 chunked/未知长度超限 body 不映射 413(落 400),
 // 与 PutCaddyConfig/导入路径(config_backup.go)口径不一。
 // UpdateRule 显式空 upstreams 数组曾被 len==0 归并进「保留存量」;改为
@@ -122,7 +122,7 @@ func TestDuplicateRule_clearsCAProviderIDForTCP(t *testing.T) {
 	}
 }
 
-// 2026-09-20 用户裁定（样式批第 4 项）：复制规则必须携带安全策略绑定——
+// 2026-09-20 约定（样式批第 4 项）：复制规则必须携带安全策略绑定——
 // 副本不携带会在「启用副本」时形成零防护静默缺口。副本创建即插绑定行，
 // 成功消息明示携带数量（审计同批：补偿删除清单本就含绑定表，方向相反）。
 func TestDuplicateRule_copiesSecurityPolicyBindings(t *testing.T) {

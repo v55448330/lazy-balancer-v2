@@ -1,13 +1,13 @@
 package services
 
 // 证书签发泵补扫子步骤：CA 等待补扫（原 cert-waiting-ca，Periodic 30s）并入
-// cert-issuance 派发泵（Daemon，RunTicker 100ms）——2026-12-22 用户裁定任务聚合。
+// cert-issuance 派发泵（Daemon，RunTicker 100ms）——2026-12-22 约定任务聚合。
 // 泵每个节拍先派发（DispatchOnce），随后按原 30s 间隔执行一次补扫（墙钟计时，
 // 不随派发唤醒节拍加速）；入队/失败写窗/续期扫描的唤醒把补扫标记为待执行，
 // 泵下一拍（≤100ms）即补扫。无活跃证书任务时零扫描零动作（certJobsActive 门
 // 保留；原任务的「全部终态自停」随独立任务退役——泵常驻，门控即空闲）。
 //
-// 裁定附加约束：一次卡住的补扫（DB 长忙/服务门卡死）不得饿死同节拍/后续节拍
+// 约定附加约束：一次卡住的补扫（DB 长忙/服务门卡死）不得饿死同节拍/后续节拍
 // 的派发工作——RunTicker 单线程，节拍不等补扫（子步骤异步收尾），单飞标记保证
 // 不叠加并发补扫（与原任务的单飞语义同口径）；certIssuanceRescanTimeout 是
 // watchdog 留痕阈值（补扫停摆可见，不强制清标记）。配置导入屏障持有期间补扫
@@ -160,7 +160,7 @@ func runCertIssuanceRescanAsync(ctx context.Context) {
 		}()
 		rescanErr := certIssuanceRescan(ctx)
 		if rescanErr != nil {
-			// 原独立任务的 task_runs 失败行随合并退役（用户裁定接受）；失败可见性
+			// 原独立任务的 task_runs 失败行随合并退役（约定接受）；失败可见性
 			// 由两层留痕承担：工作体的失败摘要行（同一任务日志的补扫行）+ 泵日志
 			// 本行——证书恢复停摆不得无信号。
 			TaskLogfWarn("cert-issuance", "rescan", "CA 补扫未完成（分项摘要见上方补扫行）: %v", rescanErr)

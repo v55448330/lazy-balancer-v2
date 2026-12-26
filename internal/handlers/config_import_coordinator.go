@@ -860,7 +860,7 @@ func (session *configImportSession) commit(affectedRuleIDs []string, certificate
 	// 导入强制重载——证书已在上方落盘，生成期比对相等，
 	// 非强制会被 errSameConfig 短路（旧证书继续服务）。
 
-	// 2026-09-06 裁定 ④' 边界补齐：导入同样过 Caddy CLI 校验层（校验输入=
+	// 2026-09-06 约定 ④' 边界补齐：导入同样过 Caddy CLI 校验层（校验输入=
 	// 事务视图渲染）。校验器不可用放行——下方 ApplyConfigFromTxCertAwareForce
 	// 仍是门控（全有全无）。
 	// rulesWrittenInTx=true：导入事务可能重插 lb_rules（含新 acme 规则），

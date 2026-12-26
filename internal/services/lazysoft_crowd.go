@@ -225,7 +225,7 @@ func crowdTelemetryScheduleState() (enabled, known bool) {
 	return optIn == 1 && crowdTelemetryEligible(), true
 }
 
-// ---- cloud-agent 子步骤（原 crowd-telemetry-report 任务，2026-12-24 用户裁定任务聚合）----
+// ---- cloud-agent 子步骤（原 crowd-telemetry-report 任务，2026-12-24 约定任务聚合）----
 // 挂 cloud-agent 常驻循环（循环顶部 + 连接期资格复核节拍两个调用点，与每日规则命中汇总
 // 同形）：墙钟 10min 门控 + 独立超时 + 单飞。异步收尾——卡住的上报不得拖住连接 / 资格
 // 复核 / 唤醒处理；cloud-agent 停止（ctx 取消）后不再开新轮。

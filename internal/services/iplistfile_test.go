@@ -209,7 +209,7 @@ func TestWriteIPListFile_identicalContentSkipsWrite(t *testing.T) {
 	}
 }
 
-// 空集合投影空文件（2026-10-15 始终发射裁定）：不再返回空串不写文件——稳定
+// 空集合投影空文件（2026-10-15 始终发射约定）：不再返回空串不写文件——稳定
 // 命名空文件照常落盘、路径照常返回，调用方恒发射 @ipListFast（空集永不命中
 // =与无规则语义等价），空↔非空由此降为纯内容变化全走投影热路径。
 func TestWriteIPListFile_emptyProjectsStableEmptyFile(t *testing.T) {
@@ -231,7 +231,7 @@ func TestWriteIPListFile_emptyProjectsStableEmptyFile(t *testing.T) {
 	}
 }
 
-// ipListRuleOperand（2026-10-15 始终发射裁定）：空名单不再返回空串——投影空
+// ipListRuleOperand（2026-10-15 始终发射约定）：空名单不再返回空串——投影空
 // 文件后恒返回 @ipListFast 算子（negated 前缀 !），空↔非空纯内容变化走热路径。
 func TestIPListRuleOperand_emptyListAlwaysEmits(t *testing.T) {
 	operand, err := ipListRuleOperand("u-operand-empty", nil, false)

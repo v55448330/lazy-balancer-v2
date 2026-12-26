@@ -274,7 +274,7 @@ func TestAutobanObserve_gates(t *testing.T) {
 }
 
 // Given 阶段 1 预检族（爬虫豁免/爬虫伪装）与非数值 token 随批喂入。
-// When 按阶段 3 口径过滤（2026-10-30 用户裁定：自动封禁只收 WAF 事件）。
+// When 按阶段 3 口径过滤（2026-10-30 约定：自动封禁只收 WAF 事件）。
 // Then 阶段 1 三族（普通 GeoIP/爬虫豁免/爬虫伪装）与非数值 token 一律不计，
 // 仅 WAF 族（CRS/自定义规则）计数。
 func TestAutobanObserve_stage1PrecheckFamilyExcluded(t *testing.T) {
@@ -301,7 +301,7 @@ func TestAutobanObserve_stage1PrecheckFamilyExcluded(t *testing.T) {
 	}
 }
 
-// ---- 阶段 3 口径（2026-10-30 用户裁定）：自动封禁只收 WAF（阶段 3）事件 ----
+// ---- 阶段 3 口径（2026-10-30 约定）：自动封禁只收 WAF（阶段 3）事件 ----
 //
 // 阶段 1 预检（IP 访问控制/威胁情报/GeoIP/爬虫豁免/伪装）的拦截是策略主动
 // 拒绝，不是攻击证据：同一 IP 被阶段 1 反复拒绝不得累计触发自动封禁（封禁
@@ -740,7 +740,7 @@ func TestAutobanMerge_expiryManualAndNewEntries(t *testing.T) {
 	}
 }
 
-// 删除即解封（2026-10-15 用户裁定）：无抑制窗口——名单条目被手动删除后，
+// 删除即解封（2026-10-15 约定）：无抑制窗口——名单条目被手动删除后，
 // 同一 IP 重新达标必须重新封禁（钉住「不存在抑制过滤」的 merge 语义）。
 
 // Given 名单含某 IP 的自动条目（封禁中）。
@@ -1273,7 +1273,7 @@ func TestAutobanForgetIPs_deleteThenNoNewEventsNoReban(t *testing.T) {
 
 // ---- Status 辅助 ----
 
-// 观察模式建议展示截断（2026-10-15 用户裁定）：/status 建议列表按 Count 降序
+// 观察模式建议展示截断（2026-10-15 约定）：/status 建议列表按 Count 降序
 // Top 50——dry-run 洪峰下逐行渲染有界；审计/TaskLogf 走 candidates 全量，
 // 不受展示截断影响。
 func TestAutobanSuggestions_displayTruncatedToTop50(t *testing.T) {
@@ -1328,7 +1328,7 @@ func TestAutobanSuggestions_carryWindowFirstAndLastSeen(t *testing.T) {
 	}
 }
 
-// 今日封禁=审计事件计数（2026-10-15 用户裁定）：删除条目（=解封）不回退今日
+// 今日封禁=审计事件计数（2026-10-15 约定）：删除条目（=解封）不回退今日
 // 计数。数据源=audit_log「自动封禁」系统动作行（created_at UTC 墙钟串），
 // 今日边界按配置时区零点换算 UTC 比较。
 func TestAutobanBannedToday_countsAuditBansOfDay(t *testing.T) {
@@ -1401,7 +1401,7 @@ func TestAutobanBannedToday_usesConfiguredTimezoneDayBoundary(t *testing.T) {
 // Given 引擎装配（InitTaskEngine），库内默认未启用（autoban_enabled=0）。
 // When 查 autoban 元数据。
 // Then 循环族 60s 间隔、主节点角色门、可手动触发；Descriptor 无 EnabledFn
-// （启停语义全在调度开关+事件页业务开关，2026-10-14 用户裁定）；未启用时
+// （启停语义全在调度开关+事件页业务开关，2026-10-14 约定）；未启用时
 // 启动不开调度（否则未启用部署首 tick 必落「未启用」失败行）。
 func TestTaskEngineWire_AutobanDescriptor(t *testing.T) {
 	oldDB, oldMetricsDB, oldAuditDB := db.DB, db.MetricsDB, db.AuditDB
@@ -1460,7 +1460,7 @@ func TestTaskEngineWire_AutobanLoopMirrorsEnabledOnStartup(t *testing.T) {
 	}
 }
 
-// ---- Run 体业务门（2026-10-14 用户裁定：该任务只能由「启用后按配置调度」）----
+// ---- Run 体业务门（2026-10-14 约定：该任务只能由「启用后按配置调度」）----
 
 // Given 引擎装配+手动开调度（用户在任务列表开 loop）但业务未启用。
 // When 该任务被调度执行一轮（te.Trigger 与 tick 投递同走 runNow→Run 体）。
@@ -1529,7 +1529,7 @@ func TestAutobanRunGate_AutoTriggerWhileDisabledLogsAutoWording(t *testing.T) {
 	}
 }
 
-// ---- 上限契约钉（2026-10-14 用户裁定：500→2000 设大值） ----
+// ---- 上限契约钉（2026-10-14 约定：500→2000 设大值） ----
 
 func TestAutobanListEntryCap_raisedTo2000(t *testing.T) {
 	if AutobanListEntryCap != 2000 {

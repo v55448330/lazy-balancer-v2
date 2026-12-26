@@ -128,7 +128,7 @@ test('编辑回填不按 provider 名推断认证方式（缺失键交后端 can
 test('凭据字段元数据 description 在输入框下方以标准描述样式渲染', () => {
   // 后端 CredentialField.description（长指引）由 FE 以 form-tip-line 渲染在
   // 输入框下方——placeholder 只承担短占位，长指引进输入框既难读也遮蔽已填值
-  // （2026-11-05 用户验收反馈：Cloudflare API Token 创建指引）。
+  // （2026-11-05 验收反馈：Cloudflare API Token 创建指引）。
   const meta = code('src/utils/dnsProviderFields.ts')
   assert.match(meta, /readonly description\?: string/, 'CredentialFieldMeta 缺 description 字段')
   const page = code('src/views/settings/FreeCertificates.vue')

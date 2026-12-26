@@ -53,7 +53,7 @@ func storedOIDCRaw(t *testing.T) string {
 // 的基线含 A 的修改），终态两处修改都在、双方均 200。
 func TestOIDCSettingsUpdate_concurrentSavesSerializeReadWrite(t *testing.T) {
 	router, _ := setupOIDCTest(t, nil)
-	// 启用 + 显式不允许全体 + 一个允许组：未启用的保存会清空配置（用户裁定），且
+	// 启用 + 显式不允许全体 + 一个允许组：未启用的保存会清空配置（约定），且
 	// 「允许全体 + 限制」不能并存——基线必须是启用且带限制的合法形态。
 	putOIDCConfig(t, router, `{"issuer":"https://sso.example.com","client_id":"c1","client_secret":"s","display_name":"old","enabled":true,"allow_all_users":false,"allowed_groups":["g1"]}`)
 

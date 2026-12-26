@@ -1,4 +1,4 @@
-// echarts 统一注册（2026-10-11 用户裁定方向）：全站单一注册点——此前
+// echarts 统一注册（2026-10-11 约定方向）：全站单一注册点——此前
 // Dashboard/SecurityOverview/TaskMonitor 三页面各自 import 并本地 use()，
 // 但 echarts.use 是**全局单例注册**：注册面随路由懒加载顺序漂移（先到
 // Dashboard 才注册 LineChart；直接刷新任务监控页则只有 PieChart/BarChart

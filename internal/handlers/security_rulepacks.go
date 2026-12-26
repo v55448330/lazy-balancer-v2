@@ -122,7 +122,7 @@ func (h *Handlers) replacePolicyRulePacks(c *gin.Context, policyID string, selec
 	if err := services.BumpClusterVersion(caddyWriteCtx(c), tx); err != nil {
 		return internal(err)
 	}
-	// 事务内应用收尾（2026-09-06 裁定 ①②：只有可渲染配置可落库）：渲染拒绝
+	// 事务内应用收尾（2026-09-06 约定 ①②：只有可渲染配置可落库）：渲染拒绝
 	// 回滚 + 400；传输/系统失败退化提交 + 显式失败消息；成功提交 + 重载审计。
 	h.finishTxApply(c, tx, txApplyFinish{
 		Resource:    "安全策略",

@@ -23,7 +23,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// v2.3.0 lbbak 备份格式(用户裁定):规则库数据库分类含 CRS/IP2Region 数据
+// v2.3.0 lbbak 备份格式(约定):规则库数据库分类含 CRS/IP2Region 数据
 // 文件本体,纯 JSON base64 不适合承载(14MB+ 膨胀)——导出为 tar.gz:
 //
 //	manifest.json      {"format":"lbbak","checksum":{entry:sha256}}

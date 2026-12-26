@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// EnsureBrandingFile(2026-09-11 裁定):服务启动时(Caddy 载入前)确保
+// EnsureBrandingFile(2026-09-11 约定):服务启动时(Caddy 载入前)确保
 // branding.json 字段齐备——缺失建全空模板;缺字段补空值且保留已有值与
 // 未知键;齐全合法不动(零写入);畸形 JSON 不动(保守,不破坏用户数据,
 // 运行时按字段级回退)。

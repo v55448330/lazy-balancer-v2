@@ -63,13 +63,13 @@ func TestRuntimeLifecycleTasks_registered(t *testing.T) {
 		"runtime-config-refresh": taskengine.KindDaemon,
 	}
 	// Caddy 重启自愈监听与请求面轻量清扫已并入运行态巡检子步骤（2026-12-24 用户
-	// 裁定任务聚合）：运行期装配不得再注册旧 daemon（否则双探测 / 任务页重复）。
+	// 约定任务聚合）：运行期装配不得再注册旧 daemon（否则双探测 / 任务页重复）。
 	for _, old := range []string{"caddy-restart-watcher", "surface-sweep"} {
 		if _, ok := te.Lookup(old); ok {
 			t.Fatalf("运行期装配不得再注册 %s（已并入 runtime-config-refresh 子步骤）", old)
 		}
 	}
-	// rollup 预热已并入 security-events-ingestion 子步骤（2026-12-23 用户裁定任务
+	// rollup 预热已并入 security-events-ingestion 子步骤（2026-12-23 约定任务
 	// 聚合）：运行期装配不得再注册旧 daemon（否则双预热/任务页重复）。
 	if _, ok := te.Lookup("threat-rollup-warmer"); ok {
 		t.Fatal("运行期装配不得再注册 threat-rollup-warmer（已并入 security-events-ingestion 子步骤）")
@@ -212,7 +212,7 @@ func TestRuntimeLifecycleOnceRefreshes_applyDBValues(t *testing.T) {
 	}
 }
 
-// —— 威胁大屏 rollup 预热子步骤（原 threat-rollup-warmer daemon，2026-12-23 用户裁定任务聚合）——
+// —— 威胁大屏 rollup 预热子步骤（原 threat-rollup-warmer daemon，2026-12-23 约定任务聚合）——
 // 挂 security-events-ingestion 2s 循环：墙钟 60s 门控（启动即首轮）+ 异步收尾 +
 // 独立超时留痕；慢轮/卡轮不得饿死事件摄取，采集 daemon 停止即不再开新轮。
 

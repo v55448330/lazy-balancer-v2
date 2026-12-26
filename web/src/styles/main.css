@@ -1,6 +1,6 @@
 /* Global Styles - Refined Design System */
 
-/* ===== 设计令牌（单源，设计规范 §27 / 方案 .omp/local/design-system-v1.md §2）=====
+/* ===== 设计令牌（单源，设计规范 §27）=====
  * 本块是**唯一**的令牌声明处：组件不得再声明 :root 变量、不得自造 --local-* 色。
  * 值改动只改这里，两侧消费方（CSS 与图表 JS）由 tests/dsTokens.spec.ts 机械对表：
  *   · src/designTokens.ts 与本文件同名令牌必须逐值相等（缺失/多余/值不同均红）；
@@ -129,7 +129,7 @@
   --control-h: 28px;
   --btn-h: 32px;
   --btn-h-sm: 24px;
-  --card-pad: 32px;             /* 卡片正文与卡头左右留白（2026-11-30 用户裁定：20 太贴边） */
+  --card-pad: 32px;             /* 卡片正文与卡头左右留白（2026-11-30 约定：20 太贴边） */
   --card-head-pad-y: 16px;
 
   /* ── 表格几何（设计规范 §27 / DS-TB-4） ───────────────────── */
@@ -162,7 +162,7 @@
   --tooltip-delay: 200ms;
 
   /* ── 筛选工具栏 / 日志查看器 / 详情 KV（§27.11–§27.15） ──────── */
-  /* 筛选行控件宽：按控件类型单源（§27.31 DS-FT-12 / DS-TB-24，2026-11-26 用户裁定：单行）。
+  /* 筛选行控件宽：按控件类型单源（§27.31 DS-FT-12 / DS-TB-24，2026-11-26 约定：单行）。
    * 日期区间 280（--filter-datetime-w，不参与压缩）、下拉 140 / 文本 160（可压缩到 96）、
    * URI/关键词 grow；1568 视口（含事件页 8 控件）必须一行放得下，<1440 才允许换行。 */
   --filter-w: 160px;          /* 时间/短单选（兼容档，筛选行外仍可用） */
@@ -251,7 +251,7 @@
  * 语义别名，值集中在 --sp-* 集合内（唯一例外 --form-row-gap-narrow: 12px 只在 <560 生效）。
  * 语义：三段式留白 20/32/16 · 字段行距 12 · 分区间距 24 · 标签列按内容自适应（最长标签 + 12）·
  * 字段宽度按内容四档 短 160 / 中 320 / 长 480 / 满字段列 · 说明块上下 8。 */
-  --dlg-inset: 32px;             /* 标题 / 正文 / 页脚左右留白（2026-11-30 用户裁定：24 太贴边） */
+  --dlg-inset: 32px;             /* 标题 / 正文 / 页脚左右留白（2026-11-30 约定：24 太贴边） */
   --dlg-title-pad-y: 20px;       /* 标题区上下留白 */
   --dlg-gap: 16px;               /* 标题→正文、正文→页脚 */
   --dlg-body-pad-y: 16px;        /* 正文上下留白（无页脚弹框底部也 ≥16，DS-DG-3） */
@@ -297,7 +297,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
   background-color: var(--bg-secondary);
   color: var(--text-regular);
-  /* 正文默认（§27.58 DS-TX-1，2026-12-26 用户裁定）：面板里没写字号的文字一律按正文档，
+  /* 正文默认（§27.58 DS-TX-1，2026-12-26 约定）：面板里没写字号的文字一律按正文档，
      不再回落到浏览器默认 16px；各类别的默认生效处见设计规范 §27.58。 */
   font-size: var(--fs-body);
   font-weight: 400;
@@ -377,7 +377,7 @@ body {
  * FormNote 并删除声明——守卫 tests/dsForm.spec.ts 断言二者出现次数为 0。 */
 
 /* ===== 弹框表单基座（设计规范 §26 修订版，2026-11-26；全站单源） =====
- * 分层（2026-11-26 二次修订，用户实测「编辑消息模板」语言行贴头后确立）：
+ * 分层（2026-11-26 二次修订，实测「编辑消息模板」语言行贴头后确立）：
  *   ① 三段留白钉在 Element 部件上（见下方「弹框三段式」）——任何弹框，不论是否
  *      挂 .dlg-form、是否自带 tabs/编辑器/预览，留白一律一致，不存在「漏挂类就裸奔」；
  *   ② .dlg-form / .page-form 只表达「表单行 / 标签 / 说明形态」语义（行距 12、分区
@@ -405,13 +405,13 @@ body {
 }
 /* 关闭按钮：EP 命中区 48×48、图标 16，图标居中 → 左右各有 16 的内建留白。
  * 要让图标**视觉右边缘**落在 --dlg-inset（24px）上，按钮 right 必须取 24-16=8；
- * 取 24 会把图标推到离边 41px，与标题左侧 24px 明显不对称（用户实测口径）。 */
+ * 取 24 会把图标推到离边 41px，与标题左侧 24px 明显不对称（实测口径）。 */
 .el-dialog__headerbtn { top: var(--dlg-title-pad-y); right: calc(var(--dlg-inset) - 16px); }
 .el-dialog__body { padding: var(--dlg-body-pad-y) var(--dlg-inset) var(--dlg-body-pad-bottom); }
 /* 正文首末子元素不留外部间距：留白只由三段式提供，首行不因子元素 margin 变高/贴头。 */
 .el-dialog__body > :first-child { margin-top: 0; }
 .el-dialog__body > :last-child { margin-bottom: 0; }
-/* 弹框正文一律禁止横向溢出（2026-11-26 用户裁定 #1/#2/#4/#6）：说明块/表格容器/
+/* 弹框正文一律禁止横向溢出（2026-11-26 约定 #1/#2/#4/#6）：说明块/表格容器/
  * 步骤条/网格越界时只能内部滚动或换行，不得把正文撑宽。内部可横滚区域（表格
  * body wrapper、代码查看器）自带 overflow-x:auto，不受此条影响。 */
 .el-dialog__body { overflow-x: hidden; }
@@ -441,13 +441,13 @@ body {
   font-size: var(--fs-body);
   line-height: 1.25;          /* 折行标签行高收紧，纵向节奏不被打散 */
   padding-right: var(--form-label-pad);
-  /* 文字左对齐（§27.35，2026-11-30 用户裁定）：标签左缘 = 分区标题 / 说明块的左缘，
+  /* 文字左对齐（§27.35，2026-11-30 约定）：标签左缘 = 分区标题 / 说明块的左缘，
    * 表单不再整体右移。旧「右对齐贴控件列」让短标签前面空出一截，整块表单看着偏右。 */
   justify-content: flex-start;
   text-align: left;
   /* 标签列按内容自适应（§27.35）：表单写 label-position="left" label-width="auto"，EP 以本表单
    * 最长标签为标签列宽，短标签与控件之间只隔一个右内边距 12——旧固定 112/144 让短标签离控件
-   * 一大截（用户实测「表单标题距离输入框太远」）。最长 240，超出折行（最多 2 行），长单词可断。 */
+   * 一大截（实测「表单标题距离输入框太远」）。最长 240，超出折行（最多 2 行），长单词可断。 */
   max-width: 240px;
   white-space: normal;
   word-break: normal;
@@ -470,11 +470,11 @@ body {
 :is(.dlg-form, .page-form) :is(.step-content, .form-section) > .dsh-head:first-child,
 :is(.dlg-form, .page-form) :is(.step-content, .form-section) .el-form > .dsh-head:first-child { margin-top: 0; }
 
-/* 行内说明（§27.32，2026-11-26 用户裁定）：**只允许单行**——放得下（不折行）就与控件
+/* 行内说明（§27.32，2026-11-26 约定）：**只允许单行**——放得下（不折行）就与控件
  * 同行右置；放不下由 FormNote 实测改为下置整宽块（.form-hint-below）。位置判定在组件内，
  * 这里只给几何：同行 8px、12px muted、不折行（万一测量竞态折行，视觉上也不截断）。
  * §27.28 DS-FM-1/2：控件、开关、复选/单选、行内说明一律中线对齐（原 baseline
- * 让 28px 控件偏上 2px、20px 开关偏上 6px，用户实测）。align-items 单源在此。 */
+ * 让 28px 控件偏上 2px、20px 开关偏上 6px，实测）。align-items 单源在此。 */
 /* 中线对齐的几何前提（2026-11-26 三次修订）：标签与首个控件必须共享同一条「控件行
  * 高带」。旧实现给标签写死 height:28，而行内控件实为 EP 默认 32、开关 20、compact
  * select 28 —— 同一行出现 28/32 两种标签带，开关偏上 4px、32px 控件偏下 2px（用户
@@ -492,7 +492,7 @@ body {
 }
 .el-form-item__content { align-items: center; min-height: 32px; }
 
-/* 字段宽度按内容四档（§27.35，2026-11-30 用户裁定：根据内容给合理宽度，不撑满）：
+/* 字段宽度按内容四档（§27.35，2026-11-30 约定：根据内容给合理宽度，不撑满）：
  * 短 160 / 中 320 / 长 480 由控件内联声明（模板写 var(--form-control-w-*)）；
  * 「满字段列」= 多值（多选 / 标签 / 级联多选）、多行文本、结构化编辑器，width 100%。
  * 弹框宽度 = 留白 48 + 标签列 + 字段列，字段列由表单里最宽的一档决定——只含短/中档字段
@@ -527,7 +527,7 @@ body {
 .el-form-item__content:has(> .code-editor),
 .el-form-item__content:has(> .el-table) { align-items: flex-start; }
 
-/* ── 表单形态唯一口径（设计规范 §27.34，2026-11-30 用户裁定）────────────────
+/* ── 表单形态唯一口径（设计规范 §27.34，2026-11-30 约定）────────────────
  * 全站只有一种表单形态：标签在左（112/144 右对齐）、与控件同行——弹框（.dlg-form）与
  * 页面卡片（.page-form）相同，不存在「标签放到控件上方」的第二形态（2026-11-26 的
  * 上置口径已撤回）。守卫 tests/dsFormShape.spec.ts：任何 el-form 不得把标签放到控件
@@ -564,10 +564,10 @@ body {
 :is(.dlg-form, .page-form) .el-form-item:has(> .el-form-item__content > .form-hint-below) > :is(.el-form-item__label, .el-form-item__label-wrap) { align-self: flex-start; }
 :is(.dlg-form, .page-form) .el-form-item:has(> .el-form-item__content > .form-hint-below) > .el-form-item__content { align-content: flex-start; }
 
-/* 说明块两档作用域（设计规范 §27.32，2026-11-26 用户裁定）：
+/* 说明块两档作用域（设计规范 §27.32，2026-11-26 约定）：
  *   分区级（默认，scope=section）：描述整个分区/分组 → 整宽块，左缘 = 分区标题左缘
  *     （正文内边距 24），宽度 = 内容区全宽；**用满剩余宽**（70ch 可读宽上限已废止——
- *     用户实测「说明提前折行/像被截断」）。放在分区标题下、字段组前/后。
+ *     实测「说明提前折行/像被截断」）。放在分区标题下、字段组前/后。
  *   字段级（scope=field）：只解释某个字段 → 位于 el-form-item 内容列内（左缘 =
  *     控件列左缘），宽度 = 该字段控件列宽；或直接行内。
  * 旧实现把弹框正文里的说明块统一按标签宽左缩进——既右移又使 width:100% 超出
@@ -584,7 +584,7 @@ body {
   max-width: 100%;
   /* 分隔线只属于「功能区域之间」（§27.29.6）：配置项与其说明之间不得出现横线，
    * 字段之间靠行距 12 区分。旧实现给每个说明块画 border-top dashed，基础设置/
-   * ACME 卡因此变成「每项一条虚线」，用户实测指为把配置项和它的描述割开。 */
+   * ACME 卡因此变成「每项一条虚线」，实测指为把配置项和它的描述割开。 */
   margin: 4px 0 0;
   padding-top: 0;
   font-size: var(--fs-note);
@@ -622,7 +622,7 @@ body {
 :has(> .form-hint-below) { flex-wrap: wrap; }
 
 /* 满宽控件（width:100%）旁的说明一律「下置」：紧贴控件下方 4px、左缘与控件左缘
- * 对齐、12/1.35（2026-11-26 用户裁定：按控件宽度档决定位置，同档同位置）。
+ * 对齐、12/1.35（2026-11-26 约定：按控件宽度档决定位置，同档同位置）。
  * 短/中档（160/320）保持行内右置（.form-hint-inline 的默认形态）。
  * FormRow 组件按 width 档显式给出上面两种形态；这里兜住未迁到 FormRow 的
  * el-form-item 满宽行（首个控件内联 width:100%）。 */
@@ -660,7 +660,7 @@ body {
 }
 
 /* 说明文字内的行内操作链接随正文字号：el-link 默认比说明文字大一号，混排在
-   描述里会显得突出（用户实测：「去创建/编辑」与描述文字大小不一致）。 */
+   描述里会显得突出（实测：「去创建/编辑」与描述文字大小不一致）。 */
 .info-note-bar .el-link {
   font-size: inherit;
   vertical-align: baseline;
@@ -690,7 +690,7 @@ body {
 /* 设置卡内表单基础样式（各设置页共用；仅垂直留白——label 宽度由消费方 label-width prop 给） */
 .settings-form { padding: 4px 0; }
 
-/* ===== 页级设置卡内容栅格（2026-11-26 用户裁定）=====
+/* ===== 页级设置卡内容栅格（2026-11-26 约定）=====
  * 单列堆叠在 1300 宽卡片里只用到左半，右侧 >30% 空白；改为按卡片可用宽度自动分栏：
  *   · 列最小 360，auto-fit 自动决定 1/2/3 列（视口阈值不可用——卡片宽度 ≠ 视口）；
  *   · 说明较长的表单（ACME/Caddy：label 144 + 控件 160 + 行内说明）用 --notes 档，
@@ -736,7 +736,7 @@ body {
 }
 .section-chip.is-disabled { cursor: not-allowed; opacity: .5; }
 /* 弹框内的分区分隔线（唯一来源）。只用于「功能区域之间」；字段与其说明之间仍禁用横线。
- * 策略向导各步骤不使用分隔线（2026-12-20 用户裁定）：分区靠分区标题与标题上间距分界。 */
+ * 策略向导各步骤不使用分隔线（2026-12-20 约定）：分区靠分区标题与标题上间距分界。 */
 .dlg-region-divider {
   height: 0;
   border-top: 1px solid var(--border);
@@ -757,7 +757,7 @@ body {
    标签若按整行居中会与首个控件中心错开（高级选项「强制 HTTP/1.1」实测 +32px）。 */
 .advanced-grid .el-form-item > :is(.el-form-item__label, .el-form-item__label-wrap),
 .settings-grid .el-form-item > :is(.el-form-item__label, .el-form-item__label-wrap) { align-self: flex-start; height: 32px; min-height: 32px; max-height: 32px; }
-/* 高级选项已改单列（2026-11-26 用户裁定）：开关行不再自写顶对齐/内缩，
+/* 高级选项已改单列（2026-11-26 约定）：开关行不再自写顶对齐/内缩，
  * 与其它字段同走 .el-form-item__content 的 32px 中线带（旧 padding-top:6 让
  * 开关比标签低 6px、右侧说明被推成窄柱）。 */
 /* 栅格内行内说明：同一行右置（basis 0，剩余宽度内折行）。 */
@@ -793,7 +793,7 @@ body {
 .el-table .rule-cond-cell .cell { display: flex; flex: 1 1 auto; min-width: 0; }
 .cond-chip-list { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px; min-width: 0; width: 100%; }
 .cond-chip { max-width: 100%; height: auto; }
-/* chip 单行（2026-12-01 用户裁定，DS-TG-13）：摘要已不带正则，不再 anywhere 换行——
+/* chip 单行（2026-12-01 约定，DS-TG-13）：摘要已不带正则，不再 anywhere 换行——
    超宽省略，全文由 tooltip 呈现。目标 / 操作两段用分隔符「›」与颜色区分。 */
 .cond-chip .el-tag__content { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.45; }
 .cond-chip .cond-target { color: var(--text-secondary); }
@@ -805,7 +805,7 @@ body {
  *   · 表头 44（--row-h-head）、13px/600、左对齐、底 --surface-head；
  *   · 行 52（--row-h）= 操作列 28（.row-actions）+ 2×12（--cell-pad-y），
  *     单元格 .cell 纵横 12×16，文本 13/1.5；
- *   · 表头与单元格一律左对齐（2026-11-26 用户裁定，无例外）：数值列只挂
+ *   · 表头与单元格一律左对齐（2026-11-26 约定，无例外）：数值列只挂
  *     class-name="is-num"（tabular-nums），禁止 align="right"/header-align/align="center"；
  *   · 组件内禁止 header-cell-style 字面量与 .el-table th/td 视觉覆写。
  * .ds-table 是契约类名（新代码显式挂）；为不逐表改 48 处，同一套规则也作用于
@@ -867,7 +867,7 @@ body {
   vertical-align: middle;
 }
 
-/* 操作列：表头与单元格同左对齐（2026-11-26 用户裁定——中文规则表「编辑」被
+/* 操作列：表头与单元格同左对齐（2026-11-26 约定——中文规则表「编辑」被
  * 右对齐表头挤压遮挡）。表头不再单独 align="right"，操作按钮从单元格左缘起排，
  * 列宽按实际动作文案定尺（zh/en 各自量），整列始终完整可见。 */
 :is(.ds-table, .el-table) td.el-table__cell > .cell:has(.row-actions) {
@@ -877,12 +877,12 @@ body {
 }
 
 /* 时间/日期列（class-name="is-time"）：完整时间戳不折行、不省略。
- * 2026-11-26 用户裁定「时间/日期列禁止截断」——列宽预算 ≥176（完整 "YYYY-MM-DD HH:mm:ss"
+ * 2026-11-26 约定「时间/日期列禁止截断」——列宽预算 ≥176（完整 "YYYY-MM-DD HH:mm:ss"
  * + 2×16 内边距），且该列不得声明 show-overflow-tooltip（声明式省略只留给名称/域名列）。
  * 守卫：tests/dsTable.spec.ts（宽度预算 + 禁省略声明）；几何判据见 check-layout-standards TB-22。 */
 :is(.ds-table, .el-table) .is-time > .cell { white-space: nowrap; }
 
-/* 数值列：等宽数字，左对齐（2026-11-26 用户裁定：表头与内容一律左对齐、无例外）。
+/* 数值列：等宽数字，左对齐（2026-11-26 约定：表头与内容一律左对齐、无例外）。
  * is-num 只承载 tabular-nums 排版，不得再改 text-align（旧 right 与表头 left 分叉）。 */
 :is(.ds-table, .el-table) th.is-num > .cell,
 :is(.ds-table, .el-table) td.is-num > .cell { font-variant-numeric: tabular-nums; }
@@ -910,7 +910,7 @@ body {
  * popper-style 覆写并在守卫白名单登记。延迟 200ms 由调用点 show-after 统一。 */
 body > .el-popper[role='tooltip'] { max-width: var(--tooltip-max-w); }
 
-/* 全局错误提示横幅统一模式（2026-09-25 用户裁定）：各页错误 alert 同垂直留白
+/* 全局错误提示横幅统一模式（2026-09-25 约定）：各页错误 alert 同垂直留白
    （12px）同行高（1.5），消除「有的高有的低」；布局 AppLayout config-drift-banner
    与各页 bare el-alert 共用。两行形态（主行+meta 次行）meta 贴合主行。 */
 .error-banner.el-alert { padding-top: 12px; padding-bottom: 12px; }
@@ -949,7 +949,7 @@ body > .el-popper[role='tooltip'] { max-width: var(--tooltip-max-w); }
 }
 
 /* ===== 交互件契约（DS-WD-3/4/1） ===== */
-/* 开关统一尺寸：高 16（2026-11-30 用户裁定：再小一号，20 与 28 控件/22 标签不协调）；
+/* 开关统一尺寸：高 16（2026-11-30 约定：再小一号，20 与 28 控件/22 标签不协调）；
  * 调用方禁 size——全站只此一档。轨道 32×16、旋钮 12（与 EP small 同比例，轨道略宽更好点）。 */
 body .el-switch,
 body .el-switch .el-switch__core { height: 16px; }
@@ -991,7 +991,7 @@ body .el-radio-button .el-radio-button__inner {
 .md-preview pre { background: var(--surface-code); color: var(--text-code); padding: 12px; overflow: auto; }
 .md-preview pre code { background: transparent; padding: 0; color: inherit; }
 
-/* 信息说明横幅统一模式（2026-09-25 用户裁定）：全站信息说明框同形——虚线边框
+/* 信息说明横幅统一模式（2026-09-25 约定）：全站信息说明框同形——虚线边框
    浅灰底、12px 600 主文字、无图标 */
 .info-note-bar { box-sizing: border-box; margin: 8px 0 12px; padding: 8px 12px; background: var(--surface-note); border: 1px dashed var(--border); font-size: var(--fs-note); line-height: 1.55; }
 .info-note-bar:has(.info-note-dismiss) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -1003,7 +1003,7 @@ body .el-radio-button .el-radio-button__inner {
    共享组件）——原写在事件页 scoped 块，子组件内部类名不带父 scopeId 故不生效。 */
 .autoban-warn-bar { margin-top: 12px; }
 .info-note-sub { display: block; font-weight: 400; color: var(--text-secondary); line-height: 1.55; }
-/* 连续 info-note-bar 相邻节奏（2026-10-03 用户裁定）：默认 12px，连续 bar 间收紧到 8px。
+/* 连续 info-note-bar 相邻节奏（2026-10-03 约定）：默认 12px，连续 bar 间收紧到 8px。
    has 收窄前者底距——相邻 margin 塌陷取大，仅调后者的 margin-top 压不过前者 12px 底距。 */
 .info-note-bar:has(+ .info-note-bar) { margin-bottom: 8px; }
 /* 弹框正文水平留白由「弹框三段式」钉在 .el-dialog__body 部件上（见上），组件内
@@ -1055,7 +1055,7 @@ body .el-radio-button .el-radio-button__inner {
   border-radius: 0;
 }
 
-/* 全站数字输入框统一尺寸与左对齐（用户裁定：默认尺寸偏大、内容右对齐不一致）：
+/* 全站数字输入框统一尺寸与左对齐（约定：默认尺寸偏大、内容右对齐不一致）：
  * 高度 32→28px、字号 13px、内容左对齐；右侧步进列 28px 紧凑。显式 size=large
  * 不在此列（保留大尺寸语义）；small 同口径。 */
 .el-input-number.el-input-number:not(.el-input-number--large) .el-input__wrapper { height: 28px; box-sizing: border-box; padding-right: 32px; }
@@ -1077,7 +1077,7 @@ body .el-radio-button .el-radio-button__inner {
   align-items: center;
   justify-content: center;
 }
-/* 下拉选择框与数字输入框高度一致（用户裁定：其他页面两者同高，small 下拉
+/* 下拉选择框与数字输入框高度一致（约定：其他页面两者同高，small 下拉
  * EP 默认 24px 与数字框 28px 不齐）——非 large **单选** wrapper 同口径 28px。
  * 多选（含 .el-select__selection 标签容器）豁免固定高：多标签需自然撑高，
  * 固定 28px 会致标签上下溢出裁切（引用地址列表等多选输入框样式异常根因）。 */
@@ -1089,7 +1089,7 @@ body .el-radio-button .el-radio-button__inner {
   min-height: 28px;
   height: auto;
   /* 单行标签时壳高 = 标签 20 + 内边距 4×2 = 28，与单选同高；多行自然撑高。
-   * 壳内边距 4 与标签行列间距 4 同节奏（DS-IN-16，2026-12-02 用户裁定）：原 22 标签 +
+   * 壳内边距 4 与标签行列间距 4 同节奏（DS-IN-16，2026-12-02 约定）：原 22 标签 +
    * 2px 内边距让换行标签贴上下边框、行间 6px 又远大于贴边间距；间距只能取令牌尺，
    * 22 标签下无法同时满足 28 壳高与贴边留白，故多选框内标签降为 20（DS-TG 22 的唯一例外）。 */
   padding-top: 4px;
@@ -1127,13 +1127,13 @@ body .el-radio-button .el-radio-button__inner {
   font-size: var(--fs-body);
   line-height: 26px;
 }
-/* 普通文本输入框与数字/下拉同高（用户裁定：表格行内输入框高度一致）——
+/* 普通文本输入框与数字/下拉同高（约定：表格行内输入框高度一致）——
  * 非 large 输入 wrapper 28px border-box，inner 26px/13px。数字框内部输入
  * 由上方 el-input-number 规则同口径覆盖，不冲突。 */
 .el-input.el-input:not(.el-input--large) .el-input__wrapper { height: 28px; box-sizing: border-box; }
 .el-input.el-input:not(.el-input--large) .el-input__inner { height: 26px; line-height: 26px; font-size: var(--fs-body); }
 /* 日期/时间选择器外层也钉 28：EP 给 .el-date-editor.el-input 钉 height: --el-input-height(32)，
- * 内壳被上面的规则压到 28 后外层仍是 32 → 挨着 28 的下拉时整体高 2px、错位（用户实测
+ * 内壳被上面的规则压到 28 后外层仍是 32 → 挨着 28 的下拉时整体高 2px、错位（实测
  * 规则库弹框“时间选择框和日期选择框没对齐”的根因）。 */
 .el-date-editor.el-input:not(.el-input--large) { height: 28px; }
 
@@ -1142,7 +1142,7 @@ body .el-switch .el-switch__core,
 body .el-switch__core,
 body .el-switch__core .el-switch__action { border-radius: 0 !important; }
 
-/* 全站零圆角（2026-11-26 用户裁定：取消一切圆角白名单，任何非 0 圆角即违例）。
+/* 全站零圆角（2026-11-26 约定：取消一切圆角白名单，任何非 0 圆角即违例）。
  * 这里兜住 Element Plus 皮肤层：进度条轨道/填充、单选内点、复选、滑块、骨架、
  * 头像、加载圈等都是组件内部写死 100%/50%，变量覆盖不到，统一 !important 归零。
  * 守卫 tests/zeroRadius.spec.ts（静态零容忍）+ scripts/check-layout-standards.mjs
@@ -1272,11 +1272,11 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
    承担，弹框整体不超出视口。 */
 .block-page-dialog .el-dialog__body { max-height: calc(96vh - 120px); overflow: hidden; }
 /* 预览弹框（无页脚）：正文按视口放宽，16:9 iframe + 页签完整可见，末元素与弹框底
- * 保留 16 留白；不再因通用 max-height（100vh−260）裁掉底部（用户实测「预览贴底」）。
+ * 保留 16 留白；不再因通用 max-height（100vh−260）裁掉底部（实测「预览贴底」）。
  * 只覆写限高与滚动，不改三段 padding（R6 允许的内部滚动区例外）。 */
 .block-page-preview-dialog .el-dialog__body { max-height: calc(100vh - 200px); }
 
-/* ===== 表格操作列标准（设计规范 §26-16，2026-11-26 用户实测「日志」上偏 1-2px） =====
+/* ===== 表格操作列标准（设计规范 §26-16，2026-11-26 实测「日志」上偏 1-2px） =====
  * 行内所有可交互元素只在一条中线上：行高由单元格决定，元素不参与 baseline 计算。
  * 组件侧只写 class="row-actions"，间距/高度/对齐全在此处（守卫
  * tests/tableRowActions.spec.ts + scripts/check-table-row-align.mjs）。
@@ -1386,7 +1386,7 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
  * 也不会出现单个控件独占一行的孤儿（DS-FT-10）。 */
 .filter-bar {
   display: flex;
-  /* 单行不换行（DS-FT-12，2026-11-26 用户裁定）：1568 视口下列表/日志页筛选行
+  /* 单行不换行（DS-FT-12，2026-11-26 约定）：1568 视口下列表/日志页筛选行
    * 恒为一行；只有视口 <1440 才允许换行，且换行后末行不得是单个孤儿控件。 */
   flex-wrap: nowrap;
   align-items: center;
@@ -1409,7 +1409,7 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
 .filter-bar > .filter-select { flex: 0 1 var(--filter-select-w); width: var(--filter-select-w); min-width: var(--filter-select-min); }
 .filter-bar > .filter-input { flex: 0 1 var(--filter-input-w); width: var(--filter-input-w); min-width: var(--filter-input-min); }
 .filter-bar > .filter-uri { flex: 1 1 var(--filter-input-w); min-width: var(--filter-uri-min); }
-/* 只有 <1440 允许换行（用户裁定阈值）；动作组在末行右吸附。 */
+/* 只有 <1440 允许换行（约定阈值）；动作组在末行右吸附。 */
 @media (max-width: 1439px) {
   .filter-bar { flex-wrap: wrap; }
   /* 窄屏把文本槽基准调到 250：首行放不下 IP/关键词之一，换行后末行至少 2 个
@@ -1439,7 +1439,7 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
 .log-toolbar {
   display: flex;
   align-items: center;
-  /* 两槽（DS-TL-2 §27.38，2026-12-01 用户裁定）：左槽 = 首子元素（自动刷新开关 / 存储条）吃掉
+  /* 两槽（DS-TL-2 §27.38，2026-12-01 约定）：左槽 = 首子元素（自动刷新开关 / 存储条）吃掉
      剩余宽度，其余控件靠右紧挨成一簇；space-between 在三子元素以上会把中间的
      复制/暂停顶到正中。换行时整簇仍靠右。 */
   justify-content: flex-end;
@@ -1554,7 +1554,7 @@ html[data-locale='en'] .el-form-item__label { white-space: normal; line-height: 
 /* descriptions 值单元格:长 URI / 路径 / 令牌等无空格长串在单元格内任意处折行(DS-DG-8)。
  * 必须是 anywhere 而不是 break-word:只有 anywhere 计入最小内容宽——break-word 下表格自动
  * 布局仍会被长 URI 撑到 2200px,再被 .dialog-panel--flush 的 overflow:hidden 裁掉,右列值
- * 全部缺失(2026-12-04 用户实测「请求详情」弹框)。 */
+ * 全部缺失(2026-12-04 实测「请求详情」弹框)。 */
 .el-descriptions__content { overflow-wrap: anywhere; }
 /* 表单 label 自适应兜底（未显式 label-width 的表单） */
 .el-form--label-right .el-form-item__label { word-break: keep-all; }

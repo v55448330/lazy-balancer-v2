@@ -208,7 +208,7 @@ func (s *ClusterService) UpdateSettings(ctx context.Context, req models.ClusterS
 			return ErrSlaveReadOnly
 		}
 	}
-	// 系统数据恒同步(2026-09-11 裁定):users/api_keys/ACME 等确保系统基本
+	// 系统数据恒同步(2026-09-11 约定):users/api_keys/ACME 等确保系统基本
 	// 运行的数据不可禁用同步(证书任务行与文件随负载规则开关）。
 	// 哨兵错误使 handler 映射 400(客户端错误,与间隔校验同型)。
 	if req.SyncUsers != nil && !*req.SyncUsers {
@@ -568,11 +568,11 @@ func (s *ClusterService) clearAllSectionReports() {
 	clear(s.sectionReports)
 }
 
-// ClearNodeSectionReports（主审授权扩展）
+// ClearNodeSectionReports
 // 拓扑整体恢复（备份导入）删除节点时，按库遍历登记的全部 ClusterService
 // 实例清除该节点的分区上报缓存（与 clusterServicesFor 同模式——缓存是实例
 // 本地状态，需逐实例清理）。仅用于「节点已被删除」的清理；仍存在的节点
-// 不得调用（其上报记录保持有效，裁定）。缓存本为内存态：进程重启或
+// 不得调用（其上报记录保持有效，约定）。缓存本为内存态：进程重启或
 // 节点下次上报（≤60s）可自愈，本函数消除的是「备份行复用已删节点 id 时
 // 旧上报错挂到新节点」的窗口。
 func ClearNodeSectionReports(database *sql.DB, nodeID int) {

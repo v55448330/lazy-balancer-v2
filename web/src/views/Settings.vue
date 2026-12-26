@@ -352,7 +352,7 @@ onUnmounted(() => {
 <style scoped>
 .basic-settings-grid {
   display: grid;
-  /* 双栏等宽（2026-12-20 用户裁定：左窄右宽的 5fr : 7fr 改为等宽）。 */
+  /* 双栏等宽（2026-12-20 约定：左窄右宽的 5fr : 7fr 改为等宽）。 */
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--page-gap);
   align-items: start;

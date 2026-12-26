@@ -23,7 +23,7 @@
       <el-form-item :label="t('app.settings.caddy.log.title')" for="caddy-log-view-static">
         <input type="text" id="caddy-log-view-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
         <el-button size="small" :icon="View" @click="openLogDialog">{{ t('app.settings.caddy.log.viewBtn') }}</el-button>
-        <!-- 运行日志行的配置说明（2026-11-26 用户裁定）：右侧空间足够，行内右置；
+        <!-- 运行日志行的配置说明（2026-11-26 约定）：右侧空间足够，行内右置；
              旧实现是下置整宽块，白占一行高度。 -->
         <FormNote :text="t('app.settings.caddy.log.viewDesc')" />
       </el-form-item>

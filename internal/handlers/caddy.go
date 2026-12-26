@@ -151,7 +151,7 @@ var startupReplayWaitTimeout = 30 * time.Second
 // 探针时 slow-start 后台环补写 /tmp/caddy-restarted（绕过首启豁免），
 // caddy-restart watcher 随后走与启动同源的 DB 渲染→校验→应用强制重收敛；
 // 本函数的超时是有界的面板可用性保障，不因拉高等待上限换取就绪竞态收窄
-// （docker-entrypoint.sh slow-start 块 Ruling 注释）。
+// （docker-entrypoint.sh slow-start 块 约定 注释）。
 func waitStartupReplayDone() {
 	if !supervisorAlive() {
 		return
@@ -472,7 +472,7 @@ func (h *Handlers) GetConfig(c *gin.Context) {
 		// 与运行时/节点状态阈值同界，存量脏数据不得原样展示。
 		cfg.SyncInterval = db.MaxSyncIntervalSeconds
 	}
-	// （2026-09-05 证书域审计裁定，2026-10-26 列退役）：global_config.dns_credentials
+	// （2026-09-05 证书域约定，2026-10-26 列退役）：global_config.dns_credentials
 	// 为退役列（签发链唯一凭证来源是 certificate_configs.dns_credentials，前端
 	// 零消费），GET /config 不再返回该键；写路径同步收口，集群快照亦不再携带，
 	// 存量列由启动迁移删除。
@@ -611,7 +611,7 @@ func validateUpdateConfigRequest(req *models.UpdateConfigRequest) error {
 	// 库值唯一真相（批 1+2）：http_read/write/idle_timeout 为类型①值型列
 	// （NOT NULL DEFAULT 60/60/120+启动回填），>=1 合法——0 的「省略=引擎默认」
 	// 语义废除（渲染无条件发射库值）。upstream_keepalive_timeout 保持类型②
-	// 省略型（0=继承 Caddy/Go Transport 默认 2 分钟，用户裁定），仅拒负数。
+	// 省略型（0=继承 Caddy/Go Transport 默认 2 分钟，约定），仅拒负数。
 	if req.HTTPReadTimeout != nil && *req.HTTPReadTimeout < 1 {
 		return errors.New("http_read_timeout 必须大于 0")
 	}
@@ -639,7 +639,7 @@ func validateUpdateConfigRequest(req *models.UpdateConfigRequest) error {
 	}
 
 	// 与 caddy_log_size_mb同族补上限——此前仅 >0
-	// 下限,天文值落库使轮转实效、日志无限增长。2026-09-25 用户裁定：上限收
+	// 下限,天文值落库使轮转实效、日志无限增长。2026-09-25 约定：上限收
 	// 窄为 1024（原 10240 过宽），与 UI :max=1024 同口径。
 	if req.TaskLogSizeMB != nil && (*req.TaskLogSizeMB <= 0 || *req.TaskLogSizeMB > 1024) {
 		return errors.New("任务日志大小需在 1-1024MB 之间")
@@ -926,7 +926,7 @@ func (h *Handlers) UpdateConfig(c *gin.Context) {
 			return
 		}
 
-		// 2026-09-07 裁定：撤 pre-tx /load 探针（与 ④'「探针已撤除」对齐）——
+		// 2026-09-07 约定：撤 pre-tx /load 探针（与 ④'「探针已撤除」对齐）——
 		// 候选合法性由 applyFromTxNote 内 CLI 真 validate-only + 事务内应用承担；
 		// 探针曾使 SQL 失败分支面临「运行配置已换候选但 DB 未提交」的分叉，
 		// 撤除后该窗口不存在。只读快照保留，仅供提交失败回弹使用。
@@ -1213,7 +1213,7 @@ func (h *Handlers) ValidateConfig(c *gin.Context) {
 	// 端点共享 caddyOpMu。
 	h.caddyOpMu.Lock()
 	defer h.caddyOpMu.Unlock()
-	// 2026-09-06 裁定 ④' 收口：真 validate-only（caddy CLI，零运行时扰动），
+	// 2026-09-06 约定 ④' 收口：真 validate-only（caddy CLI，零运行时扰动），
 	// 与 apidocs「不触发 Caddy」的既有承诺对齐；CLI 不可用回退 -c
 	// 的 load+回弹口径。
 	if err := h.caddyService.ValidateJSONViaCLI(rendered); err == nil {
@@ -1673,7 +1673,7 @@ func (h *Handlers) PutCaddyConfig(c *gin.Context) {
 		}
 	}
 
-	// 2026-09-06 裁定 ④' 边界补齐：逃生口同样过 Caddy CLI 校验层——校验输入=
+	// 2026-09-06 约定 ④' 边界补齐：逃生口同样过 Caddy CLI 校验层——校验输入=
 	// 用户原始载荷（含内部键；CLI 可用形态拒未知字段，fail-closed 有意设计），
 	// 应用输入=剥离内部键后的视图（上方 StripCaddyInternalKeys）。校验器不可用
 	// 放行（下方 ApplyConfig 拒绝即回滚）。
@@ -1774,7 +1774,7 @@ func (h *Handlers) PutCaddyConfig(c *gin.Context) {
 	// apply 在 commit 前执行，LKG 只能在提交成功后记录候选载荷；否则
 	// apply→commit 之间进程中断会让启动兜底回放从未提交的原始配置。
 	h.caddyService.PersistLastGoodBytesInLock(appliedConfig)
-	// 2026-09-07 裁定：同 UpdateConfig——成功后清除既往失败标记。
+	// 2026-09-07 约定：同 UpdateConfig——成功后清除既往失败标记。
 	h.recordCaddyApplyResult(nil)
 
 	adminWarning := caddyAdminNonLoopbackWarning(configData)
@@ -1787,7 +1787,7 @@ func (h *Handlers) PutCaddyConfig(c *gin.Context) {
 	}
 	recordAudit(c, "更新", "Caddy配置", successDetail)
 	// 事务型路径重载审计（69d809b4 曾误删，2026-09-06 恢复）。
-	// 2026-09-25 审计真实性裁定：仅在真实 /load 发生时落笔——自定义配置与
+	// 2026-09-25 审计真实性约定：仅在真实 /load 发生时落笔——自定义配置与
 	// 运行配置同字节时短路零 provision，记「重载」即虚假事件。
 	if loaded {
 		recordAudit(c, "重载", "Caddy服务", services.AuditTextDetail("audit.reloadAfterSave"))

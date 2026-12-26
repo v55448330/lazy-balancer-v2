@@ -25,7 +25,7 @@ func configureAppUpgradeForTest(t *testing.T, private ed25519.PrivateKey) *appup
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 运行形态门（2026-12-20 用户裁定）：这些用例验证任务交接与一次性生命周期，
+	// 运行形态门（2026-12-20 约定）：这些用例验证任务交接与一次性生命周期，
 	// 前提是 compose 形态（守护心跳新鲜）；形态本身由 appupgrade 包专测。
 	// 心跳路径经 GuardianHeartbeatPath 单源拼，夹具不得各自拼接。
 	writeAppUpgradeHeartbeatForTest(t, service.Root())

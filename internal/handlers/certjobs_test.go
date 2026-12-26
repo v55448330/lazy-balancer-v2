@@ -903,7 +903,7 @@ func TestRetryCertJob_active_job_returns_queue_busy_message(t *testing.T) {
 	}
 }
 
-// （2026-09-05 证书域审计裁定）：任务日志查看必须按序拼接全部轮转备份
+// （2026-09-05 证书域约定）：任务日志查看必须按序拼接全部轮转备份
 // .5→.1（旧→新）再加当前文件——写侧保留 maxRotatedFiles=5 份历史，读侧此前
 // 只拼 .1，UI 可回看窗口远小于磁盘保留量。每文件保留现有 128KB/500 行截断。
 func TestGetCertJobLogs_concatenates_all_rotated_backups_oldest_first(t *testing.T) {
@@ -1121,7 +1121,7 @@ func TestReadLogTailWindow_maxLinesCountsRealLines(t *testing.T) {
 	}
 }
 
-// （2026-09-05 证书域审计裁定）：cert_expiry_days 读取失败不得放大为整个
+// （2026-09-05 证书域约定）：cert_expiry_days 读取失败不得放大为整个
 // 任务列表 500——降级默认 30 并告警，对齐 checkManualCertExpiration
 // 口径。种子任务 20 天后过期：默认阈值 30 下应判 expiring，证明降级取值真实生效。
 func TestListCertJobs_degrades_to_default_expiry_days_when_config_missing(t *testing.T) {
@@ -1725,7 +1725,7 @@ func TestListCertJobs_sameSecondCreatedAtPaginationIsStable(t *testing.T) {
 	}
 }
 
-// 2026-11-02 用户裁定：任务卡片「重签」不受失败冷却限制（冷却只约束自动通道：
+// 2026-11-02 约定：任务卡片「重签」不受失败冷却限制（冷却只约束自动通道：
 // 续期巡检、waiting_ca 补扫、批量全量重签）——人工显式重试是知情操作，冷却中
 // 放行并如实留审计痕迹；在途（queued）与退役（disabled/409）仍受状态限制拒绝。
 func TestRetryCertJob_failedCooldownManualOverride(t *testing.T) {

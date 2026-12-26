@@ -8,7 +8,7 @@
     </template>
     <div class="polling-error-meta">{{ jobsPollingErrorDescription }}</div>
   </el-alert>
-  <!-- 需人工横幅（2026-10-30 裁定）：仅本页存在「需人工」行（failed 且无 CA 冷却
+  <!-- 需人工横幅（2026-10-30 约定）：仅本页存在「需人工」行（failed 且无 CA 冷却
        且失败次数达上限）时出现；× 按「行 id+updated_at」指纹记 localStorage
        （单源 utils/certJobStatus），新增/变化的需人工行重新出现。 -->
   <el-alert v-if="manualBannerRows.length > 0" type="warning" show-icon class="manual-banner" @close="dismissManualBanner">
@@ -50,7 +50,7 @@
     </el-table-column>
     <el-table-column prop="status" :label="t('app.settings.certJobs.colStatus')" width="84">
       <template #default="{ row }">
-        <!-- hover=派生口径（2026-10-30 裁定：旧证书/失败次数/下次重试，实现单源
+        <!-- hover=派生口径（2026-10-30 约定：旧证书/失败次数/下次重试，实现单源
              utils/certJobStatus）；CA 原文（message）只在「日志」对话框呈现，
              不再挂状态标签。在途行回落在途说明（stage 文本）。 -->
         <el-tooltip :show-after="200" :disabled="!statusHover(row as CertJob)" :content="statusHover(row as CertJob)">
@@ -206,7 +206,7 @@ type CertJob = CertJobListItem
 const authStore = useAuthStore()
 const isReadOnly = computed(() => authStore.readOnlyReason !== null)
 let disposed = false
-// （过度修复审查 REMOVE：jobsRequestSeq 已删——入口 loading 门 + disposed
+// （已移除：jobsRequestSeq 已删——入口 loading 门 + disposed
 // 析取使其作为裁决条件永不为真，且全部调用经 jobsPolling drain 串行。）
 
 // 表格容器宽度 → 可见列集合（贪心让位，见 utils/certJobColumns）。
@@ -224,7 +224,7 @@ const coolingHint = (row: CertJob): string => {
   return t('app.settings.certJobs.coolingPrefix', { time: formatCoolingTime(row.ca_available_after) })
 }
 
-// ── 续签语境派生口径（2026-10-30 裁定，单源 utils/certJobStatus）─────────
+// ── 续签语境派生口径（2026-10-30 约定，单源 utils/certJobStatus）─────────
 
 // 续签重试上限（hover「上限 M」/需人工判定/横幅门）：与 cert_renewal_days 同走
 // auth store 的 /config 投影（投影面含 cert_renewal_attempts；曾在此挂载整取
@@ -346,7 +346,7 @@ const logTail = useLogTailPolling({
 const logLoading = logTail.loading
 
 
-// 2026-11-02 用户裁定：手动「重签」不受失败冷却限制（冷却只约束自动通道与
+// 2026-11-02 约定：手动「重签」不受失败冷却限制（冷却只约束自动通道与
 // 批量全量重签）——冷却中可点，确认弹框明示 CA 配额消耗。禁用面只剩只读与
 // 退役（disabled）状态。
 const canRetry = (row: CertJob): boolean => row.status !== 'disabled'

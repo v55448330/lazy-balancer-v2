@@ -6,7 +6,7 @@
 > (`validateRulePayloadBeforeSave`/`validateRuleFeatures`)仍活跃。v2.2.5 时代的
 > 探针/合并校验函数已撤除(见「关键函数说明」)。
 >
-> 口径说明：本文是工程标准文档（不在 README 用户文档索引内），用于工程实现与裁定溯源；面向用户/官网的文案不得引用内部流程口径。
+> 口径说明：本文是工程机制文档（不在 README 用户文档索引内），说明配置校验与写侧约束的实现约定。
 
 # Caddy 配置管理规范
 
@@ -269,7 +269,7 @@ GeoIP 打标不在主路由的 `handle` 链内。任一绑定策略启用地域�
 
 ## 配置验证
 
-`POST /config/validate`(handlers/caddy.go):2026-09-06 裁定 ④' 后主径为 **`caddy validate` CLI**。语义如实：`caddy validate` 会执行**完整 provision**（加载全部模块、初始化证书加载器/provider 等），只在完成后跳过 Start——即不绑端口、不启动服务、不触碰运行中的 Caddy 实例，但并非「零副作用」（例如可能加载证书/触发 provider 初始化）。CLI 不可用回退 load+回弹口径(校验后恢复原配置)；**回退真实 /load 前执行 admin 自锁护栏**（`validateCaddyAdminSection`，与逃生口 `PUT /caddy/config` 同判据）——admin off/disabled/监听改址到面板不可达地址一律 400，防止「校验」静默加载自锁配置后回弹失败致控制面失联。此前经 Caddy admin `/load?validate=true` 的探针已撤除——v2.11.4 的 handleLoad 无视 validate 参数,成功即真实加载。
+`POST /config/validate`(handlers/caddy.go):2026-09-06 起主径为 **`caddy validate` CLI**。语义如实：`caddy validate` 会执行**完整 provision**（加载全部模块、初始化证书加载器/provider 等），只在完成后跳过 Start——即不绑端口、不启动服务、不触碰运行中的 Caddy 实例，但并非「零副作用」（例如可能加载证书/触发 provider 初始化）。CLI 不可用回退 load+回弹口径(校验后恢复原配置)；**回退真实 /load 前执行 admin 自锁护栏**（`validateCaddyAdminSection`，与逃生口 `PUT /caddy/config` 同判据）——admin off/disabled/监听改址到面板不可达地址一律 400，防止「校验」静默加载自锁配置后回弹失败致控制面失联。此前经 Caddy admin `/load?validate=true` 的探针已撤除——v2.11.4 的 handleLoad 无视 validate 参数,成功即真实加载。
 
 写路径(创建/更新/启用规则等)的四道关卡:前端表单校验 → 后端字段校验(`validateRuleFeatures`/`validateRulePayloadBeforeSave`)→ 事务内 CLI 校验(`ValidateTxRenderViaCLI`,输入=事务视图最终渲染)→ 事务内 `ApplyConfigFromTx` 终门(拒绝即回滚,DB 零变更)。
 
@@ -277,7 +277,7 @@ GeoIP 打标不在主路由的 `handle` 链内。任一绑定策略启用地域�
 
 ### validateRulePayloadBeforeSave / validateRuleFeatures(handlers)
 
-写侧字段校验(仍活跃):Protocol 白名单(http/tcp)、ListenPort 1-65535、Strategy 白名单(HTTP 含 cookie/TCP 不含)、Domain 格式、上游(host/端口/去重/至少一个启用)、body 上限等。历史 `validateCaddyConfigBeforeSave`(Caddy 级预校验探针)与 `ValidateRouteMergedConfig`/`ValidateTCPServerMergedConfig`(候选并入运行配置校验)已随 2026-09-06 裁定撤除,由「事务视图渲染 + CLI validate-only」取代。
+写侧字段校验(仍活跃):Protocol 白名单(http/tcp)、ListenPort 1-65535、Strategy 白名单(HTTP 含 cookie/TCP 不含)、Domain 格式、上游(host/端口/去重/至少一个启用)、body 上限等。历史 `validateCaddyConfigBeforeSave`(Caddy 级预校验探针)与 `ValidateRouteMergedConfig`/`ValidateTCPServerMergedConfig`(候选并入运行配置校验)已于 2026-09-06 撤除,由「事务视图渲染 + CLI validate-only」取代。
 
 > **注意**:历史字段 `TLSEmail` 已废弃。ACME 邮箱全局配置于 `global_config.acme_email`,规则级 CA 选择通过 `ca_provider_id` 指定。
 

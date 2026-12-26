@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-// 配额限流下线（2026-11-12 用户裁定）：阶段 2 仅保留 CC 人机挑战。
+// 配额限流下线（2026-11-12 约定）：阶段 2 仅保留 CC 人机挑战。
 // 存量策略即使库里 rate_limit_* 仍为旧值，生成阶段也不得再发 rate_limit
 // handler / 429 错误路由——旧数据不能复活已下线能力。
 func TestStage2PolicyDoesNotEmitRetiredRateLimitHandler(t *testing.T) {

@@ -64,7 +64,7 @@ const (
 	EvtTaskSucceeded               = "task.succeeded"           // 任意类型任务执行成功
 	EvtTaskFailed                  = "task.failed"              // 任意类型任务执行失败
 	EvtAPIKeyExpiryWarning         = "apikey.expiry_warning"    // API 密钥临期预警
-	// ── 2026-11-21 用户裁定「全部都做」：写操作通知事件查漏补缺（T1+T2 全量）──
+	// ── 2026-11-21 约定「全部都做」：写操作通知事件查漏补缺（T1+T2 全量）──
 	EvtCaddyLifecycle         = "cfg.caddy_lifecycle"           // Caddy 启动/停止/重启
 	EvtOIDCChanged            = "cfg.oidc_changed"              // OIDC 单点登录配置（动作参数）
 	EvtAutoBackupChanged      = "cfg.auto_backup_changed"       // 自动备份设置

@@ -44,7 +44,7 @@ func TestCreateRule_rejectsNegativeUpstreamWeight(t *testing.T) {
 	}
 }
 
-// （裁定）：weight=0 的「归一为 1 放行」旧钉测已废除——
+// （约定）：weight=0 的「归一为 1 放行」旧钉测已废除——
 // 0 现为 400 拒绝形态，由 rules_regression_01_test.go
 // TestCreateRule_rejectsZeroUpstreamWeight（启用行）与
 // TestCreateRule_rejectsZeroWeightForDisabledUpstream（禁用行）钉住。

@@ -102,7 +102,7 @@ func TestRenderDeterminism_geoipViewByteIdentical(t *testing.T) {
 
 // TestGeoipCountries_malformedJSONLogsWarn：畸形 JSON 不再静默——
 // WARN 留痕（按无地域规则渲染不 fail-visible，推演披露：单策略脏 TEXT 列
-// 不得阻断整份配置生成，与裁定同向）。
+// 不得阻断整份配置生成，与约定同向）。
 func TestGeoipCountries_malformedJSONLogsWarn(t *testing.T) {
 	var logBuf bytes.Buffer
 	oldLog := log.Writer()

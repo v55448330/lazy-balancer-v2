@@ -595,7 +595,7 @@ type importValidateResponse struct {
 	DisabledConflicts []disabledRuleConflict `json:"disabled_conflicts"`
 	// v2.3.0:备份是否携带规则库数据文件(仅 lbbak 且含 waf 条目)——前端据此
 	// 控制「规则库数据库」分类可选性(纯 JSON 备份无文件,选了会造成记录与
-	// 文件分叉,用户裁定不可选)。
+	// 文件分叉,约定不可选)。
 	HasWafFiles bool `json:"has_waf_files"`
 }
 
@@ -712,7 +712,7 @@ func (h *Handlers) ValidateConfigImport(c *gin.Context) {
 		disabledConflicts := chain.DisabledConflicts
 		crsTreeReplaced := chain.CRSTreeReplaced
 		acmeDanglingImported := chain.ACMEDanglingImported
-		// 2026-09-18 用户裁定:操作者缺席不再阻断——降级为预览 warning(分类
+		// 2026-09-18 约定:操作者缺席不再阻断——降级为预览 warning(分类
 		// 未选系统数据时操作者不受影响;选了也尊重用户选择)。
 		// 同序后 sections 已知——未选系统数据/备份 users 缺席不再误告
 		// (与导入侧口径一致)。
@@ -1085,7 +1085,7 @@ func (h *Handlers) ImportV1Config(c *gin.Context) {
 		skipSuffix = fmt.Sprintf("、跳过 %d 条", skippedTotal)
 	}
 	// 统计徽章与警告全部结构化下发（restored/notices/rule_warnings）：界面按词条
-	// 键渲染，不再解析 message 正文（2026-11-25 裁定：后端只下发稳定键与结构化
+	// 键渲染，不再解析 message 正文（2026-11-25 约定：后端只下发稳定键与结构化
 	// 参数，文案由前端按界面语言渲染）。message 保留中文母本作日志/兼容口径。
 	successData := importResultNoticeFields(v1RestoredCounts(imported, upstreamCount, tlsCount, skippedTotal), allWarnings, disabledConflicts, false)
 	successData["imported"] = imported
@@ -1096,7 +1096,7 @@ func (h *Handlers) ImportV1Config(c *gin.Context) {
 
 // countConversionSkips 转换阶段软跳过计数（两个跳过键单源清单）：空域名与
 // 域名不可规范化两条告警的母本同写「已跳过导入」——摘要侧按键识别，不按
-// 文案子串判断（多语言裁定：后端文案不是判断条件）。key 为空=组合句告警
+// 文案子串判断（多语言约定：后端文案不是判断条件）。key 为空=组合句告警
 // 节点（importNotice），不计。
 func countConversionSkips(warnings importWarnings) int {
 	skipped := 0

@@ -23,7 +23,7 @@ func (h *Handlers) GenerateClusterLoginTicket(c *gin.Context) {
 	// 全局 step-up 弹窗验码后自动重试），票据本身即含 MFA 事实。
 	// DB 读错误必须 fail-closed（无法证明已启用=拒绝），此前
 	// err != nil 时条件不成立直接放行发票。
-	// v2.3.0 用户裁定:OIDC 用户与本地 MFA 体系完全解耦(IdP 侧已验证二因子),
+	// v2.3.0 约定:OIDC 用户与本地 MFA 体系完全解耦(IdP 侧已验证二因子),
 	// 两道 MFA 门仅对本地用户生效——OIDC 会话直接放行发票。
 	if c.GetString("auth_method") != "oidc" {
 		mfaEnabled, err := services.MFAUserEnabled(int(contextUserID(c)))
@@ -41,8 +41,8 @@ func (h *Handlers) GenerateClusterLoginTicket(c *gin.Context) {
 			return
 		}
 	}
-	// （用户裁决）：登录从节点每次点击都要求 MFA 验证——不再复用登录后
-	// 的 10 分钟写操作宽限窗（用户实测窗口内直接跳转登录成功，与「点击登录时
+	// （约定）：登录从节点每次点击都要求 MFA 验证——不再复用登录后
+	// 的 10 分钟写操作宽限窗（实测窗口内直接跳转登录成功，与「点击登录时
 	// 需要验证」的决策语义不符）。保留 60 秒宽限仅供 428 → 前端弹码 →
 	// verify-step → 自动重试这一次链路闭环（重试发生在验证后的数秒内）。
 	// API Key（机器身份/MCP 工具）无 mfa_ts 概念，豁免该窗口检查——MFA 是

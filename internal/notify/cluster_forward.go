@@ -26,7 +26,7 @@ import (
 	"lazy-balancer-v2/internal/netutil"
 )
 
-// ── 集群事件转发（用户裁定 2026-11-22：主节点集中汇聚模式）──
+// ── 集群事件转发（约定 2026-11-22：主节点集中汇聚模式）──
 // 从节点检测自身角色（is_master=0）后，Publish 不入本地队列，而是把
 // （节点名+事件）即时推送到主节点 /cluster/events/report（集群令牌认证，
 // 与 nodes/report 同通道）；主节点校验后带 Node 字段入本地事件总线，

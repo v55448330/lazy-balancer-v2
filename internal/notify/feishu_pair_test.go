@@ -281,7 +281,7 @@ func TestFeishuPair_bindConfirmCardContent(t *testing.T) {
 }
 
 // TestFeishuPair_invalidCodeHints 格式合法但不匹配的「绑定 <码>」→ 给发送者回执
-// 引导文案（2026-12-08 用户裁定：输入错误不能无提示）。防骚扰：同 app+接收者
+// 引导文案（2026-12-08 约定：输入错误不能无提示）。防骚扰：同 app+接收者
 // 60s 内只回一次；非绑定文本不触发。
 func TestFeishuPair_invalidCodeHints(t *testing.T) {
 	newNotifyConnectorDB(t)

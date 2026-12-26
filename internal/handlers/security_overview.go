@@ -557,7 +557,7 @@ func securityOverviewNormalRuleSumRange(database securityOverviewQueryer, from, 
 }
 
 // securityOverviewNormalTCPDiff 正常 TCP 连接差分：lb_l4_conn_history 全局
-// 行（rule_id=”）allowed 的日窗口求和。2026-11-08 用户裁定：信任检测连接
+// 行（rule_id=”）allowed 的日窗口求和。2026-11-08 约定：信任检测连接
 // （logged 键形态，trust_detect 专属）是成功代理流量，计入正常列——不再
 // 从 allowed 扣减；logged 列保留为归因明细（检测放行拆分可见性），写侧
 // 语义不变。写侧差分落库时已含重置钳制，读侧直接求和；per-rule 行只做
@@ -1676,7 +1676,7 @@ func cloneSecurityOverviewAggregates(in securityOverviewAggregates) securityOver
 
 // securityOverviewTodayHumanCounts 今日人机挑战计数：挑战是独立结果
 // （action=challenged），不计入拦截/检测。只统计发放与失败——挑战成功
-// （human_pass）自 2026-11-13 用户裁定起不落安全事件，通过数/通过率由
+// （human_pass）自 2026-11-13 约定起不落安全事件，通过数/通过率由
 // /security/human/stats（进程累计）承载。
 // fromRollup=true 读人机分钟 rollup（security_event_human_rollup，与今日拦截/
 // 检测同源同分钟固化；原始表行帽触顶后早期人机事件被裁剪，直算会静默少计）；

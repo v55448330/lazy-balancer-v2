@@ -22,7 +22,7 @@
 // 名单形态：预置 security_ip_lists 行（system=1，name=自动封禁名单，DB entries）。
 // 条目扩展 created_at/expires_at（RFC 墙钟串、UTC 存储）——投影层
 // （loadIPListEntriesVia）过滤已到期条目，到期即「自动解封」；手动条目
-// （remark≠自动封禁）永不被任务挤出。删除条目即解封（2026-10-15 用户裁定：
+// （remark≠自动封禁）永不被任务挤出。删除条目即解封（2026-10-15 约定：
 // 删除后重新达标会被再次封禁，无解封冷却）。
 package services
 
@@ -81,12 +81,12 @@ const (
 
 	// autobanReloadThrottle 重载节流窗口：全量重载回退路径至少间隔 60s 才真实
 	// 重载，窗口内的回退请求暂存合并到下一轮（投影热路径免节流——节流对象恒为
-	// 全量重载，见 autobanConvergeLocked Ruling）。
+	// 全量重载，见 autobanConvergeLocked 约定）。
 	autobanReloadThrottle = time.Minute
 	// autobanSuggestionCap 观察建议保留上限（按计数降序截断）。
 	//
 	// 保留用途：这是「暂存量」而非展示口径——展示层由 AutobanSuggestions
-	// 再截 Top 50（autobanSuggestionDisplayCap，2026-10-15 用户裁定），本层
+	// 再截 Top 50（autobanSuggestionDisplayCap，2026-10-15 约定），本层
 	// 在两者之间给解封剔除（AutobanForgetIPs 逐条扫描）与暂存内存一个有界
 	// 上限；正式 merge 不经过本层（评估全量消费）。已知观测边界：dry-run
 	// TaskLog 的「达阈值 N」计数取截断后长度，>200 洪峰时该值为 200 且无
@@ -105,11 +105,11 @@ var autobanMaxTrackedIPs = 100000
 
 // AutobanListEntryCap 名单条目上限（与 handlers ipListMaxEntries 同值——
 // handlers 侧有钉测锁定相等；merge 超限时挤最早到期的自动条目，仍不足按
-// 容量截断新封并落「容量收敛」留痕）。2026-10-14 用户裁定设大值（500→2000）。
+// 容量截断新封并落「容量收敛」留痕）。2026-10-14 约定设大值（500→2000）。
 var AutobanListEntryCap = 2000
 
 // autobanAuditPerRoundCap 单轮逐 IP「自动封禁」审计行上限。逐 IP 留痕是
-// 可追溯性裁定（2026-09-14/15 审计可见性强化链）的默认形态，正常规模不
+// 可追溯性约定（2026-09-14/15 审计可见性强化链）的默认形态，正常规模不
 // 触发；（首次启用/容量刚释放时）单轮 2000 个 IP 同时达标会一次写 2000 行
 // 审计——审计库按 3 个月保留，洪峰下写放大与体积不可控。超限时保留前 N 条
 // 逐 IP 行并补一条汇总行（点名总数与省略数）；完整名单始终以预置 IP 列表
@@ -254,7 +254,7 @@ func autobanEvidenceReached(confirmed, suspicion, threshold, multiplier int, flo
 	return confirmed >= floor && confirmed+suspicion >= t2
 }
 
-// 自动封禁统计口径四维度（2026-11-13 用户裁定：单选改多选）。scope 存逗号
+// 自动封禁统计口径四维度（2026-11-13 约定：单选改多选）。scope 存逗号
 // 分隔集合；挑战发放/失败拆为独立维度（证据强度不同），count_human_failed
 // 开关退役（语义并入 challenge_failed）。
 const (
@@ -301,7 +301,7 @@ func ValidAutobanScope(s string) bool {
 }
 
 // MigrateLegacyAutobanScope 把旧单值口径（blocked/logged/all）+ count_human_failed
-// 开关映射为新四维集合（2026-11-13 用户裁定）。已是新集合形态原样返回；
+// 开关映射为新四维集合（2026-11-13 约定）。已是新集合形态原样返回；
 // 非法值（非旧单值也非新集合）原样返回，交由写侧/导入校验响亮拒绝——
 // 迁移不得把损坏值伪装成合法默认。映射：blocked→blocked；logged→logged；
 // all→blocked,logged（开关开再追加 challenge_failed）。供 db 启动迁移与备份导入共用单源。
@@ -348,7 +348,7 @@ func AutobanDurationLabel(s string) string {
 
 // AutobanConfig 十项配置（GET/PUT /security/autoban 载荷与任务/计数器共用形态）。
 // Scope 为逗号分隔口径集合（blocked/logged/challenge_issued/challenge_failed，
-// 2026-11-13 用户裁定多选）；count_human_failed 开关退役，语义并入 challenge_failed。
+// 2026-11-13 约定多选）；count_human_failed 开关退役，语义并入 challenge_failed。
 // Escalation 为累犯渐进升级档位（off/standard/aggressive，默认 off）。
 type AutobanConfig struct {
 	Enabled       bool   `json:"enabled"`
@@ -389,7 +389,7 @@ var autobanRecheckEnabled = AutobanEnabled
 var autobanReloader func() error
 
 // autobanProjectionRefresher 投影热路径回调（main.go 注入
-// CaddyService.RefreshIPListProjectionsInLock，2026-10-15 用户裁定）：资格门
+// CaddyService.RefreshIPListProjectionsInLock，2026-10-15 约定）：资格门
 // 命中后的零 /load 收敛——按已提交 DB 视图全量渲染（投影文件为渲染副作用，
 // 原子落盘新内容）后与运行配置结构级比对。返回 (ProjectionConverged,nil)=已
 // 证实收敛（匹配器 ≤1s stat 热感知）；ProjectionNeedForce（本轮渲染物化了
@@ -512,7 +512,7 @@ func GetAutobanConfig() (AutobanConfig, error) {
 
 // ValidateAutobanConfig 写侧校验：阈值 1-10000、窗口 1-60 分钟、时长/口径/升级枚举。
 //
-// 历史设计评审（显式声明）：十列配置的三条归一通道语义
+// 设计说明（显式声明）：十列配置的三条归一通道语义
 // **有意分歧**，各自贴合通道处境，不做统一——
 //   - 保存侧（本函数，PUT /security/autoban）：**拒绝**——面板表单是用户
 //     直接意图，非法值响亮 400 让用户改输入；
@@ -1060,7 +1060,7 @@ func autobanBufferSlaveEvidence(cfg AutobanConfig, scopeSet map[string]bool, ip,
 }
 
 // autobanMergeSlaveEvidence 把从节点上报的自动封禁证据并入主节点计数桶
-// （2026-12-20 用户裁定：从节点不判定，主节点合并主从两侧证据后判定）。
+// （2026-12-20 约定：从节点不判定，主节点合并主从两侧证据后判定）。
 //
 // 加法但按批幂等：同一身份的 Confirmed/Suspicion 直接相加，Count 跟随；身份经
 // autobanNormalizeIP 归一后入桶（从节点上送未归一的 IPv6 也按 /64 合并）。
@@ -1717,7 +1717,7 @@ type HumanObserveItem struct {
 }
 
 // ObserveHumanEvents 供人机事件 IPC 提交后按批喂入挑战证据（2026-11-13
-// 用户裁定：发放/失败按各自维度成员资格计数，通过永不计）。自动封禁启用时
+// 约定：发放/失败按各自维度成员资格计数，通过永不计）。自动封禁启用时
 // 计入；主节点计进本地计数桶，从节点写入待上送的证据缓冲（随节点上报上送，
 // 由主节点合并判定——从节点不判定、不落笔）；配置每批只读一次（与 autobanObserveBatch 同构——
 // 逐事件 SELECT 是热路径 O(事件) 库查询）。挑战事件不受 WAF 阶段 3 族门
@@ -1863,7 +1863,7 @@ func autobanObserveBatch(items []autobanFeedItem) {
 }
 
 // autobanStage3Eligible 报告事件是否属阶段 3（WAF 引擎）事件族——自动封禁
-// 只消费 WAF 命中（2026-10-30 用户裁定）：CRS 段 [900000,1000000) ∪ 自定义
+// 只消费 WAF 命中（2026-10-30 约定）：CRS 段 [900000,1000000) ∪ 自定义
 // 规则族（id+10000 发射段、本地合成段 ≥1000000、OR 分支高段）。为什么只收
 // 阶段 3：阶段 1 预检（固定 id {2,3,4,5,7,8,12,14} 与 GeoIP 8xxxxx 三族）的
 // 拦截是策略主动拒绝——IP 名单/地域/信任名单命中即断，不是攻击证据；计入会
@@ -1876,7 +1876,7 @@ func autobanStage3Eligible(ruleTriggered string) bool {
 }
 
 // autobanSourceEligible 只排除真实验证爬虫豁免事件（810xxx 豁免段）。该段已被
-// autobanStage3Eligible 的阶段门整体排除，本门按 2026-10-30 用户裁定显式保留
+// autobanStage3Eligible 的阶段门整体排除，本门按 2026-10-30 约定显式保留
 // 为独立条款（「爬虫豁免规则仍不计」），不依赖阶段段界的巧合。
 func autobanSourceEligible(ruleTriggered string) bool {
 	return !securityEventsIsCrawlerExemptRule(ruleTriggered)
@@ -2206,7 +2206,7 @@ func autobanCandidates(cfg AutobanConfig, window time.Duration) []AutobanSuggest
 const autobanSuggestionDisplayCap = 50
 
 // AutobanSuggestions 上一轮观察建议（/status 建议列表数据源；未运行过=空）。
-// 展示截断：按 Count 降序 Top 50（2026-10-15 用户裁定——dry-run 洪峰下
+// 展示截断：按 Count 降序 Top 50（2026-10-15 约定——dry-run 洪峰下
 // 前端逐行渲染有界）。
 func AutobanSuggestions() []AutobanSuggestion {
 	autobanMu.Lock()
@@ -2232,7 +2232,7 @@ func autobanSetSuggestions(s []AutobanSuggestion) {
 	autobanSuggestions = s
 }
 
-// AutobanForgetIPs 解封侧计数清零（用户裁定「删除即解封」
+// AutobanForgetIPs 解封侧计数清零（约定「删除即解封」
 // 语义闭环）：从预置名单移除条目（remove-ip 端点、预置名单差集全量保存两条
 // 解封路径）时调用——不清桶则窗口内旧计数（Count≥threshold 未过期）让下一
 // 轮 merge 在零新流量下立即重封，解封在 ≤1 tick 内被撤销。清桶只重置旧计数：
@@ -2519,7 +2519,7 @@ func autobanMergeEntries(cfg AutobanConfig, candidates []AutobanSuggestion) (aut
 			}
 			banDuration, offense = d, n
 		}
-		// 备注=具体触发原因（用户裁定）：累犯升档（offense>1 且升级开启）
+		// 备注=具体触发原因（约定）：累犯升档（offense>1 且升级开启）
 		// 冠「累犯·」前缀；首封/关闭档直接原因；无原因降级占位符（存量形态）。
 		remark := c.Reason
 		if remark == "" {
@@ -2805,14 +2805,14 @@ func autobanListHotPathEligible(listID int64) bool {
 }
 
 // autobanConvergeLocked 名单内容变化（merge 新封/清到期/容量挤出）后的生效
-// 路径（热路径优先，2026-10-15 用户裁定）：
+// 路径（热路径优先，2026-10-15 约定）：
 //   - 资格门命中 ∧ 投影刷新器已注册 → 投影热路径（零 /load，@ipListFast
 //     匹配器 ≤1s stat 热感知）→ HotApplied；
 //   - 资格未命中/不可判定/刷新器未注册/未证实收敛（发射面变化/运行配置不可
 //     读/渲染被拒）→ 回退既有全量重载（autobanRequestReloadLocked 单源：
 //     60s 节流+暂存+失败再武装语义原样）。
 //
-// 节流 Ruling：节流（60s 窗口+暂存合并+禁用豁免强制）的存在理由是压制全量
+// 节流 约定：节流（60s 窗口+暂存合并+禁用豁免强制）的存在理由是压制全量
 // /load 的成本与扰断，节流对象恒为「全量重载回退路径」。投影热路径是毫秒级
 // 幂等操作（渲染+字节比对+投影文件原子落盘），无 Caddy 重载扰断，且收敛只
 // 发生在 60s 任务周期/禁用收尾两个节拍上——天然限频无风暴可节流 → 热路径
@@ -2838,7 +2838,7 @@ func autobanConvergeLocked(reason string, listID int64) autobanReloadState {
 		// 渲染收敛（fail-safe 与威胁库收敛门同向）。NeedForce（本轮渲染物化
 		// 了证书文件）同样回退：回退回调为强制形态
 		// （GenerateAndApplyConfigForceInLock），击穿 errSameConfig 让新证书
-		// 进 Caddy 内存；Ruling：NeedForce 走既有 60s 节流暂存可接受——证书
+		// 进 Caddy 内存；约定：NeedForce 走既有 60s 节流暂存可接受——证书
 		// 续期与封禁写撞车是小概率事件，收敛延迟上界=下一轮周期（60s）。
 		Logf("info", "自动封禁投影热路径未证实收敛（发射面变化/证书物化或刷新失败），回退重载 Caddy 配置")
 	}
@@ -2964,7 +2964,7 @@ func AutobanDisableFlush() {
 // 正式模式并入下方 merge 的 CaddyOpLock 临界区）→ 观察建议或
 // 名单 merge → 审计/重载/每轮摘要行。
 //
-// 业务门（2026-10-14 用户裁定）：本任务只能由「启用后按配置调度执行」——
+// 业务门（2026-10-14 约定）：本任务只能由「启用后按配置调度执行」——
 // Descriptor 不设 EnabledFn（调度面无业务门；TaskMeta.Enabled 已删除，任务
 // 监控只认 loop_on，启停语义全在调度开关+事件页业务开关），未启用期间的手动
 // 开调度/手动触发到 Run 体首行拦下：落痕+落 failed 行+StopLoop 重禁调度，防
@@ -3403,7 +3403,7 @@ func AutobanActiveEntries(entries []models.IPListEntry) []models.IPListEntry {
 	return active
 }
 
-// AutobanBannedToday 今日自动封禁数（事件性统计，2026-10-15 用户裁定）：
+// AutobanBannedToday 今日自动封禁数（事件性统计，2026-10-15 约定）：
 // 审计留痕中今天的「自动封禁」系统动作次数——与名单现状解耦，删除条目/
 // 到期解封不回退今日计数，同 IP 重新封禁累计次数。数据源=audit_log
 // （created_at UTC 墙钟串，action/created_at 双索引；默认保留 3 个月，

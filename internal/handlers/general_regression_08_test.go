@@ -428,7 +428,7 @@ func TestWriteConfigValidationFailure_auditOnlyOnExplicitServerErrors(t *testing
 	}
 }
 
-// 存量聚合门镜像（用户裁定）：443 端口 + 明文 HTTP 的启用存量规则在启动/
+// 存量聚合门镜像（约定）：443 端口 + 明文 HTTP 的启用存量规则在启动/
 // UpdateConfig 聚合校验必须点名（与 80 端口 + HTTPS 同族镜像）。
 func TestValidateEnabledStoredRuleConfigs_rejectsPlainHTTPOn443(t *testing.T) {
 	initializeRuleFeatureTestDB(t)

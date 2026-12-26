@@ -3,12 +3,12 @@ package services
 //   Run 体业务门 StopLoop 前复查 AutobanEnabled——「首读 false 后、
 //     停环前」与 PUT enabled=1 + StartLoop 交错时不得误杀新调度（终态
 //     loopOn=true）。
-//   （Ruling=自停）：消费侧护栏校验失败即停调度——持续性无效配置每轮
+//   （约定=自停）：消费侧护栏校验失败即停调度——持续性无效配置每轮
 //     空转（1440 failed 行/天）无边际价值，与业务门同构（留痕+StopLoop）；
 //     恢复路径=PUT 保存有效配置（校验过即 StartLoop）/重启回填收敛。
 //   名单条数与渲染生效面同口径——已到期未清理条目
 //     （expires_at 可解析且 <= now）不计入；畸形 expires_at 保留不误删。
-//     （banned_today 已改为审计事件计数——2026-10-15 用户裁定，见
+//     （banned_today 已改为审计事件计数——2026-10-15 约定，见
 //     autoban_test.go TestAutobanBannedToday。）
 //   AutobanIsMaster 导出（/status is_master 数据源，与调度门同源）。
 

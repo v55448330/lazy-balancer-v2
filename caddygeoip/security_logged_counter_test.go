@@ -323,7 +323,7 @@ func trustDetectWAFForTest(t *testing.T, logPath string) coraza.WAF {
 }
 
 // Given: 信任保留检测事务（仅 id:12 审计行，放行）——信任 IP 流量是正常代理
-// 流量（2026-11-08 用户裁定），不是「安全层干预」
+// 流量（2026-11-08 约定），不是「安全层干预」
 // When: 请求穿过 blocked_counter 组合链（真实写插件打标路径）
 // Then: logged 计数 +0（id:12 审计行打标排除）、blocked +0；普通检测引擎的
 // 审计行仍照常计 logged（回归形状由 detectionHitCountedAsLogged 钉住）

@@ -36,7 +36,7 @@ type CCConfig struct {
 	QueueWaitSec  int    `json:"queue_wait_sec"`
 }
 
-// loadCCConfig CC 检测配置=策略合并（2026-11-12 用户裁定：阈值在策略配置，
+// loadCCConfig CC 检测配置=策略合并（2026-11-12 约定：阈值在策略配置，
 // 自动封禁引用策略——全局不再持有阈值，消除双份配置）。取首个启用 CC 检测的
 // 策略的阈值（多条启用策略时按绑定序首条；与 humanPolicyMerged 同优先级）。
 //
@@ -166,7 +166,7 @@ func humanPolicyMerged(policies []*models.SecurityPolicy) (mode, typ string, ttl
 	}
 	// 豁免面只保留路径前缀：IP 级放行唯一入口=阶段 0 信任名单（命中跳过整条
 	// 安全链），单列一种"只跳挑战"的 IP 豁免面会与信任名单形成两套口径
-	// （2026-11-12 用户裁定退役 human_exempt_ips）。
+	// （2026-11-12 约定退役 human_exempt_ips）。
 	pathSet := map[string]struct{}{}
 	for _, p := range policies {
 		if p == nil {
@@ -189,7 +189,7 @@ func humanPolicyMerged(policies []*models.SecurityPolicy) (mode, typ string, ttl
 	return
 }
 
-// 内置人机验证页 id（2026-11-13 用户裁定：滑块/JS 各一页，命名统一）：
+// 内置人机验证页 id（2026-11-13 约定：滑块/JS 各一页，命名统一）：
 // 策略未显式配挑战页时，按验证方式选对应内置页——JS 用 JS 页，否则用滑块页。
 const (
 	builtinHumanVerifyPageID   = 9005 // 滑块人机验证页面

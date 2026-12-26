@@ -57,7 +57,7 @@ test('TCP 行指标 title 明示上游地址口径，HTTP 行/禁用/采集失�
   const httpTitle = ruleMetricCellTitle({ disabled: false, unavailable: false, tcp: false, value: '56' })
   assert.ok(httpTitle.startsWith('56'))
   assert.ok(httpTitle.includes(METRIC_RELOAD_RESET_NOTE))
-  // 禁用/采集失败优先于口径明示(修复批次 F 误写:期望值是词条解析后的原文)
+  // 禁用/采集失败优先于口径明示(此前误写:期望值是词条解析后的原文)
   assert.equal(ruleMetricCellTitle({ disabled: true, unavailable: false, tcp: true, value: '1' }), '已禁用')
   assert.equal(ruleMetricCellTitle({ disabled: false, unavailable: true, tcp: true, value: '-' }), '采集失败')
 })

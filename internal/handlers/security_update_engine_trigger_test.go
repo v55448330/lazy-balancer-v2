@@ -1,6 +1,6 @@
 package handlers
 
-// V2（用户裁定）：手动触发统一经任务引擎——/security/crs/update、
+// V2（约定）：手动触发统一经任务引擎——/security/crs/update、
 // /security/ip2region/update、/security/threat-lib/update 三端点曾直调
 // manager.StartUpdate（rc.RunID=0）：task_runs 零记录，
 // 手动更新在任务历史不可见、引擎单飞/主节点门被旁路。修复=端点内体改

@@ -1187,7 +1187,7 @@ type prometheusMetricsIndex struct {
 	// lazybalancer_security_blocked_total{rule}——与 status_4xx 同源同抓取)。
 	blockedByRule map[string]int64
 	// ruleMetricsByRule 是各规则全量流量指标(lb_rule_metrics 插件,
-	// 2026-09-15 用户裁定:caddy_id 直接匹配替代域名/host 匹配)。
+	// 2026-09-15 约定:caddy_id 直接匹配替代域名/host 匹配)。
 	ruleMetricsByRule map[string]*ruleMetricsAggregate
 	// ruleMetricsEpochSeconds 是统计起点无标签 gauge
 	// (lazybalancer_rule_metrics_epoch_seconds,Provision Unix 秒)——
@@ -1243,7 +1243,7 @@ func (index prometheusMetricsIndex) hostMetrics() []models.HostMetrics {
 }
 
 func (index prometheusMetricsIndex) ruleMetrics(target ruleMetricTarget) gin.H {
-	// 2026-09-15 用户裁定:caddy_id 直接匹配(lb_rule_metrics)——优先;
+	// 2026-09-15 约定:caddy_id 直接匹配(lb_rule_metrics)——优先;
 	// 域名匹配兜底(未升级插件的形态/过渡期)。
 	if target.ruleID != "" {
 		// 插件已升级(ruleMetricsByRule 全局非空)
@@ -1706,7 +1706,7 @@ func isAlnumASCII(b byte) bool {
 }
 
 // isValidDomain 规则域名校验。与上游侧 isValidHost 的口径差异是有意设计
-// （裁定维持）：上游主机拒绝全数字点分非法 IP 笔误（999.1.1.1），
+// （约定维持）：上游主机拒绝全数字点分非法 IP 笔误（999.1.1.1），
 // 但规则域名侧放行——合法 IP（1.2.3.4）作为 Caddy site host 是支持形态，
 // 域名语义宽于上游主机；全数字点分笔误（999.1.1.1）落库后仅不匹配流量，
 // 无安全/数据损害。若未来对齐上游口径加 allNumericLabels 门，须先豁免

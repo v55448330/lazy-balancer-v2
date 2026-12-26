@@ -72,7 +72,7 @@ test('四个视图共用单源映射，本地副本已删除', () => {
   // 结构负钉：触发详情动作展示必须经 eventActionFull 单源（上面已钉），不得
   // 本地第四份措辞映射（裸中文「已记录（检测）」负钉 i18n 后空转）。
   assert.doesNotMatch(trigger, /const actionLabel|function actionLabel|actionText = computed|已记录（检测）/, '本地动作措辞映射必须退役')
-  // 2026-11-13 用户裁定：彩色类别标签对 human 显示验证模式（智能触发/始终验证），
+  // 2026-11-13 约定：彩色类别标签对 human 显示验证模式（智能触发/始终验证），
   // 不再与右侧 heroStage「阶段 2 · CC 防护」重复同一文案。断言限定 categoryLabel
   // 块内——heroStage 合法使用阶段文案，不得被全局否定断言误伤。
   const categoryBlock = section(trigger, 'const categoryLabel = computed(() => {', '\n})')

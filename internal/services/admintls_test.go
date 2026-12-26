@@ -136,7 +136,7 @@ func TestWriteAdminTLSCertPair_keyRenameFailureRestoresPreviousCertificate(t *te
 }
 
 // 白名单外 mode（历史库值/带外改库）按自签名回落（坏值不得让启动进入崩溃
-// 循环的既有裁定不变），但必须 warn 点名坏值——静默回落让「配置了 upload
+// 循环的既有约定不变），但必须 warn 点名坏值——静默回落让「配置了 upload
 // 却跑成自签名」零信号。
 func TestResolveCertificate_unknownModeFallsBackToSelfSignedWithWarn(t *testing.T) {
 	// Given：mode 为白名单（selfsigned/upload）之外的垃圾值

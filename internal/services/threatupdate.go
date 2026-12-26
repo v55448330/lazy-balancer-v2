@@ -107,7 +107,7 @@ func ResetThreatUpdateManagerForTest() {
 	threatUpdateManager = &ThreatUpdateManager{}
 }
 
-// 威胁库自动更新总开关（v2.3.2 用户裁定）：global_config.threat_auto_update
+// 威胁库自动更新总开关（v2.3.2 约定）：global_config.threat_auto_update
 // 为任务级总闸（规则库卡片父行开关）；逐源 update_enabled 决定任务更新
 // 哪些源（弹框内开关）。两者解耦——总闸关闭时整任务不启动。
 func SetThreatAutoUpdate(enabled bool) error {
@@ -159,7 +159,7 @@ func (m *ThreatUpdateManager) StatusSnapshot() ThreatTaskStatus {
 var threatReloader func() error
 
 // threatProjectionRefresher 投影热路径回调（main.go 注入
-// CaddyService.RefreshIPListProjections，2026-10-15 用户裁定 threatReloader
+// CaddyService.RefreshIPListProjections，2026-10-15 约定 threatReloader
 // 重载门退役）：被启用策略引用的名单内容变化后重写投影文件收敛（零 /load，
 // @ipListFast 匹配器 ≤1s stat 热感知）。返回 ProjectionConverged=已证实收敛
 // ProjectionNeedForce（本轮渲染物化了证书文件）与
@@ -345,7 +345,7 @@ func (m *ThreatUpdateManager) runWithContext(runCtx context.Context, trigger str
 	if rc != nil && rc.Operator != "" {
 		operator = rc.Operator
 	}
-	// 任务自记审计（2026-09-29 用户裁定）：defer 在函数头注册
+	// 任务自记审计（2026-09-29 约定）：defer 在函数头注册
 	// 曾注册在源循环后，角色早退/源读取失败/零源路径零审计、「skipped」映射
 	// 不可达）。
 	defer func() {
@@ -564,7 +564,7 @@ func (m *ThreatUpdateManager) runWithContext(runCtx context.Context, trigger str
 	if demoted || roleLost {
 		return
 	}
-	// 名单内容变化后的收敛（热路径架构，2026-10-15 用户裁定：threatReloader
+	// 名单内容变化后的收敛（热路径架构，2026-10-15 约定：threatReloader
 	// 重载门退役）：threat-<source>.iplist 同稳定路径原子重写（上面
 	// writeThreatIplistCompiled）+ 引用面投影文件热路径重写即收敛，零 /load
 	// ——@ipListFast 匹配器与受信代理网段（tp.txt/lb_file）按 mtime+size
@@ -601,7 +601,7 @@ func (m *ThreatUpdateManager) runWithContext(runCtx context.Context, trigger str
 }
 
 // IPListsReferencedByEnabledPolicy 名单写路径热路径资格判定（2026-10-15 用户
-// 裁定）的导出包装：与威胁库收敛门同一查询核心（单源），日志前缀区分来源。
+// 约定）的导出包装：与威胁库收敛门同一查询核心（单源），日志前缀区分来源。
 // （原 threatListsReferencedByEnabledPolicy 威胁库包装已随 2026-10-15 引用面
 // 预筛退役删除——威胁收敛改为内容变化即渲染，引用面判据不再需要。）
 func IPListsReferencedByEnabledPolicy(listIDs []int) bool {
@@ -743,7 +743,7 @@ func (m *ThreatUpdateManager) updateOneSource(ctx context.Context, source threat
 			entries, rawHash, healed = e, "", true
 		}
 	}
-	// 任务内重试（2026-09-25 用户裁定）：瞬断在当前任务内重试，耗尽才落定——
+	// 任务内重试（2026-09-25 约定）：瞬断在当前任务内重试，耗尽才落定——
 	// 失败退避不再改写排程槽（failSourceRow 写下一排程槽）。
 	err := error(nil)
 	if !healed {
@@ -768,7 +768,7 @@ func (m *ThreatUpdateManager) updateOneSource(ctx context.Context, source threat
 				AppendThreatUpdateLog("WARN", "failed", fmt.Sprintf("角色读取失败，无法判定源 %s 中止原因（降级/手动取消不可判定），源行保留运行态由后续轮收敛", source.name))
 				return false, true, threatSourceAbortRoleLost
 			case !master:
-				// demote 中止从节点零写（降级零写 裁定=从节点零写优先）：
+				// demote 中止从节点零写（降级零写 约定=从节点零写优先）：
 				// 不写源行终态（从节点 DB 由集群同步收敛），仅以任务日志
 				// 「降级中止」留痕；源行滞留 running 由下次主节点同步覆盖。
 				AppendThreatUpdateLog("WARN", "skipped", fmt.Sprintf("节点已降级，源 %s 更新降级中止（从节点零写，源行由集群同步收敛）", source.name))
@@ -784,7 +784,7 @@ func (m *ThreatUpdateManager) updateOneSource(ctx context.Context, source threat
 		return false, true, threatSourceAbortNone
 	}
 
-	// 两层哈希（2026-09-24 用户裁定）：原始字节哈希一致 → 内容必然未变，
+	// 两层哈希（2026-09-24 约定）：原始字节哈希一致 → 内容必然未变，
 	// 跳过聚合/写库（稳定源零聚合成本）；原始不同才聚合（乱序源如 USTC
 	// 每次请求换序——原始哈希必然不同，聚合规范字节哈希终判防误判变化）。
 	var storedRaw string
@@ -845,7 +845,7 @@ func (m *ThreatUpdateManager) updateOneSource(ctx context.Context, source threat
 		AppendThreatUpdateLog("ERROR", "failed", fmt.Sprintf("源 %s 写入名单失败: %v", source.name, werr))
 		return false, true, threatSourceAbortNone
 	}
-	// 未变化也留痕（2026-09-24 用户裁定）：源级一条「未变化」日志，
+	// 未变化也留痕（2026-09-24 约定）：源级一条「未变化」日志，
 	// 否则日志只见成功不见比对结论，无法区分「未拉取」与「未变化」。
 	if !changed {
 		AppendThreatUpdateLog("INFO", "unchanged", fmt.Sprintf("源 %s 名单内容未变化（哈希一致），跳过写入", source.name))
@@ -972,7 +972,7 @@ func threatEntryShrinkGuard(sourceID int, newCount int) error {
 // writeThreatSystemList 把聚合条目写入源对应的内置只读名单行
 // （security_ip_lists system=1，name 经 db.ThreatListNameBySource 映射）；
 // 行缺失时补建（备份还原/异常清理后的自愈）。
-// 变更判定=内容哈希比对（2026-09-24 用户裁定）：聚合规范字节的 sha256 存
+// 变更判定=内容哈希比对（2026-09-24 约定）：聚合规范字节的 sha256 存
 // security_threat_sources.content_hash——源站乱序返回同一集合（USTC 实测）
 // 经聚合排序后字节稳定，哈希一致即未变化（不写名单、不重载、不 bump 集群
 // 版本）；升级存量空哈希首跑按变化处理一次（自愈写哈希）。
@@ -1073,9 +1073,9 @@ func cancelSourceRow(id int, finished string, cause error) {
 }
 
 // failSourceRow 失败落库：status=failed + message + consecutive_failures+1（遥测计数，
-// 不再驱动排程）+ next_update=下一排程槽（2026-09-25 用户裁定：退避不污染排程，
+// 不再驱动排程）+ next_update=下一排程槽（2026-09-25 约定：退避不污染排程，
 // 重试已在任务内完成，耗尽后下一运行=下一排程槽）。
-// 排程槽生命周期（2026-10-11 用户裁定）：仅 auto 且现存槽空/过期才推进——
+// 排程槽生命周期（2026-10-11 约定）：仅 auto 且现存槽空/过期才推进——
 // 手动触发不动预约槽、未来槽不回拨。
 func failSourceRow(id int, finished string, cause error, trigger string) {
 	if _, err := db.DB.Exec(`UPDATE security_threat_sources SET consecutive_failures=consecutive_failures+1 WHERE id=?`, id); err != nil {
@@ -1093,7 +1093,7 @@ func failSourceRow(id int, finished string, cause error, trigger string) {
 // downloadAndParseThreatSourceCtx 下载并解析单源（ctx 可被任务监控取消）：
 // 30s 超时、HTTP 200、body ≤16MB；空行与 #/; 注释跳过；可解析行比例 <50%
 // 判失败（防错页/HTML 劫持）；条目 >200000 拒绝。
-// 返回原始字节 sha256（两层哈希第一层快速路径，2026-09-24 用户裁定）：
+// 返回原始字节 sha256（两层哈希第一层快速路径，2026-09-24 约定）：
 // 原始一致即内容必然未变，调用方跳过聚合/写库；原始不同才走聚合规范哈希终判。
 // 无 ctx 的零消费包装已删；生产统一走本函数（任务内重试 +
 // 下一排程槽）。

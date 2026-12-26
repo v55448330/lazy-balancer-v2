@@ -1,7 +1,7 @@
 package db
 
 // 默认策略目录预置身份的守卫：models.DefaultCatalogPresetIdentities 必须与
-// 实际播种源双向一致（2026-11-25 多语言裁定——预置内容是产品内容，不是用户数据，
+// 实际播种源双向一致（2026-11-25 多语言约定——预置内容是产品内容，不是用户数据，
 // 界面按 name_key 渲染；漏登记=英文界面直出中文，死条目=清单漂移成空壳）。
 //
 //   - 地址列表：defaultIPListSeeds（apply 创建，system=0 行，按名认行）

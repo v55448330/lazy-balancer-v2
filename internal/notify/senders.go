@@ -31,7 +31,7 @@ type Message struct {
 	ContentFormat string
 	// TemplateApplied 事件级/事件×通道模板已在派发侧完成**全量布局渲染**——
 	// Body 即最终消息，通道样式模板（机器人 content_template/邮件 body_template/
-	// webhook payload_template）不得再套一层（2026-11-22 用户实测双渲染：
+	// webhook payload_template）不得再套一层（2026-11-22 实测双渲染：
 	// 标题/正文各两份+外层 ** 字面量泄漏）。默认链（无事件模板）不置位。
 	TemplateApplied bool
 	// TemplateFormat TemplateApplied 正文的通道形态（规则级通道模板按通道

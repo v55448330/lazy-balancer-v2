@@ -1,4 +1,4 @@
-// KPI 指标卡单源（2026-11-26 用户裁定）：三层字号/字重硬契约 + 禁止各页自写。
+// KPI 指标卡单源（2026-11-26 约定）：三层字号/字重硬契约 + 禁止各页自写。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -20,7 +20,7 @@ test('DS-SC-1 三层字号：数值 20/600 等宽数字、单位 13/600、指标
   const s = code(CARD)
   assert.match(s, /\.sc-value \{[^}]*font-size: var\(--fs-stat\);[^}]*font-weight: 600;[^}]*font-variant-numeric: tabular-nums/s)
   assert.match(s, /\.sc-unit \{[^}]*font-size: var\(--fs-body\);[^}]*font-weight: 600/s)
-  // 2026-11-30 用户裁定「描述文字不应和数字一样大，喧宾夺主」：指标名从 13/500 深色
+  // 2026-11-30 约定「描述文字不应和数字一样大，喧宾夺主」：指标名从 13/500 深色
   // 降为 12/400 灰字——汉字占满字高，13px 深色指标名与 20px 数字视觉上同大。
   assert.match(s, /\.sc-label \{[^}]*font-size: var\(--fs-note\);[^}]*font-weight: 400;[^}]*color: var\(--text-muted\)/s)
   assert.match(s, /\.sc-hint \{[^}]*font-size: var\(--fs-note\)/s)
@@ -37,7 +37,7 @@ test('DS-SC-2 同类 KPI 统一走 StatCard，页面不得自写数值样式', (
   }
 })
 
-// 2026-12-02 用户裁定：任务监控 KPI 卡「数值贴左、指标名居中」错位非常难看——
+// 2026-12-02 约定：任务监控 KPI 卡「数值贴左、指标名居中」错位非常难看——
 // 全站 KPI 卡只剩一种形态（图标块 + 数值 + 指标名，左对齐），centered 形态退役。
 const hasIcon = (card: string): boolean => /:icon="/.test(card)
 test('DS-SC-6 KPI 卡唯一形态：图标块 + 数值 + 指标名；centered 形态退役', () => {

@@ -61,7 +61,7 @@
 >
                     {{ caddyStatus === 'running' ? (caddyPid !== '0' && caddyPid !== '' ? t('common.app.dashboard.runningPid', { pid: caddyPid }) : t('common.app.dashboard.running')) : caddyStatus === 'stopped' ? t('common.app.dashboard.stopped') : t('common.app.dashboard.unknown') }}
                   </StatusTag>
-                  <!-- 连接详情入口已移至连接统计卡片标题右侧（用户裁定：
+                  <!-- 连接详情入口已移至连接统计卡片标题右侧（约定：
                        状态行按钮位置不合理） -->
                   <!-- 审计项：从节点不执行独立的配置一致性检查（配置由主节点快照
                        下发），此前沿用主节点口径显示「配置正常」= 从未执行过的检查。
@@ -285,10 +285,10 @@
             row-key="caddy_id"
             stripe
 >
-            <!-- 宽度二调（用户实测 458/230 失调）：min-width 弹性列按值比例分配剩余空间
+            <!-- 宽度二调（实测 458/230 失调）：min-width 弹性列按值比例分配剩余空间
                  （260:130 把 2/3 剩余给了状态码列）——改固定 width 才能精确控制比例；名称列是
                  唯一内容列，右端空白由表格自然留白。
-                 列宽分配法（DS-TB-21，2026-12-01 用户裁定）：短列按语言补足内容预算——
+                 列宽分配法（DS-TB-21，2026-12-01 约定）：短列按语言补足内容预算——
                  负载策略 zh 88 / en 144（Least connections）、处理中 76/92、健康状态 88/96、
                  状态 70/100（Enabled）——等额从名称列 min-width 让出（zh 300→278、en 161），
                  两语言静态合计恒等 1425（守卫 tests/dashboardTableWidthBudget.spec.ts）。 -->
@@ -706,7 +706,7 @@ const diffCounters = (previous: RuleHistoryRow, current: RuleHistoryRow): RuleHi
     status2xx: current.requests_2xx - previous.requests_2xx,
     status3xx: current.requests_3xx - previous.requests_3xx,
     // 历史图 4xx 与实时表同口径扣除 Block(钳制 ≥0)——
-    // 存储双列(当次裁定),展示面不再双计。
+    // 存储双列(当次约定),展示面不再双计。
     status4xx: Math.max(0, (current.requests_4xx - previous.requests_4xx) - (current.requests_blocked - previous.requests_blocked)),
     status5xx: current.requests_5xx - previous.requests_5xx,
     blocked: current.requests_blocked - previous.requests_blocked,

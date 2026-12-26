@@ -52,7 +52,7 @@
                 <span class="ch-transport-value">{{ transportSummary(ch) }}</span>
               </div>
             </div>
-            <!-- 说明位：恒占一行高（有无提示都等高——2026-12-03 用户裁定），文案单行、
+            <!-- 说明位：恒占一行高（有无提示都等高——2026-12-03 约定），文案单行、
                  文本左、操作右；绑定未完成优先于会话失效。 -->
             <div class="info-note-bar rebind-note" :class="{ 'is-empty': !cardNote(ch) }">
               <template v-if="cardNote(ch)">
@@ -126,12 +126,12 @@
           <el-form-item :label="t('app.notification.channels.fsAppSecret')" :title="t('app.notification.channels.fsAppSecretHint')">
             <el-input v-model="drawerForm.fsAppSecret" type="password" show-password :placeholder="fsSecretPlaceholder" autocomplete="new-password" />
           </el-form-item>
-          <!-- 配对引导（分区级说明块，含开发者后台跳转链接；2026-12-08 五轮实测
-               裁定：离开字段行修复标签错位，文案精简为一句+链接） -->
+          <!-- 配对引导（分区级说明块，含开发者后台跳转链接；2026-12-08 多轮实测
+               约定：离开字段行修复标签错位，文案精简为一句+链接） -->
           <FormNote block v-if="drawerForm.type === 'feishu'">
             <p>{{ t('app.notification.channels.feishuGuidePre') }}<a href="https://open.feishu.cn/app" target="_blank" rel="noopener">open.feishu.cn</a>{{ t('app.notification.channels.feishuGuideTail') }}</p>
           </FormNote>
-          <!-- 接收者类型暂不开放（2026-12-08 用户裁定：暂不支持群聊，仅 open_id
+          <!-- 接收者类型暂不开放（2026-12-08 约定：暂不支持群聊，仅 open_id
                私聊）——隐藏控件，表单态恒 open_id -->
           <el-divider />
           <div class="bind-area bind-center">
@@ -171,7 +171,7 @@
               <el-button v-if="bindPhase === 'idle' && editTarget" size="small" type="primary" plain :loading="rebindStarting" :disabled="writeBlocked" @click="startRebind">{{ t('app.notification.channels.rebindAction') }}</el-button>
               <FormNote v-if="bindPhase === 'idle' && editTarget" :text="t('app.notification.channels.rebindIdleHint')" class="bind-tip" />
               <!-- 重绑暂停提示：连接成功前只说暂停+扫码，不提前要求发送「绑定测试」
-                   （指令延迟到 awaiting_message 阶段——用户裁定 2026-11-21）。 -->
+                   （指令延迟到 awaiting_message 阶段——约定 2026-11-21）。 -->
               <el-alert v-if="rebindActive && bindPhase !== 'awaiting_message' && bindPhase !== 'confirmed'" type="warning" :closable="false" show-icon class="bind-success-alert">
                 <template #title><span v-for="(p, i) in bindParts(t('app.notification.channels.rebindPausedHint'))" :key="i"><b v-if="p.bold">{{ p.text }}</b><template v-else>{{ p.text }}</template></span></template>
               </el-alert>
@@ -464,7 +464,7 @@ const channelHealthTip = (ch: NotificationChannel): string => {
   return t('app.notification.channels.healthTooltip', { state: channelHealth(ch).label, time: verified })
 }
 
-// 卡片说明位（恒占一行高，有无提示都等高——2026-12-03 用户裁定）：重绑未完成
+// 卡片说明位（恒占一行高，有无提示都等高——2026-12-03 约定）：重绑未完成
 // 提示；皆无=空态。
 type ChannelCardNote = { text: string; action: string }
 const cardNote = (ch: NotificationChannel): ChannelCardNote | null => {

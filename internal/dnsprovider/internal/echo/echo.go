@@ -1,5 +1,4 @@
-// Package echo 提供凭据分段展开的跨 provider 共享实现（audit 133/134 冗余
-// 收敛：dnspod/tencent/aliyun/cloudflare 四包曾各持一份逐字相同副本）。
+// Package echo 提供凭据分段展开的跨 provider 共享实现（收敛：dnspod/tencent/aliyun/cloudflare 四包曾各持一份逐字相同副本）。
 //
 // 脱敏主体（sanitize*/错误文案形态正则）仍保留在各 provider——凭据形态不同
 // 是有意的；本包只收敛「凭据 → 已知明文形态集」这一段纯函数。

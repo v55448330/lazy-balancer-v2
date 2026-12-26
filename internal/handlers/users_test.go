@@ -262,7 +262,7 @@ func TestToggleUserStatus_rejectsDisablingSelf(t *testing.T) {
 
 // 初始管理员(setup 创建的首个用户 id=1)禁止禁用与删除——即使操作者是
 // 另一管理员(如被提权的 OIDC 用户)也不可。否则全部凭证丢失时失去
-// break-glass 入口(用户 2026-09-18 裁定)。
+// break-glass 入口(用户 2026-09-18 约定)。
 func TestSetupAdmin_cannotBeDisabledOrDeleted(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	seedUserAuditTest(t, 1, "admin", "admin", true) // setup 初始管理员
@@ -287,7 +287,7 @@ func TestSetupAdmin_cannotBeDisabledOrDeleted(t *testing.T) {
 }
 
 // OIDC 用户数据显示名/密码来自 IdP(随登录/同步刷新)——自助与管理员路径
-// 均不得修改(2026-09-18 用户裁定:要改去 OIDC 服务改)。
+// 均不得修改(2026-09-18 约定:要改去 OIDC 服务改)。
 func TestOIDCUser_cannotModifyDisplayNameOrPassword(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	// Given: OIDC 用户 id=7,管理员 id=1
@@ -425,7 +425,7 @@ func TestResetUserPassword_clearsLoginLockout(t *testing.T) {
 	}
 }
 
-// （2026-09-19 用户裁定「统一遵循请求体大小配置项限制」)
+// （2026-09-19 约定「统一遵循请求体大小配置项限制」)
 // 端点级实证:CreateUser 在 bind 前经 guardConfiguredJSONBody——配置 1MB 上限时
 // ≈2MB body 预检 413(未接 guard 则落入 username max=50 校验 400),小 body 正常 201。
 func TestCreateUser_configuredBodyLimit413(t *testing.T) {

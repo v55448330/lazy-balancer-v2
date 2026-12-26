@@ -1,4 +1,4 @@
-// 处理流程弹框 TCP（L4）明细口径（2026-10-31 用户裁定）：
+// 处理流程弹框 TCP（L4）明细口径（2026-10-31 约定）：
 //   ①删除「TCP 规则支持阶段 0/1 安全能力…」信息块——能力边界已由阶段行灰态
 //     （阶段 2/3「TCP 规则不适用」）与脚注承载，头部说明属重复信息；
 //   ②阶段 1 策略明细的「拦截页」行在 TCP 规则下显示「不支持」——现文案
@@ -86,7 +86,7 @@ test('锁摘要与流程弹框共用模型：TCP 行为钉在单源（buildStage
   assert.match(rules, /securityBindings\.value\[rule\.caddy_id\] \|\| \[\],\n\s*securityPolicies\.value,\n\s*ipLists\.value,\n\s*blockPagesLocalized\.value,\n\s*rule,/, '锁摘要模型以规则行为 stagePages（协议随行携带；页面名多语言化入模）')
 })
 
-// ── 阶段 0 信任检测的 TCP 口径（与 HTTP 行为一致性裁定）──
+// ── 阶段 0 信任检测的 TCP 口径（与 HTTP 行为一致性约定）──
 
 test('阶段 0 脚注 TCP 分支：保留检测=记录为检测后直达上游（不再宣称仅直通）', () => {
   const footnote = dialog.match(/<FormNote block><p>\{\{ isTcp \? t\('([^']+)'\) : t\('app\.security\.policies\.responseHeaders\.flowTrustRequestNote'\) \}\}<\/p><\/FormNote>/)
@@ -112,7 +112,7 @@ test('TCP 阶段 1 脚注：保留检测信任命中记录为检测后直达上�
 
 test('策略向导阶段 0 提示：三句直白文案（无类型前缀/无术语/无混合降级句）', () => {
   const policies = code('src/views/security/SecurityPolicies.vue')
-  // i18n 后双钉:调用点钉键,zh 母本钉原文。2026-11-30 用户裁定：向导里的信任说明改为直白文案——
+  // i18n 后双钉:调用点钉键,zh 母本钉原文。2026-11-30 约定：向导里的信任说明改为直白文案——
   // 去掉“阶段 0 · 信任名单 类型策略：”前缀（步骤标题已有）、“直通=零安全事件”术语与
   // 混合策略降级句（本步骤只服务阶段 0 策略，读不懂且无用）。
   const zhLexicon = code('src/locales/zh/security.ts')

@@ -200,7 +200,7 @@ func TestNotificationChannel_nonAdminCannotSupplyBotCredentials(t *testing.T) {
 	}
 
 	// 非管理员只给接收者且本人已扫码绑定 → 保存成功；钉的是本人绑定的机器人，不是全局
-	// （2026-12-07 裁定：QQ 通道一律带属主自己绑定的机器人）
+	// （2026-12-07 约定：QQ 通道一律带属主自己绑定的机器人）
 	setOwnQQBind(t, hardeningUserID, qqBoundCred{AppID: "own-app", Secret: "own-sec", OpenID: "o1"})
 	status, out := doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("qq", "my-qq", map[string]string{"openid": "o1"}))
 	if status != http.StatusOK {
@@ -211,7 +211,7 @@ func TestNotificationChannel_nonAdminCannotSupplyBotCredentials(t *testing.T) {
 		t.Fatalf("非管理员 QQ 通道目标=%v, want 接收者 + 本人绑定的机器人凭据", qqTarget)
 	}
 
-	// 管理员没有本人绑定、也没提交凭据 → 不再钉全局，提示先绑定（裁定同上）
+	// 管理员没有本人绑定、也没提交凭据 → 不再钉全局，提示先绑定（约定同上）
 	status, out = doNotifyRequest(t, admin, http.MethodPost, "/notification/channels", channelBody("qq", "admin-qq", map[string]string{"openid": "o2"}))
 	if status != http.StatusBadRequest || out["message_key"] != "notify.qqBindRequired" {
 		t.Fatalf("管理员未绑定 status=%d key=%v, want 400 notify.qqBindRequired", status, out["message_key"])
@@ -279,7 +279,7 @@ func TestUpdateNotificationChannel_keepsStoredBotCredentialsForNonAdminOwner(t *
 	user := newChannelHardeningRouter(h, hardeningUserID, "user")
 	admin := newChannelHardeningRouter(h, hardeningAdminID, "admin")
 
-	// When/Then 属主改接收者：新 openid 必须来自本人绑定（2026-12-07 裁定）——没有绑定
+	// When/Then 属主改接收者：新 openid 必须来自本人绑定（2026-12-07 约定）——没有绑定
 	// 就拒并提示先扫码；旧机器人的凭据不会配到新 openid 上
 	path := fmt.Sprintf("/notification/channels/%d", id)
 	status, out := doNotifyRequest(t, user, http.MethodPut, path, `{"target":"{\"openid\":\"o-new\"}"}`)
@@ -447,7 +447,7 @@ func newQQBindRoleRouter(h *Handlers, uid int64, role string) *gin.Engine {
 	return r
 }
 
-// 全局 QQ 凭据退役（2026-12-08 裁定）：任何角色的扫码绑定都不落全局键
+// 全局 QQ 凭据退役（2026-12-08 约定）：任何角色的扫码绑定都不落全局键
 // （notify.qq_appid / notify.qq_secret），凭据只记入本人待钉记录。
 func TestQQBind_doesNotWriteGlobalKeys(t *testing.T) {
 	h := newBackupTestHandlers(t)
@@ -513,7 +513,7 @@ func TestCreateNotificationChannel_nonAdminQQPinsOnlyOwnBot(t *testing.T) {
 	}
 
 	// openid 与本人绑定对不上、本人名下也没有同一 openid 的通道 → 提示先扫码，绝不回退全局
-	// （2026-12-07 裁定：QQ 通道一律带属主自己绑定的机器人）
+	// （2026-12-07 约定：QQ 通道一律带属主自己绑定的机器人）
 	status, out = doNotifyRequest(t, user, http.MethodPost, "/notification/channels", channelBody("qq", "other-qq", map[string]string{"openid": "o-other"}))
 	if status != http.StatusBadRequest || out["message_key"] != "notify.qqBindRequired" {
 		t.Fatalf("openid 对不上 status=%d key=%v, want 400 notify.qqBindRequired", status, out["message_key"])

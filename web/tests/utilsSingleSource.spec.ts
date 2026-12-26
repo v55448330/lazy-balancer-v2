@@ -186,7 +186,7 @@ test('字节格式化不得再有第二份实现（api.ts / ingestionHealth 只�
 
 // 导出面 = 消费面：只有定义处使用的常量/类型不得挂 export（零消费导出会诱导
 // 外部直接构造内部形状，且删改时误以为有契约）。此处把已收敛的清单钉成回归
-// 守卫——新增零消费导出由评审按同一口径处理，不由本清单自动扩展。
+// 守卫——新增零消费导出由代码审查按同一口径处理，不由本清单自动扩展。
 test('零外部消费的符号不得再导出（导出面 = 消费面）', () => {
   const cases: Array<[string, string]> = [
     ['src/composables/useCrsRuleIndex.ts', 'CrsRuleIndexEntry'],

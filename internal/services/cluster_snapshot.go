@@ -146,7 +146,7 @@ func (s *ClusterService) Snapshot(ctx context.Context, sinceVersion int, clientF
 	if tokenKey != "" {
 		// 签名绑定 canonical(含版本),
 		// 但接收端对验签通过而版本低于已应用版本的快照(主节点旧备份恢复
-		// 跟随回退,已裁定设计)仅告警后照常应用——防重放在接收侧不存在,
+		// 跟随回退,已约定设计)仅告警后照常应用——防重放在接收侧不存在,
 		// 真实性依赖 TOFU pin TLS+令牌,勿据此注释推断防重放保证。
 		mac := hmac.New(sha256.New, []byte(tokenKey))
 		_, _ = mac.Write(canonical)
@@ -403,7 +403,7 @@ func (s *ClusterService) loadSectionHashInputs(ctx context.Context, store snapsh
 		return err
 	}
 	// CRS/IP2Region 版本行装载已删——版本行移出全部
-	// 守卫节 payload(766f4c81 差分门控裁定)后此处为死装载,每 304 白扫
+	// 守卫节 payload(766f4c81 差分门控约定)后此处为死装载,每 304 白扫
 	// 2 表且引入无谓失败面。
 	return nil
 }
@@ -1540,7 +1540,7 @@ func (s *ClusterService) snapshotCertificates(ctx context.Context, store snapsho
 	// insertSnapshotRules）就携带全部规则的 tls_cert/tls_key，禁用规则的手工
 	// 证书落到从端只是多一份与表内一致的材料，且主从渲染对禁用规则不建 TLS
 	// 连接策略，不构成额外暴露。若未来把证书文件轴定义为「纯运行材料」，需
-	// 改为按 enabled 过滤（数据面语义变更，需裁定）。
+	// 改为按 enabled 过滤（数据面语义变更，需约定）。
 	rows, err := store.QueryContext(ctx, `SELECT caddy_id, tls_cert, tls_key FROM lb_rules WHERE enable_tls=1 AND tls_source='manual' AND COALESCE(tls_cert,'')<>'' AND COALESCE(tls_key,'')<>'' ORDER BY caddy_id`)
 	if err != nil {
 		return nil, fmt.Errorf("读取快照证书: %w", err)
@@ -1567,7 +1567,7 @@ func (s *ClusterService) snapshotCertificates(ctx context.Context, store snapsho
 	// 有意取舍而非缺陷：从端 cert_jobs 全量替换 + removeMissingSnapshotCerts
 	// 会移除禁用规则的历史证书行与文件（disabled 规则不参与流量，无可用性
 	// 影响）；该从节点升主后，禁用规则的历史证书需重新签发才能恢复。
-	// 改为「启用或仍持有有效证书」属数据面语义变更，需用户裁定——本轮仅
+	// 改为「启用或仍持有有效证书」属数据面语义变更，需约定——本轮仅
 	// 声明契约并以 TestSnapshotCertificates_mirrorsOnlyEnabledRules 钉死。
 	rows, err = store.QueryContext(ctx, `SELECT r.caddy_id,r.domain,j.domain,j.cert_pem,j.key_pem,COALESCE(j.expires_at,''),COALESCE(j.ca_provider_id,0),j.status,
 		COALESCE(j.renewal_attempts,0),j.ca_available_after,COALESCE(j.last_error_code,''),COALESCE(julianday(COALESCE(j.updated_at,j.created_at)),0),j.id,
@@ -1600,7 +1600,7 @@ func (s *ClusterService) snapshotCertificates(ctx context.Context, store snapsho
 		cert.UpdatedAt = normalizeSnapshotDatetime(sourceUpdatedAt)
 		canonicalRuleDomain, err := CanonicalACMEDomains(ruleDomain)
 		if err != nil {
-			// fail-open 裁定家族：单条规则的域名串损坏（导入残留/
+			// fail-open 约定家族：单条规则的域名串损坏（导入残留/
 			// 直改库）只跳过该规则候选并限频告警——整包报错会让主节点对所有
 			// 从节点 Pull 持续 500 且无自愈路径。
 			warnSnapshotCertificateCandidate(cert.RuleID, int(candidate.ID), fmt.Errorf("规则域名规范化失败: %w", err), now)

@@ -1,6 +1,6 @@
 // 阶段化安全流水线共享投影（v2.3.1 阶段化重构）。
 // 锁弹框 / 流程抽屉 / 策略向导预览 / SecurityBindingEditor 四处消费同一分组模型，避免第二数据源。
-// 阶段词汇（四阶段，2026-11-12 用户裁定）：阶段 0 = 信任名单；阶段 1 = IP 访问
+// 阶段词汇（四阶段，2026-11-12 约定）：阶段 0 = 信任名单；阶段 1 = IP 访问
 // 控制 + 地域拦截（预检）；阶段 2 = CC 防护（人机挑战 + CC 异常检测）；
 // 阶段 3 = 内容防护（WAF：自定义 + CRS）。拦截页按策略配置逐策略归因；
 // 规则级阶段页覆盖（481/482）已退役。
@@ -64,7 +64,7 @@ export interface SecurityStagePolicy extends ResponseHeadersPolicyData {
   trust_detection?: boolean
   // CRS 规则组选择（摘要原生数组或 JSON 文本；阶段 3 概览「CRS 组 N」计数用）
   crs_rule_groups?: string | string[]
-  // 策略级拦截页（2026-09-25 裁定 stage1/stage2 均可配；投影面此前未呈现）
+  // 策略级拦截页（2026-09-25 约定 stage1/stage2 均可配；投影面此前未呈现）
   block_page_id?: number
   block_status_code?: number
   // 人机验证（阶段 2 CC 防护，2026-11-12）
@@ -100,7 +100,7 @@ export interface SecurityStageBinding {
 // 规则行的消费面（Rules.vue 两处 buildStageModel 直接传规则行）：protocol 携带
 // 协议——阶段 1 拦截页行按协议分流：TCP（L4）拒绝=断连，拦截页整族
 // （策略页/绑定链兜底）都不参与渲染。规则级阶段页覆盖 4 字段已随触发归因
-// 裁定退役（后端保留列停用，前端不再消费）。
+// 约定退役（后端保留列停用，前端不再消费）。
 interface RuleStagePages {
   protocol?: string
 }
@@ -265,7 +265,7 @@ export interface RuleFlowTarget {
   forwardAuth?: { enabled: boolean; upstream?: string }
 }
 
-// 阶段编号体系（四阶段，2026-11-12 用户裁定）：
+// 阶段编号体系（四阶段，2026-11-12 约定）：
 //   阶段 0 · 信任名单 → 阶段 1 · IP 访问控制 → 阶段 2 · CC 防护（配额 + 人机挑战）
 //   → 阶段 3 · 内容防护（WAF）。
 // 人机验证不再是独立阶段：挑战是 CC 防护的动作之一；旧 stage4（WAF）读入时由
@@ -405,7 +405,7 @@ export const mergeIpEntries = (
 export const hasTrustEntries = (p: { ip_whitelist?: string; ip_whitelist_refs?: string }): boolean =>
   parseIPList(p.ip_whitelist).length > 0 || parseRefIds(p.ip_whitelist_refs).length > 0
 
-// 阶段 1 · IP 访问控制谓词（信任除外——2026-09-21 用户裁定：信任恒归独立阶段 0）：
+// 阶段 1 · IP 访问控制谓词（信任除外——2026-09-21 约定：信任恒归独立阶段 0）：
 // 能力口径以 **`ip_acl_enabled && (内联 ∪ 引用非空)`，或遗留黑名单非空** 为准
 // （与后端 models.PolicyTypeFeatures 同源）；原始字段缺失时回退 `has_ip_control`
 // 摘要标志。摘要标志含信任（镜像后端发射语义），阶段归属判定不得直接消费它，
@@ -414,7 +414,7 @@ export const hasTrustEntries = (p: { ip_whitelist?: string; ip_whitelist_refs?: 
 // （分层命名，有意分歧，勿「统一」）：本函数是**内容门**（类型推断 +
 // 阶段能力投影），不是摘要展示口径。deny/绕过 + 空名单不产生拦截，内容门排除
 // 空组与后端效果等价；allow + 空名单则是引擎否定空集、**fail-closed 恒拒**。
-// 保存路径已放开为 warning-not-block（用户裁定）：空白名单不再被写门硬阻断，
+// 保存路径已放开为 warning-not-block（约定）：空白名单不再被写门硬阻断，
 // 前端保存流以 ElMessageBox.confirm 显性告知「关联规则将拒绝所有请求」后照常
 // 保存；本函数仍不为该形态虚增空组，但不得再把所有空名单统称为「零渲染安全等价」。
 // 拦截页能力门：ACL 是否会产生拒绝。allow 模式即使生效集合为空，引擎也
@@ -510,13 +510,13 @@ const buildStage0Rows = (policy: SecurityStagePolicy | undefined, ipLists: reado
   return rows
 }
 
-// 阶段 1 · IP 访问控制摘要（2026-09-24 用户裁定「所有统计类型数据必须是真实
+// 阶段 1 · IP 访问控制摘要（2026-09-24 约定「所有统计类型数据必须是真实
 // 数据」）：deny 模式的生效黑名单 = 名单侧（内联 ∪ 引用，须 ip_acl_enabled）
 // + 独立 ip_blacklist 字段，两源合计如实呈现。锁摘要/流程弹框/策略列表共用。
 // 收窄：①名单侧计数必须过 ip_acl_enabled
 // 门——ACL 已关闭（保留名单）时名单不生效（渲染 buildIPPrecheckDirectives
 // security.go:996 同门）；②独立黑名单无模式/开关门（security.go:1004-1006，
-// 既有有意裁定）——allow/绕过 模式下摘要不得隐去它仍在拦截的事实。
+// 既有有意约定）——allow/绕过 模式下摘要不得隐去它仍在拦截的事实。
 // 全仓零外部消费——以下五个仅模块内使用的实现去掉 export
 // （parseGeoipCountryCount/aclEffectiveCounts/mergeIpEntryDetails/crsGroupLabel/
 // ipInCidr），消费面复核记录在修复报告
@@ -540,7 +540,7 @@ export const formatAclModeDetail = (
   const { aclCount, blCount, effective, inlineCount, refCount } = aclEffectiveCounts(ipLists, policy)
   // 独立黑名单无模式门——非 deny 模式下如实追告「仍在生效」（渲染侧照常拦截）
   const blAlive = blCount > 0 && policy.ip_acl_mode !== 'deny' ? t('common.app.views.stages.blAliveSuffix', { count: blCount }) : ''
-  // 计数分解（2026-09-25 用户裁定，通俗口径）：直接填写 vs 引用列表——只给一个
+  // 计数分解（2026-09-25 约定，通俗口径）：直接填写 vs 引用列表——只给一个
   // 总数时用户无法对账「我只加了 1 个 IP 为什么显示上万条」（引用列表含内置威胁
   // 名单，条目量巨大）。仅当两个来源同时存在时才展开；纯引用时标注来源；纯内联
   // 无歧义保持原形。
@@ -551,7 +551,7 @@ export const formatAclModeDetail = (
       : ''
   const total = breakdown !== '' ? t('common.app.views.stages.totalWithBreakdown', { count: effective, breakdown }) : t('common.app.views.stages.countLine', { count: effective })
   // allow 空生效集 = 引擎否定算子空集（恒拒）：空白名单可经确认式保存落库
-  // （warning-not-block，用户裁定），摘要必须显性警示，否则用户看到「0 条」
+  // （warning-not-block，约定），摘要必须显性警示，否则用户看到「0 条」
   // 不会察觉全站被拒。但该告警以「ACL 在渲染」为前提——ip_acl_enabled=false
   // 时渲染侧整块不发射（security.go 的 IPACLEnabled 门），名单只是保留态，
   // 告警在此形态是误报；两条结论（恒拒 / 独立黑名单仍生效）互不替代，
@@ -592,7 +592,7 @@ const buildStage1Rows = (
 ): StageRow[] => {
   const rows: StageRow[] = []
   // 内容门：deny/绕过 + 空名单不产生拦截，故不出空组；allow + 空名单虽 fail-closed
-  // 恒拒，但正常写门不可达，此处同样维持已裁定的内容投影分层。
+  // 恒拒，但正常写门不可达，此处同样维持已约定的内容投影分层。
   if (policy && hasIPACLControl(policy)) {
     // 阶段 1 不再承载信任名单（阶段 0 独立；契约：阶段 1 策略创建/显式切换时服务端归一清除）
     rows.push({ label: t('common.app.views.stages.aclRowLabel'), detail: formatAclModeDetail(ipLists, policy) })
@@ -614,7 +614,7 @@ const buildStage1Rows = (
   }
   // 拦截页行（策略级页，触发归因口径）：HTTP 渲染面（403 错误路由与逐策略归因）。
   // TCP（L4）拒绝=断连，拦截页整族不参与——统一「不支持」，不得用
-  // 「未配置（跟随绑定链首个有效页…）」这类 HTTP 语义误导排障（2026-10-31 用户裁定）。
+  // 「未配置（跟随绑定链首个有效页…）」这类 HTTP 语义误导排障（2026-10-31 约定）。
   if (isTcp) {
     if (rows.length > 0) rows.push({ label: t('common.app.views.stages.blockPageRowLabel'), detail: t('common.app.views.stages.tcpNotSupported') })
     return rows
@@ -672,7 +672,7 @@ const buildStage3Rows = (
   const modeWord = wafModeLabel(mode)
   if (mode === 'blocking') rows.push({ label: t('common.app.views.stages.wafRowLabel', { mode: modeWord }), detail: t('common.app.views.stages.wafDetailBlocking') })
   else if (mode === 'detection') rows.push({ label: t('common.app.views.stages.wafRowLabel', { mode: modeWord }), detail: t('common.app.views.stages.wafDetailDetection') })
-  // 仅自定义：CRS 不参与评估由模式名承载，明细行保持短句不折行（2026-09-21 用户裁定）
+  // 仅自定义：CRS 不参与评估由模式名承载，明细行保持短句不折行（2026-09-21 约定）
   else if (mode === 'custom_only') rows.push({ label: t('common.app.views.stages.wafRowLabel', { mode: modeWord }), detail: t('common.app.views.stages.wafDetailCustomOnly') })
   // 「CRS 规则组」行（blocking/detection 才有 CRS 评估；0=全部默认）
   if (mode === 'blocking' || mode === 'detection') {
@@ -748,7 +748,7 @@ export const buildStageModel = (
     const s1rows = buildStage1Rows(policy, ipLists, blockPages, isTcp)
     if (s1rows.length > 0) stage1Groups.push({ ...base, rows: s1rows })
 
-    // 阶段 2 · CC 防护（2026-11-12 用户裁定）：只有阶段 2 策略（或携带 CC/人机
+    // 阶段 2 · CC 防护（2026-11-12 约定）：只有阶段 2 策略（或携带 CC/人机
     // 能力的混合策略）进入本组；阶段 3 策略即便配了拦截页也不得串场。
     const humanOn = !!policy?.human_verify_mode && policy.human_verify_mode !== 'off'
     // CC 阶段组与渲染载体同门：lb_human 只在 human_verify_mode 非 off 时发射，
@@ -1000,7 +1000,7 @@ export const attachStageDetails = (
 
 // ── 策略类型（实体单职化：policy_type 列由后端携带；缺省时按内容推断兜底，前后端同一份逻辑形状） ──
 
-// 四阶段（2026-11-12 用户裁定）。旧编号 stage4 只在读入侧由 normalizePolicyType
+// 四阶段（2026-11-12 约定）。旧编号 stage4 只在读入侧由 normalizePolicyType
 // 归一为 stage3，不再进入类型域——留在类型里会让 Record 强制要求一个恒空的
 // 第 5 桶（绑定编辑器据此长出「阶段 4 · WAF」死分区）。
 export type SecurityPolicyType = 'stage0' | 'stage1' | 'stage2' | 'stage3' | 'response_headers' | 'mixed'
@@ -1140,7 +1140,7 @@ export const compareVersion = (a: string, b: string): number => {
   return 0
 }
 
-// —— CIDR 感知 IP 匹配（用户验收：威胁库条目为 CIDR，精确串匹配漏报） ——
+// —— CIDR 感知 IP 匹配（验收：威胁库条目为 CIDR，精确串匹配漏报） ——
 // 地址解析单源 in utils/ipAddress：事件侧需要 %zone 宽容与「按数值收前导零」
 // 的历史口径（引擎上报形态），由 toV4Long / toV6BigInt 显式表达。
 
@@ -1814,7 +1814,7 @@ export const isTrustExemptionCandidate = (p: {
 }): boolean => p.enabled !== false && !!p.ip_whitelist_enabled && trustHitMode(p.policy_type, p.trust_detection) === 'detection'
 
 // ── 拦截页归因 ─────────────────────────────────────────────
-// 后端渲染事实（internal/services/caddy.go，触发归因口径——用户裁定：触发哪条
+// 后端渲染事实（internal/services/caddy.go，触发归因口径——约定：触发哪条
 // 策略 → 显示该策略自己配置的拦截页；未配 → 兜底 = 绑定链首个「启用且有非空页」
 // 策略，与页面归属和策略顺序解耦）：
 //  - 阶段 1 按触发子源分流：ACL deny 链 / 独立黑名单链 / GeoIP 链逐策略归因

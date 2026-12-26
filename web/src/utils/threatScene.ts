@@ -29,7 +29,7 @@ import { threatAlpha, threatTokens } from './threatTokens.ts'
 
 // 威胁大屏 2D 平面地图引擎（v16 终版：Canvas 2D，参考 Radware/Check Point 平面风格）。
 //
-// v16 终审裁定弃 3D：等距圆柱平铺、等比缩放永不变形、DPR 原生渲染、线宽恒
+// v16 终审约定弃 3D：等距圆柱平铺、等比缩放永不变形、DPR 原生渲染、线宽恒
 // 1 物理像素。分层渲染：静态层（陆地+国家点阵热力）按 zoom/数据缓存离屏 canvas，
 // 拖动=blit（360° 环绕三份拼接）；动态层（弧线/涟漪/扫掠/信标/hover/下钻省层）
 // 每帧矢量叠绘。对外接口与 3D 版完全一致（ThreatScreen.vue 零改动）。
@@ -39,7 +39,7 @@ import { threatAlpha, threatTokens } from './threatTokens.ts'
 // （与未命中点阵同源，无命中恒底色）；
 // 无挤出无悬浮无双层——纯平面。
 // 交互：左键拖动平移（横向 360° 无缝环绕、纵向钳制）、**滚轮不参与缩放**（用户
-// 裁定 2026-10-17：缩放仅经点击下钻/返回流程控制）、hover=国家提亮+浮签、
+// 约定 2026-10-17：缩放仅经点击下钻/返回流程控制）、hover=国家提亮+浮签、
 // 点击国家下钻省级平面、点击空白返回、ESC 语义在 Vue 层。
 
 const MAX_PIXEL_RATIO = 2
@@ -197,7 +197,7 @@ export function createThreatScene(container: HTMLElement, opts?: ThreatSceneOpti
   const cam: Cam2D = { camX: 0, camY: 0, zoom: 2, width: 1, height: 1 }
   // v26：总览按宽高双适配（取较小 zoom）——顶栏/底部卡片占位后上下留边，
   // 国家不再贴边无法点选。
-  // v2.3.8 三轮放大（用户裁定）：高度项 = 可视高 90%（上下各留 5%），
+  // v2.3.8 三轮放大（约定）：高度项 = 可视高 90%（上下各留 5%），
   // 宽度项 = 视口宽 ×2 / 世界宽——2 倍宽度只保证横向 180° 可见（360° 环绕
   // 冗余可裁），所以 16:9 等宽屏下恒由高度项主导；窄/竖屏容器才可能由宽度项
   // 主导（可见经度多于 180°）。
@@ -239,7 +239,7 @@ export function createThreatScene(container: HTMLElement, opts?: ThreatSceneOpti
   /** 多边形 path（按就近副本平移，杜绝跨界撕裂）。 */
 
   // ---- 点阵网格（v2.3.8：与地球版六边形瓦片同视觉语言；一次栅格化缓存） ----
-  /** 六边形瓦片路径（pointy-top，与 globe.gl hexbin 同款——用户裁定
+  /** 六边形瓦片路径（pointy-top，与 globe.gl hexbin 同款——约定
    * 2026-10-17：地图点阵改成地球页面的六边形样式，替代圆点）。
    *  只提供 Path2D 版本：静态层/下钻层/悬停层全部按色聚合后一次 fill，
    *  逐点 beginPath+fill 的 ctx 版本已退役（1.3 万次绘制调用是重建热点）。 */
@@ -293,7 +293,7 @@ export function createThreatScene(container: HTMLElement, opts?: ThreatSceneOpti
     const grid = sharedCountryGrid.grid
     let rowIdx = 0
     // Mercator 下按「投影后 y」等距布点，而不是按纬度等距：等纬度步长
-    // 会在高纬被拉稀、低纬挤密（用户实测：上方稀、下方密、南半球显小）。
+    // 会在高纬被拉稀、低纬挤密（实测：上方稀、下方密、南半球显小）。
     // 扫描域由投影域派生（DOT_LAT_TOP/BOTTOM 单源），不再写死 84/-54.5。
     const topY = latToY(DOT_LAT_TOP)
     const bottomY = latToY(DOT_LAT_BOTTOM)
@@ -380,12 +380,12 @@ export function createThreatScene(container: HTMLElement, opts?: ThreatSceneOpti
     }
     staticCtx.setTransform(1, 0, 0, 1, 0, 0)
     staticCtx.clearRect(0, 0, w, h)
-    // v27 修复（用户实测「中国画在美洲」根因）：原 transform 平移 (WORLD_W/2)*zoom
+    // v27 修复（实测「中国画在美洲」根因）：原 transform 平移 (WORLD_W/2)*zoom
     // 与 x=lon+180 叠加 → 整幅地图平移 360°（半世界错位：渲染与拾取相差 180°，
     // hover 中国=视觉美洲）。平移移除，x=lon+180 单独承担。
     staticCtx.setTransform(scale, 0, 0, scale, 0, 0)
     staticCtx.lineJoin = 'round'
-    // 陆地衬底退役（用户裁定：单层点阵自表意，海洋即背景）
+    // 陆地衬底退役（约定：单层点阵自表意，海洋即背景）
     // 点阵：普通陆地暗点，命中国家按热力染色（对数标尺与地球版同源，
     // max=当前国家计数数据集，热力随攻击量分布自适应）
     buildWorldDots()
@@ -417,7 +417,7 @@ export function createThreatScene(container: HTMLElement, opts?: ThreatSceneOpti
         staticCtx.fill(path)
       }
     }
-    // 国界描边退役（v2.3.8 用户裁定：点阵已表意，无需分隔线）
+    // 国界描边退役（v2.3.8 约定：点阵已表意，无需分隔线）
     staticDirty = false
   }
 
@@ -624,7 +624,7 @@ export function createThreatScene(container: HTMLElement, opts?: ThreatSceneOpti
   }
 
   function onWheel(event: WheelEvent): void {
-    // v2.3.8（用户裁定 2026-10-17）：滚轮不参与缩放——地图尺寸由总览/下钻
+    // v2.3.8（约定 2026-10-17）：滚轮不参与缩放——地图尺寸由总览/下钻
     // 视图固定，缩放仅经点击下钻/返回流程控制。
     event.preventDefault()
   }
@@ -712,7 +712,7 @@ export function createThreatScene(container: HTMLElement, opts?: ThreatSceneOpti
     const clon0 = (b.minLon + b.maxLon) / 2
     const clon = clon0 > 180 ? clon0 - 360 : clon0
     const clat = (b.minLat + b.maxLat) / 2
-    // v2.3.8（用户裁定）：下钻统一放大倍率——按国家 bbox 自适应曾对美/俄
+    // v2.3.8（约定）：下钻统一放大倍率——按国家 bbox 自适应曾对美/俄
     // 等超幅员国家产生过高 zoom（显示不全/跳动）；统一倍率+拖动自由探索。
     const zoom = DRILL_UNIFIED_ZOOM
     // 目标 camY 预钳制（俄罗斯质心 61°N 越上界——动画落点被 tick 钳制 snap
@@ -958,7 +958,7 @@ export function createThreatScene(container: HTMLElement, opts?: ThreatSceneOpti
     ctx.globalAlpha = 1
   }
 
-  // v27 恢复（用户裁定加回）：本站雷达扫掠光线——旋转扇形光束，低透明度
+  // v27 恢复（约定加回）：本站雷达扫掠光线——旋转扇形光束，低透明度
   // 不与热力色块/弧线打架（旧 conic 大扇退役原因），扫过全屏半径以内。
   let sweepGrad: CanvasGradient | null = null
   let sweepGradAngle = -1
@@ -1099,7 +1099,7 @@ export function createThreatScene(container: HTMLElement, opts?: ThreatSceneOpti
       hoverName = null
       if (drillLayerCountry) {
         // 下钻态：先测省（选中国家内），未命中再测其他国家（暗度衬底同样
-        // 可 hover——用户裁定 2026-10-17）
+        // 可 hover——约定 2026-10-17）
         for (const pv of drillProvinceData) {
           if (pointInPolys(geo.lon, geo.lat, pv.polys)) {
             hoverName = pv.name
@@ -1134,7 +1134,7 @@ export function createThreatScene(container: HTMLElement, opts?: ThreatSceneOpti
     paintComposite(delta)
 
     // v27 终修（tick 末尾）：camX 每帧归一 + camY 钳制——必须放在 camAnim 插值
-    // 之后：动画目标未 wrap 时每帧插值会把 camX 写脏（用户实测 cx=684.4），
+    // 之后：动画目标未 wrap 时每帧插值会把 camX 写脏（实测 cx=684.4），
     // 开头归一无效。末尾归一保证下一帧渲染/拾取/信标全体消费端一致。
     cam.camX = wrapDeg(cam.camX)
     const visHFrame = cam.height / cam.zoom
@@ -1178,13 +1178,13 @@ export function createThreatScene(container: HTMLElement, opts?: ThreatSceneOpti
     cam.width = w
     cam.height = h
     // v26 修复：minZoom 固定 0.35——原 Math.max(h/WORLD_D, 0.35) 强制地图高≥视口，
-    // 总览缩小（宽高双适配留边）从未生效，顶/底国家恒贴边不可选（用户实测实锤）。
+    // 总览缩小（宽高双适配留边）从未生效，顶/底国家恒贴边不可选（实测实锤）。
     minZoom = 0.35
     // v27 修复（初始地图偏高）：ResizeObserver 在布局落定后二次触发 applySize，
     // 但 zoom 仍是旧尺寸算的总览值——用户未交互且未下钻时随尺寸刷新总览。
     if (!userInteracted && !drillLayerCountry && !camAnim) cam.zoom = overviewZoom()
     // ResizeObserver 在首屏可能多次回调；尺寸与总览 zoom 都没变时不得置脏，
-    // 否则每次回调都全量重绘静态层（用户实测地图刚打开卡顿）。
+    // 否则每次回调都全量重绘静态层（实测地图刚打开卡顿）。
     if (sizeChanged || cam.zoom !== prevZoom) staticDirty = true
     // 暂停态无 tick 驱动：尺寸变化后必须补绘一帧，否则画布是新尺寸的空白
     // （尺寸/相机变化后暂停态仍需主动渲染）。
@@ -1200,7 +1200,7 @@ export function createThreatScene(container: HTMLElement, opts?: ThreatSceneOpti
   startLoop()
 
   // 下钻暗层按需构建（首次下钻时 rebuildDrillWorldLayer 内部 ensure）；
-  // 不在首屏 idle 预构建，避免地图刚打开后的秒级长任务（用户实测卡顿）。
+  // 不在首屏 idle 预构建，避免地图刚打开后的秒级长任务（实测卡顿）。
 
   return {
     addArcForLocation(ipLocation: string, weight = 1, tier: FlowArcTier = 'thin'): void {

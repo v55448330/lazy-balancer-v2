@@ -190,7 +190,7 @@ func TestBuildOpenAPIYAML_documents_operation_specific_contracts(t *testing.T) {
 	if _, exists := adminTLS.RequestBody.Content["multipart/form-data"]; !exists {
 		t.Fatal("admin TLS update request is not multipart/form-data")
 	}
-	// （2026-09-06 裁定）：批量全量重签须显式 {"all":true} 确认，请求体不再可省略
+	// （2026-09-06 约定）：批量全量重签须显式 {"all":true} 确认，请求体不再可省略
 	issue := document.Paths["/certificates/issue"]["post"]
 	if !issue.RequestBody.Required {
 		t.Fatal("certificate issue request body must be required")
@@ -3030,7 +3030,7 @@ func TestAPIDocs_connectionStatsExampleKeysMatchImplementation(t *testing.T) {
 	assertStructKeysDocumented(t, "GET /metrics/connections", mapKeysOf(docResponseExample(t, "GET /metrics/connections")), models.ConnectionStats{})
 }
 
-// 触发阶段筛选（rule_triggered）文档对表：固定预置九类是用户裁定口径（2026-11-13
+// 触发阶段筛选（rule_triggered）文档对表：固定预置九类是约定口径（2026-11-13
 // 新增 CC 防护），单源=前端 web/src/utils/triggeredFilter.ts 的 TRIGGERED_CATEGORIES
 // （与后端 ruleTriggeredFamilyPrefixes 家族表同语义）。REST queryParameters 与 MCP
 // securityEventsSchema 两份文案必须逐类覆盖该单源，任一侧漏类/私增类即红。

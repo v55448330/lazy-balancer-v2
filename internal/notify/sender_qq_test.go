@@ -127,7 +127,7 @@ func TestConfirmBindSessionByInboundSemantics(t *testing.T) {
 	}
 }
 
-// 停止语义回归（用户裁定+实测根因）：连接任务清洁停止必须置离线，且出站
+// 停止语义回归（约定+实测根因）：连接任务清洁停止必须置离线，且出站
 // Send 因「服务未运行」直接失败（不静默滞留 pending）。此前早退路径不清
 // per-bot 链接态，残留假在线使 Send/Test 门放行。
 func TestQQConnectionStopClearsLinkAndBlocksSend(t *testing.T) {
@@ -145,7 +145,7 @@ func TestQQConnectionStopClearsLinkAndBlocksSend(t *testing.T) {
 	}
 }
 
-// 发送闸门权威=调度器运行态（用户裁定）：探针优先于链接标志。探针 false
+// 发送闸门权威=调度器运行态（约定）：探针优先于链接标志。探针 false
 // 即使链接在线也拒发；探针 true 即使链接离线也放行过闸（后续凭据/目标校验
 // 另行 fail-loud，不属于「服务未运行」）。
 func TestBotSendGateUsesEngineRunningState(t *testing.T) {

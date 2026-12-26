@@ -11,7 +11,7 @@ import (
 	"lazy-balancer-v2/internal/config"
 )
 
-// F1（安全评审）：面板侧运行态不得回传原始挑战凭据（puzzle_id/JS token）——
+// F1：面板侧运行态不得回传原始挑战凭据（puzzle_id/JS token）——
 // 任何登录用户可拿他人 waiting 凭据提交错误答案烧掉尝试次数（griefing）。
 // 监控视图只需稳定行标识，代理层必须打码；原始 id 仅留在 loopback admin 端点。
 func TestGetHumanLiveChallenges_masksRawCredentialID(t *testing.T) {

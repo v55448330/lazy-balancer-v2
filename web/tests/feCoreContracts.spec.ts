@@ -46,7 +46,7 @@ test('全站直角铁律：信息横幅与产品徽章不得在类自身声明�
   const css = source('src/styles/main.css')
   // teleport 到 body 的宿主（ElMessageBox 根 / ElPopover popper / ElDrawer 根）
   // 不匹配 #app 与 .el-dialog__body 的直角清单——类自身若写圆角，同一 class
-  // 在那些上下文会按该值生效，与全站直角裁定相反（放错宿主即突变）。
+  // 在那些上下文会按该值生效，与全站直角约定相反（放错宿主即突变）。
   for (const cls of ['.info-note-bar', '.v2-badge']) {
     const rule = section(css, `${cls} {`, '}')
     const rounded = rule.match(/border-radius:\s*([^;]+)/)

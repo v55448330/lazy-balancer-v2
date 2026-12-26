@@ -1,6 +1,6 @@
 package handlers
 
-// 更新安全策略审计真 delta（2026-09-25 用户裁定 A 方案）：审计详情只记
+// 更新安全策略审计真 delta（2026-09-25 约定 A 方案）：审计详情只记
 // 实际变动的字段（旧值→新值）；同值全量提交落「（无字段变化）」——此前按
 // 「请求中非 nil 字段」记录，编辑页全量提交时无变化也全字段入日志。
 
@@ -81,7 +81,7 @@ func TestUpdateSecurityPolicy_auditRecordsOnlyChangedFields(t *testing.T) {
 	}
 }
 
-// ID 引用→名称（2026-09-25 用户裁定）：名单引用/自定义规则/拦截页的
+// ID 引用→名称（2026-09-25 约定）：名单引用/自定义规则/拦截页的
 // 审计详情以名称呈现（缺失 ID 回落 #id，空数组=（空），拦截页 0=（无））。
 func TestUpdateSecurityPolicy_auditResolvesRefNames(t *testing.T) {
 	setupSecurityPolicyTestDB(t)

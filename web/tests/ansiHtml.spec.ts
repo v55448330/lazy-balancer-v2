@@ -83,7 +83,7 @@ test('空参数等价 0（复位）', () => {
 // 命中下列白名单之一——非日志面显式登记，其余一律按日志面要求「先转义后着色」。
 // 原实现用 `/log/i` 筛绑定名，新面叫 output/rendered 就整条逃出扫描。
 //
-// 非日志面（登记即裁定）：高亮层首帧转义由 infraWiring 钉，品牌页脚由
+// 非日志面（登记即约定）：高亮层首帧转义由 infraWiring 钉，品牌页脚由
 // utilsSingleSource/infraWiring 钉；本文件的判据只覆盖日志面。
 const NON_LOG_VHTML_FACES = [
   'src/components/CodeEditor.vue#highlighted',

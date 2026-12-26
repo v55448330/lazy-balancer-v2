@@ -11,7 +11,7 @@ import (
 )
 
 // RuleMetricsHandler 是规则级全量流量指标中间件(caddy_id 直接作 label,
-// 2026-09-15 用户裁定:替代域名/host 匹配——通配符/大小写/IDNA/多域名/空域名
+// 2026-09-15 约定:替代域名/host 匹配——通配符/大小写/IDNA/多域名/空域名
 // 全部天然正确,历史采集与 dashboard 实时同源)。
 // 包装链全流量(ResponseRecorder 读 status/size,与 Caddy 自身 metrics
 // instrumentation 同模式 caddyhttp/metrics.go:346),计数:

@@ -2547,7 +2547,7 @@ func (w *lbAuditWriter) Write(al plugintypes.AuditLog) error {
 		// 中断行不打卡（属 blocked）。
 		// 信任检测审计行（首消息 id:12，与事件摄取 RuleTriggered 取
 		// Messages[0] 同源）不打标：信任 IP 流量是正常代理流量，不是安全层
-		// 干预（2026-11-08 用户裁定）——不计入 logged 计数器，正常请求差分
+		// 干预（2026-11-08 约定）——不计入 logged 计数器，正常请求差分
 		// （total−blocked−logged）将其计入正常列；安全事件管线不受影响
 		// （审计行照常入队，id:12 logged 事件由攻击面谓词排除出检测 KPI）。
 		// 主链 id:12 为 nolog 且永不匹配（信任 IP 不进主链），普通审计行

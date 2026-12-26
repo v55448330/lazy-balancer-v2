@@ -12,7 +12,7 @@ import (
 // ReqMonHandler HTTP 反代请求观测处理器（http.handlers.lb_reqmon）。
 // 无实例状态：捕获统一写包级环形缓冲（reload 重建实例零影响）。
 // Provisioner/接口面刻意最小化——渲染侧以 {"handler":"lb_reqmon"} 注入
-// 路由链首，无任何可配字段（容量为编译期常量，用户裁定）。
+// 路由链首，无任何可配字段（容量为编译期常量，约定）。
 type ReqMonHandler struct{}
 
 // CaddyModule returns the Caddy module information.

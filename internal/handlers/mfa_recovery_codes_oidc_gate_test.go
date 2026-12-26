@@ -3,7 +3,7 @@ package handlers
 // MFARecoveryCodes 缺 rejectOIDCUserMFAOperation 门——
 // 五个 OIDC MFA 写入口（setup/activate/disable/recovery-codes/admin reset）
 // 仅此一处缺席（mfa.go:127/:186/:224/:340 有门）。OIDC 用户与本地 MFA 体系完全
-// 解耦（v2.3.0 用户裁定，身份保证在 IdP 侧），恢复码重生成对 OIDC 用户必须 403。
+// 解耦（v2.3.0 约定，身份保证在 IdP 侧），恢复码重生成对 OIDC 用户必须 403。
 // 测试以 mfa_enabled=1 的 OIDC 行构造「未来新路径写上」形态——无门时端点真实
 // 执行重生成并 200（旧码作废+明文下发登录可用凭证），钉住纵深防御缺口。
 

@@ -1,6 +1,6 @@
 // UA 归一简化单源（规则日志统计页与连接详情弹框共用，口径锁定）：
 // 浏览器家族+主版本 / OS；无法识别返回原文（展示侧自行截断省略）。
-// 抽取自 Rules.vue 内联实现（2026-11-12 用户裁定：连接详情 UA 简化与
+// 抽取自 Rules.vue 内联实现（2026-11-12 约定：连接详情 UA 简化与
 // 日志统计页同口径），Rules.vue 侧改为消费本单源。
 export const generalizeUA = (ua: string): string => {
   if (!ua) return '-'

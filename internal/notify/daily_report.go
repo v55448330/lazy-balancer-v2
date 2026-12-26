@@ -124,7 +124,7 @@ var DailyItemIDs = []string{
 	"api_calls", "mcp_calls", "task_status", "backup_status", "login_status",
 }
 
-// legacyDailyItemIDs 已从清单移除的历史项目（2026-11-21 裁定：top_ip 与
+// legacyDailyItemIDs 已从清单移除的历史项目（2026-11-21 约定：top_ip 与
 // top_ips 同源同值的重复项，保留 top_ips）。存量配置读到这些键即丢弃——
 // 渲染层本就按分节项目裁剪，丢弃是为了让配置/预览/导出三面不再出现幽灵项。
 var legacyDailyItemIDs = []string{"top_ip"}
@@ -400,7 +400,7 @@ func dailySlotAt(now time.Time, sendTime string, loc *time.Location) time.Time {
 }
 
 // deliverDaily 日报落 pending 投递：body 存**数据载荷 JSON**（非成品正文）
-// ——投递 Daemon 派发时按通道格式渲染（用户裁定「不同通道用不同样式」；
+// ——投递 Daemon 派发时按通道格式渲染（约定「不同通道用不同样式」；
 // renderDailyForChannel 单源）。事件键 sys.daily_report 仅作投递记录展示
 // （不在事件目录）。isTest=单用户测试发送标记（定时全员日报=false）。
 func deliverDaily(userID int64, cfg DailyConfig, data DailyData, now time.Time, isTest bool) error {
@@ -545,7 +545,7 @@ func CollectDailyData(ctx context.Context, now time.Time) (DailyData, error) {
 	scanDailyCount(ctx, db.MetricsDB, &d.Logged, "观察次数", `SELECT COUNT(*) FROM security_events WHERE event_time>=? AND event_time<? AND action='logged'`, u0, u1)
 	scanDailyCount(ctx, db.MetricsDB, &d.DistinctIPs, "独立 IP 数", `SELECT COUNT(DISTINCT client_ip) FROM security_events WHERE event_time>=? AND event_time<?`, u0, u1)
 	// 攻击 TOP 规则逐字镜像全仓攻击口径单源 services.SecurityEventCountsAsAttack
-	// 的 SQL 形态（2026-11-12 用户裁定：信任记录与人机挑战不是攻击证据，
+	// 的 SQL 形态（2026-11-12 约定：信任记录与人机挑战不是攻击证据，
 	// action != logged 即计入攻击——blocked/allowed 与 logged 同为攻击证据）：
 	//   - 维度：优先攻击规则标识 rule_triggered（WAF/CRS/自定义规则 ID），
 	//     无归属才回退负载规则名——rule_name 是 lb_rules 身份（「电商站点」），
@@ -868,7 +868,7 @@ var dailySections = []struct {
 	title string
 	items []string
 }{
-	// 顺序（2026-11-22 用户裁定第四轮）：先答「服务是否正常」再看统计——
+	// 顺序（2026-11-22 约定）：先答「服务是否正常」再看统计——
 	// 服务状态（集群节点/运行时长/应用版本）→ 流量概览 → 安全风险（含威胁库）→ 证书 →
 	// 接入任务 → 用户认证。四格式与 DailyModules 共用本单源。
 	{"🖥", "服务状态", []string{"cluster_status", "nodes_summary", "uptime", "app_version"}},
@@ -887,7 +887,7 @@ type DailyModuleExport struct {
 	Items []string `json:"items"`
 }
 
-// DailyModules 模块全集导出（2026-11-21 用户裁定：配置按大模块选择，
+// DailyModules 模块全集导出（2026-11-21 约定：配置按大模块选择，
 // 项目级勾选粒度太细；items 存储与渲染契约不变——模块=项目的稳定分组）。
 func DailyModules() []DailyModuleExport {
 	out := make([]DailyModuleExport, 0, len(dailySections))
@@ -931,7 +931,7 @@ func renderDailyFromValues(date string, values map[string]string, items []string
 		raw, _ := json.MarshalIndent(obj, "", "  ")
 		return string(raw)
 	case "html":
-		// 信函版式（2026-12-08 用户裁定，取代 2026-11-22 的色条分区+指标卡网格）：
+		// 信函版式（2026-12-08 约定，取代 2026-11-22 的色条分区+指标卡网格）：
 		// 外框见 emailLetterFrame（品牌行+品牌色横线）；正文=大标题、称呼与概述、
 		// 关键指标汇总行（标签列右侧竖线）、各分节小号灰标题+「标签|数值」行、
 		// 结尾提示。直角：全程无圆角。全部分节共用同一 40px 内容列。
@@ -977,7 +977,7 @@ func renderDailyFromValues(date string, values map[string]string, items []string
 		return emailLetterFrame(brand, "#3b82f6", letter.String())
 	case "markdown":
 		// QQ 原生 markdown 支持 #/## 标题、**加粗**、> 引用、- 列表（官方文档），
-		// 表格经用户实测可渲染。标量入指标表，多值用加粗标签+无序列表拆行。
+		// 表格经实测可渲染。标量入指标表，多值用加粗标签+无序列表拆行。
 		var b strings.Builder
 		fmt.Fprintf(&b, "# 📊 %s 每日报告\n> 数据周期 %s · 生成于 %s\n\n", brand, date, now)
 		for _, sec := range dailySections {
@@ -992,7 +992,7 @@ func renderDailyFromValues(date string, values map[string]string, items []string
 					if md, ok := mdMultiValueTable(r[2], r[1]); ok {
 						// 标签与表格间、相邻块间必须空行：粘连时 markdown 解析器把
 						// 下一块的标签行/表头/分隔行吞成上一表的正文行（2026-11-22
-						// 用户实测攻击路径表头变数据行）。
+						// 实测攻击路径表头变数据行）。
 						fmt.Fprintf(&lists, "**%s**\n\n%s\n", r[0], md)
 					} else {
 						// 解析失败（未知形态/数据损坏行）：整项回退加粗标签+列表。
@@ -1042,7 +1042,7 @@ func renderDailyFromValues(date string, values map[string]string, items []string
 	}
 }
 
-// mdMultiValueTable 多值项按内容语义出 markdown 表格（2026-11-22 用户裁定
+// mdMultiValueTable 多值项按内容语义出 markdown 表格（2026-11-22 约定
 // 的日报样式设计）：节点摘要=节点/请求/拦截/独立IP/备注；TOP 攻击源/路径=
 // 名目/次数（右对齐）；临期证书=域名/到期日。任何行解析失败整项回退 ok=false
 // （fail-safe，不半表半列表）。转义：单元格内管道符会破坏表格，替换为全角。
@@ -1287,7 +1287,7 @@ func secRows(items []string, enabled map[string]bool, label, val func(string) st
 	return rows
 }
 
-// renderDailyMarkdownFeishu 飞书日报专用布局（2026-12-08 六轮实测裁定：飞书卡片
+// renderDailyMarkdownFeishu 飞书日报专用布局（2026-12-08 多轮实测约定：飞书卡片
 // 单卡表格上限 3 张——11310 card table number over limit，日报 11 张表整卡拒收）：
 // 仅「服务状态/全局概览」两张指标表；其余分节「## 分节 + 加粗标签列表」；多值
 // （top_ips/top_paths/cert_expiring/nodes_summary）不注入 md 表格，以原始多行

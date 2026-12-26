@@ -1037,7 +1037,7 @@ func ensureThreatRollupWithYields(hours int) error {
 // 路径不再懒固化（避免与预热抢写锁/重复回填）；未启动（测试/旧路径）
 // 保持请求路径懒固化。置位点唯一：RunThreatRollupWarmerRound 入口——节拍
 // 归 security-events-ingestion 的预热子步骤（原 threat-rollup-warmer daemon
-// 并入，2026-12-23 用户裁定任务聚合），本包不再自建循环。
+// 并入，2026-12-23 约定任务聚合），本包不再自建循环。
 var threatRollupWarmerStarted atomic.Bool
 
 // threatRollupReadyAt 最近一次成功固化的 UnixNano（0=从未成功，历史
@@ -2700,7 +2700,7 @@ func (h *Handlers) GetSecurityEventFeed(c *gin.Context) {
 				nextSinceID = int64(e.ID)
 			}
 			e.IPLocation = enrichIPLocation(e.ClientIP)
-			// 保留/私网 IP 不进大屏事件流（v4 裁定，与聚合口径一致）；游标
+			// 保留/私网 IP 不进大屏事件流（v4 约定，与聚合口径一致）；游标
 			// 语义不受影响——next_since_id 恒为已扫描最大 id，被过滤行只是跳过。
 			if isMissingOrReservedIP(e.ClientIP) {
 				continue

@@ -656,7 +656,7 @@ func initMetricsSchema(db *sql.DB) error {
 	// transaction_id 的幂等唯一部分索引（WHERE != ''）让重复事务写入被
 	// OR IGNORE 静默去重，同时保留历史遗留空 transaction_id 行不受唯一约束影响。
 	// 存量重复行：启动期去重（保留每事务最后插入行）后照常建索引
-	// 台账裁定：去重后再建索引，不靠跳过——跳过会让 offset 重建/轮转补采把
+	// 约定：去重后再建索引，不靠跳过——跳过会让 offset 重建/轮转补采把
 	// 重复事件重新入库并重复喂 autoban/rollup）。
 	if err := ensureSecurityEventsTransactionIndex(db); err != nil {
 		return err
@@ -812,7 +812,7 @@ func migrateSecurityEventsColumns(db *sql.DB) error {
 }
 
 // migrateMetricsHistoryBlocked 处理 metrics_history 的 requests_blocked 列——
-// 2026-09-15 用户裁定:部署不做老库兼容,缺列直接 DROP 重建该表(7 天缓存
+// 2026-09-15 约定:部署不做老库兼容,缺列直接 DROP 重建该表(7 天缓存
 // 数据,重建零成本;**security_events 不动**——事件历史是用户数据)。
 // 老库行无 blocked 累计值且与 lazybalancer 新计数器(从 0 起)不连续,
 // 保留反而产生误导性历史。
@@ -821,7 +821,7 @@ func migrateMetricsHistoryBlocked(db *sql.DB) error {
 }
 
 // migrateMetricsHistoryLogged 处理 metrics_history 的 requests_logged 列——
-// 检测放行拆分（2026-11）新列，同 migrateMetricsHistoryBlocked 的用户裁定
+// 检测放行拆分（2026-11）新列，同 migrateMetricsHistoryBlocked 的约定
 // 口径：缺列 DROP 重建（7 天缓存数据；旧行无 logged 累计且与 logged 计数器
 // 新纪元不连续，保留反而误导）。DDL 单源 metricsHistoryCurrentSchemaDDL。
 func migrateMetricsHistoryLogged(db *sql.DB) error {
@@ -856,7 +856,7 @@ func recreateMetricsHistoryIfColumnMissing(db *sql.DB, column string) error {
 }
 
 // migrateL4ConnHistoryLogged 处理 lb_l4_conn_history 的 logged 列——检测放行
-// 拆分（2026-11）新列，同族用户裁定口径：缺列 DROP 重建（30s 差分增量缓存，
+// 拆分（2026-11）新列，同族约定口径：缺列 DROP 重建（30s 差分增量缓存，
 // 重建零成本；旧行 logged 空窗与 L4 logged 计数器新纪元不连续）。
 func migrateL4ConnHistoryLogged(db *sql.DB) error {
 	var colCount int

@@ -201,7 +201,7 @@ func TestReportNode_doesNotWriteLastSyncAtColumn(t *testing.T) {
 }
 
 // cluster-sync 两角色语义不同（从端=拉取，主端=服务面巡检）：升主保持用户
-// 停止态（既有裁定），但主端巡检未启用必须在升主审计行可见。
+// 停止态（既有约定），但主端巡检未启用必须在升主审计行可见。
 func TestPromote_stoppedClusterSyncLeavesInspectionAudit(t *testing.T) {
 	_, database := newClusterTestService(t)
 	probe := &roleLifecycleProbe{}

@@ -1,7 +1,7 @@
 package handlers
 
 // 逐上游回源域名 + 健康检查域名（2026-10-10）保存侧字段校验：
-// origin_domain 空或纯 host（带端口形态拒绝——同日用户裁定，端口已有独立
+// origin_domain 空或纯 host（带端口形态拒绝——同日约定，端口已有独立
 // 配置列），仅 HTTP 规则静态上游可用（dynamic_dns 池 dial=解析后 IP，映射永不命中；
 // TCP 无 Host/SNI 语义）；health_check_host 空或纯 host（probe Host 头不带
 // 端口，与 Caddy headers.Host 特判语义对齐，healthchecks.go:453-458）。
@@ -30,7 +30,7 @@ func TestRulePayload_originDomainAndHealthCheckHostValidation(t *testing.T) {
 		wantStatus int
 		wantErr    string
 	}{
-		// 合法形状（回归形：纯域名/健康检查域名；带端口 2026-10-10 用户裁定拒绝——端口已有独立配置列）
+		// 合法形状（回归形：纯域名/健康检查域名；带端口 2026-10-10 约定拒绝——端口已有独立配置列）
 		{"回源域名纯域名放行", "http", "", `{"host":"127.0.0.1","port":9000,"enabled":true,"origin_domain":"origin.example.com"}`, http.StatusCreated, ""},
 		{"回源域名带端口拒绝", "http", "", `{"host":"127.0.0.1","port":9000,"enabled":true,"origin_domain":"origin.example.com:8443"}`, http.StatusBadRequest, "回源域名"},
 		{"健康检查域名放行", "http", `"health_check_host":"probe.example.com","enable_active_health_check":true`, `{"host":"127.0.0.1","port":9000,"enabled":true}`, http.StatusCreated, ""},

@@ -14,7 +14,7 @@
       <div class="polling-error-meta">{{ pollingErrorDescription }}</div>
     </el-alert>
     <!-- KPI 概览（四卡）：与接入统计/通知中心完全同形——外层 SectionCard（白底 + 阴影 + 标题）
-         包住四张「图标块 + 数值 + 指标名」内块（DS-SC-6，2026-12-02 用户裁定；原 centered 形态已退役） -->
+         包住四张「图标块 + 数值 + 指标名」内块（DS-SC-6，2026-12-02 约定；原 centered 形态已退役） -->
     <SectionCard class="tm-kpi-card" :title="t('app.settings.taskMonitor.kpi.title')">
       <template #icon><el-icon><Odometer /></el-icon></template>
     <el-row :gutter="16" class="tm-kpis">
@@ -156,7 +156,7 @@
         <el-table-column :label="t('app.settings.taskMonitor.col.status')" width="96">
           <template #default="{ row }">
             <!-- 状态列词表=引擎执行语义三态（空闲/运行中/失败，2026-10-22 用户
-                 裁定）：证书业务生命周期态（已签发/限流中…）不进状态列，
+                 约定）：证书业务生命周期态（已签发/限流中…）不进状态列，
                  由任务名称下的业务文本承载。 -->
             <span class="tm-status" :data-status="row.status"><span class="tm-dot"></span>{{ statusLabel(row.status) }}</span>
           </template>
@@ -165,7 +165,7 @@
           <template #default="{ row }">
             <!-- DS-TB-29 强制安全任务：后端对关闭请求恒 409——调度列渲染保持开启态的
                  禁用开关 + 说明。不新增状态标签：任务状态词表仍是执行三态，「强制」
-                 只是调度开关不可操作（2026-12-24 用户裁定）。 -->
+                 只是调度开关不可操作（2026-12-24 约定）。 -->
             <el-tooltip v-if="row.mandatory_safety" :content="t('app.settings.taskMonitor.schedule.mandatoryTip')" placement="top" :offset="8" :show-after="200" :show-arrow="false">
               <el-switch :model-value="true" disabled />
             </el-tooltip>
@@ -190,7 +190,7 @@
               </span>
             </el-tooltip>
             <!-- 触发类（含 cert-job 动态行）：统一显示禁用开关保持页面一致性——
-                 仅手动/代码触发执行（2026-10-01 用户裁定；cert-job 特例已消除） -->
+                 仅手动/代码触发执行（2026-10-01 约定；cert-job 特例已消除） -->
             <el-tooltip v-else :content="t('app.settings.taskMonitor.schedule.oneshotTip')" placement="top" :offset="8" :show-after="200" :show-arrow="false">
               <el-switch :model-value="false" disabled />
             </el-tooltip>
@@ -207,7 +207,7 @@
                 <div>{{ row.status === 'running' ? t('app.settings.taskMonitor.status.inProgress') : fmtTime(row.last_run?.finished_at) || '—' }}</div>
               </template>
               <!-- 执行时间列=最近执行时刻（全类型统一，含常驻——其执行记录=boot 行）；
-                   不再显示「常驻 · 启动于」文案（2026-10-03 用户裁定） -->
+                   不再显示「常驻 · 启动于」文案（2026-10-03 约定） -->
               <span v-if="row.last_run?.started_at">{{ fmtTime(row.last_run?.started_at) }}</span>
               <span v-else class="tm-dim">—</span>
             </el-tooltip>
@@ -281,7 +281,7 @@
     </SectionCard>
 
     <!-- 任务详情：宽度按内容收缩（fit-content，列宽自适应），高度 80vh、正文内部滚动；
-         运行历史区至少可见 10 行（2026-11-26 用户裁定：原 960×303 太宽又太矮）。 -->
+         运行历史区至少可见 10 行（2026-11-26 约定：原 960×303 太宽又太矮）。 -->
     <el-dialog v-model="detailVisible" width="fit-content" class="dlg-form tm-detail-dialog">
       <template #header>
         <DialogHeader
@@ -319,7 +319,7 @@
           </el-descriptions-item>
           <!-- 业务摘要（业务事实位）：专业版任务族的版本/最近上报/最近备份/
                授权状态/最近统计在详情弹框展示——状态列词表=执行三态，业务串
-               不进状态列（2026-10-22 通用任务视图裁定不变）。 -->
+               不进状态列（2026-10-22 通用任务视图约定不变）。 -->
           <el-descriptions-item v-if="detailBusinessText" :label="t('app.settings.taskMonitor.detail.businessSummary')">
             <div v-for="(line, index) in detailBusinessTexts" :key="index">{{ line }}</div>
           </el-descriptions-item>
@@ -849,7 +849,7 @@ const fail24h = computed(() => tasks.value.reduce((s, t) => s + (isCertJobRow(t.
 const kindFilter = ref('all')
 // 分类筛选由分类页签承载（v-model），参与计数/分页。
 const categoryFilter = ref('all')
-// 关键字搜索（2026-11-26 用户批准）：匹配任务显示名/任务标识/描述，纯客户端过滤。
+// 关键字搜索（2026-11-26 约定）：匹配任务显示名/任务标识/描述，纯客户端过滤。
 const taskSearch = ref('')
 // 类型 / 关键词筛选（不含分类）——分类页签的计数口径。
 const categoryCountBase = computed(() => {
@@ -897,7 +897,7 @@ const statusPieOption = computed<EChartsOption>((): EChartsOption => {
   })))
 })
 // 近 24 小时执行（成功/失败）——24h 分小时桶堆叠面积时间序列（2026-10-11
-// 用户裁定方案 A）：任务名柱状图被手动证书任务高频执行压扁其他任务；时间
+// 约定方案 A）：任务名柱状图被手动证书任务高频执行压扁其他任务；时间
 // 序列既消除频次压制，又新增「何时跑/何时挂」的分布信息。数据源
 // GET /system/tasks/stats-24h-series（配置时区墙面小时，24 桶升序零填）。
 // 失败序列堆在成功之上且只画面积不描边（DS-CH-15）：带描边时，零失败的那条线
@@ -966,8 +966,8 @@ async function runTaskAction(row: TaskInfo, options: TaskActionOptions): Promise
   }
 }
 
-// 证书行冷却不再禁用手动运行（2026-11-02 用户裁定），文案按实门口径披露
-// （2026-11-07 用户裁定）：触发请求不带 force。后端为每行下发
+// 证书行冷却不再禁用手动运行（2026-11-02 约定），文案按实门口径披露
+// （2026-11-07 约定）：触发请求不带 force。后端为每行下发
 // cert_job_ca_cooldown_active（CA 退避窗口判定布尔）——窗口内触发默认被拒
 // （可 ?force 越过，出口在证书任务页「重签」）；仅通用冷却的行（如达重签
 // 上限后 ca_available_after 为空的 failed 行）触发放行并留越冷审计，tooltip
@@ -1151,7 +1151,7 @@ onUnmounted(closeLogs)
 
 
 // ===== 文案 =====
-// 状态列方案 A（2026-10-12 用户裁定）：只承载执行语义——running/idle/failed
+// 状态列方案 A（2026-10-12 约定）：只承载执行语义——running/idle/failed
 // 三态（cert-job 动态行同口径：退役/终态成功归 idle，证书业务生命周期态
 // 由业务文本承载，不进状态列）。
 // stopped/disabled 已从引擎族状态产出退役（调度语义归开关列 loop_on&&enabled）。
@@ -1160,7 +1160,7 @@ const statusLabels: Record<string, string> = {
   running: t('app.settings.taskMonitor.status.running'), idle: t('app.settings.taskMonitor.status.idle'), failed: t('app.settings.taskMonitor.status.failed'),
 }
 // 状态列兜底只回显原值——禁止把 cert_jobs 业务生命周期态（issued/waiting_ca…）
-// 经证书标签兜底渲染进状态列（2026-10-22 用户裁定三态词表）。
+// 经证书标签兜底渲染进状态列（2026-10-22 约定三态词表）。
 const statusLabel = (s: string) => hasOwn(statusLabels, s) ? statusLabels[s] : s
 // v2.0 四类型：定时(蓝)/常驻(绿)/循环(青)/触发(橙)
 const kindLabels: Record<string, string> = { scheduled: t('app.settings.taskMonitor.kind.scheduled'), daemon: t('app.settings.taskMonitor.kind.daemon'), periodic: t('app.settings.taskMonitor.kind.periodic'), oneshot: t('app.settings.taskMonitor.kind.oneshot') }
@@ -1287,7 +1287,7 @@ const fmtDuration = (ms?: number) => {
 .tm-tip-desc { font-size: var(--fs-note); line-height: 1.6; }
 .tm-tip-sep { height: 6px; }
 
-/* 详情弹框（设计规范 §27.32 / DS-DG-9，2026-11-26 第四轮用户裁定）：
+/* 详情弹框（设计规范 §27.32 / DS-DG-9，2026-11-26 约定）：
  * 宽=按内容收缩（fit-content，上限 900）、高 80vh（正文自滚）、运行历史视口 ≥10 行。
  * class 落在 .el-dialog 本体上（不是它的祖先、也不是本组件根元素），而 scoped 样式
  * 只给根元素加 data-v —— 必须用 :global 命中；旧写法 `.tm-detail-dialog .el-dialog`

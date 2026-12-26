@@ -63,7 +63,7 @@ func TestDaemonLifecycleRun_stopsAfterCtxCancel(t *testing.T) {
 	}
 }
 
-// ——旧方案 A 曾将 waiting_ca 单列「排队中」；2026-10-22 用户裁定状态列词表
+// ——旧方案 A 曾将 waiting_ca 单列「排队中」；2026-10-22 约定状态列词表
 // 收敛三态后，限流停车与处理中统一为 running（停车语义归业务文本）。
 func TestCollectCertJobRows_waitingCAMappedRunning(t *testing.T) {
 	setupU05ServicesDB(t)

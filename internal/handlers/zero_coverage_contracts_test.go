@@ -199,7 +199,7 @@ func TestListDNSProviders_returnsRegistryMetadata(t *testing.T) {
 	}
 	rest := make([]string, 0, len(body.Data))
 	for i, provider := range body.Data {
-		// DNSPod(腾讯云) 恒首位（2026-11-05 用户裁定「腾讯云排到第一位」），
+		// DNSPod(腾讯云) 恒首位（2026-11-05 约定「腾讯云排到第一位」），
 		// 其余按 Code 升序——与 services/dnsproviders.List() 契约一致。
 		if i == 0 {
 			if provider.Code != "dnspod" {

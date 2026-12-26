@@ -1,7 +1,7 @@
 package notify
 
 // AUTH LOGIN 回归（Office365/Outlook 仅宣告 LOGIN，PLAIN 报 504 5.7.4
-// Unrecognized authentication type——用户实测）。本机起仅宣告 AUTH LOGIN
+// Unrecognized authentication type——实测）。本机起仅宣告 AUTH LOGIN
 // 的 SMTP 服务：AUTH PLAIN 一律 504 拒绝，AUTH LOGIN 走 Username/Password
 // 挑战。断言 sendSMTPMail 在该服务器下认证+投递成功（loginAuth 生效）。
 

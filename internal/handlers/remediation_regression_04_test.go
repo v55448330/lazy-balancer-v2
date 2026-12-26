@@ -273,7 +273,7 @@ func TestTLSCertWarningsIncludeExpiry(t *testing.T) {
 	}
 }
 
-// 规则级阶段拦截页停用（2026-11 用户裁定）：导入不得再按四列整包 400——
+// 规则级阶段拦截页停用（2026-11 约定）：导入不得再按四列整包 400——
 // 非法状态码/悬空页/有码无页均放行（列保留为死数据，仅随备份/快照搬运）。
 func TestV2ImportStageBlockPageColumnsIgnored(t *testing.T) {
 	rule := map[string]any{

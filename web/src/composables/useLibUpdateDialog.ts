@@ -59,7 +59,7 @@ export function useLibUpdateDialog<TInfo>(options: UseLibUpdateDialogOptions<TIn
   const logs = ref('')
   /** 最近一次日志拉取失败（DS-LG-5：失败可见——工具条内错误文本，不得用空态冒充错误）。 */
   const logsError = ref(false)
-  /** 日志自动刷新（2026-12-02 用户裁定：弹框打开期间持续刷新，允许关闭）；
+  /** 日志自动刷新（2026-12-02 约定：弹框打开期间持续刷新，允许关闭）；
    *  关闭只停轮询，保留当前日志内容（与任务日志弹框的「自动刷新/暂停」同义）。 */
   const autoRefresh = ref(true)
   const runningInterval = options.intervals?.running ?? 2000

@@ -34,7 +34,7 @@ func setupLoginAuditDB(t *testing.T) {
 	})
 }
 
-// 登录成功审计详情含完整用户标识「用户 N（username）」,非裸数字 ID(2026-09-11 裁定)。
+// 登录成功审计详情含完整用户标识「用户 N（username）」,非裸数字 ID(2026-09-11 约定)。
 func TestLogin_successAuditDetailContainsUsername(t *testing.T) {
 	setupLoginAuditDB(t)
 	hash, _ := bcrypt.GenerateFromPassword([]byte("Secret123!"), bcrypt.MinCost)

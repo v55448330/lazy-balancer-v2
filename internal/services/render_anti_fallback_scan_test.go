@@ -7,7 +7,7 @@ package services
 // 扩到 else 链（`if x > 0 {…} else { x = "…" }` 的尾 else 兜底形态）、
 // 赋值限定 plain `=`（:= 定义与 += 累加非兜底）。规则→全局变量回退
 //（x = rule.GlobalY）与错误返回不属兜底（治理允许的分层缺省/fail-visible），
-// 不在扫描命中面。允许列表逐条携带 Ruling（类型②省略型/治理范围外），
+// 不在扫描命中面。允许列表逐条携带 约定（类型②省略型/治理范围外），
 // 双向精确匹配：扫描出清单外命中=有人往渲染层塞了写死兜底（FAIL）；
 // 清单条目在源码中消失=该条目已退役、清单过期（FAIL）——防允许列表腐化。
 // 命中面扩展到 LSS(<0/<1)、NEQ(!=0)、GTR/GEQ 反向分支、
@@ -50,16 +50,16 @@ import (
 // 批 3 起扫描面扩展到 security.go 渲染函数与 caddy.go 安全渲染消费函数。
 var antiFallbackScanTargets = map[string][]string{
 	// 人机验证（阶段 2，2026-11-12）：策略字段省略型默认值（DB DEFAULT 单源，
-	// 渲染层承担省略替换——与 geoip 同模式），Ruling 见 allowlist。
+	// 渲染层承担省略替换——与 geoip 同模式），约定 见 allowlist。
 	"human_verify.go": {
 		"humanPolicyMerged",
 		"loadCCConfig",
 		"getHumanSecret",
 		"buildHumanHandler",
 	},
-	// TCP 拦截提示（2026-11-06 用户裁定）：无 DB 字段，全局固定文案——
+	// TCP 拦截提示（2026-11-06 约定）：无 DB 字段，全局固定文案——
 	// 品牌段取 branding 内存快照，空值回退默认品牌（非「库值被静默替值」
-	// 形态：本函数治理范围外，Ruling 见 antiFallbackAllowlist）。
+	// 形态：本函数治理范围外，约定 见 antiFallbackAllowlist）。
 	"l4_tcp_notice.go": {
 		"buildTCPBlockNotice",
 		"applyTCPBlockNotice",
@@ -67,7 +67,7 @@ var antiFallbackScanTargets = map[string][]string{
 	// 认证网关（forward_auth）渲染族：buildHTTPHandleChain 可达（链首网关
 	// 子请求处理器与保存门）。buildForwardAuthHandler 对缺失/畸形显性报错
 	// （fail-loud，无省略型兜底字面量）；ValidateForwardAuthGatewayAddress
-	// 含 scheme 缺省端口补全（省略型，allowlist 带可达性 Ruling）。
+	// 含 scheme 缺省端口补全（省略型，allowlist 带可达性 约定）。
 	"caddy_forward_auth.go": {
 		"buildForwardAuthHandler",
 		"ValidateForwardAuthGatewayAddress",
@@ -120,8 +120,8 @@ var antiFallbackScanTargets = map[string][]string{
 	},
 }
 
-// antiFallbackAllowlist 允许列表：函数名 → 赋值形态 → Ruling。
-// 类型②省略型/范围外字段的现行兜底，逐条披露于批 1+2/批 3 Ruling 报告。
+// antiFallbackAllowlist 允许列表：函数名 → 赋值形态 → 约定。
+// 类型②省略型/范围外字段的现行兜底，逐条披露于批 1+2/批 3 约定 报告。
 var antiFallbackAllowlist = map[string]map[string]string{
 	"resolveCustomRuleIPRefs": {
 		`return ""`: "空串=无待解析的名单引用/解析无问题（非库值兜底）：返回非空原因时调用方整条规则跳过发射并留痕——Ruling 2026-12-09",
@@ -132,17 +132,17 @@ var antiFallbackAllowlist = map[string]map[string]string{
 	"getHumanSecret": {
 		`return ""`: "cookie 签名密钥缺失（DB 不可达/生成失败）→ 空串，buildHumanHandler 据此跳过 lb_human 渲染（fail-visible，见 services 日志）——Ruling 2026-11-12",
 	},
-	// 人机验证默认值（2026-11-12 用户裁定）：类型②省略型——human_verify_type/
+	// 人机验证默认值（2026-11-12 约定）：类型②省略型——human_verify_type/
 	// ttl 空值=未配置，DB DEFAULT 为单源，渲染层承担省略替换；回退右值必须
 	// 绑定 db.DefaultHumanVerify* 治理常量（字面量私抄由 db 包消费侧钉测拦截）。
 	"humanPolicyMerged": {
 		"typ = db.DefaultHumanVerifyType": "human_verify_type 空=未配置→治理常量（类型②省略型，DB DEFAULT 单源绑定）——Ruling 2026-11-12",
 		"ttl = db.DefaultHumanVerifyTTL":  "human_verify_ttl<=0→治理常量（类型②省略型，DB DEFAULT 单源绑定）——Ruling 2026-11-12",
 	},
-	// TCP 拦截提示品牌回退（2026-11-06 用户裁定）：该功能无 DB 字段——
+	// TCP 拦截提示品牌回退（2026-11-06 约定）：该功能无 DB 字段——
 	// 文案 = "Connection blocked by " + branding app_name；app_name 空/未
 	// 注入回退默认品牌是产品语义（默认文案形态），不是「库值静默替值」：
-	// 渲染层唯一真相是 branding 内存快照 + 裁定默认，非省略型兜底（Ruling 2026-11-06）。
+	// 渲染层唯一真相是 branding 内存快照 + 约定默认，非省略型兜底（约定 2026-11-06）。
 	"buildTCPBlockNotice": {
 		"brand = tcpBlockNoticeFallbackBrand": "branding app_name 空/未注入 → 默认品牌 'Lazy Balancer v2'：功能无配置项，默认文案即裁定行为——Ruling 2026-11-06",
 	},
@@ -152,13 +152,13 @@ var antiFallbackAllowlist = map[string]map[string]string{
 		// 归一保证；渲染层必须替换以实现「省略」语义（否则引擎收到空值）。
 		`r.Strategy = "weighted_round_robin"`: "负载策略空串=未配置→默认加权轮询：类型②省略型（写侧归一+DB DEFAULT 单源，渲染层承担省略替换）——G3 Ruling 披露",
 		`protocol = "http"`:                   "上游协议空串=未配置→http：类型②省略型（写侧允许空并声明默认）——G3 Ruling 披露",
-		// 同端口 http→https 跳转包装器挂载（v2.4.3-beta 用户裁定）：判据=
+		// 同端口 http→https 跳转包装器挂载（v2.4.3-beta 约定）：判据=
 		// tls_http_redirect 开启规则的域名归一并集（库值驱动发射面，非库值替值/
 		// 非省略型兜底）；domains 空集不挂载（len>0 守卫）；443 豁免（80→443
-		// 既有通道承担）——Ruling 2026-11-08。
+		// 既有通道承担）——约定 2026-11-08。
 		// 跳转包装器装配（2026-12-23 重构为 wrapper 变量组装：domains 并集 +
 		// headers_by_domain 跳转口径头集均为库值派生结构，非库值替值/省略型
-		// 兜底——Ruling 2026-11-08 挂载判据不变）。
+		// 兜底——约定 2026-11-08 挂载判据不变）。
 		`server["listener_wrappers"] = []interface{}{
 	wrapper,
 	map[string]interface{}{"wrapper": "tls"},
@@ -184,7 +184,7 @@ var antiFallbackAllowlist = map[string]map[string]string{
 	},
 	"buildHTTPHandleChain": {
 		"weight = 1": "上游权重 weight<=0→1：同上（范围外：分组层归一删除后链构建层唯一存留点）",
-		// Ruling：HTTP 侧 try_duration==0 → 5s/250ms——存量 HTTP 行
+		// 约定：HTTP 侧 try_duration==0 → 5s/250ms——存量 HTTP 行
 		// 恒 0（列语义「0=默认重试窗口」，2026-09 渲染审计+方案 C 协议分叉已披露
 		// UI/文档），行为不变的非治理形态；TCP 侧同列 0/-1 走显性报错/显式禁用，
 		// 协议分叉为披露语义非写死兜底。td==-1 分支发射 retries=0 为「显式禁用
@@ -197,7 +197,7 @@ var antiFallbackAllowlist = map[string]map[string]string{
 		`hostFallback = "{http.request.hostport}"`:                "Host 回退常规池形态：host_header 未配置时绑定原始请求 hostport 占位符（现状复现）——G3 Ruling 披露",
 		`sniFallback = "{http.reverse_proxy.upstream.host}"`:      "SNI 回退：host_header 未配置时绑定上游 host 占位符（stdlib 空 server_name 默认的同义载体）——G3 Ruling 披露",
 	},
-	// 批 3 Ruling：block_status_code=类型②省略型（0=未设置，跟随默认 403）。
+	// 批 3 约定：block_status_code=类型②省略型（0=未设置，跟随默认 403）。
 	// static_response 必须显式携带状态码，「省略」只能以默认值替换实现；写侧
 	// 0 为合法值（枚举 400/401/403/404/503 仅约束非零），非兜底写死常量。
 	"buildBlockPageAttributionRoute": {
@@ -209,7 +209,7 @@ var antiFallbackAllowlist = map[string]map[string]string{
 	// 命中面扩展（常量/选择器右值）后新增可见点：空值与白名单外值统一归一
 	// 内置 html——这是内容类型白名单的双保险（带外通道脏值不得原样进响应头），
 	// 且空值语义=未配置（类型②省略型），由 models.DefaultBlockPageContentType
-	// 单源提供，渲染层不另写字面量——Ruling 2026-10-28。
+	// 单源提供，渲染层不另写字面量——约定 2026-10-28。
 	"blockPageContentType": {
 		"return models.DefaultBlockPageContentType": "content_type 空/白名单外→内置 html：白名单双保险 + 空值省略型，默认值由 models 单源提供（写侧已归一，此处防带外脏值）——Ruling 2026-10-28",
 	},

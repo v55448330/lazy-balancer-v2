@@ -67,7 +67,7 @@ func TestUpdateAdminTLSJSONBody_uploadEnabledWithoutMaterialsReportsFieldMissing
 	}
 }
 
-// 同族（评审 R-12 残留）：禁用态 + multipart 空白文件——「上传了材料」但内容为空，
+// 同族边界：禁用态 + multipart 空白文件——「上传了材料」但内容为空，
 // 同样不得落「证书与私钥不匹配」，应键化缺字段（启用门与禁用态上传分支共用同一门）。
 func TestUpdateAdminTLSMultipart_disabledUploadWithBlankFilesReportsFieldMissing(t *testing.T) {
 	withIsolatedGlobal(t)

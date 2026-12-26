@@ -19,7 +19,7 @@ import (
 // 是本仓既定形态）：结构 3.0/IPv6 xdb，38B 段索引。断言面是真实
 // L4GeoIPMatcher.Match(layer4.Connection)：deny「海外」模式中国 v6 不命中
 // （放行）、海外 v6 命中（断连）；allow 模式反向；v6 禁用/缺失 → fail-open
-// 放行（用户裁定语义不变，仅作用于不可解析形态）。
+// 放行（约定语义不变，仅作用于不可解析形态）。
 
 type v6Seg struct {
 	start, end [16]byte
@@ -152,7 +152,7 @@ func TestL4GeoIPMatcher_v6Enabled_regionVerdict(t *testing.T) {
 }
 
 // TestL4GeoIPMatcher_v6Disabled_failOpen：v6 禁用/缺失 → 全量 IPv6 不可解析
-// → fail-open 放行（裁定语义不变）；v4 查询同 handler 不受影响（对照）。
+// → fail-open 放行（约定语义不变）；v4 查询同 handler 不受影响（对照）。
 func TestL4GeoIPMatcher_v6Disabled_failOpen(t *testing.T) {
 	v4 := v4FixtureForL4(t)
 	if v4 == "" {

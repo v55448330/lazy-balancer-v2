@@ -44,7 +44,7 @@ test('DS-DG-16 授权弹框状态、激活、能力三区完整，两个能力�
   assert.match(cloud, /^<section v-if="cloudFeatures.length" class="license-feature-group">\s*<DialogSectionHeader/s)
   assert.doesNotMatch(dialog, /license-feature-group-title/)
   assert.doesNotMatch(dialog, /catalog.*(?:collapse|expand)|(?:collapse|expand).*catalog/i)
-  // 能力目录本身不再有总标题（2026-12-19 用户裁定：弹框右侧的「当前专业版权益」不需要），
+  // 能力目录本身不再有总标题（2026-12-19 约定：弹框右侧的「当前专业版权益」不需要），
   // 右栏直接由两个能力子组开始；子组间距由统一的组规则给出，不得只写在相邻兄弟
   // 选择器上——否则首个子组会紧贴上方内容。
   const catalog = section(dialog, '<section class="license-catalog">', '\n      </div>\n\n      <template #footer>')
@@ -129,7 +129,7 @@ test('DS-NT-13 licensed:false 是云能力不可用说明而非错误，畸形�
 })
 
 test('DS-NT-13 云端同步失败走顶部动态提示框，云管理区不留行内错误块', () => {
-  // 2026-12-19 用户裁定：「立即同步」是用户主动触发的操作，失败提示用顶部的动态提示框。
+  // 2026-12-19 约定：「立即同步」是用户主动触发的操作，失败提示用顶部的动态提示框。
   // 请求不再静默——全局拦截器按服务端返回的「云端同步失败：原因」在顶部提示；逐类内容
   // 状态仍由同步后的快照刷新如实呈现。
   const basic = code('src/views/settings/BasicSettings.vue')
@@ -151,7 +151,7 @@ test('DS-NT-13 检查/启动失败走顶部提示，已是最新不按失败报�
   const src = code('src/components/settings/AppUpgradePanel.vue')
   // 首次读取失败保留卡内紧凑错误态（这是「读不到当前状态」，不是操作失败）。
   assert.match(src, /<InlineErrorState\s+v-if="loadFailed"[\s\S]*?@retry="load\(\)"/)
-  // 2026-12-19 用户裁定：检查升级失败不在页面卡片中报错，用顶部动态提示框。
+  // 2026-12-19 约定：检查升级失败不在页面卡片中报错，用顶部动态提示框。
   assert.doesNotMatch(src, /<InlineErrorState\s+v-if="(?:preflightErrorKey|checkErrorKey|startErrorKey)"/)
   assert.doesNotMatch(src, /actionErrorKey/)
   assert.doesNotMatch(src, /<el-alert v-if="(?:loadFailed|preflightErrorKey|checkErrorKey|startErrorKey)"/)
@@ -159,7 +159,7 @@ test('DS-NT-13 检查/启动失败走顶部提示，已是最新不按失败报�
   const legacy = `<InlineErrorState\n      v-if="preflightErrorKey"\n      :message="t('app.settings.appUpgrade.preflightFailed')"`
   assert.match(legacy, /<InlineErrorState\s+v-if="preflightErrorKey"/)
 
-  // 2026-12-21 用户裁定：检查升级由按钮触发，节点自己取官网签名版本目录；浏览器不再读官网目录，
+  // 2026-12-21 约定：检查升级由按钮触发，节点自己取官网签名版本目录；浏览器不再读官网目录，
   // 也不再回退云端清单。
   const check = section(src, 'const runCheck = async', 'const start = async')
   assert.match(check, /checkAppUpgrade\(\)/)

@@ -309,7 +309,7 @@ func TestListAndGetSecurityPolicy_carryPolicyType(t *testing.T) {
 	}
 }
 
-// 混合策略仅可更新迁移（2026-09-20 用户裁定）：四个绑定写入口
+// 混合策略仅可更新迁移（2026-09-20 约定）：四个绑定写入口
 // （BindRuleToPolicy / SetRuleSecurityPolicies / BatchBindSecurityPolicies /
 // BulkUpdatePolicyBindings）一律 400 拒绝 mixed 策略 id——存量混合绑定保持
 // 有效（迁移前不清除），但不得新增。前端绑定编辑器同步过滤 mixed 可选项。
@@ -377,7 +377,7 @@ func TestBindWritePaths_rejectMixedPolicies(t *testing.T) {
 	}
 }
 
-// 阶段 0 信任名单策略（2026-09-20 用户裁定）：显式 stage0 创建保留信任名单
+// 阶段 0 信任名单策略（2026-09-20 约定）：显式 stage0 创建保留信任名单
 // +trust_detection（默认直通）；显式 stage1 创建/更新一律清除信任字段
 // （信任已归属阶段 0，类型与内容不漂移）。
 func TestCreateSecurityPolicy_stage0KeepsTrustAndDetection(t *testing.T) {
@@ -592,7 +592,7 @@ func TestListSecurityPolicies_carriesTrigger24h(t *testing.T) {
 	}
 }
 
-// 限流策略唯一绑定（2026-09-20 用户裁定）：一条规则最多绑定一条 stage2
+// 限流策略唯一绑定（2026-09-20 约定）：一条规则最多绑定一条 stage2
 // 限流策略——BindRuleToPolicy 拒绝第二条限流、SetRuleSecurityPolicies 的
 // 提交集含 ≥2 条 stage2 即 400、batch-bind 提交集含 ≥2 条 stage2 即 400、
 // batch-bind merge 后单规则含 ≥2 条 stage2 进 skipped。存量多限流绑定保持

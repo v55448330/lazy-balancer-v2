@@ -134,7 +134,7 @@ func mfaConsumeRecoveryCode(userID int, code string) (bool, error) {
 	return false, nil
 }
 
-// —— 锁定开关读取（2026-09 裁定：仅登录阶段锁定使用，登录后验证失败不计数）——
+// —— 锁定开关读取（2026-09 约定：仅登录阶段锁定使用，登录后验证失败不计数）——
 
 // MFALockoutEnabled 读全局锁定开关。
 // 读取失败必须显式报错——旧实现返回 false 把「读不到」降级为
@@ -147,13 +147,13 @@ func MFALockoutEnabled() (bool, error) {
 	return v == 1, nil
 }
 
-// —— 登录后验码限流（仅限流不锁定，与「不计数不锁定」裁定相邻的独立层）——
+// —— 登录后验码限流（仅限流不锁定，与「不计数不锁定」约定相邻的独立层）——
 
 // 登录后 MFA 验码入口（verify-step/禁用/重绑确认/管理员重置前置验码）此前
 // 无任何速率门：6 位码 10⁶ 空间在会话有效期内可枚举，且共用全局 mfaMu 的
 // 持续灌压会拖慢全体用户登录。此处加 per-user 滑动窗限流：窗口内失败达上限
 // 后调用方回 429，验码成功清零。刻意不落库、不置锁（2026-09「登录后验码
-// 只提示不计数不锁定」裁定保持——本层只是速率收敛，重启即失的内存态）。
+// 只提示不计数不锁定」约定保持——本层只是速率收敛，重启即失的内存态）。
 const (
 	mfaVerifyAttemptLimit  = 5
 	mfaVerifyAttemptWindow = time.Minute
@@ -364,7 +364,7 @@ func mfaVerifyTOTPLocked(userID int, code string, now time.Time) (bool, error) {
 			return true, nil
 		}
 	}
-	// 2026-09 用户裁定：登录后的 MFA 验证失败只提示不计数不锁定（全系统唯一
+	// 2026-09 约定：登录后的 MFA 验证失败只提示不计数不锁定（全系统唯一
 	// 锁定在登录阶段 5 次/10 分钟、受「登录失败锁定」开关控制；登录两步的
 	// 失败计数由 handler 侧 recordLoginFailure 负责）。
 	return false, nil
@@ -372,7 +372,7 @@ func mfaVerifyTOTPLocked(userID int, code string, now time.Time) (bool, error) {
 
 // MFAVerifyCode 对启用 MFA 的用户验证 6 位 TOTP 或恢复码（按长度自动分流）。
 // 成功：推进 mfa_last_timestep（重放防护）；失败：只提示不计数不锁定（2026-09
-// 裁定：全系统唯一锁定=登录阶段密码+验证码同计 5 次/10 分钟、受「登录失败
+// 约定：全系统唯一锁定=登录阶段密码+验证码同计 5 次/10 分钟、受「登录失败
 // 锁定」开关控制，登录两步的失败计数由 handler 侧 recordLoginFailure 负责）。
 // 返回 (ok, err)。
 func MFAVerifyCode(userID int, code string, now time.Time) (bool, error) {
@@ -400,7 +400,7 @@ func MFAVerifyCode(userID int, code string, now time.Time) (bool, error) {
 	return mfaVerifyTOTPLocked(userID, code, now)
 }
 
-// MFAVerifyTOTPCode 仅校验 6 位动态验证码（用户裁决 N+10：除登录与重置 MFA
+// MFAVerifyTOTPCode 仅校验 6 位动态验证码（约定 N+10：除登录与重置 MFA
 // 外的全部 MFA 入口——verify-step 写守卫链（含配置导入）、重新绑定确认段、
 // 禁用确认——不接受恢复码。恢复码是一次性应急登录凭证，其「提交即消费」
 // 语义与高敏操作的二次校验/审计链不兼容，且不应作为操作授权凭证）。
@@ -583,9 +583,9 @@ func MFAWriteGuardEnabledWith(database *sql.DB) (bool, error) {
 
 // MFAWriteGuardEnabled 读全局写操作验证开关。
 // 读取失败必须显式报错——旧实现返回 false 把「读不到」
-// 降级为「开关关闭」且无任何留痕，与 MFALockoutEnabled 的裁定（读失败
+// 降级为「开关关闭」且无任何留痕，与 MFALockoutEnabled 的约定（读失败
 // 显式报错、调用方决定口径）分裂。调用方各自决定 /路由级
-// step-up 守卫按裁定维持 fail-open（第二因子便利层，jwtAuth 已在前序
+// step-up 守卫按约定维持 fail-open（第二因子便利层，jwtAuth 已在前序
 // fail-closed 把关）但必须留痕；API Key 创建路径与相邻的 MFA 状态读取同口径
 // fail-closed。进程库句柄的便捷包装；守卫链必须用 With 变体。
 func MFAWriteGuardEnabled() (bool, error) {

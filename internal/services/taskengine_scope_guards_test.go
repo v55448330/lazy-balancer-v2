@@ -272,7 +272,7 @@ func guardCheckCategory(t *testing.T, cat, path string, line int) {
 // （全集逐项对账由 expectedTaskKinds 钉测承载，此处只钉「文档口径=注册表」）。
 func TestGuard_DescribeAllMatchesStandardSection2(t *testing.T) {
 	te := newWireTestEngine(t)
-	const wantTotal = 18 // 定时 5 / 常驻 9 / 循环 2 / 触发 2（含 app-upgrade；2026-12-21 裁定删除 release-check；2026-12-22 四个规则包与 IP 情报共用 rule-pack-update；
+	const wantTotal = 18 // 定时 5 / 常驻 9 / 循环 2 / 触发 2（含 app-upgrade；2026-12-21 约定删除 release-check；2026-12-22 四个规则包与 IP 情报共用 rule-pack-update；
 	// 2026-12-20 合并：投递保留清理并入 maintenance-retention，日志阈值与时区刷新并入 runtime-config-refresh；
 	// 2026-12-22 合并：两清扫并入 surface-sweep、看门狗并入运行态巡检、CA 等待补扫并入 cert-issuance 泵；
 	// 2026-12-23 合并：规则命中统计并入 cloud-agent 子步骤、rollup 预热并入 security-events-ingestion 子步骤、

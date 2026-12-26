@@ -153,7 +153,7 @@ test('大屏显性披露回填未完成与汇总陈旧', () => {
   assert.match(text, /t\('app\.security\.threat\.rollupStaleNotice'\)/, '汇总陈旧必须渲染独立横幅（不得与回填提示合并或静默）')
   assert.ok(code('src/locales/zh/security.ts').includes('历史统计回填尚未完成'), '回填横幅原文必须在 zh 母本词条中')
   assert.ok(code('src/locales/zh/security.ts').includes('统计汇总更新延迟'), '汇总陈旧原文必须在 zh 母本词条中')
-  // 覆盖受限已撤销横幅（2026-11-02 用户裁定）：窗口统计来自预聚合、无数据丢失，
+  // 覆盖受限已撤销横幅（2026-11-02 约定）：窗口统计来自预聚合、无数据丢失，
   // 系统静默处理不打扰用户；明细缺失属保留策略既有行为。横幅与知悉记忆一并移除。
   assert.doesNotMatch(text, /原始事件仅保留自/, '威胁大屏不得再渲染覆盖受限横幅')
   assert.doesNotMatch(text, /rawCoverageAck|raw-coverage-ack/, '知悉记忆代码须随横幅一并移除')
@@ -281,7 +281,7 @@ test('自动封禁口径文案与后端喂入门同口径（四维多选，WAF �
   assert.match(events, /<el-checkbox-group v-model="autobanForm\.scope">/, '口径必须为多选 checkbox 组')
   assert.match(events, /autobanForm\.value\.scope\.length === 0/, '空集必须拦截保存')
   // 跨栈对表（repoCode 剥注释后钉函数体谓词）：后端族门任一谓词改动即红——
-  // 文案↔裁定漂移（喂入口径扩/缩而文案不动）不再无声复发。
+  // 文案↔约定漂移（喂入口径扩/缩而文案不动）不再无声复发。
   const autoban = repoCode('internal/services/autoban.go')
   assert.match(
     autoban,
@@ -359,14 +359,14 @@ test('自定义规则列表：条件关系独立窄列（无括注）、条件�
     /prop="description"/.test(tag) && /:label="t\('common\.app\.views\.secRules\.common\.description'\)"/.test(tag))
   assert.ok(descriptionTag !== undefined, '“描述”列开标签缺失')
   const table = section(text.slice(text.indexOf(descriptionTag)), descriptionTag, `<el-table-column :label="t('common.app.views.secRules.customTab.colAction')"`)
-  // 条件关系独立窄列（2026-11-30 用户裁定：只写“同时满足 / 任一满足”，不带括注）
+  // 条件关系独立窄列（2026-11-30 约定：只写“同时满足 / 任一满足”，不带括注）
   assert.match(table, /<el-table-column :label="t\('common\.app\.views\.secRules\.customTab\.colConditionLogic'\)" width="112">/)
   // 条件列按内容分配（摘要 chip 短，不再占 320）并保留专用 class-name 供全局样式命中
   assert.match(table, /<el-table-column :label="t\('common\.app\.views\.secRules\.customTab\.colConditions'\)" min-width="220" class-name="rule-cond-cell">/)
   // 单条摘要 chip（目标 + 匹配方式）+ tooltip 逐条全文；多条件显示条数
   assert.match(table, /<div v-if="row\.conditions\.length > 0" class="cond-chip-list">/)
   assert.match(table, /<div v-for="\(cond, idx\) in row\.conditions" :key="idx">\{\{ conditionSummary\(cond\) \}\}：\{\{ cond\.pattern \}\}<\/div>/, 'tooltip 逐条给出摘要 + 匹配内容')
-  // chip 两段式（2026-12-01 用户裁定：目标 › 操作，请求头条件不带头名；全文在 tooltip）
+  // chip 两段式（2026-12-01 约定：目标 › 操作，请求头条件不带头名；全文在 tooltip）
   assert.match(table, /<StatusTag class="cond-chip" tone="info"><span class="cond-target">\{\{ conditionChipParts\(row\.conditions\[0\]\)\.target \}\}<\/span><span class="cond-sep" aria-hidden="true">›<\/span><span class="cond-op">\{\{ conditionChipParts\(row\.conditions\[0\]\)\.operator \}\}<\/span><span v-if="row\.conditions\.length > 1" class="cond-more"> \+\{\{ row\.conditions\.length - 1 \}\}<\/span><\/StatusTag>/, 'chip 只显示第一条两段式摘要 + 条数')
   // 条件关系词条不带括注（AND/OR 对用户无信息量，白占列宽）
   const zhViews = code('src/locales/zh/views.ts')
@@ -378,7 +378,7 @@ test('自定义规则列表：条件关系独立窄列（无括注）、条件�
   const global = code('src/styles/main.css')
   assert.match(global, /\.el-table \.rule-cond-cell \.cell \{ display: flex; flex: 1 1 auto; min-width: 0; \}/)
   assert.match(global, /\.cond-chip-list \{ display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px; min-width: 0; width: 100%; \}/)
-  // chip 单行不折行（2026-12-01 用户裁定）：超宽省略，全文由 tooltip 呈现
+  // chip 单行不折行（2026-12-01 约定）：超宽省略，全文由 tooltip 呈现
   assert.match(global, /\.cond-chip \.el-tag__content \{ display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1\.45; \}/)
 })
 
@@ -585,13 +585,13 @@ test('阶段 2 复用拦截页步骤：挑战页选择与页面内滑块/JS 组�
   assert.doesNotMatch(text, /ccResponseLabel/, '响应方式标签已退役')
   assert.match(text, /challengePageTip/, '挑战页需说明验证组件占位符')
   assert.match(text, /<el-form-item :label="t\('app\.security\.policies\.bp\.pageLabel'\)">/, '挑战页选择器')
-  // 2026-11-26 第四轮修订（设计规范 §27.32 DS-CC-1）：CC 步骤的「防护模式 / 触发后动作」
+  // 2026-11-26 修订（设计规范 §27.32 DS-CC-1）：CC 步骤的「防护模式 / 触发后动作」
   // 升级为带彩条的**分区标题**，控件左缘与标题同缘（弹框表单 label 上置，不再有 144px
   // 标签列把控件推到右边）；说明落在单选组下方（§27.36，2026-11-30），不得用 info-note-bar 冒充、不得自加内缩。
-  // 2026-12-19 用户裁定（DS-CC-4）：单选组与阶段 3「WAF 检测模式」同形——普通 el-radio、
+  // 2026-12-19 约定（DS-CC-4）：单选组与阶段 3「WAF 检测模式」同形——普通 el-radio、
   // 不套字段壳，说明由 FormNote 实测行内/下置。
   assert.match(text, /<DialogSectionHeader :title="t\('app\.security\.policies\.human\.whenLabel'\)" \/>/, '防护模式 = 彩条分区标题')
-  // 2026-12-20 用户裁定（DS-CC-5）：防护模式的说明随所选选项变化，是单选组下方的说明块。
+  // 2026-12-20 约定（DS-CC-5）：防护模式的说明随所选选项变化，是单选组下方的说明块。
   assert.match(text, /<el-radio-group class="cc-choice-group"[\s\S]*?<\/el-radio-group>\s*<\/div>\s*(?:<!--[\s\S]*?-->\s*)?<FormNote block><p>\{\{ ccModeNote \}\}<\/p><\/FormNote>/, '防护模式说明 = 单选组下方的说明块（随所选选项变化）')
   assert.doesNotMatch(text, /info-note-bar[^>]*>\s*\{\{ ccModeNote/, '防护模式说明不得用 info-note-bar 冒充')
   assert.match(text, /<DialogSectionHeader :title="t\('app\.security\.policies\.human\.actionLabel'\)" \/>/, '触发后动作 = 彩条分区标题')
@@ -880,7 +880,7 @@ test('TCP 绑定门谓词与文案单源（securityStages）', () => {
   assert.equal(responseHeadersBindingSupportsRule(defaultResponseHeadersPolicy(), { protocol: 'http', enable_tls: false }), true, '未启用 HSTS 时普通明文 HTTP 仍可绑定')
   // 向导关联规则步骤 TCP 注记：步骤顶条件行（hasTcpBoundRule → bind.tcpWarn），
   // 行内 infoHints 死输出簇已删除，注记单源收敛到步骤顶横幅。
-  // 2026-11-26 用户裁定：TCP 注记与协议标签同左缘、12px warning、与列表 gap 4。
+  // 2026-11-26 约定：TCP 注记与协议标签同左缘、12px warning、与列表 gap 4。
   assert.match(policies, /v-if="hasTcpBoundRule" class="tcp-warn-note"/)
   const tcpCss = code('src/views/security/SecurityPolicies.vue')
   assert.match(tcpCss, /\.tcp-warn-note \{[^}]*font-size: var\(--fs-note\)[^}]*color: var\(--warning\)/)

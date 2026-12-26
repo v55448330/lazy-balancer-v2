@@ -759,7 +759,7 @@ func policyPayloadAllow(name string, inline string, refIDs ...int64) map[string]
 }
 
 func TestSecurityPolicyAllowMode_emptyEffectiveListSaves(t *testing.T) {
-	// 空白名单保存已放开（2026-11 用户裁定）：生效集合为空时允许保存（前端
+	// 空白名单保存已放开（2026-11 约定）：生效集合为空时允许保存（前端
 	// 确认弹窗警示「关联规则将拒绝所有请求」）；运行时渲染层恒拒的 fail-closed
 	// 语义不变（security_allow_empty_test.go 独立钉住）。
 	setupSecurityPolicyTestDB(t)
@@ -1174,7 +1174,7 @@ func TestIPListRefs_exposeEnabledStateAndBlockingCount(t *testing.T) {
 	if !states["refs-enabled-on"] || states["refs-enabled-off"] {
 		t.Fatalf("引用启用态错配: %+v", row.RefPolicies)
 	}
-	// 删除门只计启用——禁用引用的存在不阻止删除（既有裁定，展示口径不得改变门）。
+	// 删除门只计启用——禁用引用的存在不阻止删除（既有约定，展示口径不得改变门）。
 	if _, err := db.DB.Exec(`UPDATE security_policies SET enabled=0 WHERE name='refs-enabled-on'`); err != nil {
 		t.Fatal(err)
 	}

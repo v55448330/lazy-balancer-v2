@@ -19,7 +19,7 @@ test('来源位与后端判据单源逐字对齐（跨栈钉）', () => {
   assert.ok(go.includes('AutobanEntryIsAutomatic('), '来源位必须由 autobanEntryIsAutomatic 单源派生')
 })
 
-// 当前封禁列表的归属地（2026-12-04 用户裁定：后端按需富化，不影响性能）：请求必须带
+// 当前封禁列表的归属地（2026-12-04 约定：后端按需富化，不影响性能）：请求必须带
 // with_location=1（名单详情接口默认不富化，其他名单页开销不变）；单元格与 IP 快捷弹框头部
 // 共用同一个 location 入参，所以两处都取 row.ip_location。后端侧由
 // TestGetIPList_withLocationEnrichesEntries 钉富化与默认不富化。

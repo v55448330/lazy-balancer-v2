@@ -123,7 +123,7 @@ export const validatePathRules = (rules: readonly PathRuleInput[]): string | nul
       if (shadowAt !== undefined) return t('common.app.ruleValidation.rowShadow', { row: rowNumber, other: shadowAt })
       seenExactNorms.set(canonical, rowNumber)
     }
-    // 直接返回/301 跳转（2026-10-10 用户裁定）：与后端 validateRuleFeatures 同口径
+    // 直接返回/301 跳转（2026-10-10 约定）：与后端 validateRuleFeatures 同口径
     // 'forward' 为 UI 选择器哨兵（el-select 空串选项不显示标签），与 '' 同义
     const responseMode = rule.response_mode === 'forward' ? '' : (rule.response_mode ?? '')
     if (responseMode === 'static') {

@@ -23,7 +23,7 @@ test('版本、版本标签与升级合并；版本与维护分属左右独立�
   const src = basic()
   assert.doesNotMatch(src, /system\.title/)
   assert.match(src, /<AppUpgradePanel[\s\S]*?:current-version="appVersion"[\s\S]*?:edition-active="isProLicense"\s*>/)
-  // 卡片不再挂更新徽标（2026-12-21 用户裁定：检查升级统一由按钮触发，DS-UP-3）。
+  // 卡片不再挂更新徽标（2026-12-21 约定：检查升级统一由按钮触发，DS-UP-3）。
   assert.doesNotMatch(src, /update-available=|update-badge-version=|open-update=/)
   assert.doesNotMatch(src, /settings-status-grid/)
   assert.match(src, /class="basic-settings-upgrade-card"/)
@@ -32,7 +32,7 @@ test('版本、版本标签与升级合并；版本与维护分属左右独立�
   assert.doesNotMatch(maintenance, /settings\.license|featureCatalog/)
   const shell = code('src/views/Settings.vue')
   const baseGrid = section(shell, '.basic-settings-grid {', '}')
-  // 2026-12-20 用户裁定（DS-P-13）：双栏等宽，取代左窄右宽的 5fr : 7fr。
+  // 2026-12-20 约定（DS-P-13）：双栏等宽，取代左窄右宽的 5fr : 7fr。
   assert.match(baseGrid, /grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\)/)
   assert.doesNotMatch(baseGrid, /5fr|7fr/)
   assert.doesNotMatch(baseGrid, /grid-template-areas/)
@@ -63,7 +63,7 @@ test('能力目录常显并按节点与云端分组，隐私共享不冒充收�
   const src = card()
   assert.doesNotMatch(src, /catalogPreviewOpen|hideFeatures|previewFeatures/)
   assert.match(src, /class="license-dialog-layout"/)
-  // 2026-12-20 用户裁定：授权弹框两栏等宽，取代左窄右宽的 0.85fr : 1.15fr（右栏能力目录留白过多）。
+  // 2026-12-20 约定：授权弹框两栏等宽，取代左窄右宽的 0.85fr : 1.15fr（右栏能力目录留白过多）。
   const layout = section(card(), '.license-dialog-layout {', '}')
   assert.match(layout, /grid-template-columns: minmax\(280px, 1fr\) minmax\(0, 1fr\)/)
   assert.doesNotMatch(layout, /0?\.85fr|1\.15fr/)

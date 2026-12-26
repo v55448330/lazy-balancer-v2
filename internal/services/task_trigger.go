@@ -26,7 +26,7 @@ type TriggerAuditContext struct {
 
 // TriggerTaskAsync 异步触发任务并统一错误分类：
 //   - 成功：非自记族记「触发」审计（自记族由任务体/执行器单记，复记违反
-//     单记裁定）；自记族零 handler 审计。
+//     单记约定）；自记族零 handler 审计。
 //   - ErrAlreadyRunning：并发双击后到者——任务实际已由先到请求启动，静默
 //     （记「触发失败」是语义失真）。
 //   - ErrTaskSkipped：Run 体「非故障放弃」（demote 中止等）——task_runs 已落

@@ -120,7 +120,7 @@ test('文档钉：allow 空名单按 fail-closed 说明 + 保存走确认式放�
   const comment = section(src, '// 阶段 1 · IP 访问控制谓词', 'export const hasIPACLControl')
   assert.match(comment, /allow[^\n]*空名单|空名单[^\n]*allow/, '必须点名 allow 空名单分支')
   assert.match(comment, /恒拒|fail-closed|拒绝所有请求/, '必须说明后端 fail-closed 后果')
-  // 保存门已放开为 warning-not-block（用户裁定）：注释必须同步确认式放行口径，
+  // 保存门已放开为 warning-not-block（约定）：注释必须同步确认式放行口径，
   // 不得再声称「正常写门拒绝空名单/仅带外可达」。
   assert.match(comment, /确认|放行|warning-not-block/, '必须说明保存路径为确认式放行')
   assert.doesNotMatch(comment, /仅带外|写门.*拒绝|Create\/Update.*拒绝空名单/, '硬阻断时代的可达性限定必须删除')

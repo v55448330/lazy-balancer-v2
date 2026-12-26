@@ -512,7 +512,7 @@ func TestTaskLoopPrefs_staleRowPurgedAndTimestampUsesConfigWallClock(t *testing.
 	if _, err := db.DB.Exec(`INSERT INTO task_loop_prefs (task_id, enabled, updated_at) VALUES ('removed-task-from-old-version', 1, '2000-01-01 00:00:00')`); err != nil {
 		t.Fatal(err)
 	}
-	// 三处并入宿主子步骤的任务（2026-12-23 用户裁定任务聚合）不留迁移登记：
+	// 三处并入宿主子步骤的任务（2026-12-23 约定任务聚合）不留迁移登记：
 	// 显式停止旧任务（enabled=0）不得折算成停止宿主 daemon（cloud-agent /
 	// security-events-ingestion / cluster-sync）——旧行按注册表外残留清理，
 	// 且每个 ID 各留一条清理日志（审计可见，一次性）。

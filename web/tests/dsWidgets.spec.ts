@@ -39,7 +39,7 @@ test('DS-WD-3/4：Switch 高 16（禁 size）；分段控件高 28', () => {
   const sized = VUE.filter((f) => /<el-switch[^>]*\bsize=/.test(code(f)))
   assert.deepEqual(sized, [], `Switch 统一尺寸（高 16），禁 size：${sized.join(', ')}`)
   const css = source('src/styles/main.css')
-  // 2026-11-30 用户裁定「开关再小一号」：高 20 → 16；轨道 32×16、旋钮 12 同步收小，
+  // 2026-11-30 约定「开关再小一号」：高 20 → 16；轨道 32×16、旋钮 12 同步收小，
   // 只改高度不改旋钮会让旋钮顶满轨道。
   assert.match(css, /body \.el-switch[^{]*\{[^}]*height:\s*16px/, '全局开关高 16')
   assert.match(css, /body \.el-switch \.el-switch__core \{ min-width: 32px;/, '轨道宽 32')

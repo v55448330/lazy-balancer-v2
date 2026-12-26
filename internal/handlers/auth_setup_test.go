@@ -113,7 +113,7 @@ func TestLogin_returns_created_at_and_new_last_login_as_nullable_values(t *testi
 	}
 }
 
-// master 登录写点 last_login 绑定平面串（2026-10-11 时间戳统一裁定）：
+// master 登录写点 last_login 绑定平面串（2026-10-11 时间戳统一约定）：
 // 写侧不再直绑 time.Time（驱动默认带时区后缀）。glebarez 驱动对 DATETIME
 // 列有亲和归一——读回恒 RFC3339（探针实证），存储形态由驱动决定；本钉
 // 断言读回是合法时间戳且与登录时刻一致（写侧收口的可观测面），不钉存储

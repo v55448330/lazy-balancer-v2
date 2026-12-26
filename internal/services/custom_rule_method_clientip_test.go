@@ -264,7 +264,7 @@ func TestCustomRuleMethodAndClientIp_combineWithTextConditions(t *testing.T) {
 	_ = fmt.Sprint()
 }
 
-// ---------- 评审补测：方法整值匹配 / 请求体条件 / 旧形状 OR / 事务视图解析名单 ----------
+// ---------- 补测：方法整值匹配 / 请求体条件 / 旧形状 OR / 事务视图解析名单 ----------
 
 // @within 是子串包含：方法片段（T/POS/ET）不得被当成 GET/POST 命中或漏拦。
 func TestCustomRuleMethodCondition_matchesWholeMethodOnly(t *testing.T) {

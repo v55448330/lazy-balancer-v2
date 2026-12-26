@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { code, cssDeclarations, member, openTags, section } from './_helpers.ts'
 
-// 安全总览状态条重设计（用户裁定）：活跃策略退役，三 KPI（拦截/检测/正常请求）
+// 安全总览状态条重设计（约定）：活跃策略退役，三 KPI（拦截/检测/正常请求）
 // 等分栅格 + 每列同构（标签/今日/昨日/协议拆分），人机验证挑战移入 CC 卡片，
 // 契约字段防御式消费，趋势与攻击类型分布同行等高。源码钉 spec：断言落在剥注释视图上。
 
@@ -75,7 +75,7 @@ test('每列同构：标签 / 今日主数值 / 昨日对比 / 协议拆分 / �
   assert.match(normal, /proto-dot--http[\s\S]{0,200}proto-split-label">HTTP<\/span><span class="strip-sub-num">\{\{ fmtStatNum\(normalTodaySplit\.http\) \}\}/)
   assert.match(normal, /proto-dot--tcp[\s\S]{0,200}proto-split-label">TCP<\/span><span class="strip-sub-num">\{\{ fmtStatNum\(normalTodaySplit\.tcp\) \}\}/)
   // 主数值排版钉测：24px/800；三列主题色（拦截红/检测橙/正常 #303133）；
-  // 标签 13px/600（用户裁定：稍大并加粗）；「昨日」标签词 700 加粗
+  // 标签 13px/600（约定：稍大并加粗）；「昨日」标签词 700 加粗
   const value = cssDeclarations(page, '.strip-value')
   assert.equal(value.get('font-size'), 'var(--fs-display)')
   assert.equal(value.get('font-weight'), '800')
@@ -95,7 +95,7 @@ test('每列同构：标签 / 今日主数值 / 昨日对比 / 协议拆分 / �
   assert.match(page, /t\('app\.security\.overview\.cc\.failed'\)/)
   assert.doesNotMatch(page, /cc\.bans/, 'CC 封禁数字已退役（封禁由自动封禁管线承载）')
   assert.match(page, /\.cc-donut-value \{ fill: none; stroke: var\(--success\)/, '通过率圆环用绿色（与通过图例一致）')
-  // 2026-11-13 用户裁定：圆环必须含失败段（只画通过会让缺口被读成「未知」），
+  // 2026-11-13 约定：圆环必须含失败段（只画通过会让缺口被读成「未知」），
   // 且两个图表与全站直角铁律一致——不得圆角/圆点/圆头描边。
   assert.match(page, /ccFailRatePct/, '圆环必须有失败段占比计算')
   assert.match(page, /class="cc-donut-fail"/, '圆环必须渲染失败段')
@@ -191,7 +191,7 @@ test('CC 卡实时挑战入口：运行态会话而非事件日志回放', () =>
   assert.match(page, /onBeforeUnmount\(stopChallengeTimer\)/, '离开页面必须停止轮询')
   assert.match(page, /:tone="challengeTone\(row\.status\)"/, '通过/失败色调走 statusTone 单源')
   assert.match(code('src/utils/statusTone.ts'), /if \(status === 'expired'\) return 'info'/, '过期=灰色（单源 challengeTone）')
-  // 2026-11-13 用户裁定：已通过行必须显示放行剩余/到期（cookie 真实 exp），
+  // 2026-11-13 约定：已通过行必须显示放行剩余/到期（cookie 真实 exp），
   // 不是挑战材料 TTL；且不得为此新增列（弹框禁止水平滚动）。
   assert.match(page, /pass_remaining_ms/, '已通过行必须显示放行剩余倒计时')
   assert.match(page, /pass_expires_at_ms/, '已通过行必须显示放行到期时刻')

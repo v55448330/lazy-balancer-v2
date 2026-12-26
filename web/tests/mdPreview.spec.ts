@@ -1,4 +1,4 @@
-// 模板预览 Markdown 渲染行为契约（2026-11-22 用户裁定方案 B：引入 marked +
+// 模板预览 Markdown 渲染行为契约（2026-11-22 约定方案 B：引入 marked +
 // DOMPurify 三方渲染，替代手写子集渲染器）。钉住定稿模板/日报预置在 marked
 // (GFM+breaks) 下的结构输出与 DOMPurify 消毒。
 import { test } from 'node:test'

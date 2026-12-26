@@ -9,7 +9,7 @@ package handlers
 //     UpdateIPList 整表保存处置面（新增差集中断累犯+预置移除差集解封）
 //     并入「差集全量保存」同一调用点（处置集合并一次消费，不新增调用点）；
 //  2. 唯一生产入口 importConfigBackupCore（HTTP 导入+自动备份还原双面共用）
-//     必须在 commit 成功后调用 services.ResetAutobanCounters（Ruling：全量替换
+//     必须在 commit 成功后调用 services.ResetAutobanCounters（约定：全量替换
 //     语义下整体清桶，差集 ForgetIPs 不更正确——见
 //     config_backup_autoban_r77_test.go 头注），且调用点在 session.commit 之后。
 //     扫描不再单文件：securityiplists.go + config_backup.go 双文件。

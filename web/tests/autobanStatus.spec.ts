@@ -253,7 +253,7 @@ test('累犯表格共享组件：端点/八列/状态三态/移除打断/封禁�
   assert.match(dialog, /:data="records"/, '表格必须直渲服务端页（无二次切片）')
   assert.match(dialog, /<TablePager/, '必须有分页控件（TablePager 单源）')
   assert.match(dialog, /:height="TABLE_HEIGHT"/, '表格必须固定高度')
-  // IP 列复用 IP 快捷弹框（用户裁定：与事件页同逻辑）——身份经 CIDR 形态单源
+  // IP 列复用 IP 快捷弹框（约定：与事件页同逻辑）——身份经 CIDR 形态单源
   // 传入（后端 AutobanEntryIdentity 归一后清累犯行），写完成回调重取列表并
   // 联动宿主状态卡；紧凑归属地由 IPLocationAction 内部经 compactIpLocation 呈现。
   assert.match(dialog, /import IPLocationAction from '@\/views\/security\/IPLocationAction\.vue'/, 'IP 列必须复用 IP 快捷弹框组件')

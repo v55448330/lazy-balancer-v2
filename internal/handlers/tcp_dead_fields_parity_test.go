@@ -5,7 +5,7 @@ package handlers
 // migrateTCPRuleDeadFields 与导入归一 normalizeRuleRowsForTransport 共用同一
 // 常量，消灭跨包双份镜像）。本文件保留两道防线：
 //  1. 保存族 ↔ SQL 列覆盖双向对账（SQL 扩列必须同步保存族结构体/适配器）；
-//  2. 保存族字段反向对账（新增字段要么进 SQL 归一，要么进显式豁免清单附裁定）。
+//  2. 保存族字段反向对账（新增字段要么进 SQL 归一，要么进显式豁免清单附约定）。
 
 import (
 	"go/ast"
@@ -130,10 +130,10 @@ func TestTCPDeadFieldsSaveFamily_coversSQLColumns(t *testing.T) {
 
 // TestTCPDeadFieldsSaveFamily_fieldsCoveredOrExempted 反向对账（字段 ⊆ SQL ∪ 豁免）：
 // 保存族 tcpDeadFields 每新增一个字段，要么进 SQL 归一映射
-// （tcpSQLColumnFallback），要么进下方显式豁免清单并附裁定理由——防止
+// （tcpSQLColumnFallback），要么进下方显式豁免清单并附约定理由——防止
 // 「保存族清零、启动迁移/导入 SQL 漏列」的静默分叉随新字段重演。
 func TestTCPDeadFieldsSaveFamily_fieldsCoveredOrExempted(t *testing.T) {
-	// 豁免裁定：acme_config_id/ca_provider_id 有意不入 SQL 归一——全部 ACME
+	// 豁免约定：acme_config_id/ca_provider_id 有意不入 SQL 归一——全部 ACME
 	// 消费方（签发/续签/证书回插）以 enable_tls=1 联合门控，而 enable_tls 对
 	// TCP 行恒归 0（SQL 第 23 列），残留引用不可达（惰性无害，已逐消费方
 	// 推演）；SQL 扩列会改变集群快照 canonical 哈希基线、触发一轮全量重放，

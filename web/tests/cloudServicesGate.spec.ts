@@ -1,4 +1,4 @@
-// 云服务是云端功能的统一前置门（2026-12-19 用户裁定）。
+// 云服务是云端功能的统一前置门（2026-12-19 约定）。
 //
 // 条款 → 断言映射：
 //   DS-DG-17 关闭云服务先经影响确认弹框      → test 1（弹框只发确认事件；宿主确认后才写开关）
@@ -38,14 +38,14 @@ test('DS-DG-17：关闭云服务先经影响确认弹框，弹框只发确认事
   assert.match(confirm, /await persistCloudOptIn\(false\)[\s\S]*cloudOffVisible\.value = false/)
   assert.match(host, /<CloudServiceOffDialog[\s\S]*:items="cloudOffItems"[\s\S]*@confirm="confirmCloudOff"/)
 
-  // 2026-12-20 用户裁定（DS-DG-20）：状态标签只放状态词，后果说明以「关闭后将…」开头；
+  // 2026-12-20 约定（DS-DG-20）：状态标签只放状态词，后果说明以「关闭后将…」开头；
   // 此刻未在用的项说明「当前…，不受影响」，不对没开的功能说「关闭后将…」。
   const cloudOff = zhSettings.app.settings.cloudOff
   for (const state of Object.values(cloudOff.states)) assert.doesNotMatch(state, /，|将/, `状态词只表示状态：${state}`)
   for (const effect of [cloudOff.items.connectionEffect, cloudOff.items.lazyLibraryEffect, cloudOff.items.cloudBackupEffect, cloudOff.items.crowdEffect, cloudOff.items.reportsEffect]) {
     assert.match(effect, /^关闭后将/, `后果说明写明是关闭之后：${effect}`)
   }
-  // 2026-12-21 裁定：版本检查与在线升级不以云服务为前置——关闭影响弹框不得宣称
+  // 2026-12-21 约定：版本检查与在线升级不以云服务为前置——关闭影响弹框不得宣称
   // 升级随之不可用，且要如实说明它们不受影响（zh/en 成对）。
   const staleCopy = '关闭后将停止规则命中统计上报与新版本检查，在线升级不可用'
   const upgradeUnavailable = /升级.{0,8}不可用|不可用.{0,8}升级|停止[^；。]*升级|升级[^；。]*停止/
@@ -96,7 +96,7 @@ test('DS-LIC-4：云服务是云端功能的统一前置门——被开关关住
   assert.match(backup, /const blocked = computed\(\(\) => busy\.value \|\| !loaded\.value\)/)
   assert.match(host, /<template v-else>\s*<div class="auto-backup-footer__secondary">[\s\S]*?:disabled="cloudBackupPanel\?\.blocked"/)
 
-  // 应用版本的检查与在线升级不属于这道门（2026-12-21 用户裁定，DS-UP-3）：升级卡片不再接收云服务状态。
+  // 应用版本的检查与在线升级不属于这道门（2026-12-21 约定，DS-UP-3）：升级卡片不再接收云服务状态。
   assert.doesNotMatch(code('src/components/settings/AppUpgradePanel.vue'), /cloudServicesOff/)
 
   const rules = code('src/views/SecurityRuleSets.vue')

@@ -113,7 +113,7 @@ func TestRevalidateImportLiveDependencies_usesCarriedTablesNotSelectedSections(t
 	})
 
 	t.Run("block page stage columns are no longer revalidated", func(t *testing.T) {
-		// 规则级阶段拦截页已停用（2026-11 用户裁定）：锁内不再复核
+		// 规则级阶段拦截页已停用（2026-11 约定）：锁内不再复核
 		// 「规则→阶段页」引用——旧备份包的悬空页引用不构成导入拒绝理由
 		// （四列仅随备份/快照搬运，渲染链零消费）。
 		newBackupTestHandlers(t)

@@ -1,4 +1,4 @@
-// 2026-11-26 用户实测 12 项纠正的静态守卫（设计规范 §27.30）。
+// 2026-11-26 实测 12 项纠正的静态守卫（设计规范 §27.30）。
 //
 // 条款 → 断言映射：
 //   COR-1  列表/工具条不渲染实时状态徽标      → test 1（无 LiveBadge/.live-badge；词条保留）
@@ -44,7 +44,7 @@ test('COR-1：列表/工具条不渲染实时状态徽标（组件与类名全�
   // 判别自测：同一检测器必须抓到合成实例。
   const synthetic = [['x.vue', '<LiveBadge :paused="!on" />'], ['y.vue', '<span class="live-badge" />']]
   assert.equal(synthetic.filter(([, t]) => /LiveBadge|live-badge/.test(t)).length, 2)
-  // 词条保留（用户裁定：只撤渲染，不删文案）。
+  // 词条保留（约定：只撤渲染，不删文案）。
   assert.match(code('src/locales/zh/views.ts'), /'stateLive': '实时'/)
   assert.match(code('src/locales/en/views.ts'), /'stateLive': 'Live'/)
 })
@@ -75,7 +75,7 @@ test('COR-3：高级选项单列（无双列栅格）+ 行距 12 / 分区 24 + �
 // ── COR-4 接管标记 = 控件右侧注释 ───────────────────────────────────────────
 
 test('COR-4：接管标记是 StatusTag 样式标签（控件右缘 gap 8）', () => {
-  // 2026-11-26 用户裁定（取代 COR-4 的纯文本注释）：接管标记改为 StatusTag 样式标签；
+  // 2026-11-26 约定（取代 COR-4 的纯文本注释）：接管标记改为 StatusTag 样式标签；
   // 同一字段只保留一处解释（重复的「NTLM 模式锁定」句已删）。
   const badge = code('src/components/common/TakeoverBadge.vue')
   assert.match(badge, /<StatusTag class="takeover-badge" tone="info">/, '接管标记必须走 StatusTag（标签样式）')
@@ -108,12 +108,12 @@ test('COR-5：关联规则弹框——描述与协议徽标同缩进 16、无分
   assert.equal(/<TablePager/.test('<TablePager v-model:current-page="p" />'), true)
 })
 
-// ── COR-6 / DS-CC-1 CC 步骤结构（§27.32 第四轮修订） ─────────────────────
+// ── COR-6 / DS-CC-1 CC 步骤结构（§27.32 修订） ─────────────────────
 
 test('COR-6/DS-CC-1：CC 步骤防护模式与触发后动作是彩条分区标题，控件不右移', () => {
   const cc = slice(POLICIES, "currentStep === WIZARD_STEP.CC && typeAllowsCC", 'currentStep === WIZARD_STEP.STANDARD_HEADERS')
-  // 2026-11-26 第四轮用户裁定：这两项升级为分区标题（带竖条），控件左缘与标题同缘。
-  // 旧口径（COR-6 第二轮：三个区都用行 label）已被本轮取代——只保留可访问名称。
+  // 2026-11-26 约定：这两项升级为分区标题（带竖条），控件左缘与标题同缘。
+  // 旧口径（COR-6 初版：三个区都用行 label）已被本轮取代——只保留可访问名称。
   for (const key of ['whenLabel', 'actionLabel']) {
     assert.match(cc, new RegExp(`<DialogSectionHeader :title="t\\('app\\.security\\.policies\\.human\\.${key}'\\)" />`), `${key} 必须是分区标题`)
     assert.doesNotMatch(cc, new RegExp(`:label="t\\('app\\.security\\.policies\\.human\\.${key}'\\)"`), `${key} 不得再作行 label（控件会被 144px 标签列推到右边）`)
@@ -121,17 +121,17 @@ test('COR-6/DS-CC-1：CC 步骤防护模式与触发后动作是彩条分区标�
   // 控件无可视 label 时必须由 aria-label 承担可访问名称（不重复分区标题）。
   assert.match(cc, /<el-radio-group class="cc-choice-group" :model-value="ccIntervention" :aria-label="t\('app\.security\.policies\.human\.whenLabel'\)"/)
   assert.match(cc, /<div v-if="ccIntervention === 'anomaly'" class="mode-choice-row">\s*<el-radio-group class="cc-choice-group" v-model="form\.cc_trigger_action" :aria-label="t\('app\.security\.policies\.human\.actionLabel'\)"/)
-  // 「将应用于 N 条已关联规则」投影条已在全部步骤撤销（2026-11-30 用户裁定）：任何策略都靠
+  // 「将应用于 N 条已关联规则」投影条已在全部步骤撤销（2026-11-30 约定）：任何策略都靠
   // 关联规则生效，关联规则及数量只在「关联规则」步骤呈现。
   assert.doesNotMatch(POLICIES, /stage-projection-bar|bind\.appliesTo|bind\.relatedCount/, '任何步骤都不得再渲染投影条及其计数')
-  // 2026-12-19 用户裁定：两个单选组与阶段 3「WAF 检测模式」同形——不套字段壳（el-form-item），
+  // 2026-12-19 约定：两个单选组与阶段 3「WAF 检测模式」同形——不套字段壳（el-form-item），
   // 由 .mode-choice-row 行容器承载，说明跟在单选组之后；CC 步骤所有字段行都带 label。
   const items = openTags(cc, 'el-form-item')
   assert.ok(items.length >= 6, `CC 步骤字段行数量异常：${items.length}`)
   assert.equal(items.filter((tag) => !/:label=/.test(tag)).length, 0, 'CC 步骤字段行都带 label（单选组不套字段壳）')
   assert.match(cc, /<DialogSectionHeader :title="t\('app\.security\.policies\.human\.whenLabel'\)" \/>\s*(?:<!--[\s\S]*?-->\s*)?<div class="mode-choice-row">\s*<el-radio-group class="cc-choice-group"/, '防护模式：标题 → 单选组行（与 WAF 模式同形）')
   assert.match(cc, /<DialogSectionHeader :title="t\('app\.security\.policies\.human\.actionLabel'\)" \/>\s*(?:<!--[\s\S]*?-->\s*)?<div v-if="ccIntervention === 'anomaly'" class="mode-choice-row">\s*<el-radio-group class="cc-choice-group"/, '触发后动作：标题 → 单选组行（与 WAF 模式同形）')
-  // 2026-12-20 用户裁定（DS-CC-5）：防护模式的说明随所选选项变化，是单选组下方的说明块。
+  // 2026-12-20 约定（DS-CC-5）：防护模式的说明随所选选项变化，是单选组下方的说明块。
   assert.match(cc, /<\/el-radio-group>\s*<\/div>\s*(?:<!--[\s\S]*?-->\s*)?<FormNote block><p>\{\{ ccModeNote \}\}<\/p><\/FormNote>/, '防护模式说明是单选组下方的说明块')
   assert.doesNotMatch(cc, /<el-radio-button\b/, 'CC 步骤不用分段按钮（与 WAF 模式同形用 el-radio）')
   assert.doesNotMatch(cc, /<DialogSectionHeader[^>]*\/>\s*(?:<!--[\s\S]*?-->\s*)*<FormNote block/, 'CC 步骤分区标题后不得再挂说明块（说明跟着控件走）')
@@ -144,7 +144,7 @@ test('COR-6/DS-CC-1：CC 步骤防护模式与触发后动作是彩条分区标�
 
 test('COR-7：区域控制——启用开关说明同行、区域之间不画分隔线', () => {
   const acl = slice(POLICIES, "currentStep === WIZARD_STEP.IP_ACL", "currentStep === WIZARD_STEP.CC")
-  // 2026-12-20 用户裁定：向导各步骤统一去线（取代 2026-11-26 的「区域之间加分隔线」）；区域控制仍是带标题的独立分区。
+  // 2026-12-20 约定：向导各步骤统一去线（取代 2026-11-26 的「区域之间加分隔线」）；区域控制仍是带标题的独立分区。
   assert.doesNotMatch(acl, /settings-region-divider/, '区域之间不画分隔线')
   assert.match(acl, /<DialogSectionHeader :title="t\('app\.security\.policies\.geo\.divider'\)" \/>/, '区域控制有独立分区标题')
   const geoSwitch = slice(acl, 'v-model="form.geoip_enabled"', '</el-form-item>')
@@ -177,7 +177,7 @@ test('COR-8：内容防护步骤按「模式→阈值/规则组→商业规则�
     return at
   })
   assert.deepEqual([...order].sort((a, b) => a - b), order, '分区顺序必须与用户裁定一致')
-  // 「生效范围」分区只有投影条一句，已随投影条撤销（2026-11-30 用户裁定）。
+  // 「生效范围」分区只有投影条一句，已随投影条撤销（2026-11-30 约定）。
   assert.doesNotMatch(waf, /preview\.scopeLabel|stage-projection-bar/, '生效范围分区与投影条不得残留')
   // 说明块按字段拆分（§27.36）：阈值块只含阈值口径，CRS 口径单独一块挂在规则组下，
   // 排除口径与自定义规则入口各挂各的字段。

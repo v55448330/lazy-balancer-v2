@@ -1,8 +1,8 @@
 package i18n
 
-// 后端界面文案守卫（2026-11-25 项目所有者裁定，多语言标准第 0 节）：
+// 后端界面文案守卫（2026-11-25 约定，多语言标准第 0 节）：
 // 后端只下发语言无关的标识（业务码 + 稳定语义键 + 结构化参数），展示文案只归
-// 前端词条。本守卫是这条裁定的机械闸口：扫 internal/、cmd/ 的**非测试生产代码**
+// 前端词条。本守卫是这条约定的机械闸口：扫 internal/、cmd/ 的**非测试生产代码**
 // 里的汉字字符串字面量，按「这串字会去哪里」分类：
 //
 // 允许（不是界面文案，或本身就是文案的唯一合法来源）：
@@ -20,7 +20,7 @@ package i18n
 //   data-format   append/add/deltaStr/model 赋值等值装配 —— 数据字典与状态码表；
 //   compare-parse strings.Contains / regexp.MustCompile … —— 匹配后端旧中文口径；
 //   data-literal  没有调用上下文、也不在响应字段里的字面量 —— 数据字典/常量表。
-// 禁止（违反裁定：中文可读结果句直接回给接口/弹框）：
+// 禁止（违反约定：中文可读结果句直接回给接口/弹框）：
 //   response-field   gin.H / 响应结构体里 message/msg/detail/error/reason 字段的值；
 //   response-writer  c.JSON / c.AbortWithStatusJSON / c.String / c.Data 的实参；
 //   response-helper  respond* / reply* 等响应装配函数的实参；
@@ -215,12 +215,12 @@ var allowedFieldNames = map[string]bool{
 	"phaseName":   true,
 	"PhaseName":   true,
 	// notify.Event.Fields：通知投递正文的模板参数（动作词/对象名）——模板正文是
-	// 用户内容，有独立的正文语言（裁定：通知正文不属界面文案），不键化。
+	// 用户内容，有独立的正文语言（约定：通知正文不属界面文案），不键化。
 	"Fields": true,
 }
 
 // copyExemptPrefixes 是整目录/整文件豁免：这些位置的汉字是**透传的上游错误原文**
-// （内容层，裁定明确「错误原文」不翻译、不键化），不是后端拼出来的界面文案。
+// （内容层，约定明确「错误原文」不翻译、不键化），不是后端拼出来的界面文案。
 var copyExemptPrefixes = []struct {
 	prefix string
 	reason string
@@ -429,7 +429,7 @@ func TestBackendNoHardcodedUICopy(t *testing.T) {
 	}
 	sort.SliceStable(violations, func(i, j int) bool {
 		if violations[i].cat != violations[j].cat {
-			// 响应路径优先展示（它们是裁定的直接违反面）。
+			// 响应路径优先展示（它们是约定的直接违反面）。
 			return violationRank(violations[i].cat) < violationRank(violations[j].cat)
 		}
 		if violations[i].file != violations[j].file {

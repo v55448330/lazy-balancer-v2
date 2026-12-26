@@ -206,7 +206,7 @@ func TestGetSecurityThreatScreen_reservedIPsExcludedEverywhere(t *testing.T) {
 	// When
 	recorder := getRequest(t, router, "/security/overview/threat-screen")
 
-	// Then: 全部统计口径一致排除保留地址（大屏不展示内网噪声，v4 裁定）
+	// Then: 全部统计口径一致排除保留地址（大屏不展示内网噪声，v4 约定）
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
 	}

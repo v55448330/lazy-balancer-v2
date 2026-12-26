@@ -232,7 +232,7 @@ func HandleFeishuInbound(appID, chatType, chatID, senderOpenID, text string) boo
 			}
 		}
 		feishuPairMu.Unlock()
-		// 错误码引导回执（2026-12-08 用户裁定：输入错误不能无提示）。私聊回发
+		// 错误码引导回执（2026-12-08 约定：输入错误不能无提示）。私聊回发
 		// 送者 open_id、群聊回群 chat_id；同 app+接收者 60s 内只回一次（防骚扰
 		// 与限流）。异步发送：入站分发循环不得被外呼阻塞。
 		if chatType == "p2p" || chatType == "group" {
@@ -315,7 +315,7 @@ func feishuDrawCode() string {
 	return fmt.Sprintf("%06d", n.Int64())
 }
 
-// ===== 错误码引导回执（2026-12-08 用户裁定：输入错误不能无提示） =====
+// ===== 错误码引导回执（2026-12-08 约定：输入错误不能无提示） =====
 
 // feishuBindHintSink 发送缝：测试注入捕获；生产实现异步走 feishuSender 纯文本。
 var feishuBindHintSink = sendFeishuBindHint

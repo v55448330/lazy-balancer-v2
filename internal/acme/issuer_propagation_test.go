@@ -11,7 +11,7 @@ import (
 	"github.com/miekg/dns"
 )
 
-// （用户裁定）：waitForDNS 放行判据锚定「准确公共 DNS 已命中」——
+// （约定）：waitForDNS 放行判据锚定「准确公共 DNS 已命中」——
 // 权威全 miss 而公共递归共识命中（≥2 台 × 连续 2 轮）即放行。生产实证形态：
 // 权威全部「无 TXT 记录」而 nslookup 公共递归已命中（CNAME 委托/NS 变更/集群
 // 分裂三形态），LE 验证均能跟随实际 DNS 状态成功，客户端死等权威即恒超时。
@@ -101,7 +101,7 @@ func TestIssuer_waitForDNS_recursiveConsensusReleasesWhenAuthoritativeBlind(t *t
 }
 
 // 混合形态：权威部分命中部分 miss（authReady 恒假=滞后+分歧混合），
-// 递归共识命中同样放行（用户裁定确认②）。
+// 递归共识命中同样放行（约定确认②）。
 func TestIssuer_waitForDNS_partialAuthoritativeHits_stillReleaseOnConsensus(t *testing.T) {
 	const expected = "partial-auth-value"
 	const fqdn = "_acme-challenge.mixed.example.com."
@@ -242,7 +242,7 @@ func TestIssuer_waitForDNS_allAuthoritativeTransientlyFailed_doesNotBypassConsen
 }
 
 // 回归形状：曾有权威、全失败，但递归多台共识达标 → 仍按共识放行
-// （裁定口径不变，只是不再接受单台证据）。
+// （约定口径不变，只是不再接受单台证据）。
 func TestIssuer_waitForDNS_allAuthoritativeTransientlyFailed_consensusStillReleases(t *testing.T) {
 	const expected = "transient-consensus-value"
 	const fqdn = "_acme-challenge.transientconsensus.example.com."

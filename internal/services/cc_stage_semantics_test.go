@@ -7,7 +7,7 @@ import (
 	"lazy-balancer-v2/internal/models"
 )
 
-// 结果语义（2026-11-12 用户裁定）：信任记录与人机挑战都不是攻击证据——
+// 结果语义（2026-11-12 约定）：信任记录与人机挑战都不是攻击证据——
 // 它们必须从拦截/检测/大屏攻击口径中剔除；只有 rejected/blocked 才计攻击。
 func TestSecurityEventCountsAsAttack_excludesTrustAndChallenged(t *testing.T) {
 	cases := []struct {

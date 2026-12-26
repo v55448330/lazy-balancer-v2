@@ -32,7 +32,7 @@ type policyIPRefExpansion struct {
 // （跳过引用，仅保留 inline，发射不因此失败——与 resolvePolicyCustomRules 的
 // 悬空引用仅留痕口径一致）。条目去重，保持出现顺序。
 // parseIPListRefs 与 handlers.parseIPListRefsIDs 为镜像实现
-// 裁定保留双份并声明）：本侧投影路径去重保序，handlers 侧校验路径不去重
+// 约定保留双份并声明）：本侧投影路径去重保序，handlers 侧校验路径不去重
 // ——语义有意分叉，勿单方面合并。
 // 本函数为零日志形态（判定/兼容调用）；渲染路径
 // 必须走 parseIPListRefsLogged——畸形 refs 静默按空集处理会让 deny ACL 仅引用
@@ -420,7 +420,7 @@ func readIplistEntriesBounded(path string) ([]string, error) {
 // 三个生产读路径共用 bounded 单源（禁止新增裸 os.ReadFile 读 .iplist）。
 
 // readThreatIplistPath 装载威胁名单条目（文本/.fast 双代际，PreferFast 判向）：
-// 文本与 .fast 同时存在时以 mtime 较新者为准——从节点只同步 .fast（零编译裁定），
+// 文本与 .fast 同时存在时以 mtime 较新者为准——从节点只同步 .fast（零编译约定），
 // 降级前遗留的文本可能是旧代；旧「文本优先」会让集群新同步的 .fast 被陈旧
 // 文本静默遮蔽（新威胁漏拦/已移除误拦）。同代（mtime 相等）保持文本优先
 // （两侧内容等价，文本形态更易读）。

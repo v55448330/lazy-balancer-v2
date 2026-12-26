@@ -72,7 +72,7 @@ func TestRefreshBrandingMirror_returnsRowsAffectedError(t *testing.T) {
 	}
 }
 
-// RefreshBrandingMirror(2026-09-11 裁定):branding.json 原文镜像到
+// RefreshBrandingMirror(2026-09-11 约定):branding.json 原文镜像到
 // global_config.branding_json——内容变化才写(触发器 bump cluster_version,
 // 快照自然流出),内容不变零写入零版本扰动。
 func TestRefreshBrandingMirror_bumpsVersionOnFileChange(t *testing.T) {
@@ -276,7 +276,7 @@ func TestApplySnapshot_absentLegacyBrandingPreservesLocalFile(t *testing.T) {
 // 从端必须收敛默认品牌:本地文件重置为全空模板(与 handlers.EnsureBrandingFile
 // 缺失再生形态一致——其唯一调用点在启动期 main.go,运行期由同步代行);不直接
 // 删除——loadBrandingConfig 对缺失文件保内存上一份旧值(2026-09-11 半截写窗口
-// 裁定),删除会让从端 /branding 长期陈旧。landing 同步重置默认。
+// 约定),删除会让从端 /branding 长期陈旧。landing 同步重置默认。
 func TestApplySnapshotBranding_emptyContentResetsToDefaultTemplate(t *testing.T) {
 	dataDir := t.TempDir()
 	defer SetDefaultLandingBody(DefaultLandingText)
@@ -717,7 +717,7 @@ func TestMaterializeBranding_tcpNoticeBrandInjection(t *testing.T) {
 
 // 注入归一口径与 handlers.SyncDefaultLandingText 同款：空串或 handlers
 // 默认品牌（loadBrandingConfig 对空 app_name 的填充值）视为未配置→注空串
-// 由渲染期回退裁定文案；用户显式配置原样透传。
+// 由渲染期回退约定文案；用户显式配置原样透传。
 func TestMaterializeBranding_tcpNoticeBrandNormalization(t *testing.T) {
 	t.Cleanup(func() { SetTCPBlockNoticeBrand("") })
 	defer SetDefaultLandingBody(DefaultLandingText)

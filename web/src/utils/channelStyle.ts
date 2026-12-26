@@ -115,7 +115,7 @@ export const buildChannelStyleConfig = (
     if (form.body_format === 'text' || form.body_format === 'html') out.body_format = form.body_format
   } else {
     // 机器人协议：QQ 恒 markdown（msg_type 键单源）；飞书暂时只开放卡片形态
-    // （2026-12-08 用户裁定，后端白名单同口径——单源在此，表单值不参与）。
+    // （2026-12-08 约定，后端白名单同口径——单源在此，表单值不参与）。
     if (form.content_template.trim()) out.content_template = form.content_template
     if (typ === 'qq') out.msg_type = 'markdown'
     if (typ === 'feishu') out.msg_type = 'interactive'

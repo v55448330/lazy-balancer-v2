@@ -1214,7 +1214,7 @@ var certRenewalRoleRecheckHook func()
 // 工作确实依赖服务实例的任务（cert-waiting-ca：补扫/重排需要服务的定时器族
 // 与 DB 锁）；服务缺失时轮次照常 success。手动证书巡检与续期扫描不走这里
 // ——它们的「跳过」必须可观测（见 CertManualCheckOnce / CertRenewalScanOnce）。
-// 收敛（2026-10-03 裁定）：跳过说明收敛为状态变化行——lastCertServiceMissing
+// 收敛（2026-10-03 约定）：跳过说明收敛为状态变化行——lastCertServiceMissing
 // false→true 转换记一次跳过行，缺失持续期静默，恢复（true→false）记一次恢复行。
 func withActiveCertServiceTick(taskID, stage string, fn func(s *CertificateService)) {
 	activeCertService.Lock()
@@ -1325,7 +1325,7 @@ func certJobsActive() bool {
 }
 
 // CertWaitingCATickOnce CA 等待/滞留补扫（30s 节拍）。
-// 门控（2026-09-29 用户裁定）：无非终态证书任务即退出——零扫描零动作；
+// 门控（2026-09-29 约定）：无非终态证书任务即退出——零扫描零动作；
 // 孤儿任务均为非终态，门控天然覆盖，不漏扫。
 // 写前门（与证书状态对账/续期扫描同一任务体）：三路写路径
 // （CA 冷却重排 / 滞留重入队 / 断链部署重建）在每个写点前复用

@@ -15,7 +15,7 @@ import (
 	"lazy-balancer-v2/internal/services"
 )
 
-// 2026-09-06 裁定 ①② 的契约测试（只有可渲染配置可落库，杜绝坏配置持久化后
+// 2026-09-06 约定 ①② 的契约测试（只有可渲染配置可落库，杜绝坏配置持久化后
 // 重启全停）：安全域写入口从「先提交后重放」转到事务内应用门控提交后——
 //
 //	渲染拒绝（Caddy 4xx）→ 400 + DB 未落库 + 「<动作>失败」审计；
@@ -126,7 +126,7 @@ func TestSecurityWrites_transportFailureDegradesToCommit(t *testing.T) {
 	}
 }
 
-// 裁定 2026-09-07（残余项处置）：安全域写路径与规则域共享 caddyOpMu——
+// 约定 2026-09-07（残余项处置）：安全域写路径与规则域共享 caddyOpMu——
 // 跨域并发写（规则+安全）不再有渲染/应用交错窗口。
 func TestSecurityWrites_serializeWithRuleWrites(t *testing.T) {
 	withIsolatedGlobal(t)

@@ -108,7 +108,7 @@ test('条件目标的展示 token 单源：带头名限单头、空头名匹配�
 })
 
 test('头名限定在只读展示面可见：规则列表条件摘要与流程弹框 targets 投影都带出头名', () => {
-  // 列表条件摘要（2026-11-30 用户裁定改为「目标 + 匹配方式」，如“请求头 Content-Encoding 包含”）：
+  // 列表条件摘要（2026-11-30 约定改为「目标 + 匹配方式」，如“请求头 Content-Encoding 包含”）：
   // headers 条件带头名时必须拼进摘要——带头名与空头名的显示不得相同（限单头 vs 扫全部头的值）。
   const summaryFn = section(page, 'const conditionSummary = (cond: CustomRuleCondition)', '\n}')
   assert.match(summaryFn, /cond\.header_name \? ` \$\{cond\.header_name\}` : ''/, '摘要必须带出头名')

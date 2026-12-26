@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// 用户裁定（2026-11-13）：实时挑战弹框要能看到「已通过挑战的请求多久过期」。
+// 约定（2026-11-13）：实时挑战弹框要能看到「已通过挑战的请求多久过期」。
 // 放行到期时刻 = 签发 cookie 的真实 exp（策略 human_verify_ttl），不是挑战材料
 // TTL；已通过会话按放行到期保留（否则放行期内该行提前消失）。
 
@@ -194,7 +194,7 @@ func TestPassedSession_retainedUntilCredentialExpiry(t *testing.T) {
 	}
 }
 
-// 上限提高（用户裁定：内存不是瓶颈，但不得影响转发/WAF 性能）：
+// 上限提高（约定：内存不是瓶颈，但不得影响转发/WAF 性能）：
 // 上限必须显著大于旧值 200，且仍为有限值（热路径不得无界增长）。
 func TestChallengeSessionCap_raisedButBounded(t *testing.T) {
 	if challengeSessionCap <= 200 {

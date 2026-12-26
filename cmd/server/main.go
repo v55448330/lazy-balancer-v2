@@ -140,7 +140,7 @@ func run() (err error) {
 	log.SetFlags(0)
 	var logWriter io.Writer = os.Stdout
 	var runtimeLogFile string
-	// LogFileEnabled 已恒 true(2026-09-14 裁定)——恒真条件移除。
+	// LogFileEnabled 已恒 true(2026-09-14 约定)——恒真条件移除。
 	if w, err := services.NewRotatingFileWriter(cfg.LogFile); err == nil {
 		logWriter = io.MultiWriter(os.Stdout, w)
 		defer w.Close()
@@ -182,7 +182,7 @@ func run() (err error) {
 			notify.PublishStartupAbnormal(startupFailure.err.Error())
 		}
 	}()
-	// 主节点事件标签（2026-11-22 用户裁定：主从事件都要可辨识——主节点带
+	// 主节点事件标签（2026-11-22 约定：主从事件都要可辨识——主节点带
 	// 出站 IP+面板端口，从节点由上报端点按 nodes 表拼「从节点 name(ip:port)」）。
 	host, _ := os.Hostname()
 	notify.SetMasterNodeLabel(notify.BuildMasterNodeLabel(host, cfg.Port))
@@ -218,7 +218,7 @@ func run() (err error) {
 	if _, err := handlers.SeedDefaultBlockPage(cfg.DataDir); err != nil {
 		services.Logf("warn", "failed to seed default block page: %v", err)
 	}
-	// 品牌载入留痕(2026-09-11 裁定):操作日志+系统日志记录各字段自定义/默认。
+	// 品牌载入留痕(2026-09-11 约定):操作日志+系统日志记录各字段自定义/默认。
 	handlers.StartupBrandingLog(cfg.DataDir)
 
 	if *initDB {
@@ -273,9 +273,9 @@ func run() (err error) {
 
 	// Initialize services
 	caddyService := services.NewCaddyServiceWithMetricsURL(cfg.CaddyAdminURL, cfg.CaddyMetricsURL)
-	// 2026-09-06 裁定 ③：每次成功下发后落盘最后已知正确配置，启动 DB 渲染
+	// 2026-09-06 约定 ③：每次成功下发后落盘最后已知正确配置，启动 DB 渲染
 	// 被拒时回退应用（负载均衡可用性兜底）。
-	// 2026-09-06 裁定 ④'：任意 Caddy 修改三层校验的 Caddy 层——写路径在事务内
+	// 2026-09-06 约定 ④'：任意 Caddy 修改三层校验的 Caddy 层——写路径在事务内
 	// 应用前用 caddy CLI（真 validate-only）校验最终渲染；二进制缺失/超时自动
 	// 放行（事务内应用仍门控）。
 	caddyService.EnableCLIValidation()
@@ -350,7 +350,7 @@ func run() (err error) {
 	// 系统配置载入（单一 oneshot 任务：规则库→证书→Caddy 渲染三段；完成于
 	// 面板监听之前——载入完成前系统不可达（强于只读））
 	// runConfigLoad 为共享执行体——启动与任务监控手动触发走同一函数
-	// （2026-09-29 用户裁定：任务逻辑迁入任务后，手动执行与系统启动触发
+	// （2026-09-29 约定：任务逻辑迁入任务后，手动执行与系统启动触发
 	// 效果必须一致，含「载入」审计与全部前置物化步骤）。
 	// operator 透传——手动重载载入审计归因操作者，启动（空）归 system。
 	runConfigLoad := func(operator string) error {
@@ -405,7 +405,7 @@ func run() (err error) {
 	// Run 落 success（威胁库永不更新且缺陷不可见）。与 auto-backup executor
 	// 同型：任务体依赖的运行期钩子一律前置。
 	services.SetThreatReloader(services.TrackBackgroundReload(services.BackgroundApplyThreat, caddyReloader))
-	// 投影热路径（2026-10-15 用户裁定：威胁库重载门退役）——名单内容变化的
+	// 投影热路径（2026-10-15 约定：威胁库重载门退役）——名单内容变化的
 	// 引用面收敛改走投影重写（零 /load，@ipListFast 匹配器与受信代理网段
 	// tp.txt/lb_file ≤1s stat 热感知）；threatReloader 仅残留热路径未证实
 	// 收敛时的 fail-safe 回退。
@@ -437,7 +437,7 @@ func run() (err error) {
 	// defer（双 defer 依赖幂等，收敛单点收尾）。
 
 	// 威胁大屏 rollup 后台固化已并入 security-events-ingestion 采集循环的预热
-	// 子步骤（2026-12-23 用户裁定任务聚合；工作体经 SetThreatRollupWarmerRound
+	// 子步骤（2026-12-23 约定任务聚合；工作体经 SetThreatRollupWarmerRound
 	// 注入，循环启动即一轮 + 墙钟 60s 门控）——main 不再有独立 warmer 生命周期。
 
 	// Setup router
@@ -457,7 +457,7 @@ func run() (err error) {
 		services.Logf("error", "failed to read cluster role: %v", err)
 		isMaster = false
 	}
-	// 自动封禁名单变化后的收敛。投影热路径优先（2026-10-15 用户裁定）
+	// 自动封禁名单变化后的收敛。投影热路径优先（2026-10-15 约定）
 	// 资格门（被启用策略引用；受信代理引用面已随 tp.txt/lb_file 热路径化
 	// 退役）命中 → RefreshIPListProjectionsInLock 零 /load 收敛（@ipListFast
 	// 匹配器 ≤1s stat 热感知）；资格未命中/不可判定/未证实收敛 →

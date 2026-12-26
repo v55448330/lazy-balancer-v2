@@ -50,7 +50,7 @@ func TestSliderWidgetFixedGeometryMatchesPuzzle(t *testing.T) {
 	}
 }
 
-// 用户裁定（2026-11-13）：限流日志≠限流请求，发放限流无实际防护意义——
+// 约定（2026-11-13）：限流日志≠限流请求，发放限流无实际防护意义——
 // 挑战发放/通过/失败全部逐请求上报，事件日志与实时运行态口径一致。
 func TestHumanEventReportsEveryRequest(t *testing.T) {
 	p := &humanEventPoster{}

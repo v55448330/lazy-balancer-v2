@@ -32,7 +32,7 @@ import (
 //
 // 判定单源：与 mfaStepUpGuard 共用 DecideMFAStepUp——OIDC 会话短路、只读
 // 语义豁免等条件只有一份，不再各自漂移；本层仅保留「特权授予」覆盖面语义
-// 与 fail-closed 口径（守卫按裁定 fail-open）。
+// 与 fail-closed 口径（守卫按约定 fail-open）。
 func requireAPIKeyStepUp(c *gin.Context) bool {
 	decision, derr := DecideMFAStepUp(c, true, db.DB, services.MFAUserEnabled)
 	if derr != nil {
@@ -315,7 +315,7 @@ func createAPIKeyForUser(c *gin.Context, userID int) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "apikey.expiryMustBeFuture"))
 		return
 	}
-	// （2026-09 用户裁定）：特权 Key（非只读或 MCP）创建不验密码——API Key
+	// （2026-09 约定）：特权 Key（非只读或 MCP）创建不验密码——API Key
 	// 面向程序使用，创建/使用均不叠加交互确认；改密亦不吊销 Key（风险由后台
 	// 禁用 Key/账户与只读 Key 承载）。可选防线是「写操作验证」（mfa_write_guard）：
 	// 开启且创建者为启用 MFA 的 JWT 用户时，特权 Key 创建按 mfaStepUpGuard 同

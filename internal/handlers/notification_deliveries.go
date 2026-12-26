@@ -1,6 +1,6 @@
 package handlers
 
-// 通知中心投递流水 REST：全平台投递流水（用户裁定恒全量，不区分用户视角）+
+// 通知中心投递流水 REST：全平台投递流水（约定恒全量，不区分用户视角）+
 // 失败重发。?all=1 已随「投递全量维度」移除（ead50b61）；可见性口径见
 // ListNotificationDeliveries 与 notification_subs_test 的恒全量钉测。
 // 跨属主可见性：管理员排障视角，正文截断脱敏；重发为属主或管理员，全部
@@ -70,7 +70,7 @@ func maskDeliveryBody(body string) string {
 // crossOwnerMaskedErrorKey 非属主且非管理员可见的错误占位的稳定键（中文母本在
 // 词条目录，英文译文在前端词条）。错误原文可能携带 webhook URL token、内网地址与
 // 远端响应体（含外部数据），只做长度截断仍会泄漏。可见性口径（2026-12-07 用户
-// 裁定）：属主与管理员看原文（管理员排障需要），其余跨属主只看状态与占位。
+// 约定）：属主与管理员看原文（管理员排障需要），其余跨属主只看状态与占位。
 const crossOwnerMaskedErrorKey = "notify.deliveryErrorMasked"
 
 // maskDeliveryErrors 把主行与分通道的非空错误换成占位，占位以稳定键下发（前端按

@@ -20,7 +20,7 @@ var humanAdminClient = &http.Client{Timeout: 2 * time.Second}
 // GetHumanVerifyStats GET /security/human/stats：人机验证挑战统计（Caddy admin
 // /lb/human/stats 拉取；端点缺失=旧二进制，返回全零不报错——与 l4-conn-stats
 // 同容错口径）。2s 超时，不阻塞总览加载。
-// 计数为进程累计（重启归零）：挑战成功不落安全事件（2026-11-13 用户裁定），
+// 计数为进程累计（重启归零）：挑战成功不落安全事件（2026-11-13 约定），
 // 通过数/通过率以本端点为权威源；CC「封禁」响应退役后不再有 bans。
 // events_dropped/events_deliver_failed/events_shutdown_lost 为人机事件上报的
 // 丢失对账计数（lbhuman/events.go 契约：队列满丢弃/投递失败丢弃/关停预算内

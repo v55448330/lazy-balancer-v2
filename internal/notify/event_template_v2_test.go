@@ -1,6 +1,6 @@
 package notify
 
-// 事件模板 v2（2026-11-22 用户裁定第五轮）：
+// 事件模板 v2（2026-11-22 约定）：
 //  1. 节点信息去重——正文不再追加「（节点 X）」后缀（结构化详情区已呈现，
 //     双份重复且邮件 pre-wrap 下标签换行产生怪异双括号）；
 //  2. QQ 默认模板重设计——去头重脚轻（# 大标题+分节标题），紧凑单层：
@@ -53,7 +53,7 @@ func TestDefaultEventTemplateQQ_compactLayout(t *testing.T) {
 	}
 }
 
-// TemplateApplied 旁路（2026-11-22 第六轮：用户实测事件模板+通道模板双渲染，
+// TemplateApplied 旁路（2026-11-22 实测事件模板+通道模板双渲染，
 // 标题/正文各两份、外层 ** 字面量泄漏）：事件级模板渲染完成的 Body 是最终
 // 消息全量——通道样式模板（content/body/payload_template）不得再套一层。
 func TestTemplateApplied_bypassesChannelStyleTemplates(t *testing.T) {

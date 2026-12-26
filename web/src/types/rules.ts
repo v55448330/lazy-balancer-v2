@@ -48,7 +48,7 @@ export interface PathRule {
   upstream_path: string
   sort_order: number
   upstreams: PathRuleUpstream[] | null
-  // 直接返回/301 跳转（2026-10-10 用户裁定）：''=转发上游（现状）/static=静态响应/redirect=301 跳转
+  // 直接返回/301 跳转（2026-10-10 约定）：''=转发上游（现状）/static=静态响应/redirect=301 跳转
   // 'forward' 为 UI 选择器哨兵（el-select 空串选项不显示标签，显示为「请选择」）——提交时归一为 ''
   response_mode?: '' | 'static' | 'redirect' | 'forward'
   response_status?: number
@@ -124,7 +124,7 @@ export interface Rule extends ProxyTimeoutConfig {
   log_enabled: boolean
   custom_routes_enabled: boolean
   path_rules: PathRule[]
-  // 规则级阶段拦截页覆盖 4 字段已退役（触发归因裁定）：后端保留列停用，
+  // 规则级阶段拦截页覆盖 4 字段已退役（触发归因约定）：后端保留列停用，
   // 响应仍可能携带——类型保留仅为读取容忍，前端不再消费/提交。
   block_page_stage1_id: number
   block_page_stage1_status: number

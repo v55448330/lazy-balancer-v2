@@ -18,7 +18,7 @@ export const buildRuleMetricsUnavailable = (
 //（caddy_layer4_proxy_connections_total/active_connections）仅携带 upstream
 // 标签，无 server/listener/rule 级标签，引擎层面无法按规则拆分；多条 TCP
 // 规则共享同一上游地址时各规则显示同一跨规则合计值。UI 必须明示该口径
-// （裁定：不硬造规则级标签）。HTTP/HTTPS 规则由 lb_rule_metrics 插件按
+// （约定：不硬造规则级标签）。HTTP/HTTPS 规则由 lb_rule_metrics 插件按
 // caddy_id 精确归集，不受影响。
 export const TCP_UPSTREAM_GRANULARITY_NOTE: string = t('common.app.views.metrics.tcpUpstreamNote')
 

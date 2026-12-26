@@ -1,6 +1,6 @@
 package lbhuman
 
-// 滑块键盘可达（2026-11-13 用户裁定：方向键/Enter 可达）与服务端反脚本门的
+// 滑块键盘可达（2026-11-13 约定：方向键/Enter 可达）与服务端反脚本门的
 // 协调：方向键步进产生匀速轨迹（deltas 恒 2/8，加速度方差=0），若与鼠标拖动
 // 同受方差门约束，键盘-only/读屏用户永不可过（3 次耗尽→reload 循环）。
 // 键盘提交显式携带 input_method=keyboard：服务端仅豁免轨迹方差门，其余门
@@ -57,7 +57,7 @@ func postSliderVerifyWith(t *testing.T, h *HumanHandler, pid string, x int, trac
 // Given 有效拼图，键盘匀速轨迹（50 点 deltas 恒 2，方差=0），x 在容差内、
 // 时长合法，提交显式携带 input_method=keyboard。
 // When serveSliderVerify。
-// Then 必须通过（200+cookie）——键盘可达裁定不得被方差门恒拒。
+// Then 必须通过（200+cookie）——键盘可达约定不得被方差门恒拒。
 func TestServeSliderVerify_keyboardUniformTrackPasses(t *testing.T) {
 	resetLiveSessionsForTest()
 	h := &HumanHandler{HumanConfig: HumanConfig{Type: "slider", RuleID: "lb-kb", Secret: "test-secret", TTLMinutes: 30}}

@@ -228,7 +228,7 @@ test('威胁名单误报提示｜必须同时披露信任名单的豁免范围',
 })
 
 test('拦截页 0 选项｜选项名只说“不使用拦截页”，兜底语义在字段说明里如实保留', () => {
-  // 2026-11-30 用户裁定：选项名不放长解释（下拉里放不下）；兜底语义由 noPageTipDefault 承担
+  // 2026-11-30 约定：选项名不放长解释（下拉里放不下）；兜底语义由 noPageTipDefault 承担
   const option = zh('app.security.policies.bp.noPageDefault')
   assert.equal(option, '不使用拦截页', '选项名不得再宣称“直接返回状态码”——无页时状态码不生效')
   const optionEn = en('app.security.policies.bp.noPageDefault')
@@ -320,7 +320,7 @@ const dropPresetsBlock = (text: string): string => {
 }
 
 test('叫法统一｜安全域词条不再出现旧叫法：ACL 缩写、地址列表、突刺、转发规则/负载规则', () => {
-  // views.ts 只扫安全域子树（其余子树属别的域，不在此裁定范围）
+  // views.ts 只扫安全域子树（其余子树属别的域，不在此约定范围）
   const securityViewSubtrees = ['ipAdd', 'secRules', 'stages', 'trigDetail', 'trustAssoc']
   const zhViews = securityViewSubtrees.map((key) => section(code('src/locales/zh/views.ts'), `'${key}': {`, '\n  },')).join('\n')
   const enViews = securityViewSubtrees.map((key) => section(code('src/locales/en/views.ts'), `'${key}': {`, '\n  },')).join('\n')

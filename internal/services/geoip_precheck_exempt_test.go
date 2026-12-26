@@ -8,7 +8,7 @@ import (
 	"lazy-balancer-v2/internal/models"
 )
 
-// 历史（用户裁定）：ACL 白名单（allow 交集）命中的 IP 需豁免 GeoIP 地域
+// 历史（约定）：ACL 白名单（allow 交集）命中的 IP 需豁免 GeoIP 地域
 // 拦截——豁免 pass 规则（id:13, pass+nolog+skipAfter）必须位于 allow 拒绝规则
 // （id:7）之后、GeoIP 逐策略链（800000+policyID）之前；纯 deny/黑名单规则不
 // 受影响（显式 deny 仍先于豁免评估，命中照常拦截）。
@@ -160,7 +160,7 @@ func TestBuildIPPrecheckDirectives_denyPrecedesAllowDeny(t *testing.T) {
 // 阶段 1 抬码形态（denyStatus=481——id:2/4 带 status:481）
 // 过引擎编译门禁——曾全部门禁调用恒传 0，仅编译期可见的形状错误单测拦不住。
 func TestEngineGate_precheckDirectivesWithLiftedSyntheticStatus(t *testing.T) {
-	// 拦截页逐策略归因（2026-11 用户裁定）：规则级 481/482 已删除，预检 deny
+	// 拦截页逐策略归因（2026-11 约定）：规则级 481/482 已删除，预检 deny
 	// 链抬码唯一来源是属主策略合成码（483+i）。策略 7 获码 484 → 链首显式抬码。
 	deny := &models.SecurityPolicy{ID: 7, Enabled: true, IPACLMode: "deny", IPACLEnabled: true, IPACLList: `["192.0.2.0/24"]`}
 	policies := []*models.SecurityPolicy{deny}

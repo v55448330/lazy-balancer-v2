@@ -1,4 +1,4 @@
-// 全站零圆角（2026-11-26 用户裁定：取消一切圆角白名单）。
+// 全站零圆角（2026-11-26 约定：取消一切圆角白名单）。
 // 静态零容忍：src/**/*.{vue,ts,css} 中任何非 0 的 border-radius 即红；
 // ECharts 图例/序列不得出现圆角；状态点必须 8×8 方形。
 // 几何判据（computed borderRadius）在 scripts/check-layout-standards.mjs RAD-0。

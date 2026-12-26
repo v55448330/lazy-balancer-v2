@@ -12,7 +12,7 @@ package handlers
 // 从节点循环——两者随任务退役，不再有手动触发审计面））。自动执行有审计
 // （自记族）而手动（更高特权）反而无痕的倒挂随 trigger 路由整族豁免固化。
 // 修复口径：trigger handler 对非自记族显式补记「触发/任务监控」，自记族复记
-// 会违反 单记裁定（2026-09-29 用户裁定），必须跳过。
+// 会违反 单记约定（2026-09-29 约定），必须跳过。
 
 import (
 	"fmt"
@@ -76,7 +76,7 @@ func TestTriggerSystemTask_nonSelfRecordingTriggerLeavesAudit(t *testing.T) {
 
 // 回归形状：自记族 auto-backup（执行器注入点，测试环境未注入→任务体立即失败
 // 且零审计）手动触发时 handler 不得复记——否则与任务体 defer/执行器审计构成
-// 双记，违反 （2026-09-29 用户裁定）的单记口径。
+// 双记，违反 （2026-09-29 约定）的单记口径。
 func TestTriggerSystemTask_selfRecordingTriggerSkipsHandlerAudit(t *testing.T) {
 	initTaskEngineForTest(t)
 	newBackupTestHandlers(t)

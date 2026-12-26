@@ -84,7 +84,7 @@
                    故锁图标本身是 role=button —— Enter/Space 直接打开流程弹框（弹框内
                    含完整阶段链路，信息面覆盖本摘要）；trigger-keys 置空是关掉 EP
                    默认的 Enter/Space 开关 popover（否则同键既开弹框又弹只读面板）。
-                   2026-09-21 用户裁定：HTTP/HTTPS 规则恒显示锁（未绑定=warning 黄锁，
+                   2026-09-21 约定：HTTP/HTTPS 规则恒显示锁（未绑定=warning 黄锁，
                    四阶段灰态「未启用」；绑定=is-allow 绿锁现状）；TCP 规则与 HTTP 同构
                    （阶段 0/1 放开）：未绑/已绑同色阶，阶段 2/3 恒灰态「不适用」。 -->
               <el-popover
@@ -122,9 +122,9 @@
                       <!-- TCP 规则阶段 2/3 恒灰态「不适用」（L4 无 CC 防护/WAF 引擎面，绑定侧已门）——
                            组有无均不落「未启用」（未启用=可绑未绑，语义不同） -->
                       <div v-if="row.protocol === 'tcp' && stage.stage >= 2" class="lock-stage-line lock-stage-empty">{{ t('common.app.rules.list.stageNotApplicable') }}</div>
-                      <!-- 四阶段恒出（2026-09-21 用户裁定：与流程弹框同口径）——空阶段灰态「未启用」不再整段缺席 -->
+                      <!-- 四阶段恒出（2026-09-21 约定：与流程弹框同口径）——空阶段灰态「未启用」不再整段缺席 -->
                       <div v-else-if="stage.groups.length === 0" class="lock-stage-line lock-stage-empty">{{ t('common.app.rules.common.notEnabled') }}</div>
-                      <!-- 按策略分小组（2026-09-21 用户裁定）：策略名做弱化小标题，该策略的阶段能力行
+                      <!-- 按策略分小组（2026-09-21 约定）：策略名做弱化小标题，该策略的阶段能力行
                            （含拦截页行）逐行挂其下，信息密度与流程弹框面板一致；单策略绑定时免分组框
                            保持紧凑。阶段 3 的 WAF 模式由投影首行（WAF（拦截/检测/仅自定义））承载，
                            不再单独渲染 mode tag -->
@@ -287,7 +287,7 @@
                     </div>
                   </div>
                 </template>
-                <!-- 路径规则自定义上游（2026-09-21 用户裁定）：仅自定义路由开启且路径规则携带上游时，
+                <!-- 路径规则自定义上游（2026-09-21 约定）：仅自定义路由开启且路径规则携带上游时，
                      主上游之后按路径规则分组展示（健康/指标键同 host:port，复用既有查询函数） -->
                 <template v-for="pathRule in healthPathRules(row as Rule)" :key="pathRule.id ?? pathRule.path">
                   <div v-if="pathRule.upstreams && pathRule.upstreams.length > 0" class="path-rule-health-group">
@@ -313,7 +313,7 @@
             <span v-else class="text-secondary">-</span>
           </template>
         </el-table-column>
-        <!-- 时间列禁止截断（2026-11-26 用户裁定）：宽度按完整时间戳预算（无 min 折行），
+        <!-- 时间列禁止截断（2026-11-26 约定）：宽度按完整时间戳预算（无 min 折行），
              时间列不吃 show-overflow-tooltip（声明式省略只允许名称/域名列）。
              时间列必须排在更新者列之前：check:layout TB-23 按 /更新时间|Updated/ 表头取
              首个匹配列，en「Updated by」也命中，更新者在前会被误量其列宽（与安全策略 /
@@ -428,14 +428,14 @@
       <div class="wizard-content" @pointerdown.capture="wizardDraft.touch" @keydown.capture="wizardDraft.touch">
         <!-- Step 0: 基本配置 -->
         <div v-show="currentStep === WIZARD_STEP.BASIC" class="step-content">
-          <!-- 说明按归属挂在字段下（2026-11-26 用户裁定：顶部整段说明无逻辑归属）：
+          <!-- 说明按归属挂在字段下（2026-11-26 约定：顶部整段说明无逻辑归属）：
                域名说明归域名、端口校验说明归端口、副本禁用提示归协议。 -->
           <el-form label-position="left" label-width="auto" :model="wizardForm" :disabled="saving">
             <el-form-item :label="t('common.app.rules.common.ruleName')" required>
               <el-input v-model="wizardForm.name" :placeholder="t('common.app.rules.wizard.nameExample')" maxlength="100" show-word-limit />
             </el-form-item>
             
-            <!-- 原生表单行（2026-10-11 用户裁定：对齐统一走 el-form-item，弃自管标签行
+            <!-- 原生表单行（2026-10-11 约定：对齐统一走 el-form-item，弃自管标签行
                  ——后者曾因侧距与 el-form-item 不一致致 20px 漂移；radio-group 的 Firefox
                  label-for 控制台告警为 EP 上游已知形态，非用户可见） -->
             <el-form-item :label="t('common.app.rules.common.protocol')" required for="radio---0">
@@ -817,7 +817,7 @@
                 </div>
               </el-form-item>
 
-              <!-- 混合回源域名 + 主动检查提示（2026-10-10 用户裁定）：探测不感知
+              <!-- 混合回源域名 + 主动检查提示（2026-10-10 约定）：探测不感知
                    逐上游回源域名（引擎硬墙：probe 不走处理链、replacer 无提供者），
                    统一 Host 探测可能误摘按域名严格校验的后端节点 -->
               <FormNote v-if="mixedOriginActiveCheckWarn" block tone="warning"><p>{{ t('common.app.rules.wizard.mixedOriginCheckHint') }}</p></FormNote>
@@ -873,7 +873,7 @@
           <PathRulesEditor v-if="showCustomRoutesStep" v-model="wizardForm.path_rules" />
         </div>
 
-        <!-- Step 4: 高级选项（2026-11-26 用户裁定：单列纵向节奏，行距 12 / 分区 24；
+        <!-- Step 4: 高级选项（2026-11-26 约定：单列纵向节奏，行距 12 / 分区 24；
              分区合并——「DNS 服务器 + 动态上游」「压缩 + 上游兼容」各为一个分区，
              减少标题数量；说明行内优先，剩余宽度足够时不提前折行） -->
         <div v-show="currentStep === WIZARD_STEP.ADVANCED" class="step-content">
@@ -1509,7 +1509,7 @@ const { width: viewportWidth } = useWindowSize()
 const tableTier = computed(() => rulesTableTier(viewportWidth.value, isEn.value))
 const colW = computed(() => rulesTableColumnWidths(tableTier.value, isEn.value))
 
-// 更新时间列按内容自适应（2026-11-26 用户裁定）：只给「表头/完整时间戳的自然宽 +
+// 更新时间列按内容自适应（2026-11-26 约定）：只给「表头/完整时间戳的自然宽 +
 // 单元格内边距」，不再用 min-width 让它在表格剩余宽度里继续变宽（实测 218px 里
 // 有 ~85px 是纯留白）；省下的宽度由域名列（min-width，吸收 ≥60% 剩余）与规则名吸收。
 const updatedAtColumnWidth = computed(() => autoColumnWidth(
@@ -1958,7 +1958,7 @@ const fetchCertJobs = async (roundSignal?: AbortSignal): Promise<void> => {
   if (refreshed) refreshRuleIds.forEach((ruleId) => pendingCertInfoRefresh.delete(ruleId))
 }
 
-// （用户裁定，对齐后端 HasRunningJobForRule）：waiting_ca（CA 限流冷却）不算
+// （约定，对齐后端 HasRunningJobForRule）：waiting_ca（CA 限流冷却）不算
 // 活动态——不阻塞规则启停与删除；downloaded（部署退避窗）仍按活动态保留。
 const isCertJobActive = (status?: CertJobStatus) => {
   if (!status) return false
@@ -2017,7 +2017,7 @@ const tlsTagLabel = (row: Rule) => {
     return certJobStatusLabel(jobStatus)
   }
   if (cert?.status === 'expired') return t('common.app.rules.list.certExpired')
-  // 临期态只给固定短标签（2026-11-30 用户裁定：列宽 106，带天数会把表头挤成两行）；
+  // 临期态只给固定短标签（2026-11-30 约定：列宽 106，带天数会把表头挤成两行）；
   // 剩余天数与确切过期时间在悬停气泡里（证书信息 → 剩余天数 / 过期时间）。
   if (cert?.status === 'expiring') return t('common.app.rules.list.certExpiringBadge')
   if (cert?.status === 'valid') return row.tls_source === 'acme_dns' ? t('common.app.rules.list.certIssued') : t('common.app.rules.common.manual')
@@ -2117,7 +2117,7 @@ const upstreamFieldWarning = computed(() => {
   return parts.length ? t('common.app.rules.msgs.requiredIncomplete', { fields: parts.join('，') }) : ''
 })
 
-// 混合回源域名 + 主动健康检查警告谓词（2026-10-10 用户裁定）：HTTP 规则 +
+// 混合回源域名 + 主动健康检查警告谓词（2026-10-10 约定）：HTTP 规则 +
 // 主动检查开启 + 未设统一健康检查域名 + 任一启用上游配置了回源域名。
 // 已设健康检查域名=用户已做统一探测旁路，不再警告。
 // 谓词从「≥2 去重值」放宽到「任一启用上游配了回源域名」——
@@ -2136,7 +2136,7 @@ type HealthSummary = RuleHealthSummary
 const getEnabledUpstreams = (rule: Rule): Upstream[] =>
   rule.upstreams?.filter((upstream) => upstream.enabled !== false) || []
 
-// 健康 hover 的路径规则自定义上游（2026-09-21 用户裁定）：仅自定义路由开启时展示，主上游之后
+// 健康 hover 的路径规则自定义上游（2026-09-21 约定）：仅自定义路由开启时展示，主上游之后
 // 按路径规则分组；后端 GetUpstreamHealthDetailed 已含路径规则代理上游（键同 host:port，直达命中）
 const healthPathRules = (rule: Rule): PathRule[] => (rule.custom_routes_enabled ? rule.path_rules || [] : [])
 // PathRuleUpstream.address 即主机（该类型无 enabled 标志，列出即生效上游），适配既有健康/指标查询入参
@@ -2460,7 +2460,7 @@ const userExplicitPort = ref(false)
 let preTcpSnapshot: { listenPort: number; enableTls: boolean } | null = null
 
 // Watch for enable_tls toggle to adjust default listen port
-// （用户裁定）：启用 TLS 时端口直接默认 443（不仅是提示）——
+// （约定）：启用 TLS 时端口直接默认 443（不仅是提示）——
 // 编辑态与创建态统一，开启分支必须先于 userExplicitPort 短路（2026-10-13
 // 生产实证：短路前置导致编辑态拨 TLS 永不改端口）。用户随后手动改端口即置
 // userExplicitPort，关闭方向的自动回 80 仍受其约束（既有语义）。
@@ -3661,7 +3661,7 @@ const submitWizard = async () => {
     }
   }
 
-  // 复制向导确认框双保存按钮（用户裁定）：「含安全策略」=副本携带源规则全部策略绑定；
+  // 复制向导确认框双保存按钮（约定）：「含安全策略」=副本携带源规则全部策略绑定；
   // 「仅负载规则」=副本不含任何安全策略绑定（需后绑定）。普通新建/编辑不受影响
   let copyWithBindings = false
   if (!editingRule.value && isCopyMode.value) {
@@ -4310,7 +4310,7 @@ const startLogStats = async () => {
   try {
     const res = await request.get<APIResponse<RuleLogData>>(`/rules/${targetId}/logs`, { signal: healthPolling.signal, timeout: 8000, silent: true })
     if (disposed || requestSeq !== ruleLogRequestSeq || !ruleLogDialogVisible.value || ruleLogTab.value !== 'stats' || ruleLogCaddyId.value !== targetId) return
-    // 打开即统计已有最近 ≤1000 行历史（2026-10-30 用户裁定，取代旧的
+    // 打开即统计已有最近 ≤1000 行历史（2026-10-30 约定，取代旧的
     // 「只借 offset 不消费历史」口径）：content 为完整行（EOF 行对齐），
     // 消费后 offset=EOF，流式增量与之零重叠。
     const historyLines = (res.data?.content || '').split('\n').filter((line) => line.trim())
@@ -4537,7 +4537,7 @@ onUnmounted(() => {
 /* .rules-pagination 已收敛 styles/main.css（四处逐字重复单源化） */
 /* .polling-error-alert 已收敛 main.css（三处 scoped 逐字重复删除） */
 /* .polling-error-title/.polling-error-meta 已收敛 main.css*/
-/* .mode-row 自管标签行族已全量退役（2026-10-11 用户裁定：对齐统一走原生
+/* .mode-row 自管标签行族已全量退役（2026-10-11 约定：对齐统一走原生
  * el-form-item）——.mode-row-label/.mode-row-content/.required-mark 死 CSS 一并删除 */
 /* .page-header/.header-left/.page-title/.title-icon/.page-desc 与
  * styles/main.css 全局定义逐字等价(字面值=对应 CSS 变量解析值),已删除 */
@@ -4572,7 +4572,7 @@ onUnmounted(() => {
 
 /* 页内其余表格（日志统计等）单元格 padding——主规则表由更特异的
    .rules-table :deep(.el-table .cell)（0 6px）覆盖，两套密度为有意分层
-   （主表 12 列宽收敛 vs 次表宽松，历史 B3 裁定保留并注明）*/
+   （主表 12 列宽收敛 vs 次表宽松，历史 B3 约定保留并注明）*/
 :deep(.el-table .cell) {
   padding: 0 12px;
 }
@@ -4641,7 +4641,7 @@ onUnmounted(() => {
   border-bottom: none;
 }
 
-/* 路径规则自定义上游分组（健康 hover，2026-09-21 用户裁定） */
+/* 路径规则自定义上游分组（健康 hover，2026-09-21 约定） */
 .path-rule-health-title { font-size: var(--fs-caption); color: var(--text-muted); margin: 6px 0 2px; }
 
 .upstream-item-row {
@@ -4780,7 +4780,7 @@ onUnmounted(() => {
 
 /* 步骤正文不再自写视口限高公式（§26-2）：弹框体由全局 max-height 单源滚动，
    此处只保留步骤间高度稳定所需的最小高度。 */
-/* 高级选项：单列（2026-11-26 用户裁定：双列与过多大标题占高度 → 单列 + 分区合并）。
+/* 高级选项：单列（2026-11-26 约定：双列与过多大标题占高度 → 单列 + 分区合并）。
  * 节奏：行距 12、分区间距 24；分区标题与首条字段之间 8（标题自带上边距）。
  * 说明行内优先：控件右侧剩余宽度足够时同一行，不再被双列压成窄柱；
  * FormNote 仍按实测行数决定是否下置。 */

@@ -121,7 +121,7 @@ func TestComputeSectionSkips_switchOffAndHashMatch(t *testing.T) {
 	if !sk.skip("rules") || !sk.skip("users") {
 		t.Fatal("rules(disabled)/users(unchanged) must be skipped")
 	}
-	// 三分类合并(2026-09-19 用户裁定):global_config/waf_files 不再是同步节,
+	// 三分类合并(2026-09-19 约定):global_config/waf_files 不再是同步节,
 	// skip 判定不得再为它们产生任何记录。
 	for _, legacy := range []string{"global_config", "waf_files"} {
 		if sk.disabled[legacy] || sk.unchanged[legacy] {
@@ -146,7 +146,7 @@ func TestComputeSectionSkips_allOnFirstSyncAppliesEverything(t *testing.T) {
 	}
 }
 
-// 三分类合并(2026-09-19 用户裁定):同步节收敛为 users/rules/security 三节
+// 三分类合并(2026-09-19 约定):同步节收敛为 users/rules/security 三节
 // (全局配置并入系统数据、规则库并入安全防护);:rules 节标签
 // 与集群设置卡/主面板开关行统一为「负载均衡规则」(备份分类标签不在此口径)。
 // ComputeSnapshotSectionHashes 只产出 3 键。
@@ -237,7 +237,7 @@ func TestDriftGuardSectionHashes_usersIncludesGlobalSettings(t *testing.T) {
 	}
 }
 
-// 三分类合并·方案A(2026-09-19 裁定):文件态记账落 global_config 专用列
+// 三分类合并·方案A(2026-09-19 约定):文件态记账落 global_config 专用列
 // (applied_waf_ref_hash/applied_waf_ref_version,哈希域=纯 ref 含版本标签),
 // cluster_applied_sections 严格 3 行与 syncSections 同构——wafFilesDrifted
 // 的 304 兜底重拉与标签自愈依赖该记录;随安全防护开关写入/冻结。
@@ -651,7 +651,7 @@ func TestComputeSnapshotSectionHashes_ignoresLocalBookkeepingTimes(t *testing.T)
 	}
 }
 
-// 系统数据恒同步(2026-09-11 裁定):sync_users 不可禁用——读取强制 true、
+// 系统数据恒同步(2026-09-11 约定):sync_users 不可禁用——读取强制 true、
 // 设置拒绝 false、节跳过永不命中、存量 0 值启动回填 1。
 func TestReadSyncSwitches_forcesUsersOn(t *testing.T) {
 	_, database := newClusterTestService(t)

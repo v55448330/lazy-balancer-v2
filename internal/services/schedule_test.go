@@ -277,7 +277,7 @@ func TestSetIP2RegionSchedule_persistsAndRearms(t *testing.T) {
 }
 
 // 注：「失败行保留退避」两测试（CRS/IP2Region）随退避机制撤除
-// （2026-09-25 用户裁定）删除；新语义「一律重排到新槽」由
+// （2026-09-25 约定）删除；新语义「一律重排到新槽」由
 // scheduled_update_retry_test.go 的 TestSetCRSSchedule_failedRowRearmedToSlot 钉住。
 
 func TestSetThreatSchedule_persistsAndRearmsEnabledSources(t *testing.T) {
@@ -302,7 +302,7 @@ func TestSetThreatSchedule_persistsAndRearmsEnabledSources(t *testing.T) {
 	if days != "3" || hhmm != "05:00" {
 		t.Fatalf("threat schedule=(%q,%q), want (3,05:00)", days, hhmm)
 	}
-	// 全部启用源重排到槽位（2026-09-25 用户裁定：失败源不再保留退避）
+	// 全部启用源重排到槽位（2026-09-25 约定：失败源不再保留退避）
 	for _, name := range []string{"firehol_l1", "et_compromised", "ustc", "netapi_attackers"} {
 		var next string
 		if err := db.DB.QueryRow(`SELECT COALESCE(next_update,'') FROM security_threat_sources WHERE name=?`, name).Scan(&next); err != nil {
@@ -360,7 +360,7 @@ func TestSetIP2RegionAutoUpdate_enableUsesConfiguredSchedule(t *testing.T) {
 	assertNextScheduledSlot(t, nextUpdate, clockBefore, []int{2}, "04:30", loc)
 }
 
-// 2026-09-25 用户裁定（原翻转）：失败退避机制撤除——重开开关一律
+// 2026-09-25 约定（原翻转）：失败退避机制撤除——重开开关一律
 // 重排到排程槽，失败行不再保留退避点。
 func TestSetCRSAutoUpdate_failedRowRearmedToSlot(t *testing.T) {
 	// Given 失败行（退避形态的 next_update），当前开关关闭

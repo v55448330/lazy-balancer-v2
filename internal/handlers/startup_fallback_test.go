@@ -9,7 +9,7 @@ import (
 	"lazy-balancer-v2/internal/db"
 )
 
-// 2026-09-06 裁定 ③（last-known-good 启动兜底）：DB 渲染的配置在启动时被
+// 2026-09-06 约定 ③（last-known-good 启动兜底）：DB 渲染的配置在启动时被
 // Caddy 拒绝（升级判定漂移、不变量破坏等残余场景）时，必须回退应用最后一
 // 次成功下发的配置——负载均衡可用性优先，DB↔运行配置分叉仍由既有
 // caddy_apply_error 标记与看门狗可见，等待人工修复。

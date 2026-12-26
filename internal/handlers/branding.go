@@ -33,7 +33,7 @@ type brandingConfig struct {
 // this default rendering — a configured footer_text is rendered verbatim.
 const defaultFooterText = "Lazy Balancer V2 · Copyright © 2026 XiaoBao"
 
-// StartupBrandingLog 启动时(2026-09-11 裁定)在操作日志与系统日志记录品牌
+// StartupBrandingLog 启动时(2026-09-11 约定)在操作日志与系统日志记录品牌
 // 配置载入状态:逐字段标注自定义值/默认,主从同路径(从节点文件=同步内容)。
 func StartupBrandingLog(dataDir string) {
 	cfg := loadBrandingConfig(dataDir)
@@ -62,8 +62,8 @@ func SyncDefaultLandingText(dataDir string) (bool, error) {
 	// TCP 拦截提示品牌段同源注入（boot + GetBranding 幂等同步同一入口）：
 	// services 渲染期读内存单源，零磁盘 IO。loadBrandingConfig 会把空
 	// app_name 填充为 handlers 默认（defaultBranding.AppName）——该默认
-	// 形态在 TCP 提示侧视为「未配置」，交给 services 回退裁定文案
-	// （Lazy Balancer v2，2026-11-06 用户裁定）；用户显式配置的值原样透传。
+	// 形态在 TCP 提示侧视为「未配置」，交给 services 回退约定文案
+	// （Lazy Balancer v2，2026-11-06 约定）；用户显式配置的值原样透传。
 	brand := cfg.AppName
 	if brand == "" || brand == defaultBranding.AppName {
 		brand = ""
@@ -184,7 +184,7 @@ func loadBrandingConfig(dataDir string) brandingConfig {
 	prev := brandingStore.cfg
 	cfg, ok, readErr := readBrandingFile(path)
 	if !ok && prevLoaded && brandingStore.stamp.dataDir == dataDir {
-		// 半截写/删除窗口(2026-09-11 裁定,限同一 dataDir):保内存上一份
+		// 半截写/删除窗口(2026-09-11 约定,限同一 dataDir):保内存上一份
 		// 有效配置;跨目录的前值不属于本文件,不保(测试隔离即依赖此语义);
 		// boot 无前值时 ok=false 的 cfg(默认)照常入库。
 		// stat 成功但不可解析时必须记录这次观测到的形态:文件内容没再变化就
@@ -211,7 +211,7 @@ func loadBrandingConfig(dataDir string) brandingConfig {
 		// boot 首载（无前值）：一次性留痕（不是每请求路径）。
 		services.Logf("error", "branding: 载入品牌配置失败，使用默认值: %s: %v", path, readErr)
 	}
-	// 热重载留痕(2026-09-11 裁定):仅实际变更记,内容未变(touch)与
+	// 热重载留痕(2026-09-11 约定):仅实际变更记,内容未变(touch)与
 	// boot 首载不记。系统日志+操作日志同口径。
 	// 留痕本身（尤其审计的同步 INSERT）必须在解锁后执行：本函数是进程级
 	// 单写锁，锁内做 DB 写会让公开 GET /branding 在审计库慢写时阻塞全部
@@ -277,11 +277,11 @@ func brandingReloadDetail(prev, next brandingConfig) services.AuditDetail {
 }
 
 // readBrandingFile reads and parses branding.json with field-level fallback
-// (2026-09-11 裁定):整体 JSON 非法 → 全字段默认;单字段类型错(如数字)
+// (2026-09-11 约定):整体 JSON 非法 → 全字段默认;单字段类型错(如数字)
 // → 仅该字段回退默认,其余字段正常生效。字段空值/null 由消费方按
 // 「该字段用默认」语义处理。
 // ok=false 表示文件缺失/不可读/整体 JSON 非法(调用方:boot 用默认 cfg,
-// 热重载保旧值);字段级类型错不改变 ok=true(该字段回退默认,既有裁定)。
+// 热重载保旧值);字段级类型错不改变 ok=true(该字段回退默认,既有约定)。
 // 失败原因经 readErr 上抛，由调用方按 60s 窗口限流留痕（原此处
 // 每请求 error 日志——公开 GetBranding 端点的日志放大面）。
 func readBrandingFile(path string) (brandingConfig, bool, error) {
@@ -317,7 +317,7 @@ func readBrandingFile(path string) (brandingConfig, bool, error) {
 }
 
 // EnsureBrandingFile 启动时(Caddy 载入前)确保 branding.json 字段齐备
-// (2026-09-11 裁定):
+// (2026-09-11 约定):
 //   - 文件不存在 → 创建全字段模板(值全空,空值=用默认)
 //   - 缺字段 → 补齐缺失字段(值为空),已有值与未知键原样保留
 //   - 齐全 → 零写入(mtime 不动)
@@ -562,7 +562,7 @@ func renderDefaultBlockPage(cfg brandingConfig) string {
 }
 
 // renderBuiltinBlockPage 渲染内置备选拦截页（ratelimit/maintenance，2026-09-25
-// 用户裁定：仅作模板供手动选用，无自动绑定）；未知变体返回空串——调用方拼写
+// 约定：仅作模板供手动选用，无自动绑定）；未知变体返回空串——调用方拼写
 // 漂移不得渲染出无语义页面。
 func renderBuiltinBlockPage(cfg brandingConfig, variant string) string {
 	spec, ok := blockPageSpecs[variant]
@@ -586,7 +586,7 @@ func renderBuiltinBlockPage(cfg brandingConfig, variant string) string {
 }
 
 // blockPageSpec 是内置拦截页的视觉/文案规格：三页共用同一浅色 v3 壳
-// （2026-09-25 用户裁定），仅主题色/图标/胶囊/文案不同。
+// （2026-09-25 约定），仅主题色/图标/胶囊/文案不同。
 type blockPageSpec struct {
 	accent     string // 发丝线主色 / 胶囊圆点
 	accentSoft string // 发丝线两侧过渡色
@@ -604,7 +604,7 @@ type blockPageSpec struct {
 }
 
 var blockPageSpecs = map[string]blockPageSpec{
-	// 人机验证挑战页变体（2026-11-13 用户裁定：滑块/JS 各一内置页，命名统一）：
+	// 人机验证挑战页变体（2026-11-13 约定：滑块/JS 各一内置页，命名统一）：
 	// 真实挑战组件由 lb_human 按策略验证方式替换占位符——human=滑块
 	// （{{human_verify_widget}}）、human_js=JS（{{human_js_widget}}）。
 	"human": {
@@ -655,7 +655,7 @@ var blockPageSpecs = map[string]blockPageSpec{
 	},
 }
 
-// renderBlockPageShell 渲染浅色 v3 壳（2026-09-25 用户裁定：限宽 min(560px) 居中
+// renderBlockPageShell 渲染浅色 v3 壳（2026-09-25 约定：限宽 min(560px) 居中
 // 卡片/渐变发丝线/双层环徽章/状态胶囊/环境光斑），单文件零外链——拦截即返回，
 // 不得依赖外部资源。
 func renderBlockPageShell(cfg brandingConfig, spec blockPageSpec) string {
@@ -743,7 +743,7 @@ func builtinBlockPageIdentities() []models.BuiltinBlockPageIdentity {
 }
 
 // SeedDefaultBlockPage re-renders the default block page row (is_default=1) from
-// branding.json，并对内置备选页（id 9001 限流/9002 维护，2026-09-25 用户裁定）
+// branding.json，并对内置备选页（id 9001 限流/9002 维护，2026-09-25 约定）
 // 播种+自愈——内容漂移或 is_builtin 标志丢失（备份导入/带外改库形态）均归位
 // 库存。Idempotent: an unchanged render writes nothing (updated_at is
 // not churned); custom pages are never touched.

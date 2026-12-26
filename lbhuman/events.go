@@ -13,11 +13,11 @@ import (
 	"time"
 )
 
-// 人机验证事件上报（2026-11-12 用户裁定：挑战/通过/失败入 security_events）：
+// 人机验证事件上报（2026-11-12 约定：挑战/通过/失败入 security_events）：
 // 异步 UDS 投递（复用安全事件 IPC socket 契约），独立端点
 // /security-events/ingest-human；失败丢弃但**计数可观测**（events_deliver_failed
 // 经 stats 端点下发——监控事件不阻塞请求路径，丢失量必须可对账；无重试/spool，
-// 保持请求路径零阻塞裁定）。
+// 保持请求路径零阻塞约定）。
 
 const (
 	humanEventSocketEnv = "LB_SECURITY_EVENTS_IPC_SOCKET"
@@ -27,7 +27,7 @@ const (
 	humanEventQueueCap = 1024
 )
 
-// humanEvent 人机事件行。**契约：人机不携带 UA 原文**（用户裁定）：
+// humanEvent 人机事件行。**契约：人机不携带 UA 原文**（约定）：
 // CC 快照只携带窗口内不同 UA 指纹的数量，不携带指纹或 UA 原文。
 // evidence 只在 CC 阈值触发的 challenge/fail/rate_reject 上存在；普通放行、
 // force 挑战与历史事件保持 nil，摄取侧不得用当前策略补造历史证据。
@@ -104,7 +104,7 @@ func (p *humanEventPoster) initClientWithURL(rawURL string) {
 	p.disabled = false
 }
 
-// shouldReport 挑战发放/通过/失败全部逐请求上报（2026-11-13 用户裁定：
+// shouldReport 挑战发放/通过/失败全部逐请求上报（2026-11-13 约定：
 // 限流日志≠限流请求，发放限流无实际防护意义，取消后事件日志与实时运行态
 // 口径一致）。真正的拦截交给自动封禁（挑战发放/失败可计入统计口径）。
 func (p *humanEventPoster) shouldReport(ip, kind string, now time.Time) bool {
@@ -389,7 +389,7 @@ func stopHumanEventWorker() {
 }
 
 // FlushHumanEvents 停机收尾：把队列内未投递的尾部事件计入 shutdown_lost
-// 对账源（人机通道无 spool/重试是用户裁定，但丢失量必须可对账——此前停机
+// 对账源（人机通道无 spool/重试是约定，但丢失量必须可对账——此前停机
 // 尾部静默蒸发不入任何计数，与「丢弃必须可观测」契约张力）。Caddy 模块
 // Cleanup（reload/优雅停机）调用；幂等（排空后队列空，重复调用计 0）。
 //

@@ -124,7 +124,7 @@ func TestTaskWriteHandlers_mandatorySafetyTaskCannotBeStopped(t *testing.T) {
 
 // 强制安全任务的「停止」路不止调度开关一条：control 的 stop / restart 同样会
 // StopLoop（restart 内部先停），且会把停止落进节点本地偏好——重启后仍是停的。
-// 实录：toggle 守住了，control 没守，隔离实例上一发 control stop 就把运行态巡检
+// 实测记录：toggle 守住了，control 没守，隔离实例上一发 control stop 就把运行态巡检
 // 停成了 idle。三条路必须同一把锁：stop / restart → 409 同键；start 放行（否则被
 // 停掉的强制任务永远起不来）；普通任务三者不受影响。
 func TestControlSystemTask_mandatorySafetyTaskCannotBeStopped(t *testing.T) {

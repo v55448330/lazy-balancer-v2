@@ -240,7 +240,7 @@ func TestCCTriggerAction_forceStillChallenge(t *testing.T) {
 	}
 }
 
-// 内置拦截页统一英文标准（用户裁定）：queue 倒计时组件/等待页/拒绝页面向终端
+// 内置拦截页统一英文标准（约定）：queue 倒计时组件/等待页/拒绝页面向终端
 // 访客，不得含中文；文档语言 lang=en（与 blockPageSpecs 英文标准同口径）。
 func TestBuiltinRatePages_areEnglishOnly(t *testing.T) {
 	cjk := regexp.MustCompile(`[\p{Han}]`)

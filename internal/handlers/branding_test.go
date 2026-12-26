@@ -53,7 +53,7 @@ func TestRenderDefaultBlockPage_substitutes_app_name_and_footer_text(t *testing.
 	}
 }
 
-// 2026-09-25 用户裁定（推翻既往全宽裁定）：默认拦截页改浅色精美
+// 2026-09-25 约定（推翻既往全宽约定）：默认拦截页改浅色精美
 // 风，内容卡片限宽居中、不占满页面宽度。锁定限宽 token 与精美化形状
 // （SVG 徽章 + 403 胶囊），防止回退到全宽或纯文字布局。
 func TestRenderDefaultBlockPage_card_width_capped_and_centered(t *testing.T) {
@@ -63,7 +63,7 @@ func TestRenderDefaultBlockPage_card_width_capped_and_centered(t *testing.T) {
 	// When
 	html := renderDefaultBlockPage(cfg)
 
-	// Then 卡片限宽居中（新裁定），全宽 token 与旧 640px 布局均不得回潮
+	// Then 卡片限宽居中（新约定），全宽 token 与旧 640px 布局均不得回潮
 	if !strings.Contains(html, "width: min(560px") {
 		t.Errorf("rendered default block page card must be width-capped via min(560px, ...):\n%s", html)
 	}
@@ -308,7 +308,7 @@ func TestLoadBrandingConfig_memorySnapshotDetectsFileChange(t *testing.T) {
 		t.Fatalf("after rewrite: app_name=%q, want Beta (change detection broken)", cfg.AppName)
 	}
 
-	// 删除(运行期瞬态窗口):保旧值(2026-09-11 裁定——重启重建负责重置,
+	// 删除(运行期瞬态窗口):保旧值(2026-09-11 约定——重启重建负责重置,
 	// ;半截写/删除同属「文件暂不可用」,不闪回默认)。
 	os.Remove(path)
 	if cfg := loadBrandingConfig(dir); cfg.AppName != "Beta" {
@@ -358,7 +358,7 @@ func TestLoadBrandingConfig_nullFieldTreatedAsEmpty(t *testing.T) {
 	}
 }
 
-// 启动品牌载入日志(2026-09-11 裁定):boot 后操作日志记录「载入/品牌配置」,
+// 启动品牌载入日志(2026-09-11 约定):boot 后操作日志记录「载入/品牌配置」,
 // detail 标注各字段自定义/默认;系统日志同步 info。主从同路径。
 func TestStartupBrandingLog_recordsAuditWithFieldStatus(t *testing.T) {
 	oldAudit := db.AuditDB
@@ -401,7 +401,7 @@ func resetBrandingStore() {
 	brandingStore.mu.Unlock()
 }
 
-// 热重载留痕(2026-09-11 裁定):内存快照因文件变化实际重载时,操作日志记
+// 热重载留痕(2026-09-11 约定):内存快照因文件变化实际重载时,操作日志记
 // 「重载/品牌配置」(逐字段旧→新),系统日志同步;boot 首载不记重载;
 // 内容未变(touch)不记;半截写保旧值不记为重载。
 func TestBrandingHotReload_loggingAndKeepLastGood(t *testing.T) {

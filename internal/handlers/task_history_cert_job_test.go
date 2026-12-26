@@ -219,11 +219,11 @@ func TestGetSystemTaskHistory_certJobStatusUsesEngineVocabulary(t *testing.T) {
 
 // Given 同一 cert_jobs 行（created_at/updated_at 均存在）；引擎已装配以便取列表。
 // When 分别请求任务列表与 cert-job 历史。
-// Then 两处口径按 2026-10-30 裁定分叉：历史端点保持完整区间
+// Then 两处口径按 2026-10-30 约定分叉：历史端点保持完整区间
 // （started=created_at/finished=updated_at/duration=区间）；列表行无独立运行
 // 轮次——started=finished=updated_at（最近状态变更）、DurationMs=0，语义差异
 // 由行 Description 注明（任务名 hover tooltip 呈现）。此前列表与历史曾逐字段
-// 相等（同源 CertJobRunTimes started=created_at 口径），裁定后列表的「执行
+// 相等（同源 CertJobRunTimes started=created_at 口径），约定后列表的「执行
 // 时间」不再读 created_at（排队中的行停在创建时刻，与最近一次实际变化相悖）。
 func TestCertJobTimes_listShowsUpdatedAtHistoryKeepsInterval(t *testing.T) {
 	h := newBackupTestHandlers(t)
@@ -264,7 +264,7 @@ func TestCertJobTimes_listShowsUpdatedAtHistoryKeepsInterval(t *testing.T) {
 		Data struct {
 			Tasks []struct {
 				ID string `json:"id"`
-				// 执行时间口径（2026-10-30 裁定）：最近状态变更，见下断言。
+				// 执行时间口径（2026-10-30 约定）：最近状态变更，见下断言。
 				LastRun *struct {
 					StartedAt  string `json:"started_at"`
 					FinishedAt string `json:"finished_at"`

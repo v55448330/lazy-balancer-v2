@@ -5,7 +5,7 @@ package handlers
 // 孤儿清理只删「rule_id 不在 lb_rules 中」的行，对这类「规则仍在但已非 ACME」
 // 的行不覆盖；残留任务会被续签扫描/任务列表当作活任务（与续签扫描口径
 // `enable_tls=1 AND tls_source='acme_dns'` 相悖；禁用但 acme 态的规则任务行保留
-// （DisableRule 再启用续期语义，cert_jobs 无补建路径——主审裁定收窄）。
+// （DisableRule 再启用续期语义，cert_jobs 无补建路径——约定收窄）。
 // 修复=导入后追加同谓词清理（coordinator 单点 collectPostCommitCleanup，
 // v1/v2 共用；「启用 TLS」判定走 enableTLSEnabledSQLPredicate 单源）。
 
@@ -82,7 +82,7 @@ func TestImportConfigBackup_purgesCertJobsOfNonACMERules(t *testing.T) {
 	}
 }
 
-// 收窄裁定（主审，2026-10-13）：禁用但仍 acme_dns 态的规则，其 disabled 任务行
+// 收窄约定（2026-10-13）：禁用但仍 acme_dns 态的规则，其 disabled 任务行
 // **保留**——DisableRule 刻意保留行供再启用续期（cert_jobs 无自动补建路径）。
 func TestImportConfigBackup_keepsDisabledACMERuleCertJobs(t *testing.T) {
 	// Given：备份含一条禁用但 acme_dns 态规则 + 其 cert_jobs 行

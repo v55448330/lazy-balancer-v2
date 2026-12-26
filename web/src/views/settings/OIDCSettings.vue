@@ -21,7 +21,7 @@
          与 FreeCertificates/BasicSettings 的整表单 :disabled 口径一致。
          保存中同样冻结（formFrozen）：保存成功会关弹框，在途编辑静默丢失。 -->
     <!-- 启用开关在表单之外：关闭时整表单禁用并清空（表单内的开关会跟着一起禁用，
-         用户就再也打不开了）。未启用的保存 = 整份清空（用户裁定 2026-12-25：
+         用户就再也打不开了）。未启用的保存 = 整份清空（约定 2026-12-25：
          只有启用才会保存配置）。 -->
     <!-- 变量挂在 .oidc-body（本模板的原生节点，带 scope 属性）：el-dialog 的根节点在 teleport
          之后不带本组件的 scope 属性，写在其 class 上的变量匹配不到。 -->
@@ -57,7 +57,7 @@
       <div class="oidc-step-body">
       <div class="step-title">{{ t('app.settings.oidc.steps.createApp') }}</div>
       <div class="dialog-panel reg-info">
-          <!-- 两行样式(2026-09-19 用户裁定):第一行=回调地址(节点名)标题,
+          <!-- 两行样式(2026-09-19 约定):第一行=回调地址(节点名)标题,
                第二行=地址+复制按钮——防节点名过长时行内挤压换行错位 -->
           <div v-for="node in callbackNodes" :key="node.url" class="reg-row">
             <div class="reg-label">{{ node.label }}</div>
@@ -91,7 +91,7 @@
     </div>
 
     <!-- ④ 登录限制：谁能登录。允许全体 = 对 IdP 全体可认证用户开放（含证书私钥，
-         已裁定设计）；关闭允许全体后至少填一项允许或拒绝名单，两者不能并存。
+         已约定设计）；关闭允许全体后至少填一项允许或拒绝名单，两者不能并存。
          新登录的 OIDC 用户一律建为待启用，由管理员启用并分配角色后方可登录。 -->
     <div class="oidc-step">
       <div class="oidc-step-badge">4</div>
@@ -212,7 +212,7 @@ const restrictionInput = (): OidcRestrictionInput => ({
 })
 
 
-// 关闭启用开关即清空表单（用户裁定：未启用 OIDC 就清空填写的表单和配置）。
+// 关闭启用开关即清空表单（约定：未启用 OIDC 就清空填写的表单和配置）。
 // 已有配置时先确认——关闭开关本身不发请求，清空发生在保存。
 const onEnabledChange = async (on: string | number | boolean): Promise<void> => {
   if (on) return
@@ -273,7 +273,7 @@ const invalidateProbe = (): void => {
 const loadSlaves = async () => {
   try {
     // silent:从节点 403(仅主节点)不弹全局 toast——回调清单静默降级为本节点
-    // (2026-09-18 用户裁定:从节点只保留只读标记,不出现「仅允许在主节点执行」提示)
+    // (2026-09-18 约定:从节点只保留只读标记,不出现「仅允许在主节点执行」提示)
     const res = await request.get<{ data?: { name?: string; ip_address?: string; port?: number; protocol?: string; access_url?: string; is_approved?: boolean }[] }>('/cluster/nodes', { silent: true })
     slaveOrigins.value = (res.data || [])
       .filter(n => n.is_approved)

@@ -596,7 +596,7 @@ func (h *Handlers) ListSecurityBlockPages(c *gin.Context) {
 	// securityBlockPageMaxGlobalCount（200）与 validateBlockPagePayload 的
 	// 64KiB 共同界定，响应经 HTTP gzip 压缩传输。
 	// 引用计数与 DeleteSecurityBlockPage 门同口径（有意设计，两种口径的
-	// 取舍已裁定保留）：策略侧仅计启用（禁用策略的配页是休眠配置，删除后
+	// 取舍已约定保留）：策略侧仅计启用（禁用策略的配页是休眠配置，删除后
 	// 运行期 JOIN 容忍悬挂）；规则侧阶段页引用全量计（禁用规则重新启用即
 	// 生效，静默丢失引用伤害更大）——两侧口径不同但与删除门逐一对应。
 	rows, err := db.DB.Query(`SELECT bp.id, bp.name, COALESCE(bp.description,''), COALESCE(bp.content,''), COALESCE(bp.json_content,''), COALESCE(bp.content_type,'text/html; charset=utf-8'), COALESCE(bp.is_default,0), COALESCE(bp.is_builtin,0), COALESCE(bp.created_by,0), COALESCE(bp.created_at,''), COALESCE(bp.updated_by,0), COALESCE(bp.updated_at,''),
@@ -781,7 +781,7 @@ func (h *Handlers) UpdateSecurityBlockPage(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, serviceErrResponse(http.StatusBadRequest, err))
 		return
 	}
-	// 内置备选页（限流/维护）与默认页同门禁（2026-09-25 用户裁定：不可编辑/删除）
+	// 内置备选页（限流/维护）与默认页同门禁（2026-09-25 约定：不可编辑/删除）
 	if isDefault {
 		c.JSON(http.StatusForbidden, apimsg.Envelope(403, "security.defaultBlockPageCannotBeEdited"))
 		return
@@ -845,7 +845,7 @@ func (h *Handlers) DeleteSecurityBlockPage(c *gin.Context) {
 		c.JSON(http.StatusForbidden, apimsg.Envelope(403, "security.defaultBlockPageCannotBeDeleted"))
 		return
 	}
-	// 内置备选页（限流/维护）与默认页同门禁（2026-09-25 用户裁定：不可编辑/删除）
+	// 内置备选页（限流/维护）与默认页同门禁（2026-09-25 约定：不可编辑/删除）
 	if isBuiltin {
 		c.JSON(http.StatusForbidden, apimsg.Envelope(403, "security.builtinBlockPageCannotBeDeleted"))
 		return
@@ -1188,7 +1188,7 @@ type policyRowQueryer interface {
 }
 
 // rejectMixedPolicies 判定给定策略 id 集合是否含 mixed（兼容旧版形态）。混合
-// 策略仅可更新迁移（2026-09-20 用户裁定）：不得新绑定到规则——存量混合绑定
+// 策略仅可更新迁移（2026-09-20 约定）：不得新绑定到规则——存量混合绑定
 // 保持有效，迁移入口=策略页「更新迁移」（拆分单职策略）。四个写路径
 // （BindRuleToPolicy / setRulePoliciesInTx / BatchBindSecurityPolicies /
 // BulkUpdatePolicyBindings）此前各持一份判定，历史 收敛为单一实现。
@@ -1402,7 +1402,7 @@ func defaultApplyNotifyEvents(username string, items []db.DefaultApplyItem, rese
 	return events
 }
 
-// ApplyDefaultPolicies 逐项创建/复用/重建默认地址列表与策略（用户裁定
+// ApplyDefaultPolicies 逐项创建/复用/重建默认地址列表与策略（约定
 // 2026-11-20 第五轮：启动不再自动播种，面板按钮驱动；脏引用删除重建；
 // reset=全部默认策略删除重建）。
 //
@@ -1627,7 +1627,7 @@ func (h *Handlers) CreateSecurityPolicy(c *gin.Context) {
 		req.IPACLMode = "deny"
 	}
 
-	// 策略实体单职化（2026-09-20 用户裁定「实体拆分」）：policy_type 可选——
+	// 策略实体单职化（2026-09-20 约定「实体拆分」）：policy_type 可选——
 	// 类型确定后（显式 stage1/stage2/stage3，或缺省按内容推断 models.InferPolicyType）
 	// 阶段外字段归一零值；显式 mixed 拒绝（存量兼容组不可新建）。省略类型时
 	// 「允许模式 + 空名单」的访问控制会被推断到别的阶段、再被归零静默解除，所以这种形状
@@ -1693,7 +1693,7 @@ func (h *Handlers) CreateSecurityPolicy(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.invalidCcTriggerAction"))
 		return
 	}
-	// 配额限流已下线（2026-11-12 用户裁定）：阶段 2 仅 CC 人机挑战；
+	// 配额限流已下线（2026-11-12 约定）：阶段 2 仅 CC 人机挑战；
 	// allow 模式 + 空生效名单：渲染端把空 allow 集照常并入交集，交集为空即
 	// 发射「@rx .* 恒拒」——空名单的运行时语义是**拒绝全部（fail-closed）**，
 	// 不是放行。写入侧 400（与 UI 守卫同口径）是防「一次保存锁死全站」的
@@ -1750,7 +1750,7 @@ func (h *Handlers) CreateSecurityPolicy(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: msg})
 		return
 	}
-	// 内置威胁名单引用门禁（2026-09-24 用户裁定）：system=1 名单仅允许
+	// 内置威胁名单引用门禁（2026-09-24 约定）：system=1 名单仅允许
 	// IP ACL 黑名单（deny）引用；信任名单/白名单模式/CRS 排除一律拒绝。
 	if msg, err := validateBuiltinThreatListRefs(tx, aclRefsIDs, wlRefsIDs, crsExcludedListRefs(req.CRSExcludedRules), req.IPACLMode); err != nil {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
@@ -1759,7 +1759,7 @@ func (h *Handlers) CreateSecurityPolicy(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: msg})
 		return
 	}
-	// 空白名单保存已放开（2026-11 用户裁定）：allow 模式允许空生效集合保存，
+	// 空白名单保存已放开（2026-11 约定）：allow 模式允许空生效集合保存，
 	// 用户确认「关联规则将拒绝所有请求」后即可落库——运行时语义不变（渲染层
 	// 空 allow 集恒拒，fail-closed；名单侧清空 409 门仍防运行期静默锁站）。
 	// 推断类型的阶段外归零放在全部校验之后、落库之前：非法的阶段外内容照常被上面的
@@ -2465,7 +2465,7 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 	}
 	// 各门改用有效值(请求缺失回落存量),与门同口径
 	// ——此前 deref 裸值使部分更新误报 400,或把零值落库成宣称启用实际零强制。
-	// 空白名单保存已放开（2026-11 用户裁定，同 Create）：allow 模式空生效
+	// 空白名单保存已放开（2026-11 约定，同 Create）：allow 模式空生效
 	// 集合允许保存——运行时渲染层仍恒拒（fail-closed），本门取消后不再做
 	// 事务内非空校验。
 	// 存量读取复用事务开头的单次投影——翻转门需要存量 mode,
@@ -2627,7 +2627,7 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 			return
 		}
 	}
-	// 内置威胁名单引用门禁（2026-09-24 用户裁定，update 口径）：system=1 名单
+	// 内置威胁名单引用门禁（2026-09-24 约定，update 口径）：system=1 名单
 	// 仅允许 IP ACL 黑名单（deny）引用。请求值 ?? 存量值合并后判定——只改模式
 	// （deny→allow）而存量引用携带内置名单、或只改引用为内置名单而存量模式为
 	// allow，都必须拦截。
@@ -2749,7 +2749,7 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 			req.CCDetectEnabled = &off
 		}
 	}
-	// 审计真 delta 的存量基准（2026-09-25 用户裁定 A 方案）复用事务开头的
+	// 审计真 delta 的存量基准（2026-09-25 约定 A 方案）复用事务开头的
 	// 单次投影：写锁已持、与写入零竞态——changedFields 只记「提交值≠存量值」。
 	query := "UPDATE security_policies SET updated_at=datetime('now')"
 	var args []interface{}
@@ -2890,7 +2890,7 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 		} else {
 			// 重推断读失败不得静默跳过——policy_type 停留旧值（含 '' 存量态）
 			// 且审计 delta 不含类型变更；告警留痕并披露「类型未校正」（不 500
-			// 回滚：主更新已就绪，类型校正可下次编辑收敛——可用性优先 Ruling，
+			// 回滚：主更新已就绪，类型校正可下次编辑收敛——可用性优先 约定，
 			// 与同函数审计名读取失败的留痕口径一致）。
 			services.Logf("warn", "更新策略 #%s 后重推断读取失败（policy_type 未按合并内容校正，审计不含类型变更）: %v", id, err)
 		}
@@ -2952,7 +2952,7 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 	req.CCSessionUAThreshold = mapIntPtr(req.CCSessionUAThreshold, func(v int) int { return ccIntOrDefault(v, db.DefaultCCSessionUAThreshold) })
 	req.CCTriggerAction = mapStrPtr(req.CCTriggerAction, ccTriggerActionOrDefault)
 	req.CCQueueWaitSec = mapIntPtr(req.CCQueueWaitSec, ccQueueWaitOrDefault)
-	// 审计用 username（非数字 ID）+ 真 delta 变更详情（2026-09-25 用户裁定
+	// 审计用 username（非数字 ID）+ 真 delta 变更详情（2026-09-25 约定
 	// A 方案）：只记「提交值≠存量值」的字段（旧值→新值），IP 弹窗一键操作和
 	// 策略编辑页共用此端点，操作人/具体改了什么/IP 是什么必须在日志可追溯；
 	// 同值全量提交（编辑页未改点保存）落「（无字段变化）」而非全字段噪音。
@@ -2988,7 +2988,7 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 			changedFields = append(changedFields, fmt.Sprintf("%s：%v→%v", label, ov, *nv))
 		}
 	}
-	// ID 引用→名称（2026-09-25 用户裁定）：refs/自定义规则/拦截页在审计里
+	// ID 引用→名称（2026-09-25 约定）：refs/自定义规则/拦截页在审计里
 	// 以名称呈现。解析失败（JSON 畸形/查询失败）回落原始文本——审计可读性
 	// 不阻断写路径。
 	refNameCache := map[string]map[int]string{}
@@ -3241,7 +3241,7 @@ func (h *Handlers) DeleteSecurityPolicy(c *gin.Context) {
 	})
 }
 
-// maxBindingsPerRule 单规则安全策略绑定上限（2026-11-18 用户裁定 8→10）：所有写
+// maxBindingsPerRule 单规则安全策略绑定上限（2026-11-18 约定 8→10）：所有写
 // 路径同源此常量——BindRuleToPolicy additive、SetRuleSecurityPolicies 原子替换、
 // BatchBindSecurityPolicies 提交集与 merge 合并、SplitSecurityPolicy 重映射、
 // BulkUpdatePolicyBindings 的 bind 侧（补齐——此前 bulk 缺此门）。
@@ -3306,7 +3306,7 @@ func (h *Handlers) BindRuleToPolicy(c *gin.Context) {
 		c.JSON(http.StatusNotFound, apimsg.Envelope(404, "security.policyNotFound"))
 		return
 	}
-	// 混合策略仅可更新迁移（2026-09-20 用户裁定）：兼容旧版形态，不得新绑定到
+	// 混合策略仅可更新迁移（2026-09-20 约定）：兼容旧版形态，不得新绑定到
 	// 规则——存量混合绑定保持有效，迁移入口=策略页「更新迁移」（拆分单职策略）。
 	// 判定与其余三个写路径共用 rejectMixedPolicies。
 	policyIDInt, _ := strconv.Atoi(policyID)
@@ -3317,7 +3317,7 @@ func (h *Handlers) BindRuleToPolicy(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: *msg})
 		return
 	}
-	// CC 防护策略唯一绑定（2026-09-20 用户裁定）：该规则已绑定其他 CC 防护（阶段 2）策略时
+	// CC 防护策略唯一绑定（2026-09-20 约定）：该规则已绑定其他 CC 防护（阶段 2）策略时
 	// 拒绝第二条（幂等重绑同一条放行）。
 	if policyType == models.PolicyTypeStage2 {
 		var otherStage2 int
@@ -3401,7 +3401,7 @@ func (h *Handlers) BindRuleToPolicy(c *gin.Context) {
 	// v2.2.0 多策略绑定：POST bind 改为 additive——仅 INSERT OR IGNORE，不再
 	// 清空 rule 的兄弟绑定；全量替换走 PUT /security/rules/:caddy_id/policies。
 	// INSERT OR IGNORE 保留幂等（重复绑定同一 (rule,policy) 不报错、不重复行）。
-	// 绑定顺序（2026-11 用户裁定）：additive 绑定追加到链末
+	// 绑定顺序（2026-11 约定）：additive 绑定追加到链末
 	// （rank = 该规则现有 max(rank)+1；rank=0 遗留行按 0 参与——旧语义下它
 	// 本就排在全部显式 rank 之前）。
 	if _, err := tx.ExecContext(caddyWriteCtx(c), "INSERT OR IGNORE INTO security_policy_bindings (rule_caddy_id, policy_id, rank) SELECT ?, ?, COALESCE(MAX(rank),0)+1 FROM security_policy_bindings WHERE rule_caddy_id=?", req.RuleCaddyID, policyID, req.RuleCaddyID); err != nil {
@@ -3878,7 +3878,7 @@ func setRulePoliciesInTx(ctx context.Context, tx *sql.Tx, ruleCaddyID string, po
 			return "部分策略不存在", nil, nil
 		}
 	}
-	// 混合策略仅可更新迁移（同上裁定）：绑定集含 mixed 即拒绝（历史
+	// 混合策略仅可更新迁移（同上约定）：绑定集含 mixed 即拒绝（历史
 	// 共用 rejectMixedPolicies）。
 	if msg, err := rejectMixedPolicies(ctx, tx, uniqueIDs); err != nil {
 		return "", nil, err
@@ -3899,7 +3899,7 @@ func setRulePoliciesInTx(ctx context.Context, tx *sql.Tx, ruleCaddyID string, po
 	if _, err := tx.ExecContext(ctx, "DELETE FROM security_policy_bindings WHERE rule_caddy_id=?", ruleCaddyID); err != nil {
 		return "", nil, err
 	}
-	// 绑定顺序（2026-11 用户裁定）：PUT 提交序即执行序——rank = 请求序 1..N。
+	// 绑定顺序（2026-11 约定）：PUT 提交序即执行序——rank = 请求序 1..N。
 	// 读路径一致按 (rank ASC, policy_id ASC) 排序；请求序成为唯一执行序载体。
 	for ordinal, id := range uniqueIDs {
 		if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO security_policy_bindings (rule_caddy_id, policy_id, rank) VALUES (?, ?, ?)", ruleCaddyID, id, ordinal+1); err != nil {
@@ -3936,7 +3936,7 @@ func normalizeRuleIDs(ids []string) []string {
 // 适配层（cloud_sync.go）按同一上限分批——单一事实源，两处不得各写一份。
 const maxBulkBindings = 100
 
-// BulkUpdatePolicyBindings（用户裁定）：POST /security/policies/:id/bindings/bulk
+// BulkUpdatePolicyBindings（约定）：POST /security/policies/:id/bindings/bulk
 // {"bind":["lb_a"],"unbind":["lb_c"]}——「策略保存/绑定规则弹框（策略模式）」
 // 前端此前逐规则调 bind/unbind 单条端点，每条独立全链渲染+validate+/load
 // （N×~500ms，后端配置锁串行化）。单事务批量增删**本策略**的绑定行，不触碰
@@ -3990,7 +3990,7 @@ func (h *Handlers) BulkUpdatePolicyBindings(c *gin.Context) {
 			return
 		}
 	}
-	// orders（绑定顺序批量应用，2026-11 用户裁定）：键与 bind/unbind 冲突同样
+	// orders（绑定顺序批量应用，2026-11 约定）：键与 bind/unbind 冲突同样
 	// 400；规则数计入同一 maxBulkBindings 预算。键与 bind/unbind 同口径
 	// TrimSpace 归一——取值必须遍历原 map（trim 后键回查原 map 对带空白键
 	// 恒 miss，合法顺序被误判「序列为空」400）；trim 碰撞（"lb_x"/" lb_x "）
@@ -4439,7 +4439,7 @@ func (h *Handlers) BatchBindSecurityPolicies(c *gin.Context) {
 			return
 		}
 	}
-	// 混合策略仅可更新迁移（同 SetRuleSecurityPolicies 裁定）：批量绑定集含
+	// 混合策略仅可更新迁移（同 SetRuleSecurityPolicies 约定）：批量绑定集含
 	// mixed 即 400 整体拒绝（共用 rejectMixedPolicies）。
 	if msg, err := rejectMixedPolicies(caddyWriteCtx(c), tx, uniqueIDs); err != nil {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
@@ -4842,9 +4842,9 @@ func resolveSplitChild(ctx context.Context, tx *sql.Tx, p *models.SecurityPolicy
 	return 0, nil
 }
 
-// SplitSecurityPolicy 混合策略一键拆分迁移（2026-09-20 用户裁定）：仅 mixed
+// SplitSecurityPolicy 混合策略一键拆分迁移（2026-09-20 约定）：仅 mixed
 // 策略可用——按特征组生成「原名（阶段 N）」单职子策略（空组不生成；阶段 1/2/3
-// 子策略继承拦截页与拦截状态码——2026-09-25 用户裁定 stage2 可配拦截页），
+// 子策略继承拦截页与拦截状态码——2026-09-25 约定 stage2 可配拦截页），
 // 全量重映射绑定（每条规则删原绑定+插全部子策略绑定；协议门
 // loadRuleBindingTarget 判非 HTTP 规则/规则不存在的进 skipped、合并后超
 // maxBindingsPerRule 上限的规则进 skipped
@@ -4953,7 +4953,7 @@ func (h *Handlers) SplitSecurityPolicy(c *gin.Context) {
 		return int(childID), nil
 	}
 	stageSuffix := map[string]string{models.PolicyTypeStage0: "（阶段 0）", models.PolicyTypeStage1: "（阶段 1）", models.PolicyTypeStage2: "（阶段 2）", models.PolicyTypeStage3: "（阶段 3）"}
-	// 信任名单 → 阶段 0 子策略（2026-09-20 用户裁定）：trust_detection 恒 1
+	// 信任名单 → 阶段 0 子策略（2026-09-20 约定）：trust_detection 恒 1
 	// （保留检测记录=迁移前 DetectionOnly 语义的行为保持；用户可在子策略上
 	// 改直通）。阶段 1 子策略不再携带信任字段（信任已归属阶段 0）。
 	// 2026-09-21 口径修正：拆分谓词按「条目非空」判定而非 features.G0（后者
@@ -5061,7 +5061,7 @@ func (h *Handlers) SplitSecurityPolicy(c *gin.Context) {
 	}
 	humanOn := p.HumanVerifyMode != "" && p.HumanVerifyMode != "off"
 	if features.G2 || humanOn {
-		// stage2 子策略继承原策略拦截页与拦截状态码（用户裁定：2026-09-25
+		// stage2 子策略继承原策略拦截页与拦截状态码（约定：2026-09-25
 		// 起 stage2 可配拦截页，拆分不得丢页）；block_status_code 与 Create/Update
 		// 保留口径对齐——继承 p.BlockStatusCode（normalizeBlockStatusCode 无页归零、
 		// 有页保留），不再恒 0。阶段 2 挑战/封禁响应码由 lb_human 插件决定，策略侧
@@ -5384,7 +5384,7 @@ func ip2RegionShortenName(name string) string {
 // 格式化为展示文本：中国 → "中国·广东·深圳·电信"（运营商有值且非 "0" 时追加，
 // v4 xdb 第 4 段为 ISP——实测 114.114.114.114=中国|江苏省|南京市|0|CN、
 // 180.101.245.246=中国|江苏省|南京市|电信|CN）；海外 → "国家·省州·城市·ISP(IDC)"
-// 精确拼接（2026-09-13 用户裁定，弹框展示完整精度，列表侧由前端 compactLocation
+// 精确拼接（2026-09-13 约定，弹框展示完整精度，列表侧由前端 compactLocation
 // 精简；v2.3.7 修正起国家段经 geoipnames.CountryChinese 中文化——事件列表/
 // 弹框显示「美国·California」，未收录国名回退英文原名）；Reserved → "保留地址"；
 // 未知/畸形 → ""。
@@ -5397,7 +5397,7 @@ func formatIP2RegionLocation(region string) string {
 		return "保留地址"
 	}
 	if fields[0] != "中国" {
-		// 海外精确化(2026-09-13 用户裁定):与国内同构拼接非 0 段
+		// 海外精确化(2026-09-13 约定):与国内同构拼接非 0 段
 		// 国家·省州·城市·ISP(IDC)——弹框展示完整精度;列表仍由前端
 		// compactLocation 精简(海外取首段即国家)。国家段中文化
 		// (v2.3.7 修正):仅展示层翻译,X-LB-GeoIP-Loc 发射链不动。
@@ -5719,7 +5719,7 @@ func ruleTriggeredFilterSQL(input string, args *[]any) string {
 }
 
 // GetIPEventCount 返回指定 IP 近 N 天(默认 30)的安全事件计数——IP 弹框
-// 快捷拉黑时的上下文展示(用户批准)。走 idx_security_events_ip_time
+// 快捷拉黑时的上下文展示(约定)。走 idx_security_events_ip_time
 // 索引范围 COUNT,单 IP 时间窗毫秒级;权限与事件列表一致(business 组)。
 func (h *Handlers) GetIPEventCount(c *gin.Context) {
 	ip := strings.TrimSpace(c.Query("ip"))
@@ -6274,7 +6274,7 @@ var legacyRuleFamilies = map[int]legacyRuleFamily{
 	8:  {key: "地域拦截", class: attackFamilyGeoIP},
 	11: {key: "请求体异常", class: attackFamilyBodyAnomaly},
 	12: {key: "信任名单", class: attackFamilyTrust},
-	// 14 = v2.3.x 威胁情报库预检拦截的历史段。2026-11-25 用户裁定：威胁库不做
+	// 14 = v2.3.x 威胁情报库预检拦截的历史段。2026-11-25 约定：威胁库不做
 	// 独立归因，「威胁情报库」不再是触发类型——存量行并入「IP 访问控制」（与
 	// 逐策略 ACL deny 链同族），用户通过策略名识别威胁库策略。
 	14:  {key: "IP 访问控制", class: attackFamilyIPACL},
@@ -6496,7 +6496,7 @@ func categorizeAttack(ruleTriggered, ruleMsg string) string {
 	}
 }
 
-// stageCategorizeAttack 阶段六桶归并（用户裁定：攻击类型分布默认按
+// stageCategorizeAttack 阶段六桶归并（约定：攻击类型分布默认按
 // 阶段展示，取消勾选切回 categorizeAttack 具体分类）——与触发阶段口径一致：
 //
 //	信任名单（id 3/12）/ IP 访问控制（黑白名单 2/4/5/7 + 地域 8/8xxxxx +
@@ -6958,7 +6958,7 @@ func libUpdateStatus[S any](c *gin.Context, serviceLabel string, mgr *S, project
 }
 
 // libUpdateLogs 三库更新日志端点共享骨架：单一日志数据源（2026-09-29 用户
-// 裁定）——任务日志文件即更新日志，规则集页弹框与任务监控日志弹框同文件同
+// 约定）——任务日志文件即更新日志，规则集页弹框与任务监控日志弹框同文件同
 // 内容（含生命周期行）。
 func libUpdateLogs(c *gin.Context, taskID string) {
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: map[string]string{"content": readUpdateLogWithRotation(taskengine.TaskLogPath(taskID))}})
@@ -6988,7 +6988,7 @@ func (h *Handlers) UpdateCRSSchedule(c *gin.Context) {
 }
 
 func (h *Handlers) StartCRSUpdate(c *gin.Context) {
-	// V2（用户裁定）：手动触发统一经任务引擎——task_runs/单飞/历史归一
+	// V2（约定）：手动触发统一经任务引擎——task_runs/单飞/历史归一
 	// （曾直调 manager.StartUpdate rc.RunID=0，历史零记录、引擎旁路）。
 	h.startLibUpdate(c, "crs", "CRS规则库", "CRS 更新")
 }
@@ -7473,7 +7473,7 @@ func validateSecurityPolicyEnums(mode, ipACLMode, geoIPMode string, blockStatusC
 		}
 	}
 	switch mode {
-	// custom_only(2026-09-09 裁定):CRS 不生效,仅自定义规则。
+	// custom_only(2026-09-09 约定):CRS 不生效,仅自定义规则。
 	case "", "off", "detection", "blocking", "custom_only":
 	default:
 		return fmt.Errorf("mode 必须为 off、detection、blocking 或 custom_only，当前值 %s", mode)
@@ -7591,7 +7591,7 @@ const (
 )
 
 // outOfStageZeroFamilies 返回该阶段必须归零的字段族——矩阵唯一出处
-// （四阶段，2026-11-12 用户裁定）：
+// （四阶段，2026-11-12 约定）：
 //   - stage0 仅保留信任名单 + trust_detection（直通/保留检测，无拦截页）；
 //   - stage1 保留 IP ACL/黑名单/GeoIP/爬虫豁免/拦截页；
 //   - stage2 = CC 防护：保留人机挑战 + cc_* 阈值 + 挑战页（配额限流已下线）；
@@ -7607,7 +7607,7 @@ func outOfStageZeroFamilies(policyType string) []stageZeroFamily {
 		return []stageZeroFamily{stageZeroModeOff, stageZeroCRSText, stageZeroWAFFlags, stageZeroIPWhitelist, stageZeroTrustDetection, stageZeroHuman, stageZeroResponseHeaders}
 	case models.PolicyTypeStage2:
 		// CC 防护：突刺/4xx/多UA 阈值、人机挑战与豁免保留；挑战页沿用策略
-		// block_page_id（2026-09-25 用户裁定可配），故拦截页/状态码不归零。
+		// block_page_id（2026-09-25 约定可配），故拦截页/状态码不归零。
 		return []stageZeroFamily{stageZeroModeOff, stageZeroCRSText, stageZeroWAFFlags, stageZeroIPACL, stageZeroIPWhitelist, stageZeroIPBlacklist, stageZeroGeoIP, stageZeroGeoIPCrawler, stageZeroTrustDetection, stageZeroResponseHeaders}
 	case models.PolicyTypeStage3:
 		// 内容防护（WAF）：保留 mode/CRS/自定义规则/拦截页；人机、CC、
@@ -7654,7 +7654,7 @@ func aclDeniesEverything(enabled bool, mode, list, refs string) bool {
 // 归一后的空内容天然通过各形状校验）。
 // stage0 仅保留信任名单+trust_detection（直通/保留检测二选一，无拦截页）；
 // stage1 保留 IP ACL/黑名单/GeoIP+拦截页（信任已归属阶段 0，一律清除）；
-// stage2 保留 CC 防护（人机挑战 + cc_* 阈值 + 挑战页——2026-09-25 用户裁定可配）；
+// stage2 保留 CC 防护（人机挑战 + cc_* 阈值 + 挑战页——2026-09-25 约定可配）；
 // stage3 保留 WAF+拦截页。
 // mode 归 off（阶段 0/1/2 策略无 WAF 引擎面）。
 //
@@ -8005,7 +8005,7 @@ func jsonListsEqual(a, b string) bool {
 }
 
 // countStage2Policies 统计给定策略 id 集合中 stage2（CC 防护）策略的数量——CC 防护
-// 策略唯一绑定（2026-09-20 用户裁定：一条规则最多绑定一条 CC 防护策略，多条
+// 策略唯一绑定（2026-09-20 约定：一条规则最多绑定一条 CC 防护策略，多条
 // 叠加无意义且配置面误导；存量多条绑定保持可运行，写路径收敛到一条）。
 func countStage2Policies(tx *sql.Tx, ctx context.Context, ids []int) (int, error) {
 	if len(ids) == 0 {
@@ -8179,7 +8179,7 @@ func (h *Handlers) GetCRSRuleContent(c *gin.Context) {
 	defer f.Close()
 	// 对齐 GetCRSSetupConfig 的 413 口径——超限显式
 	// 拒绝而非静默截断，防消费方（UI 预览/MCP 抓取）把残缺内容当完整规则使用。
-	// 只读查看端点：rules/*.conf 带外手改不受支持（裁定，见 GetCRSSetupConfig
+	// 只读查看端点：rules/*.conf 带外手改不受支持（约定，见 GetCRSSetupConfig
 	// 注释），规则变更须经 CRS 更新流程。
 	content, err := io.ReadAll(io.LimitReader(f, 1<<20+1))
 	if err != nil {
@@ -8196,7 +8196,7 @@ func (h *Handlers) GetCRSRuleContent(c *gin.Context) {
 func (h *Handlers) GetCRSSetupConfig(c *gin.Context) {
 	// 对齐同域读端点的尺寸口径（GetCRSRuleContent 1MB、更新日志 128KB），
 	// 超限时显式 413 拒绝而非静默截断——避免调用方把截断内容当作完整配置使用。
-	// （2026-09 用户裁定）：带外手改 crs-setup.conf / rules/*.conf 不受支持——
+	// （2026-09 约定）：带外手改 crs-setup.conf / rules/*.conf 不受支持——
 	// coraza 池指纹（crsPoolFingerprint，internal/services/security.go）只覆盖
 	// 「CRS 版本行 + zz-user-overrides.conf 的 mtime+size」两类变化向量，不含
 	// crs-setup.conf / rules/*.conf；带外手改后池键不变、新配置 Provision 复用

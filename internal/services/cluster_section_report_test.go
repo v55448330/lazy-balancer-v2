@@ -118,7 +118,7 @@ func TestClusterService_Nodes_sectionSyncFilteredByMasterSwitches(t *testing.T) 
 	if err := service.ReportNode(context.Background(), nodeID, report, time.Now()); err != nil {
 		t.Fatalf("report node: %v", err)
 	}
-	// 系统数据恒同步(2026-09-11 裁定)不可关——过滤语义改用 rules/security 验证。
+	// 系统数据恒同步(2026-09-11 约定)不可关——过滤语义改用 rules/security 验证。
 	if _, err := database.Exec("UPDATE global_config SET sync_rules=0, sync_security=0 WHERE id=1"); err != nil {
 		t.Fatalf("disable switches: %v", err)
 	}

@@ -51,7 +51,7 @@ const centerAlignViolations = (text: string): string[] =>
 const headerAlignViolations = (text: string): string[] =>
   openTagOf(text, 'el-table-column').filter((tag) => /\sheader-align\s*=/.test(tag))
 
-/** 数值列（is-num）只承载 tabular-nums：不得再声明 align（2026-11-26 用户裁定
+/** 数值列（is-num）只承载 tabular-nums：不得再声明 align（2026-11-26 约定
  * 「表头与内容一律左对齐，无例外」——旧 align="right" 让单元格与表头分叉）。 */
 const numericAlignViolations = (text: string): string[] =>
   openTagOf(text, 'el-table-column').filter((tag) => {
@@ -59,7 +59,7 @@ const numericAlignViolations = (text: string): string[] =>
     return isNum && /\salign\s*=/.test(tag)
   })
 
-/** 时间/日期列（2026-11-26 用户裁定：禁止截断；2026-11-30 裁定：固定 width 不参与弹性分配）。
+/** 时间/日期列（2026-11-26 约定：禁止截断；2026-11-30 约定：固定 width 不参与弹性分配）。
  * 判据四件套：class-name 含 is-time、固定 width（禁 min-width——弹性会把剩余宽度灌给
  * 时间列而挤掉名称/描述列）、预算 ≥ DATE_COL_MIN_W、无 show-overflow-tooltip。
  * 认列口径 = label 词条末段在集合内，或无 label 时按 prop 名。 */
@@ -67,10 +67,10 @@ const DATE_COL_MIN_W = 160
 const DATE_LABEL_KEYS = [
   'colTime', 'updatedAt', 'createdAt', 'lastLogin', 'lastUsed',
   'colStart', 'execTime', 'nextRun', 'colUpdated', 'colReqTime', 'colSentTime', 'colRenewal',
-  // 规则库「上次更新 / 下次更新」（2026-11-30 用户实测折行）：slot 渲染、无 prop，按列名认列；
+  // 规则库「上次更新 / 下次更新」（2026-11-30 实测折行）：slot 渲染、无 prop，按列名认列；
   // 通用「更新时间」列（secRules.common.updateTime，CRS / IP 名单 / 自定义规则三表）同此
   'colLastUpdate', 'colNextUpdate', 'updateTime',
-  // 封禁与累犯弹框两张表（2026-12-04 用户实测「上次封禁 / 最近事件」折行）：slot 渲染、无 prop。
+  // 封禁与累犯弹框两张表（2026-12-04 实测「上次封禁 / 最近事件」折行）：slot 渲染、无 prop。
   'recidivismColLastBan', 'recidivismColLastEvent', 'banCreatedAt',
   // 2026-12-04 排查漏网时间列（列宽 170 = 内容 138，处在折行边缘，均缺 is-time）：安全总览
   // Top IP「最后攻击」、IP 名单弹框「加入时间」、API 会话「最近活动」、备份表「备份时间」。
@@ -101,7 +101,7 @@ const dateColViolations = (text: string): string[] =>
       )
     })
 
-/** 操作列（单元格含 .row-actions）必须左对齐（2026-11-26 用户裁定）：表头与单元格
+/** 操作列（单元格含 .row-actions）必须左对齐（2026-11-26 约定）：表头与单元格
  * 同一条左缘；旧的 align="right" 表头会挤压/遮挡中文「编辑」等动作，已全站移除。 */
 const actionAlignViolations = (text: string): string[] =>
   actionColumnSlices(text)

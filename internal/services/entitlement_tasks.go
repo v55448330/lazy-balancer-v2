@@ -21,7 +21,7 @@ type entitlementTaskDriver struct {
 // 失权清理/提醒 housekeeping，必须在 active→inactive 之后仍越过执行准入完成
 // Caddy 与商业名单收敛——合并任务整体不进授权驱动与云依赖清单（社区节点照常
 // 跑证书与 API 密钥子步骤）。
-// rule-stats-report 已并入 cloud-agent 子步骤（2026-12-23 用户裁定任务聚合）：
+// rule-stats-report 已并入 cloud-agent 子步骤（2026-12-23 约定任务聚合）：
 // 其授权门（commercial_waf）由子步骤自身承担，不再有独立的授权驱动调度面。
 var entitlementTaskDrivers = []entitlementTaskDriver{
 	{id: RulePackUpdateTaskID, features: []string{entitlement.FeatureCommercialWAF, entitlement.FeatureCommercialIP}},

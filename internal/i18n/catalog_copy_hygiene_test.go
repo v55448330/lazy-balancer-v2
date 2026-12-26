@@ -41,7 +41,7 @@ func TestCatalogHygieneScannerHandlesEscapedQuotes(t *testing.T) {
 }
 
 // 每一行 Register 都必须恰好两参：第三参是英文译文，后端已不再登记译文
-// （2026-11-25 裁定：后端只有键 + 中文母本，英文归前端词条）。
+// （2026-11-25 约定：后端只有键 + 中文母本，英文归前端词条）。
 // 编译期已由 Register(key, zh string) 挡住三参调用；这里守住「用字符串拼接
 // 等方式绕过类型」与「注释里遗留三参样例被误当登记」两种文本面漂移。
 func TestCatalogRegistrationsCarryChineseOnly(t *testing.T) {

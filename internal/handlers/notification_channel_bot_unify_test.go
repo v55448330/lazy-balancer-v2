@@ -1,6 +1,6 @@
 package handlers
 
-// 机器人统一（批 A，2026-12-07 用户裁定）：QQ 通道一律带属主自己绑定的机器人，保存不再
+// 机器人统一（批 A，2026-12-07 约定）：QQ 通道一律带属主自己绑定的机器人，保存不再
 // 回退钉全局；一个接收身份只属一个用户，冲突回 409 并写明是谁。
 
 import (
@@ -31,7 +31,7 @@ func setOwnQQBind(t *testing.T, uid int64, cred qqBoundCred) {
 }
 
 // seedOtherUserQQBot 播种他人（hardeningUser2ID）名下一台带凭据 bot——「存在
-// 其他 bot 但不属于本人」的干扰前提（全局凭据已退役，2026-12-08 裁定）。
+// 其他 bot 但不属于本人」的干扰前提（全局凭据已退役，2026-12-08 约定）。
 func seedOtherUserQQBot(t *testing.T) {
 	t.Helper()
 	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES (?, 'qq', 'other-bot', '{"openid":"o-other-bot","appid":"global-app","secret":"global-sec"}', 1)`, hardeningUser2ID); err != nil {
@@ -153,7 +153,7 @@ func TestReceiverIdentity_oneIdentityBelongsToOneUser(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	seedHardeningUsers(t)
 	seedOtherUserQQBot(t)
-	// Given 另一个用户（显示名「李四」）已占了 QQ 身份（裁定：停用仍占用，QQ openid 排他）
+	// Given 另一个用户（显示名「李四」）已占了 QQ 身份（约定：停用仍占用，QQ openid 排他）
 	if _, err := db.DB.Exec(`UPDATE users SET display_name='李四' WHERE id=?`, hardeningUser2ID); err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestReceiverIdentity_oneIdentityBelongsToOneUser(t *testing.T) {
 func TestUpdateNotificationChannel_identityConflictCheckedOnlyWhenIdentityChanges(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	seedHardeningUsers(t)
-	// Given 存量重复：两个用户各有一条身份相同的 QQ 通道（裁定：存量不动）
+	// Given 存量重复：两个用户各有一条身份相同的 QQ 通道（约定：存量不动）
 	if _, err := db.DB.Exec(`INSERT INTO notification_channels (user_id, type, name, target, enabled) VALUES
 		(?, 'qq', 'dup-mine', '{"openid":"dup-openid","appid":"dup-app","secret":"s1"}', 1),
 		(?, 'qq', 'dup-other', '{"openid":"dup-openid","appid":"dup-app","secret":"s2"}', 1),

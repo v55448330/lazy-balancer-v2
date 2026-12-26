@@ -238,7 +238,7 @@ func ensureSealedIPListDir() error {
 // writeIPListFile 把聚合后的名单原子写入稳定命名文件（<scope>.txt——scope
 // 字符串本身即投影实例身份：策略 id/并集描述符；名单改名/内容变化都不改变
 // 文件名，2026-10-15 热路径改造取代旧内容寻址 scope-sha256[:12].txt），返回
-// 绝对路径。空集合投影 0 字节空文件照常返回路径（2026-10-15 始终发射裁定：
+// 绝对路径。空集合投影 0 字节空文件照常返回路径（2026-10-15 始终发射约定：
 // 调用方恒发射 @ipListFast，空集=匹配器永不命中与无规则语义等价——空↔非空
 // 降为纯内容变化全走热路径；加载侧 wafiplist 空文件合法）。同路径同字节
 // 跳写（全量渲染重投影不动，mtime 保持 → wafiplist stat 缓存命中零重建）；
@@ -757,7 +757,7 @@ func gcStaleIPListFiles(now time.Time, maxAge time.Duration) (removed int) {
 
 // ipListRuleOperand 把策略名单投影为 @ipListFast 文件并返回 SecRule 算子
 // 表达式（negated=true 时前缀 !）。空名单投影空文件后恒返回算子（2026-10-15
-// 始终发射裁定：空集=匹配器永不命中与无规则语义等价，空↔非空纯内容变化走
+// 始终发射约定：空集=匹配器永不命中与无规则语义等价，空↔非空纯内容变化走
 // 热路径；调用方「空串跳过发射」的内容门控对热路径可变名单随之收敛）。
 // 写失败返回 error 沿渲染链路上报。
 func ipListRuleOperand(scope string, entries []string, negated bool) (string, error) {

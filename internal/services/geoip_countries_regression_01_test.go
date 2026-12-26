@@ -169,7 +169,7 @@ func TestValidateGeoIPCountries_acceptsOverseasCountries(t *testing.T) {
 }
 
 // TestGeoipLocOperator_countryEntriesExact：国名条目 ∈ Countries 集时精确匹配
-// （不加 (?:/.*)? 后缀，与「海外」同款裁定）——caddygeoip 对海外行只发国名
+// （不加 (?:/.*)? 后缀，与「海外」同款约定）——caddygeoip 对海外行只发国名
 // 单值，精确匹配杜绝未来复合形态误命中；省份条目维持整省后缀语义。
 func TestGeoipLocOperator_countryEntriesExact(t *testing.T) {
 	exact := map[string]bool{"United States": true}

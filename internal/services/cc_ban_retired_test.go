@@ -7,7 +7,7 @@ import (
 	"lazy-balancer-v2/internal/models"
 )
 
-// CC「封禁」响应选项退役（2026-11-13 用户裁定）：CC 统一走挑战页，真正的封禁
+// CC「封禁」响应选项退役（2026-11-13 约定）：CC 统一走挑战页，真正的封禁
 // 由自动封禁管线承载。渲染层不再下发 cc_response/ban_status_code/ban_page_*。
 func TestBuildHumanHandler_noBanResponseKeys(t *testing.T) {
 	installAutobanFixture(t, "2026-11-13 10:00:00")

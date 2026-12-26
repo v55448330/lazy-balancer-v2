@@ -12,7 +12,7 @@ import (
 	"lazy-balancer-v2/internal/models"
 )
 
-// 裁定 2026-09-07：多策略 IP 预检——① 信任名单并入 allow 放行集（信任
+// 约定 2026-09-07：多策略 IP 预检——① 信任名单并入 allow 放行集（信任
 // 优先，与单策略语义一致）；② 交集改为 CIDR 感知（网络包含关系取更具体方）。
 func TestIntersectIPLists_cidrAware(t *testing.T) {
 	tests := []struct {
@@ -71,7 +71,7 @@ func TestBuildIPPrecheck_trustListInclusion(t *testing.T) {
 	p2 := &models.SecurityPolicy{ID: 22, IPACLEnabled: true, IPACLMode: "deny", IPACLList: `["9.9.9.9"]`}
 	directives := mustDirectives(buildIPPrecheckDirectives([]*models.SecurityPolicy{p1, p2}, "lb_test"))
 
-	// Then(2026-09-15 用户裁定,信任 DetectionOnly 取代并入放行集):
+	// Then(2026-09-15 约定,信任 DetectionOnly 取代并入放行集):
 	trustRule := `"id:3,phase:1,pass,nolog,ctl:ruleEngine=DetectionOnly"`
 	if !strings.Contains(directives, trustRule) || !strings.Contains(directives, "@ipListFast ") {
 		t.Fatalf("directives missing trust DetectionOnly rule:\n%s", directives)
@@ -242,7 +242,7 @@ func boolStr(b bool) string {
 
 // 多策略(预检存在)时策略层 id:2/4 改链式自排除
 // 本策略信任集——本策略信任 IP 由预检统一记录(去重保持),他策略信任 IP 不在
-// 本策略信任集照常拦截(「信任仅豁免所属策略」裁定边界恢复)。
+// 本策略信任集照常拦截(「信任仅豁免所属策略」约定边界恢复)。
 func TestBuildCorazaDirectives_multiPolicyDenySelfTrustExclusion(t *testing.T) {
 	// Given:多策略模式(flag=true)+deny 名单+本策略信任名单
 	p := &models.SecurityPolicy{AnomalyThreshold: 5, Mode: "blocking", IPACLEnabled: true, IPACLMode: "deny", IPACLList: `["198.51.100.9"]`, IPWhitelistEnabled: true, IPWhitelist: json.RawMessage(`["10.0.0.1"]`)}

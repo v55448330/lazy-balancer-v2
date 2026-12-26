@@ -3,7 +3,7 @@
 // 看到完整旧文件或完整新文件，且新内容已持久（rename 前 fsync 数据，rename 后
 // fsync 目录项）。任一失败都清理临时文件并返回错误。
 //
-// Ruling（post-rename 策略）：rename 已生效后父目录 fsync 失败仍向调用方返回
+// 约定（post-rename 策略）：rename 已生效后父目录 fsync 失败仍向调用方返回
 // error，由上层执行簿记补偿；wafiplist/fastformat.go 因模块边界与「新产物已可见，
 // 不得谎报编译失败」选择告警并返回 nil，两种策略刻意不同，改动时须互相对照。
 // 该叶模块无法反向 import 本包，是允许重复实现而非新增第三套语义的理由。

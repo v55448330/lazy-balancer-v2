@@ -766,7 +766,7 @@ func latencyPercentilesFromBuckets(byLE map[float64]int64) (int, int, int) {
 		}
 	}
 	sort.Slice(buckets, func(i, j int) bool { return buckets[i].le < buckets[j].le })
-	// histogram_quantile 桶内线性插值（2026-10-09 用户裁定）：观察值在落桶
+	// histogram_quantile 桶内线性插值（2026-10-09 约定）：观察值在落桶
 	// 内按均匀分布估计——旧实现恒返回 le 桶边（值永远落在 5/10/25/50/2500ms
 	// 桶边上「太整齐」）。与 Prometheus histogram_quantile 同算法：
 	// rank=q×total，落桶后 value=lower+×/bucketCount。
@@ -863,8 +863,8 @@ func (m *MetricsService) cleanupHistory() error {
 	if metricsCleanupHook != nil {
 		metricsCleanupHook()
 	}
-	// 2026-09-15 用户裁定:指标历史固定保留最近 7 天(覆盖复用「日志
-	// 保留」的裁定——用户明确指标类数据独立于日志保留配置);实时接口
+	// 2026-09-15 约定:指标历史固定保留最近 7 天(覆盖复用「日志
+	// 保留」的约定——用户明确指标类数据独立于日志保留配置);实时接口
 	// (/metrics/*)不受影响,仅历史图窗口收敛到 7 天。
 	const retentionDays = 7
 	// dailyAggRetentionDays 正常请求日聚合保留天数：与 security_events 同口径
@@ -956,7 +956,7 @@ func (m *MetricsService) refreshDBOverviewMetrics() {
 	// 查询失败时保留既有 overview 行中的前值（与 onlineNodes 分支同口径）。
 	// 日志走状态转换口径（首报 warn + 恢复 info）：30s×2~3 行/天的同一消息
 	// 会淹没真实信号并加速应用日志轮转（与全项目「日志只记真实执行/状态转换
-	// 去重」裁定一致）；「keeping previous value=N」语义保留在首报行。
+	// 去重」约定一致）；「keeping previous value=N」语义保留在首报行。
 	if err := database.QueryRow("SELECT COUNT(*) FROM lb_rules WHERE enabled = 1").Scan(&activeRules); err != nil {
 		if lvl := logStateTransition("overview-count-active-rules", true); lvl != "" {
 			TaskLogfState("metrics-collector", "overview", lvl, "updateOverview: query active rules failed: %v (keeping previous value=%d)", err, activeRules)

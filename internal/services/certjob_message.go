@@ -7,7 +7,7 @@ import (
 	"lazy-balancer-v2/internal/i18n"
 )
 
-// CertJobMessage 是 cert_jobs 任务消息的键化形态（2026-11-25 项目所有者裁定：
+// CertJobMessage 是 cert_jobs 任务消息的键化形态（2026-11-25 约定：
 // 后端只下发稳定键 + 参数，任务列表的展示文案由前端按界面语言渲染）。
 //
 // 落库三列（与审计明细 detail_key/detail_params 同机制）：

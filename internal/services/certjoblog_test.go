@@ -180,7 +180,7 @@ func TestRemoveCertJobLogFiles_removesCompressedAndRotatedGenerations(t *testing
 	}
 }
 
-// （2026-09-05 证书域审计裁定）：轮转失败不得静默吞没——此前
+// （2026-09-05 证书域约定）：轮转失败不得静默吞没——此前
 // os.Remove/os.Rename 的错误全部丢弃，坏轮转（如备份槽位被非空目录占据）无任何
 // 留痕。确定性触发：.5 槽位放非空目录，os.Remove 报 ENOTEMPTY（非 IsNotExist）。
 func TestCertJobFileLogger_rotation_failure_is_surfaced(t *testing.T) {

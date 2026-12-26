@@ -548,7 +548,7 @@ onMounted(async () => {
   animation: login-node-pulse 6s ease-in-out infinite;
 }
 /* 6 秒一轮：亮起 2 秒、熄灭 2 秒、保持很暗 2 秒——亮起与熄灭等长
-   （2026-12-26 用户裁定）；各点的起点由行内的 animation-delay 错开。 */
+   （2026-12-26 约定）；各点的起点由行内的 animation-delay 错开。 */
 @keyframes login-node-pulse {
   0%     { opacity: 0.12; }
   33.33% { opacity: 0.9; }
