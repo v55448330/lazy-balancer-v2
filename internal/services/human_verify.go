@@ -1,6 +1,7 @@
 package services
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -44,6 +45,10 @@ type CCConfig struct {
 // 自动封禁引用策略——全局不再持有阈值，消除双份配置）。取首个启用 CC 检测的
 // 策略的阈值（多条启用策略时按绑定序首条；与 humanPolicyMerged 同优先级）。
 //
+// 路径规则（cc_path_rules）与等待室（queue_config）是各自独立的场景：各取
+// 绑定序上第一条带非空配置的策略，不随 CC 检测开关取舍——引擎对二者的判定
+// 不依赖 cc_enabled，只开登录防爆破或等待室、没开 CC 流量防护的站点必须生效。
+//
 // 无启用策略时的回退值必须绑定 db.Default* 治理常量（db 包单源）：
 // 私抄字面量会在 DDL/启动回填默认值调整后静默分叉（本文件此前写死
 // 40/10/70/5）。策略列读侧 COALESCE 默认值见 securityPolicyRowColumns，
@@ -60,6 +65,20 @@ func loadCCConfig(policies []*models.SecurityPolicy) CCConfig {
 		QueueConfig:     json.RawMessage("{}"),
 	}
 	for _, p := range policies {
+		if p == nil || !scenePayloadPresent(p.CCPathRules, "[]") {
+			continue
+		}
+		cfg.PathRules = p.CCPathRules
+		break
+	}
+	for _, p := range policies {
+		if p == nil || !scenePayloadPresent(p.QueueConfig, "{}") {
+			continue
+		}
+		cfg.QueueConfig = p.QueueConfig
+		break
+	}
+	for _, p := range policies {
 		if p == nil || !p.CCDetectEnabled {
 			continue
 		}
@@ -73,16 +92,22 @@ func loadCCConfig(policies []*models.SecurityPolicy) CCConfig {
 		cfg.SessionUAThresh = p.CCSessionUAThreshold
 		cfg.TriggerAction = p.CCTriggerAction
 		cfg.QueueWaitSec = p.CCQueueWaitSec
-		// 内存结构/带外旧行可能未携带场景载荷（nil）：保留列默认，发射面不出现 null。
-		if len(p.CCPathRules) > 0 {
-			cfg.PathRules = p.CCPathRules
-		}
-		if len(p.QueueConfig) > 0 {
-			cfg.QueueConfig = p.QueueConfig
-		}
 		return cfg
 	}
 	return cfg
+}
+
+// scenePayloadPresent 场景配置列是否带实际内容：nil / 空串 / 空数组 / 空对象
+// （写侧归一后的列默认值）都算没带，发射面保留列默认、不出现 null。
+func scenePayloadPresent(raw json.RawMessage, empty string) bool {
+	if len(raw) == 0 {
+		return false
+	}
+	var compact bytes.Buffer
+	if json.Compact(&compact, raw) != nil {
+		return true
+	}
+	return compact.String() != empty
 }
 
 // humanSecret cookie 签名密钥（惰性生成+缓存；global_config.human_secret）。
