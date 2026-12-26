@@ -52,8 +52,13 @@ func TestSecurityScenarioTemplatesWebAttackMatchesSeedShape(t *testing.T) {
 	if p.BlockPageID != models.BlockPageDefaultID {
 		t.Fatalf("拦截页=%d, want 默认页", p.BlockPageID)
 	}
-	if string(p.CRSExcludedRules) != "[]" {
-		t.Fatalf("标准档无组排除: %s", p.CRSExcludedRules)
+	// 缺键场景按目录 DefaultOn 承接：误报优化缺省开 → 恰好两条 FP 排除。
+	fpOnly := map[string]bool{}
+	for _, e := range ParseCRSExcludedRules(string(p.CRSExcludedRules)) {
+		fpOnly[e.Target] = true
+	}
+	if len(fpOnly) != 2 || !fpOnly["920273"] || !fpOnly["942431"] {
+		t.Fatalf("标准档缺键应只含误报优化两条排除: %v", fpOnly)
 	}
 	if !p.Enabled {
 		t.Fatalf("模板默认启用")
@@ -873,6 +878,10 @@ func TestSecurityScenarioTemplatesWebAttackAttackTypes(t *testing.T) {
 		}
 		out := map[string]bool{}
 		for _, e := range ParseCRSExcludedRules(string(policies[0].CRSExcludedRules)) {
+			// 误报优化两条规则 ID 不在本断言口径内（缺键=DefaultOn 开）。
+			if e.Target == "920273" || e.Target == "942431" {
+				continue
+			}
 			out[e.Target] = true
 		}
 		return out

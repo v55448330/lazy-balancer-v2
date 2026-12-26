@@ -121,6 +121,10 @@ func scenarioApplyObservationCustomPolicy(p *models.SecurityPolicy, intent model
 // （场景视为未启用，非错误）；autoban / falsePositive 不产独立策略（空切片）。
 func SecurityScenarioPolicyTemplates(scenarioKey string, intent models.SecurityScenarioIntent) ([]models.SecurityPolicy, error) {
 	intent = intent.Normalized()
+	// 模板层一律消费「补齐目录缺省」的启用集合（缺键 → DefaultOn）：
+	// 误报优化等无独立行、写进别处的场景靠它拿到缺省开（主审夹具实录：
+	// 直接读原始 Enabled 会把缺键当 false）。
+	intent.Enabled = scenarioEnabledWithDefaults(intent.Enabled)
 	if !scenarioStage3Modes[intent.Mode] {
 		return nil, &ValidationError{Key: "security.scenarioModeInvalid", Args: []any{intent.Mode}}
 	}
@@ -201,6 +205,21 @@ func scenarioBasePolicy(name, policyType string) models.SecurityPolicy {
 		ResponseHeadersCSPTemplate:         "custom",
 		ResponseHeadersCSPConfig:           "{}",
 	}
+}
+
+// scenarioEnabledWithDefaults 意图启用映射补目录缺省：缺键取目录条目的
+// DefaultOn，显式 true/false 原样保留。模板层与视图/应用的「解析后启用集合」
+// 同一口径，禁止直接读原始 Enabled 映射。
+func scenarioEnabledWithDefaults(enabled map[string]bool) map[string]bool {
+	out := make(map[string]bool, len(securityScenarioCatalog))
+	for _, entry := range securityScenarioCatalog {
+		if v, ok := enabled[entry.Key]; ok {
+			out[entry.Key] = v
+		} else {
+			out[entry.Key] = entry.DefaultOn
+		}
+	}
+	return out
 }
 
 // scenarioRequestGroupCategory 组号 → CRS 分类稳定码（CategorizeCRSFile 单源）：

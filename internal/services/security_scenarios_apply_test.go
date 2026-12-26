@@ -579,6 +579,80 @@ func TestSecurityScenarioApplyObservationMode(t *testing.T) {
 	_ = spy
 }
 
+// TestSecurityScenarioApplyFalsePositiveDefaultOn：目录 DefaultOn=true 的
+// falsePositive 在意图缺键时随推荐组合生效（主审夹具实录：模板直接读原始
+// Enabled 会把缺键当 false）——零值意图应用后 webAttack 行排除含两条种子
+// 规则、视图判已启用；显式 false 不写排除（强度组排除不受影响）；autoban
+// 缺键默认仍关；幂等不受影响。
+func TestSecurityScenarioApplyFalsePositiveDefaultOn(t *testing.T) {
+	spy := scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_a", "http", "a.test")
+
+	// ① 零值意图（空映射）：缺键 → DefaultOn=true。
+	if _, err := ApplySecurityScenarios(models.DefaultSecurityScenarioIntent(), false, 1); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	waf := scenarioPolicyRowByID(t, scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioWebAttack)[0])
+	excluded := map[string]bool{}
+	for _, e := range ParseCRSExcludedRules(string(waf.CRSExcludedRules)) {
+		excluded[e.Target] = true
+	}
+	if !excluded["920273"] || !excluded["942431"] {
+		t.Fatalf("zero intent must carry falsePositive exclusions, got %v", excluded)
+	}
+	view, err := GetSecurityScenarioView()
+	if err != nil {
+		t.Fatalf("view: %v", err)
+	}
+	for _, s := range view.Scenarios {
+		if s.Key == models.SecurityScenarioFalsePositive && !s.Enabled {
+			t.Fatalf("view must report falsePositive enabled under default-on")
+		}
+	}
+
+	// ② 显式 false：不写两条排除；强度组排除不受影响（宽松档）。
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled[models.SecurityScenarioFalsePositive] = false
+	intent.Strength = models.SecurityScenarioStrengthRelaxed
+	if _, err := ApplySecurityScenarios(intent, false, 1); err != nil {
+		t.Fatalf("explicit off apply: %v", err)
+	}
+	waf = scenarioPolicyRowByID(t, int64(waf.ID))
+	excluded = map[string]bool{}
+	for _, e := range ParseCRSExcludedRules(string(waf.CRSExcludedRules)) {
+		excluded[e.Target] = true
+	}
+	if excluded["920273"] || excluded["942431"] {
+		t.Fatalf("explicit false must drop falsePositive exclusions, got %v", excluded)
+	}
+	if !excluded["20"] || excluded["32"] {
+		t.Fatalf("strength group exclusions must be intact, got %v", excluded)
+	}
+
+	// ③ autoban 缺键默认仍关（未被本次修正打开）。
+	var autobanEnabled int
+	if err := db.DB.QueryRow(`SELECT autoban_enabled FROM global_config WHERE id=1`).Scan(&autobanEnabled); err != nil {
+		t.Fatalf("autoban read: %v", err)
+	}
+	if autobanEnabled != 0 {
+		t.Fatalf("autoban must stay off under zero/default intent, got %d", autobanEnabled)
+	}
+
+	// ④ 幂等：回零值意图再连续应用两次，第二次无动作。
+	zero := models.DefaultSecurityScenarioIntent()
+	if _, err := ApplySecurityScenarios(zero, false, 1); err != nil {
+		t.Fatalf("back to zero apply: %v", err)
+	}
+	again, err := ApplySecurityScenarios(zero, false, 1)
+	if err != nil {
+		t.Fatalf("idempotent apply: %v", err)
+	}
+	if len(again.Actions) != 0 {
+		t.Fatalf("idempotent actions=%v, want empty", again.Actions)
+	}
+	_ = spy
+}
+
 // TestSecurityScenarioObservationEngineBehavior：面板模板 vs 活引擎一致性
 // （照 security_customrules_negate_test.go 的真实事务写法）——观察模式敏感
 // 文件防护的规则命中 /.git/config 只留记录（不中断），拦截模式同一请求被拒。
