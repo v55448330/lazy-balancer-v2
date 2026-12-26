@@ -24,8 +24,8 @@
       </template>
     </el-alert>
 
-    <!-- 未应用提示条（DS-SN-3）：页头下方、随滚动保持可见（2026-12-27 用户裁定：
-         放顶上更合理）。变更项数 + 预览并应用 + 放弃；只改本地意图的变更才出现。 -->
+    <!-- 未应用提示条（DS-SN-3）：页头下方、随滚动保持可见。变更项数 + 预览并应用 + 放弃；
+         只改本地意图的变更才出现。 -->
     <div v-if="changeCount > 0" class="scenario-apply-bar">
       <span class="scenario-apply-bar-text">{{ t('app.security.scenarios.bar.text', { n: changeCount }) }}</span>
       <el-tooltip :disabled="!isReadOnly" :show-after="200" :content="readOnlyMessage">
@@ -53,8 +53,10 @@
         :customize-allowed="intent.customize_allowed[entry.key] === true"
         :busy="applying || resettingKey === entry.key"
         :can-write="canWrite"
+        :rule-summary="ruleSummaryOf(entry.key)"
         @toggle="(on) => setEnabled(entry.key, on)"
         @open-settings="openSettings(entry)"
+        @open-rules="openRules(entry.key)"
         @toggle-customize="toggleCustomize(entry.key)"
         @reset="resetScenario(entry.key)"
       />
@@ -69,6 +71,7 @@
       @scope="(site, on) => toggleSiteScope(site.caddy_id, on)"
     />
 
+    <ScenarioRulesDialog v-model:visible="rulesVisible" :scenario-key="rulesKey" :params="rulesParams" @save-rules="applyRules" />
     <ScenarioStrengthDialog v-model:visible="strengthVisible" :levels="view?.strength_levels ?? []" :level="intent.strength" :overrides="intent.strength_overrides" @save="applyStrength" />
     <ScenarioSettingsDialog v-model:visible="settingsVisible" v-if="settingsEntry" :entry="settingsEntry" :params="settingsParams" @save="applySettings" />
     <ScenarioApplyDialog v-model:visible="applyVisible" :mode="applyMode" :result="applyResult ?? emptyApplyResult" :sites="view?.sites ?? []" @confirm="confirmApply" />
@@ -102,12 +105,16 @@ import {
   scenarioModeLabel,
   scenarioTabLabel,
   strengthLevelLabel,
+  scenarioRulesSummary,
+  type ScenarioRuleParams,
 } from './scenarios/scenarioVocabulary.ts'
 import { isScenarioDirty, registerScenarioDiscard, setScenarioDirty } from '@/composables/useScenarioLeaveGuard'
 import ScenarioCard from './scenarios/ScenarioCard.vue'
 import ScenarioStrengthDialog from './scenarios/ScenarioStrengthDialog.vue'
 import ScenarioSettingsDialog from './scenarios/ScenarioSettingsDialog.vue'
+import ScenarioRulesDialog from './scenarios/ScenarioRulesDialog.vue'
 import ScenarioApplyDialog from './scenarios/ScenarioApplyDialog.vue'
+import { issueCrsIndexSession, useCrsRuleIndex } from '@/composables/useCrsRuleIndex.ts'
 import ScenarioSitesTable from './scenarios/ScenarioSitesTable.vue'
 
 const { t } = useI18n()
@@ -130,6 +137,8 @@ const intent = ref<SecurityScenarioIntent>(emptyScenarioIntent())
 const strengthVisible = ref(false)
 const settingsVisible = ref(false)
 const settingsEntry = ref<SecurityScenarioCatalogEntry | null>(null)
+const rulesVisible = ref(false)
+const rulesKey = ref('')
 const applyVisible = ref(false)
 const applyMode = ref<'preview' | 'result'>('preview')
 const applyResult = ref<SecurityScenarioApplyResult | null>(null)
@@ -219,6 +228,23 @@ const toggleSiteScope = (siteKey: string, on: boolean): void => {
   intent.value.scope = { all: true, excluded: next }
 }
 
+// 场景关联规则（DS-SN-10）：规则索引是页面级单例，首次进入页面取一次；摘要按每个
+// 场景当前的意图参数实时计算。弹框保存只写本地意图（DS-SN-3），进未应用提示条。
+const ruleDirectory = useCrsRuleIndex()
+const ruleIndex = ruleDirectory.options
+const ruleSummaryOf = (key: string): { groups: number; rules: number } =>
+  scenarioRulesSummary((intent.value.params[key] ?? {}) as ScenarioRuleParams, ruleIndex.value)
+const rulesParams = computed<ScenarioRuleParams>(() => (rulesKey.value === '' ? {} : ((intent.value.params[rulesKey.value] ?? {}) as ScenarioRuleParams)))
+const openRules = (key: string): void => {
+  rulesKey.value = key
+  rulesVisible.value = true
+}
+const applyRules = (params: ScenarioRuleParams): void => {
+  if (rulesKey.value === '') return
+  // 只合并规则选择两键，同场景的其它设置项保持原值。
+  intent.value.params[rulesKey.value] = { ...(intent.value.params[rulesKey.value] ?? {}), ...params }
+}
+
 // 恢复标准是服务端动作（DS-SN-2）：调用恢复标准接口并重新读取页面数据。
 const resetScenario = async (key: string): Promise<void> => {
   resettingKey.value = key
@@ -283,6 +309,7 @@ onMounted(() => {
     void discardChanges()
   })
   void fetchData()
+  void ruleDirectory.ensureForDialog(issueCrsIndexSession())
 })
 
 onUnmounted(() => {

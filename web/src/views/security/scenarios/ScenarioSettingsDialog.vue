@@ -7,12 +7,7 @@
     <!-- 只按目录 settings 渲染业务参数（DS-SN-5）；强度阈值不出现在这里。
          一个弹框一个 el-form，左标签自适应（DS-FORM/DS-FM）。 -->
     <el-form label-position="left" label-width="auto">
-      <el-form-item v-if="has('attack_types')" :label="t('app.security.scenarios.settings.label.attack_types')">
-        <el-select v-model="draft.attack_types" multiple filterable :placeholder="t('app.security.scenarios.settings.ph.attackTypes')" style="width: 100%">
-          <el-option v-for="code in SCENARIO_ATTACK_TYPE_CODES" :key="code" :value="code" :label="crsCategoryLabel(code)" />
-        </el-select>
-        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.attack_types')" />
-      </el-form-item>
+      <!-- 攻击类型（按组选规则）已由场景规则弹框接管（DS-SN-10），这里不再重复入口。 -->
 
       <el-form-item v-if="has('protected_extensions')" :label="t('app.security.scenarios.settings.label.protected_extensions')">
         <el-select v-model="draft.protected_extensions" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.extensions')" style="width: 100%" />
@@ -153,10 +148,8 @@ import { useI18n } from 'vue-i18n'
 import { Setting } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
-import { crsCategoryLabel } from '@/utils/crsCategories.ts'
 import {
   SCENARIO_ACTIONS,
-  SCENARIO_ATTACK_TYPE_CODES,
   SCENARIO_HTTP_METHODS,
   SCENARIO_STATUS_CODE_OPTIONS,
   scenarioNameLabel,

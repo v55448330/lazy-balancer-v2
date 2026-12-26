@@ -1305,6 +1305,7 @@ import PageHeader from '@/components/common/PageHeader.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { boolTone, migrateChildTone, policyTypeTone } from '@/utils/statusTone'
 import { toast } from '@/utils/feedback'
+import { scenarioLabel } from '@/utils/scenarioBinding.ts'
 
 const { t, locale } = useI18n()
 // 策略测试弹框（安全策略页主入口）
@@ -1322,12 +1323,6 @@ const isManagedPolicy = (row: PolicySummary): boolean => (row.scenario_key ?? ''
 // 锁定 = 托管且该场景未开「允许自定义」；未知场景键同样按锁定处理（映射表无该键）。
 const policyLocked = (row: PolicySummary): boolean =>
   isManagedPolicy(row) && scenarioCustomizeAllowed.value[row.scenario_key as string] !== true
-// 场景名：前端词条按稳定键映射（DS-SN-9），未知键回落显示键本身，不报错不空白。
-const scenarioLabel = (key: string): string => {
-  const path = `app.security.policies.managed.scenario.${key}`
-  const label = t(path)
-  return label === path ? key : label
-}
 const loadScenarioCustomize = async (): Promise<void> => {
   try {
     const res = await request.get<APIResponse<{ intent?: SecurityScenarioIntentView }>>('/security/scenarios', { silent: true })

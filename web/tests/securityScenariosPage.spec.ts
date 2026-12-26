@@ -71,8 +71,8 @@ test('DS-SN-1 页面骨架：页头强度入口、三页签、卡网格整段替
   assert.match(page, /class="scenario-grid" :key="activeTab"/)
   // 判别自检：去掉 :key 的合成模板必须被同一判据判红
   assert.doesNotMatch(page.replace(':key="activeTab"', ''), /class="scenario-grid" :key="activeTab"/)
-  // 未应用提示条在页头下方、页签之前（DS-SN-3 修订：2026-12-27 用户裁定「放顶上更合理」），
-  // 并吸顶保持可见——站点多时滚到底才看得见会漏掉。
+  // 未应用提示条在页头下方、页签之前（DS-SN-3），并吸顶保持可见——
+  // 站点多时滚到底才看得见会漏掉。
   // 顺序判据：提示条 < 页签 < 卡网格（三者在模板中的出现位置）。
   const barBeforeTabs = (source: string): boolean => {
     const barAt = source.indexOf('class="scenario-apply-bar"')

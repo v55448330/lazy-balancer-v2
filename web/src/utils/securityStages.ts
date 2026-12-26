@@ -43,6 +43,8 @@ export interface SecurityStagePolicy extends ResponseHeadersPolicyData {
   enabled: boolean
   has_ip_control: boolean
   has_geoip: boolean
+  /** 场景防护托管的策略键（非空 = 托管；列表接口下发） */
+  scenario_key?: string
   has_custom_rules: boolean
   geoip_countries: string
   custom_rules_count: number

@@ -730,6 +730,18 @@ export default {
      "requestGroups": { "injection_and_rce": "Injection and RCE", "plus_protocol": "Injection + protocol", "all": "All rule groups" },
      "autobanProfile": { "off": "Off", "conservative": "Conservative", "standard": "Standard", "strict": "Strict", "enhanced": "Enhanced" }
     },
+    "rules": {
+     "dialogTitle": "Rules of {name}",
+     "entry": "Rules",
+     "summary": "{groups} groups · {rules} rules",
+     "excludeById": "Exclude rules",
+     "phExcludeById": "Type a rule ID and press Enter",
+     "noteExcludeById": "Excluded rules stop matching. The rule set's initialization rules cannot be excluded.",
+     "groupsColumn": "Rule groups",
+     "rulesColumn": "Rules",
+     "empty": "No rule group is enabled",
+     "noteDefaultAll": "All rules are selected by default. After you turn off a group or exclude a rule, the rest keep working, including rules added by future rule set updates."
+    },
     "settings": {
      "dialogTitle": "{name} settings",
      "action": { "challenge": "Challenge", "queue": "Queue", "reject": "Reject" },

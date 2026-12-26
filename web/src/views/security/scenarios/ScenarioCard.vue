@@ -12,9 +12,13 @@
       </span>
     </div>
     <p class="scenario-card-desc">{{ desc }}</p>
+    <!-- 规则摘要行（DS-SN-10）：仅使用内置规则库的场景；数字由页面按当前选择实时计算。 -->
+    <div v-if="SCENARIO_RULE_LIBRARY_SCENARIOS.includes(entry.key)" class="scenario-card-rules-summary">
+      <span class="scenario-card-rules-text">{{ t('app.security.scenarios.rules.summary', { groups: ruleSummary.groups, rules: ruleSummary.rules }) }}</span>
+      <el-button size="small" link type="primary" :disabled="busy" @click="emit('open-rules')">{{ t('app.security.scenarios.rules.entry') }}</el-button>
+    </div>
     <div class="scenario-card-foot">
-      <!-- 「允许自定义」是复选框，每张卡恒在（DS-SN-2，2026-12-27 用户裁定：
-           菜单项藏得太深）；只改本地意图。 -->
+      <!-- 「允许自定义」是复选框，每张卡恒在（DS-SN-2）；只改本地意图。 -->
       <el-checkbox :model-value="customizeAllowed" :disabled="busy || !canWrite" @change="emit('toggle-customize')">
         {{ t('app.security.scenarios.card.allowCustomize') }}
       </el-checkbox>
@@ -39,7 +43,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { boolTone } from '@/utils/statusTone'
-import { scenarioNameLabel } from './scenarioVocabulary.ts'
+import { SCENARIO_RULE_LIBRARY_SCENARIOS, scenarioNameLabel } from './scenarioVocabulary.ts'
 import type { SecurityScenarioCatalogEntry, SecurityScenarioState } from '@/api/securityScenarios'
 
 const props = defineProps<{
@@ -49,11 +53,14 @@ const props = defineProps<{
   customizeAllowed: boolean
   busy: boolean
   canWrite: boolean
+  /** 规则摘要（DS-SN-10）：{组数, 条数}；仅规则库类场景使用。 */
+  ruleSummary: { groups: number; rules: number }
 }>()
 
 const emit = defineEmits<{
   toggle: [on: boolean]
   'open-settings': []
+  'open-rules': []
   'toggle-customize': []
   reset: []
 }>()
@@ -88,6 +95,8 @@ const onToggle = (on: string | number | boolean): void => {
 .scenario-card-name { font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); min-width: 0; }
 .scenario-card-tags { display: inline-flex; gap: var(--sp-4); margin-left: auto; flex: none; }
 .scenario-card-desc { margin: 0; font-size: var(--fs-body); line-height: var(--lh-snug); color: var(--text-secondary); }
+.scenario-card-rules-summary { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
+.scenario-card-rules-text { font-size: var(--fs-note); color: var(--text-secondary); }
 /* 底部操作行：「允许自定义」复选框靠左，按钮靠右。 */
 .scenario-card-foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: var(--sp-8); }
 .scenario-card-foot-actions { display: flex; align-items: center; gap: var(--sp-8); }

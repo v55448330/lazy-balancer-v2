@@ -825,6 +825,7 @@ export default {
     'multiCcPolicyBadge': '{count} CC protection policies bound · single-select shows only the first (saving guides the cleanup)',
     'noBinding': 'No policy bound',
     'noChanges': 'Bindings unchanged',
+    'managedBoundNote': 'Policies tagged Scenario are managed by scenario protection. Turn them on or off on the Scenario protection page.',
     'noPoliciesHint': 'No policies of this type yet — create one on the Security → Security policies page',
     'noRules': 'No selectable rules',
     'otherCcPolicyBlock': 'This rule already has another CC protection policy bound (one per rule) — unbind it first',

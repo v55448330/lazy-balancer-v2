@@ -383,6 +383,10 @@
                 <el-button type="primary" link size="small" :disabled="isReadOnly || saving || securityBindingsLoading || securityBindingsError || bindDialogOpening" @click="openBindDialog(row as Rule)">
                   {{ t('common.app.rules.common.security') }}
                 </el-button>
+                <!-- 场景防护建立的绑定数（DS-SN-11）：让用户看得出这个站点的防护有一部分来自场景页；0 不显示。 -->
+                <span v-if="managedProtectionOf(row.caddy_id) > 0" class="rule-managed-note">
+                  {{ t('common.app.rules.list.managedProtection', { n: managedProtectionOf(row.caddy_id) }) }}
+                </span>
                 </div>
               </el-tooltip>
               <el-tooltip :show-after="200"
@@ -1434,6 +1438,7 @@ import { formatDate, parseDbTimeMs } from '@/utils/date'
 import LogStorageBar from '@/components/LogStorageBar.vue'
 import RuleFlowDialog from '@/components/RuleFlowDialog.vue'
 import SecurityBindingEditor from '@/components/SecurityBindingEditor.vue'
+import { managedBoundCount } from '@/utils/scenarioBinding.ts'
 import { builtinBlockPageLabel } from '@/utils/builtinBlockPages'
 import { buildStageModel } from '@/utils/securityStages'
 import { defaultPresetRowLabel } from '@/utils/defaultPresets'
@@ -1707,6 +1712,9 @@ const rules = ref<Rule[]>([])
 // v2.2.0：一规则可绑多策略——/security/bindings 返回 rule_caddy_id → 绑定数组（rank 序=提交序=执行序；policy_id 仅作遗留 rank=0 行的并列兜底）。
 
 const securityBindings = ref<Record<string, SecurityStageBinding[]>>({})
+// 某站点由场景防护建立的绑定数（DS-SN-11）：规则行「安全」按钮旁的说明用。
+const managedProtectionOf = (caddyId: string): number =>
+  managedBoundCount(securityPolicies.value, (securityBindings.value[caddyId] || []).map((b) => b.policy_id))
 // 策略摘要 / IP 名单 / 拦截页类型与投影模型统一定义在 utils/securityStages.ts——
 // 锁弹框、向导安全步骤、流程抽屉三处共用同一数据源，禁止在本文件另起第二份口径。
 const securityPolicies = ref<SecurityStagePolicy[]>([])

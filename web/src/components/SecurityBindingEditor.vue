@@ -15,6 +15,8 @@
 
     <!-- 规则侧：按阶段分区选策略 -->
     <div v-if="mode === 'rule'" class="bind-stage-groups">
+      <!-- 托管策略说明（DS-SN-11）：该站点有场景防护建立的绑定时，说明这些策略在场景页管理。 -->
+      <FormNote v-if="managedBoundNote" class="bind-stage-note" :text="managedBoundNote" />
       <div v-for="section in stageSections" :key="section.type" class="bind-stage-group dialog-panel">
         <div class="bind-stage-head">
           <DialogSectionHeader :title="section.title" />
@@ -39,8 +41,10 @@
           style="width: 100%"
           @update:model-value="section.single ? (section.selection.value = $event == null ? [] : [Number($event)]) : (section.selection.value = $event)"
         >
-          <el-option v-for="policy in section.options" :key="policy.id" :value="policy.id" :label="defaultPresetRowLabel(policy, 'name', t)" :disabled="section.tcpLocked === true">
+          <el-option v-for="policy in section.options" :key="policy.id" :value="policy.id" :label="defaultPresetRowLabel(policy, 'name', t)" :disabled="section.tcpLocked === true || isManagedLocked(policy)">
             <span>{{ defaultPresetRowLabel(policy, 'name', t) }}</span>
+            <!-- 托管策略（DS-SN-11）：带「场景」标记、一律禁选——已绑定的取消不了，未绑定的选不了。 -->
+            <StatusTag v-if="policy.scenario_key" tone="primary" effect="light" class="bind-state-tag" :aria-label="scenarioLabel(policy.scenario_key)">{{ t('app.security.policies.managed.scenarioLabel') }}</StatusTag>
             <StatusTag v-if="policy.acl_empty_allow" tone="warning" effect="light" class="bind-state-tag">{{ t('common.app.views.secBinding.emptyAllowTag') }}</StatusTag>
             <StatusTag :tone="boolTone(policy.enabled)" class="bind-state-tag">{{ policy.enabled ? t('common.app.views.secBinding.enabledTag') : t('common.app.views.secBinding.disabledTag') }}</StatusTag>
           </el-option>
@@ -200,6 +204,7 @@ import { responseHeadersBindingSupportsRule } from '@/utils/responseHeadersPolic
 import { defaultPresetRowLabel } from '@/utils/defaultPresets'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { bindingEnabledTone, boolTone } from '@/utils/statusTone'
+import { isManagedLocked, managedBoundCount, scenarioLabel, withManagedBound } from '@/utils/scenarioBinding.ts'
 import { toast } from '@/utils/feedback'
 
 const PICKER_PAGE_SIZE = 20
@@ -214,6 +219,8 @@ interface BindingEditorPolicy extends SecurityPolicyTypeInput {
   enabled: boolean
   /** ACL 开启、模式 allow、生效条目为零——绑定到规则即全拒（后端摘要单源判定） */
   acl_empty_allow?: boolean
+  /** 场景防护托管的策略（非空 = 托管；绑定关系只由场景页建立与解除） */
+  scenario_key?: string
 }
 
 interface BindingEditorRule {
@@ -418,6 +425,13 @@ const policyTypeById = computed<ReadonlyMap<number, SecurityPolicyType>>(() => {
   return map
 })
 
+// 托管策略说明（DS-SN-11）：该站点有场景防护建立的绑定时显示。
+const managedBoundNote = computed<string>(() => {
+  if (props.mode !== 'rule' || !props.rule) return ''
+  const boundIds = (props.bindings[props.rule.caddy_id] || []).map((b) => b.policy_id)
+  return managedBoundCount(props.policies, boundIds) > 0 ? t('common.app.views.secBinding.managedBoundNote') : ''
+})
+
 // 规则行内当前绑定集合（按策略类型分区）
 const boundPoliciesByType = (rule: BindingEditorRule, type: SecurityPolicyType): SecurityStageBinding[] =>
   (props.bindings[rule.caddy_id] || []).filter((binding) => policyTypeById.value.get(binding.policy_id) === type)
@@ -548,17 +562,23 @@ const submit = async (): Promise<void> => {
       // 界面可见首条切片。零改动保存 → 提交序与基线逐位一致（幂等）。
       // 响应经 showSaveResult 统一呈现：退化 200（DB 已提交
       // 但 Caddy 应用失败）带 message 后缀时必须常驻警告，原实现丢弃返回值。
+      // 托管策略兜底并回（DS-SN-11）：全量替换不得丢掉场景页建立的绑定——按该策略
+      // 的阶段并回对应桶，再展平（阶段归属决定执行序，并回后再展平与正常选择同形）。
+      const boundIds = (props.bindings[rule.caddy_id] || []).map((b) => b.policy_id)
+      const keepManaged = (stage: SecurityPolicyType, ids: number[]): number[] =>
+        withManagedBound(
+          props.policies.filter((policy) => policyTypeById.value.get(policy.id) === stage),
+          boundIds,
+          ids,
+        )
       const res = await request.put<APIResponse>(`/security/rules/${encodeURIComponent(rule.caddy_id)}/policies`, {
-        policy_ids: flattenBindingOrder(
-          (props.bindings[rule.caddy_id] || []).map((b) => b.policy_id),
-          [
-            { stage: 'stage0', ids: bindStage0.value },
-            { stage: 'stage1', ids: bindStage1.value },
-            { stage: 'stage2', ids: bindStage2.value.slice(0, 1) },
-            { stage: 'stage3', ids: bindStage3.value },
-            { stage: 'response_headers', ids: bindResponseHeaders.value.slice(0, 1) },
-          ],
-        ),
+        policy_ids: flattenBindingOrder(boundIds, [
+          { stage: 'stage0', ids: keepManaged('stage0', bindStage0.value) },
+          { stage: 'stage1', ids: keepManaged('stage1', bindStage1.value) },
+          { stage: 'stage2', ids: bindStage2.value.slice(0, 1) },
+          { stage: 'stage3', ids: keepManaged('stage3', bindStage3.value) },
+          { stage: 'response_headers', ids: bindResponseHeaders.value.slice(0, 1) },
+        ]),
       })
       showSaveResult(res, t('common.app.views.secBinding.savedToast'))
       emit('update:modelValue', false)

@@ -132,9 +132,11 @@ test('DS-SN-8：customize_allowed 取自 GET /security/scenarios，页面加载�
 
 test('DS-SN-9：场景名按稳定键映射词条，未知键回落键本身；zh/en 成对', () => {
   const page = code(PAGE)
-  const label = member(page, 'const scenarioLabel = (key: string)')
+  // 场景名单源在共用模块（策略页与站点规则的绑定弹框同一词典）；策略页从这里导入。
+  const label = member(code('src/utils/scenarioBinding.ts'), 'export const scenarioLabel = (key: string)')
   assert.match(label, /app\.security\.policies\.managed\.scenario\.\$\{key\}/, '按后端稳定键查词条')
   assert.match(label, /return label === path \? key : label/, '未知键回落显示键本身（不报错不空白）')
+  assert.match(page, /import \{ scenarioLabel \} from '@\/utils\/scenarioBinding\.ts'/, '策略页使用共用实现，不各写一份')
   // 判别自检：无回落实现（直接返回词条）必须被拒绝。
   assert.doesNotMatch(
     'const scenarioLabel = (key: string): string => t(`app.security.policies.managed.scenario.${key}`)',

@@ -49,7 +49,7 @@ test('DS-SN-2 操作区：允许自定义 = 卡上复选框（恒在、无「更
   // 允许自定义是复选框，不带 v-if（每张卡恒在），受写权限约束。
   assert.match(card, /<el-checkbox :model-value="customizeAllowed" :disabled="busy \|\| !canWrite"[^>]*@change="emit\('toggle-customize'\)"/, '允许自定义 = 复选框，每张卡恒在')
   assert.doesNotMatch(card, /<el-checkbox v-if=/, '允许自定义复选框不得带条件渲染')
-  assert.doesNotMatch(card, /<el-dropdown/, '「更多」下拉已取消（2026-12-27 用户裁定）')
+  assert.doesNotMatch(card, /<el-dropdown/, '「更多」下拉已取消（DS-SN-2）')
   assert.match(card, /<el-button v-if="entry\.settings\.length > 0" size="small"[^>]*@click="emit\('open-settings'\)"/, '设置仅 settings 非空时渲染')
   assert.match(card, /<el-button v-if="state\?\.customized" size="small"[^>]*@click="emit\('reset'\)"/, '恢复标准 = 按钮，仅已自定义时出现')
   // 判别自检：无条件渲染的设置按钮（缺少 settings 空判）必须被同一判据判红

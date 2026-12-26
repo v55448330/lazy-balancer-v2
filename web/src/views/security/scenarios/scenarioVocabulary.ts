@@ -7,6 +7,7 @@
 // app.security.policies.managed.scenario.*（16 键，zh/en 成对）。
 
 import { tSafe } from '../../../i18n/tSafe.ts'
+import { isInitRuleId } from '../../../utils/crsGroups.ts'
 import type { SecurityScenarioIntent, SecurityScenarioStrengthLevel } from '../../../api/securityScenarios.ts'
 
 const NS = 'app.security.scenarios'
@@ -185,6 +186,88 @@ export const scenarioChangeCount = (intent: SecurityScenarioIntent, baseline: Se
 
 /** 意图深拷贝（本地可编辑副本的建立与放弃恢复共用）。 */
 export const cloneIntent = (intent: SecurityScenarioIntent): SecurityScenarioIntent => JSON.parse(JSON.stringify(intent)) as SecurityScenarioIntent
+
+// ---- 场景关联规则（DS-SN-10）----
+//
+// 场景是主线，规则挂在场景下面。存储语义是「只记关掉的」：attack_types 记仍启用的
+// 攻击类型（缺省或空 = 全部启用，与后端 scenarioDisabledAttackTypeGroups 同口径），
+// excluded_rule_ids 记被单条排除的规则 ID（缺省 = 无排除）。未出现在任何关闭清单里的
+// 组与规则自动视为选中——规则库升级新增的条目不需要迁移就是选中的。
+
+/** 带「规则」入口与场景规则弹框的场景（DS-SN-10）：模板真的消费规则选择的场景。
+ * 目前只有 Web 攻击防护。信息防泄漏的响应方向 WAF 是整组生效（模板不消费按组/按条
+ * 选择），自定义规则类场景（敏感文件防护、管理后台保护、站点规则）每条内嵌规则有
+ * 自己的启用开关——这些都不给入口，免得「看起来能选、应用后不生效」。 */
+export const SCENARIO_RULE_LIBRARY_SCENARIOS: readonly string[] = ['webAttack']
+
+/** 规则索引条目里选择计算用到的字段：规则 ID 与所属规则组分类。规则索引单例的
+ * 选项视图（useCrsRuleIndex().options）与接口原始条目都满足这个形状。 */
+export interface ScenarioRuleIndexEntry {
+  readonly id: string
+  readonly category: string
+}
+
+/** 场景规则设置项（intent.params[场景键] 里与规则选择相关的两个键）。 */
+export interface ScenarioRuleParams {
+  /** 仍启用的攻击类型稳定码（= 规则组分类）；缺省或空 = 全部启用 */
+  attack_types?: string[]
+  /** 被单条排除的规则 ID */
+  excluded_rule_ids?: string[]
+}
+
+export interface ScenarioRuleSelection {
+  groups: { total: number; enabled: string[]; disabled: string[] }
+  rules: { total: number; enabledCount: number; excluded: string[] }
+}
+
+/** 可评估规则：初始化规则（901xxx）不计入组数与条数（后端硬拒排除，也不是评估规则）。 */
+const evaluableRules = (index: readonly ScenarioRuleIndexEntry[]): ScenarioRuleIndexEntry[] => index.filter((rule) => !isInitRuleId(rule.id))
+
+/**
+ * 解析规则选择（纯函数）。params 里未登记的键忽略；index 为空时各组各条为 0。
+ * 组的归属取规则的 category（与攻击类型稳定码同一词表）；不在攻击类型词表里的
+ * category（例如初始化、评估类）不计入组数。
+ */
+export const scenarioRuleSelection = (params: ScenarioRuleParams, index: readonly ScenarioRuleIndexEntry[]): ScenarioRuleSelection => {
+  const rules = evaluableRules(index)
+  const attackTypes = params.attack_types ?? []
+  const excluded = new Set(params.excluded_rule_ids ?? [])
+  const enabledTypes = new Set(attackTypes)
+  const enabled: string[] = []
+  const disabled: string[] = []
+  let enabledCount = 0
+  for (const code of SCENARIO_ATTACK_TYPE_CODES) {
+    const groupRules = rules.filter((rule) => rule.category === code)
+    if (groupRules.length === 0) continue
+    const on = attackTypes.length === 0 || enabledTypes.has(code)
+    ;(on ? enabled : disabled).push(code)
+    if (on) enabledCount += groupRules.filter((rule) => !excluded.has(rule.id)).length
+  }
+  return {
+    groups: { total: enabled.length + disabled.length, enabled, disabled },
+    rules: { total: rules.length, enabledCount, excluded: [...excluded] },
+  }
+}
+
+/** 卡片摘要「规则 N 组 · N 条」的数字（DS-SN-10）：整组关掉的不计组，单条排除的不计条。 */
+export const scenarioRulesSummary = (params: ScenarioRuleParams | undefined, index: readonly ScenarioRuleIndexEntry[]): { groups: number; rules: number } => {
+  const sel = scenarioRuleSelection(params ?? {}, index)
+  return { groups: sel.groups.enabled.length, rules: sel.rules.enabledCount }
+}
+
+/** 排除清单加入规则 ID：去空白、丢弃空项与初始化规则、去重、保持首次出现顺序。 */
+export const addScenarioExcludedRuleIds = (current: readonly string[], additions: readonly string[]): string[] => {
+  const out = [...current]
+  for (const raw of additions) {
+    const id = raw.trim()
+    if (id === '' || isInitRuleId(id) || out.includes(id)) continue
+    out.push(id)
+  }
+  return out
+}
+
+/** 排除清单移除一个规则 ID；不存在时原样返回。 */
+export const removeScenarioExcludedRuleId = (current: readonly string[], id: string): string[] => current.filter((v) => v !== id)
 
 /** 零值意图（internal/models DefaultSecurityScenarioIntent 同形）：标准强度、
  * 拦截模式、全站范围，集合为空。首屏数据未返回时页面以它承载骨架。 */

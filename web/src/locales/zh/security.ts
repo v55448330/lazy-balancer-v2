@@ -730,6 +730,18 @@ export default {
      "requestGroups": { "injection_and_rce": "注入与命令执行类", "plus_protocol": "注入 + 协议类", "all": "全部规则组" },
      "autobanProfile": { "off": "关闭", "conservative": "保守", "standard": "标准", "strict": "严格", "enhanced": "增强" }
     },
+    "rules": {
+     "dialogTitle": "{name}的规则",
+     "entry": "规则",
+     "summary": "规则 {groups} 组 · {rules} 条",
+     "excludeById": "排除规则",
+     "phExcludeById": "输入规则 ID，回车添加",
+     "noteExcludeById": "被排除的规则不再生效；规则库的初始化规则不能排除。",
+     "groupsColumn": "规则组",
+     "rulesColumn": "规则",
+     "empty": "没有启用的规则组",
+     "noteDefaultAll": "默认全部选中。关掉一组或排除单条后，其余规则与规则库升级新增的规则仍然生效。"
+    },
     "settings": {
      "dialogTitle": "{name}设置",
      "action": { "challenge": "人机验证", "queue": "排队等待", "reject": "拒绝" },

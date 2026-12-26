@@ -824,6 +824,7 @@ export default {
     'multiCcPolicyBadge': '已绑定 {count} 条 CC 防护策略 · 单选仅显示首条（保存即引导清理）',
     'noBinding': '未绑定策略',
     'noChanges': '绑定关系无变化',
+    'managedBoundNote': '带场景标记的策略由场景防护管理，开启或关闭请到场景防护页。',
     'noPoliciesHint': '暂无该类策略，到“安全防护 → 安全策略”页创建',
     'noRules': '无可选规则',
     'otherCcPolicyBlock': '该规则已绑定其它 CC 防护策略（每规则仅一条），需先解绑',

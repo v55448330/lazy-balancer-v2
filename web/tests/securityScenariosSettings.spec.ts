@@ -2,7 +2,7 @@
 //
 // 条款 → 断言映射：
 //   DS-SN-5 设置项以目录 settings 为准   → test 1（每个字段 el-form-item 挂
-//                                          v-if="has('<key>')"，覆盖契约 15 键）
+//                                          v-if="has('<key>')"，覆盖契约 14 键）
 //   DS-SN-5 只放业务参数，无强度阈值     → test 2（waf/cc/login/waiting 覆盖键不出现）
 //   DS-SN-5 表单形态与说明位置           → test 3（一个 el-form、label-position=left +
 //                                          label-width=auto；FormNote hint-layout=below
@@ -24,7 +24,6 @@ import { i18n } from '../src/i18n/index.ts'
 const DIALOG = 'src/views/security/scenarios/ScenarioSettingsDialog.vue'
 
 const SETTING_KEYS = [
-  'attack_types',
   'protected_extensions',
   'allowed_origins',
   'methods',
@@ -41,15 +40,15 @@ const SETTING_KEYS = [
   'allowed_addresses',
 ]
 
-test('DS-SN-5 字段按目录 settings 渲染：15 个契约键逐一 v-if 守卫', () => {
+test('DS-SN-5 字段按目录 settings 渲染：14 个契约键逐一 v-if 守卫', () => {
   const dialog = code(DIALOG)
   for (const key of SETTING_KEYS) {
     assert.match(dialog, new RegExp(`v-if="has\\('${key}'\\)"`), `设置项 ${key} 必须按目录键 v-if 渲染`)
     assert.match(dialog, new RegExp(`:label="t\\('app\\.security\\.scenarios\\.settings\\.label\\.${key}'\\)"`), `设置项 ${key} 标签走词条`)
   }
   // 判别自检：无条件渲染的字段（缺 has 守卫）必须被同一判据判红
-  const unguarded = dialog.replace(/v-if="has\('attack_types'\)" /, '')
-  assert.doesNotMatch(unguarded, /v-if="has\('attack_types'\)"/)
+  const unguarded = dialog.replace(/v-if="has\('regions'\)" /, '')
+  assert.doesNotMatch(unguarded, /v-if="has\('regions'\)"/)
 })
 
 test('DS-SN-5 只放业务参数：强度阈值不出现在设置弹框', () => {
@@ -61,7 +60,7 @@ test('DS-SN-5 表单形态：一个 el-form、左标签自适应、说明 FormNo
   const dialog = code(DIALOG)
   assert.equal((dialog.match(/<el-form /g) ?? []).length, 1, '一个弹框一个 el-form')
   assert.match(dialog, /<el-form label-position="left" label-width="auto">/)
-  // 每个字段的说明 = FormNote 强制控件下方（DS-NS），15 键全带
+  // 每个字段的说明 = FormNote 强制控件下方（DS-NS），14 键全带
   assert.equal((dialog.match(/<FormNote hint-layout="below"/g) ?? []).length, SETTING_KEYS.length)
   // 判别自检：label-position=top 的合成表单必须被同一判据判红
   assert.doesNotMatch(dialog, /label-position="top"/)

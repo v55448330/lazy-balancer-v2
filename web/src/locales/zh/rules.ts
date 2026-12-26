@@ -192,6 +192,7 @@ export default {
         retryNow: '立即重试',
         searchPlaceholder: '搜索规则名 / 域名 / 端口 / ID',
         securityBindingsFailHint: '安全策略绑定数据加载失败：锁图标与流程投影可能显示为未绑定（非真实状态）',
+        managedProtection: '受 {n} 项场景保护',
         securityBindingsFailReloadTip: '安全策略绑定加载失败，请先点击上方重新加载',
         securityBindingsLoadingTip: '安全策略绑定加载中…',
         stageNotApplicable: '不适用（TCP 仅支持阶段 0/1）',
