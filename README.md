@@ -123,17 +123,27 @@ Lazy Balancer V2 把**反向代理 / 负载均衡 / WAF / 证书 / 多节点同�
 
 ## 快速开始
 
-两种启动方式，按版本通道选一种。
+三种启动方式，按需选一种。
 
-**Docker Compose（推荐，Linux 宿主）——当前发布的版本**：仓库根目录的 `docker-compose.yml` 就是部署文件，自带在线升级守护容器（主容器自己不接触 Docker），之后在面板里点「检查升级」就能在线升级：
+**Docker Compose · 正式版（推荐）**：克隆时指定正式版 tag。仓库根目录的 `docker-compose.yml` 就是部署文件，自带在线升级守护容器（主容器自己不接触 Docker），之后在面板里点「检查升级」就能在线升级：
 
 ```bash
+git clone --depth 1 --branch v2.5.2 https://github.com/v55448330/lazy-balancer-v2.git
+cd lazy-balancer-v2
 docker compose up -d
 ```
 
-它钉的是**当前发布**的 tag（单轨口径，与 VERSION 构建参数、前端版本回退值逐字相同）：测试版周期内是测试版，正式版发布后就是正式版。不带参数的这条命令只启动「单节点 + 升级守护」两个服务。
+**Docker Compose · 测试版**：克隆默认分支——它钉的是**当前发布**的 tag（单轨口径，与 VERSION 构建参数、前端版本回退值逐字相同），测试版发布后拿到的就是测试版：
 
-**正式版 · 单容器**（`latest` 指向最近一次正式版；要用测试版把 tag 换成 `:vX.Y.Z-beta`）——**单容器形态不能在线升级**，需要手工升级（见「升级」一节）。
+```bash
+git clone --depth 1 https://github.com/v55448330/lazy-balancer-v2.git
+cd lazy-balancer-v2
+docker compose up -d
+```
+
+不带参数的 `docker compose up -d` 只启动「单节点 + 升级守护」两个服务。
+
+**单机版 · Docker Run**（不需要在线升级、也不想多跑一个守护容器）——**单容器形态不能在线升级**，需要手工升级（见「升级」一节）。已经在用这种方式部署的，迁到 Compose 见下方「从 Docker Run 迁移到 Compose」。
 
 **Linux（host 网络）**：
 
@@ -169,6 +179,23 @@ docker run -d --name lazy-balancer \
 ```
 
 打开 `http://localhost:8000` 进入管理面板。首次访问进入初始化向导，**无默认凭据**。
+
+### 从 Docker Run 迁移到 Compose
+
+规则、证书、授权与账号都在挂载的数据里，迁移只是换一种启动方式。设 `OLD` 为旧部署目录，旧部署用 `./data` 目录挂载数据：
+
+```bash
+docker stop lazy-balancer && docker rm lazy-balancer            # 数据仍在 $OLD 的各挂载目录里
+git clone --depth 1 --branch v2.5.2 https://github.com/v55448330/lazy-balancer-v2.git
+cd lazy-balancer-v2
+docker run --rm --stop-timeout 30 --entrypoint sh \
+  -v "$OLD/data:/from:ro" -v lazy-balancer-v2_lb-data:/to \
+  v55448330/lazy-balancer-v2:v2.5.2 -c 'cp -a /from/. /to/'    # 数据库搬进 Compose 的数据卷
+cp -a "$OLD"/certs "$OLD"/waf "$OLD"/backup .                    # 证书、规则库、备份放到仓库目录下
+docker compose up -d
+```
+
+数据卷名是「仓库目录名 + `_lb-data`」；旧部署用命名卷（`-v lb-data:/app/data`）时把 `/from` 换成 `-v lb-data:/from:ro`。旧版数据由新版首次启动时自动升级，之后不要再换回旧镜像读取同一份数据。
 
 ### 本地开发集群
 
@@ -245,9 +272,11 @@ compose 部署自带一个升级守护容器（`lazy-balancer-updater`，与主�
 
 从节点用同一份 `docker-compose.yml` 部署，同样自带守护容器，可在主节点面板统一下发升级。
 
+v2.5.2 与 v2.5.2-beta 的镜像只认旧的签名公钥：从这两个版本点「检查升级」会提示「未通过验签」，升级到后续版本需要按下一节手工升级一次，之后的版本恢复在线升级。
+
 ### 单容器手工升级
 
-非 compose 部署无法自动升级：拉取新镜像后按官网说明重建容器，挂载目录保持不变即可保留数据与授权。
+非 compose 部署无法自动升级：拉取新镜像后按官网说明重建容器，挂载目录保持不变即可保留数据与授权。从 v2.5.2 或 v2.5.2-beta 升到后续版本也走这一步。
 
 ## 文档
 

@@ -123,17 +123,27 @@ The project ships as **Community** and **Pro** layers on the same image, switche
 
 ## Quick Start
 
-Two ways to start, by release channel.
+Three ways to start, pick one.
 
-**Docker Compose (recommended, Linux hosts) — the current release**: the repository's `docker-compose.yml` is the deployment file. It already includes the online-upgrade guardian container (the main container never touches Docker), so upgrades are done from the panel via "Check for updates":
+**Docker Compose · stable release (recommended)**: clone with the stable tag. The repository's `docker-compose.yml` is the deployment file and already includes the online-upgrade guardian container (the main container never touches Docker), so upgrades are done from the panel via "Check for updates":
 
 ```bash
+git clone --depth 1 --branch v2.5.2 https://github.com/v55448330/lazy-balancer-v2.git
+cd lazy-balancer-v2
 docker compose up -d
 ```
 
-It pins the **current release** tag (single-track: identical to the VERSION build arg and the frontend version fallback) — the beta during a beta cycle, the stable release once it is out. Without arguments this command starts exactly two services: the node plus its upgrade guardian.
+**Docker Compose · beta**: clone the default branch — it pins the **current release** tag (single-track: identical to the VERSION build arg and the frontend version fallback), so during a beta cycle you get the beta:
 
-**Stable release · single container** (`latest` points at the most recent stable release; swap the tag for `:vX.Y.Z-beta` to run the beta) — **the single-container form cannot upgrade online** and must be upgraded by hand (see "Upgrades").
+```bash
+git clone --depth 1 https://github.com/v55448330/lazy-balancer-v2.git
+cd lazy-balancer-v2
+docker compose up -d
+```
+
+Without arguments `docker compose up -d` starts exactly two services: the node plus its upgrade guardian.
+
+**Standalone · Docker Run** (no online upgrades and no extra guardian container) — **the single-container form cannot upgrade online** and must be upgraded by hand (see "Upgrades"). Already deployed this way? See "Migrate from Docker Run to Compose" below.
 
 **Linux (host network)**:
 
@@ -169,6 +179,23 @@ docker run -d --name lazy-balancer \
 ```
 
 Open `http://localhost:8000` for the admin panel. First visit starts an initialization wizard; there are **no default credentials**.
+
+### Migrate from Docker Run to Compose
+
+Rules, certificates, licenses and accounts all live in the mounted data — migrating only changes how the stack starts. Let `OLD` be the old deployment directory, with the database mounted from `./data`:
+
+```bash
+docker stop lazy-balancer && docker rm lazy-balancer            # data stays in $OLD's mount directories
+git clone --depth 1 --branch v2.5.2 https://github.com/v55448330/lazy-balancer-v2.git
+cd lazy-balancer-v2
+docker run --rm --stop-timeout 30 --entrypoint sh \
+  -v "$OLD/data:/from:ro" -v lazy-balancer-v2_lb-data:/to \
+  v55448330/lazy-balancer-v2:v2.5.2 -c 'cp -a /from/. /to/'    # move the database into the Compose data volume
+cp -a "$OLD"/certs "$OLD"/waf "$OLD"/backup .                    # certs, rule packs and backups into the repository directory
+docker compose up -d
+```
+
+The data volume is named after the cloned directory plus `_lb-data`; when the old deployment used a named volume (`-v lb-data:/app/data`), replace `/from` with `-v lb-data:/from:ro`. The first start on the new version upgrades old data automatically — do not point an old image at the same data afterwards.
 
 ### Local development cluster
 
@@ -251,9 +278,11 @@ A compose deployment ships an upgrade guardian container (`lazy-balancer-updater
 
 Replica nodes are deployed with the same `docker-compose.yml` and carry their own guardian container, so upgrades can be dispatched from the primary's panel cluster-wide.
 
+Images of v2.5.2 and v2.5.2-beta only trust the old signing root key: clicking "Check for updates" on these versions reports a signature verification failure. Upgrading to a later version needs one manual pass (next section); online upgrades work again afterwards.
+
 ### Manual upgrade (single-container deployments)
 
-Non-compose deployments cannot self-upgrade: pull the new image and recreate the container following the website documentation — keep the mount directories unchanged to preserve your data and license.
+Non-compose deployments cannot self-upgrade: pull the new image and recreate the container following the website documentation — keep the mount directories unchanged to preserve your data and license. Moving from v2.5.2 or v2.5.2-beta to a later version follows this same step.
 
 ## Documentation
 
