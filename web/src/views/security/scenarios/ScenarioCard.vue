@@ -28,22 +28,24 @@
       </span>
       <el-button size="small" link type="primary" :disabled="busy || rulePackRequired" @click="emit('open-rules')">{{ t('app.security.scenarios.rules.entry') }}</el-button>
     </div>
+    <!-- 档位行：模式两段选择独占一行（1920 卡栅格下与底行元素互不挤压；1920 实测缺陷）。 -->
+    <div class="scenario-card-mode-row">
+      <el-radio-group
+        :model-value="mode"
+        size="small"
+        :disabled="busy || !canWrite"
+        :aria-label="t('app.security.scenarios.page.modeLabel')"
+        @update:model-value="emit('set-mode', String($event))"
+      >
+        <el-radio-button v-for="modeOption in SCENARIO_MODES" :key="modeOption" :value="modeOption">{{ scenarioModeLabel(modeOption) }}</el-radio-button>
+      </el-radio-group>
+    </div>
     <div class="scenario-card-foot">
       <!-- 「允许自定义」是复选框，每张卡恒在（DS-SN-2）；只改本地意图。 -->
       <el-checkbox :model-value="customizeAllowed" :disabled="busy || !canWrite" @change="emit('toggle-customize')">
         {{ t('app.security.scenarios.card.allowCustomize') }}
       </el-checkbox>
       <div class="scenario-card-foot-actions">
-        <!-- 模式两段选择（DS-SN-2 修订）：写该场景的档位覆盖，显示生效档位 = 覆盖 ?? 全局。 -->
-        <el-radio-group
-          :model-value="mode"
-          size="small"
-          :disabled="busy || !canWrite"
-          :aria-label="t('app.security.scenarios.page.modeLabel')"
-          @update:model-value="emit('set-mode', String($event))"
-        >
-          <el-radio-button v-for="modeOption in SCENARIO_MODES" :key="modeOption" :value="modeOption">{{ scenarioModeLabel(modeOption) }}</el-radio-button>
-        </el-radio-group>
         <!-- 「站点」按钮打开该场景的绑定弹框（DS-SN-17）。 -->
         <el-button size="small" :disabled="busy || !canWrite" @click="emit('open-sites')">
           {{ t('app.security.scenarios.card.sites') }}
@@ -135,6 +137,8 @@ const onToggle = (on: string | number | boolean): void => {
 .scenario-card-config-summary { margin: 0; font-size: var(--fs-note); line-height: var(--lh-snug); color: var(--text-secondary); }
 .scenario-card-rules-summary { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
 .scenario-card-rules-text { font-size: var(--fs-note); color: var(--text-secondary); }
+/* 档位行：模式选择独占一行，不与底行元素争宽。 */
+.scenario-card-mode-row { display: flex; align-items: center; }
 /* 底部操作行：「允许自定义」复选框靠左，按钮靠右。 */
 .scenario-card-foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: var(--sp-8); }
 .scenario-card-foot-actions { display: flex; align-items: center; gap: var(--sp-8); }
