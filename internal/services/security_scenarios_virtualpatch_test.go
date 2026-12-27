@@ -247,3 +247,51 @@ func TestSecurityScenarioApplyVirtualPatch_nothingInstalledIsANoOp(t *testing.T)
 	}
 	_ = result
 }
+
+// 授权门的对偶面（专业版路径）：门只在「无授权且本次新打开」时拒绝，专业版下必须能开、
+// 能应用、产物正确。覆盖两格：① 专业版显式启用 → 策略行落地；② 社区版存量已开（到期前
+// 开过）→ 拿到授权后照常应用，且不丢已选的规则。
+func TestSecurityScenarioApplyVirtualPatch_proLicenseEnablesAndReactivates(t *testing.T) {
+	scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_vp_pro", "http", "vp-pro.example.test")
+	intent := virtualPatchOnIntent("")
+	intent.Params[models.SecurityScenarioVirtualPatch] = json.RawMessage(`{"disabled_packs":["pack-commercial-crs-pro"]}`)
+
+	// ① 专业版显式启用：应用成功，策略行带规则库选择，且只选未关闭的库。
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-pro", catalog: virtualPackCatalog()})
+	if _, err := ApplySecurityScenarios(intent, false, 1); err != nil {
+		t.Fatalf("pro license must allow enabling virtual patch: %v", err)
+	}
+	ids := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioVirtualPatch)
+	if len(ids) != 1 {
+		t.Fatalf("pro license: virtual patch must land as one managed policy, got %d", len(ids))
+	}
+	sels := decodePackSelections(t, scenarioPolicyRowByID(t, ids[0]).RulePackRefs)
+	if len(sels) != 1 || sels[0].PackID != "pack-cve-virtual-patches" {
+		t.Fatalf("pro license: selection must reflect the disabled pack, got %+v", sels)
+	}
+
+	// ② 拿到授权前（社区版）意图里已存「启用」：授权恢复后应用不得被拒，也不丢已选规则。
+	useLazySoftFakeProvider(t, &lazysoftFakeProvider{inactive: true})
+	stored, err := LoadSecurityScenarioIntent()
+	if err != nil {
+		t.Fatalf("load intent: %v", err)
+	}
+	if !stored.Enabled[models.SecurityScenarioVirtualPatch] {
+		t.Fatalf("precondition: stored intent must have virtualPatch on (legacy state)")
+	}
+	// 社区版原样提交不报错（不锁页面）；但不得把「关闭的库」悄悄改掉。
+	if _, err := ApplySecurityScenarios(stored, true, 1); err != nil {
+		t.Fatalf("community edition must accept already-enabled intent (no lock): %v", err)
+	}
+	// 授权恢复（专业版）：应用成功，已选规则原样生效。
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-pro2", catalog: virtualPackCatalog()})
+	if _, err := ApplySecurityScenarios(stored, false, 1); err != nil {
+		t.Fatalf("restored license must apply the already-enabled intent: %v", err)
+	}
+	ids = scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioVirtualPatch)
+	sels = decodePackSelections(t, scenarioPolicyRowByID(t, ids[0]).RulePackRefs)
+	if len(sels) != 1 || sels[0].PackID != "pack-cve-virtual-patches" {
+		t.Fatalf("restored license: previously chosen rules must survive, got %+v", sels)
+	}
+}
