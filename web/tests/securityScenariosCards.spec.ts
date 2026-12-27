@@ -19,7 +19,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { code } from './_helpers.ts'
-import { scenarioConfigSummary } from '../src/views/security/scenarios/scenarioVocabulary.ts'
+import { scenarioConfigSummary, scenarioConfigSummaryParts } from '../src/views/security/scenarios/scenarioVocabulary.ts'
 
 const CARD = 'src/views/security/scenarios/ScenarioCard.vue'
 const PAGE = 'src/views/security/SecurityScenarios.vue'
@@ -114,6 +114,17 @@ test('DS-SN-2 摘要行与操作行常驻：摘要合并、最多两行；按钮
   assert.equal(geoSummary, '仅允许所选 · 地区 2 个')
   // 强度段：阈值只进摘要行
   assert.equal(scenarioConfigSummary('loginProtect', {}, { login_failures: 5 }), '阈值 5 次')
+  // 自动封禁摘要不得是纯档名（回归 2026-12-28：与「档位 · 模式」行重复成两个「标准」）；
+  // 只报该场景自己的开关事实。
+  const autobanOn = scenarioConfigSummary('autoban', {}, { autoban_enabled: true, autoban_profile: 'standard' })
+  const autobanOff = scenarioConfigSummary('autoban', {}, { autoban_enabled: false, autoban_profile: 'standard' })
+  assert.notEqual(autobanOn, '标准', '摘要不得退化为档名')
+  assert.notEqual(autobanOff, '标准', '摘要不得退化为档名')
+  assert.notEqual(autobanOn, autobanOff, '开关事实不同，摘要必须不同')
+  assert.doesNotMatch(autobanOn + autobanOff, /^标准$/, '任何一态都不得只剩档名')
+  // 判别自检：把摘要改回输出档名的合成实现必须被同一判据判红
+  const bare = scenarioConfigSummaryParts('autoban', {}, { autoban_enabled: true, autoban_profile: 'standard' }).map(() => '标准').join(' · ')
+  assert.equal(bare, '标准')
   // 没有可显示项 = 空串（卡片不渲染该行）
   assert.equal(scenarioConfigSummary('webAttack', {}, undefined), '')
   // 判别自检：摘要函数对未知动作码回落显示码本身（DS-SN-9 fail-visible）

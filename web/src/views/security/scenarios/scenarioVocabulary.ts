@@ -42,10 +42,10 @@ export const SCENARIO_CARD_TAB_IDS: readonly string[] = ['protect', 'traffic', '
 /** 强度档名（relaxed/lenient/standard/strict/tightest）。 */
 export const strengthLevelLabel = (level: string): string => scenarioWord(`${NS}.strength.levelNames.${level}`, level)
 
-/** 自动封禁档（宽松档 enabled=false → 显示「关闭」）。 */
-export const autobanProfileLabel = (enabled: boolean, profile: string): string => {
-  const key = enabled ? profile : 'off'
-  return scenarioWord(`${NS}.strength.autobanProfile.${key}`, key)
+// 自动封禁摘要：只报开关事实，不重复档名（档位已由卡片的「档位 · 模式」行承载）。
+export const autobanProfileLabel = (enabled: boolean): string => {
+  const state = scenarioWord(`${NS}.settings.change.enabled.${enabled ? 'on' : 'off'}`, enabled ? 'on' : 'off')
+  return `${scenarioWord(`${NS}.settings.levelParam.autobanEnabled`, 'autobanEnabled')} ${state}`
 }
 
 /** 规模档名（personal/business/heavy/api）。 */
@@ -340,7 +340,7 @@ export const scenarioConfigSummaryParts = (key: string, params: Record<string, u
   // 强度段：只取与该场景直接对应的阈值（来自当前档，DS-SN-2 修订）。
   if (key === 'webAttack' && typeof level?.waf_anomaly_threshold === 'number') parts.push(summaryText('threshold', { v: level.waf_anomaly_threshold }))
   if (key === 'loginProtect' && typeof level?.login_failures === 'number') parts.push(summaryText('thresholdTimes', { v: level.login_failures }))
-  if (key === 'autoban') parts.push(autobanProfileLabel(level?.autoban_enabled === true, String(level?.autoban_profile ?? '')))
+  if (key === 'autoban') parts.push(autobanProfileLabel(level?.autoban_enabled === true))
   return parts
 }
 
