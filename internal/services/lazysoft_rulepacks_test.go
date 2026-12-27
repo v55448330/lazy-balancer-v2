@@ -506,3 +506,128 @@ func TestWAFHandlerFields_embeddedRuleRootOnlyWhenEnabled(t *testing.T) {
 		t.Fatalf("专业版形态应多一个 load_owasp_crs=true: %#v", handler)
 	}
 }
+
+// custom_only 策略带规则库选择时也消费规则库（2026-12-27 用户裁定「扩展渲染」）：
+// 规则库规则是 deny 直接拦截、不依赖内置规则库的评分链，所以「只跑规则库、不跑
+// 内置规则库」在引擎层面成立。custom_only 的原语义（不加载 CRS、不发 DetectionOnly）
+// 不变——扩展的只是「消费规则库」。off 保持不消费（四态约定不动）。
+func TestBuildCorazaDirectives_customOnlyConsumesRulePacks(t *testing.T) {
+	packLine := "Include /lbpro/pack-a@2026.12.27/rules.conf"
+	provider := &lazysoftFakeProvider{token: "tok-1", includes: func(selection entitlement.RulePackSelection) ([]string, error) {
+		return []string{packLine}, nil
+	}}
+	_, database := newClusterTestService(t)
+	useLazySoftOnlineNode(t, provider)
+
+	seed := func(t *testing.T, mode, refs string) string {
+		t.Helper()
+		result, err := database.Exec(`INSERT INTO security_policies (name,mode,anomaly_threshold,crs_rule_groups,enabled,rule_pack_refs) VALUES (?,?,5,'[]',1,?)`, "pack-"+mode, mode, refs)
+		if err != nil {
+			t.Fatalf("seed policy: %v", err)
+		}
+		policyID, _ := result.LastInsertId()
+		if _, err := database.Exec(`INSERT INTO security_policy_bindings (rule_caddy_id,policy_id) VALUES ('lb_pack',?)`, policyID); err != nil {
+			t.Fatal(err)
+		}
+		policy := GetSecurityPolicyForRule("lb_pack")
+		if policy == nil {
+			t.Fatal("expected bound policy to load")
+		}
+		return mustDirectives(BuildCorazaDirectives(policy, nil, "", false, 0, "lb_test"))
+	}
+	withPacks := `[{"pack_id":"pack-a"}]`
+
+	t.Run("custom_only 带规则库选择：发射规则库行，恰好一次，在结束标记之前", func(t *testing.T) {
+		directives := seed(t, "custom_only", withPacks)
+		at := strings.Index(directives, packLine)
+		marker := strings.Index(directives, "SecMarker SECURITY_RULES_END")
+		if at < 0 {
+			t.Fatalf("custom_only 必须消费规则库选择，规则库行缺失:\n%s", directives)
+		}
+		if marker < 0 || at > marker {
+			t.Fatalf("规则库行必须在结束标记之前:\n%s", directives)
+		}
+		if strings.Count(directives, packLine) != 1 {
+			t.Fatalf("规则库行应恰好出现一次:\n%s", directives)
+		}
+	})
+
+	t.Run("custom_only 带规则库选择：仍不加载内置规则库、不发只检测切换", func(t *testing.T) {
+		directives := seed(t, "custom_only", withPacks)
+		for _, banned := range []string{"Include @crs", "ctl:ruleEngine=DetectionOnly", "@owasp_crs"} {
+			if strings.Contains(directives, banned) {
+				t.Fatalf("custom_only 不得出现 %q:\n%s", banned, directives)
+			}
+		}
+	})
+
+	t.Run("custom_only 无规则库选择：指令里没有规则库行（与扩展前一致）", func(t *testing.T) {
+		directives := seed(t, "custom_only", "[]")
+		if strings.Contains(directives, "/lbpro/") {
+			t.Fatalf("无选择时不得发射规则库行:\n%s", directives)
+		}
+	})
+
+	t.Run("off 带规则库选择：仍不消费", func(t *testing.T) {
+		directives := seed(t, "off", withPacks)
+		if strings.Contains(directives, packLine) {
+			t.Fatalf("off 模式不消费规则库:\n%s", directives)
+		}
+	})
+
+	t.Run("blocking 带规则库选择：行为不变", func(t *testing.T) {
+		directives := seed(t, "blocking", withPacks)
+		if strings.Count(directives, packLine) != 1 {
+			t.Fatalf("blocking 应恰好发射一次规则库行:\n%s", directives)
+		}
+	})
+}
+
+// custom_only 带规则库选择、授权能力报错时 fail-visible：整条策略渲染失败，
+// 不留下半份指令（与 blocking/detection 同口径）。
+func TestBuildCorazaDirectives_customOnlyRulePackErrorFailsRendering(t *testing.T) {
+	provider := &lazysoftFakeProvider{token: "tok-1", includes: func(selection entitlement.RulePackSelection) ([]string, error) {
+		return nil, errors.New("pack unavailable")
+	}}
+	_, database := newClusterTestService(t)
+	useLazySoftOnlineNode(t, provider)
+	result, err := database.Exec(`INSERT INTO security_policies (name,mode,anomaly_threshold,crs_rule_groups,enabled,rule_pack_refs) VALUES ('pack-broken','custom_only',5,'[]',1,'[{"pack_id":"pack-a"}]')`)
+	if err != nil {
+		t.Fatalf("seed policy: %v", err)
+	}
+	policyID, _ := result.LastInsertId()
+	if _, err := database.Exec(`INSERT INTO security_policy_bindings (rule_caddy_id,policy_id) VALUES ('lb_pack',?)`, policyID); err != nil {
+		t.Fatal(err)
+	}
+	policy := GetSecurityPolicyForRule("lb_pack")
+	if policy == nil {
+		t.Fatal("expected bound policy to load")
+	}
+	if directives, err := BuildCorazaDirectives(policy, nil, "", false, 0, "lb_test"); err == nil {
+		t.Fatalf("custom_only 的规则库错误必须让渲染失败，却得到了指令:\n%s", mustDirectives(directives, err))
+	}
+}
+
+// 引擎编译门禁：custom_only + 规则库的渲染产物（SecRuleEngine On + 规则库行 +
+// 终点标记，中间没有 CRS Include）必须被与镜像同版的真实 Coraza 接受。
+// 授权能力返回一条自包含的 SecRule（不依赖外部文件），等价于规则库里 deny 直接拦截的形态。
+func TestEngineGate_customOnlyWithRulePacksCompiles(t *testing.T) {
+	provider := &lazysoftFakeProvider{token: "tok-1", includes: func(selection entitlement.RulePackSelection) ([]string, error) {
+		return []string{`SecRule REQUEST_URI "@contains /vp-gate-probe" "id:98099,phase:2,deny,status:403,log,msg:'engine gate probe'"`}, nil
+	}}
+	_, database := newClusterTestService(t)
+	useLazySoftOnlineNode(t, provider)
+	result, err := database.Exec(`INSERT INTO security_policies (name,mode,anomaly_threshold,crs_rule_groups,enabled,rule_pack_refs) VALUES ('pack-gate','custom_only',5,'[]',1,'[{"pack_id":"pack-a"}]')`)
+	if err != nil {
+		t.Fatalf("seed policy: %v", err)
+	}
+	policyID, _ := result.LastInsertId()
+	if _, err := database.Exec(`INSERT INTO security_policy_bindings (rule_caddy_id,policy_id) VALUES ('lb_pack',?)`, policyID); err != nil {
+		t.Fatal(err)
+	}
+	policy := GetSecurityPolicyForRule("lb_pack")
+	if policy == nil {
+		t.Fatal("expected bound policy to load")
+	}
+	compileForEngineGate(t, mustDirectives(BuildCorazaDirectives(policy, nil, "", false, 0, "lb_test")))
+}

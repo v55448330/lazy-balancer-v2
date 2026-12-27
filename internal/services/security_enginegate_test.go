@@ -356,9 +356,9 @@ func TestEngineGate_trustOnlyOffAndCustomOnlyDoNotEmitIdleWAF(t *testing.T) {
 	}
 }
 
-// 规则包求值门先于模式判定曾让 off/custom_only 也被商业规则包故障阻断：规则包
-// 指令行的唯一消费点在 blocking/detection 段末，非消费模式的渲染/保存不得被
-// 授权能力故障连坐；blocking/detection 维持 fail-visible（报错即渲染失败）。
+// 规则包消费模式：blocking/detection 恒消费；custom_only 带规则库选择时也消费
+// （2026-12-27 用户裁定「扩展渲染」）；off 不消费。消费模式里授权能力故障
+// fail-visible（报错即渲染失败）；非消费模式（off）的渲染/保存不得被连坐。
 func TestEngineGate_rulePackProviderErrorOnlyBlocksConsumingModes(t *testing.T) {
 	_, database := newClusterTestService(t)
 	mustExec(t, database, `INSERT INTO security_custom_rules (id,name,conditions,condition_logic,action,score,enabled,updated_by)
@@ -367,9 +367,10 @@ func TestEngineGate_rulePackProviderErrorOnlyBlocksConsumingModes(t *testing.T) 
 		name        string
 		mode        string
 		customRules string
+		wantBlocked bool // 消费模式：授权能力故障 → 渲染失败
 	}{
-		{name: "off", mode: "off"},
-		{name: "custom_only keeps custom rules", mode: "custom_only", customRules: `[901]`},
+		{name: "off", mode: "off", wantBlocked: false},
+		{name: "custom_only with a pack selection fails visibly", mode: "custom_only", customRules: `[901]`, wantBlocked: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -390,6 +391,12 @@ func TestEngineGate_rulePackProviderErrorOnlyBlocksConsumingModes(t *testing.T) 
 				return nil, errors.New("rule pack not installed")
 			}})
 			directives, err := BuildCorazaDirectives(policy, database, "", false, 0, "lb_packgate")
+			if tc.wantBlocked {
+				if err == nil {
+					t.Fatalf("消费模式必须被规则包故障阻断（mode=%s），却得到了指令:\n%s", tc.mode, directives)
+				}
+				return
+			}
 			if err != nil {
 				t.Fatalf("非消费模式不得被规则包故障阻断（mode=%s）: %v", tc.mode, err)
 			}

@@ -309,13 +309,15 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 	if ruleCaddyID == "" {
 		return "", fmt.Errorf("u-trust12 引擎投影缺少规则身份（ruleCaddyID 为空）——id:12 逐规则渲染，scope 必须编入规则身份（历史 HP-1）")
 	}
-	// crsActive 先于规则包求值：规则包指令行的唯一消费点在 blocking/detection
-	// 段末（下方），off/custom_only 不消费规则包——商业规则包（授权能力）故障
-	// 不得连坐阻断与它无关的模式渲染/保存；blocking/detection 仍 fail-visible
-	// （报错即整条策略渲染失败，不留下半份指令）。
+	// 规则包消费门：blocking/detection 恒消费；custom_only 带规则库选择时也消费
+	// （规则库规则是 deny 直接拦截，不依赖内置规则库的评分链——「只跑规则库、
+	// 不跑内置规则库」在引擎层面成立）；off 不消费（四态约定不变）。商业规则包
+	// （授权能力）故障在消费的模式里 fail-visible（报错即整条策略渲染失败，
+	// 不留下半份指令），不连坐 off 的渲染/保存。
 	crsActive := p.Mode == "blocking" || p.Mode == "detection"
+	packsActive := crsActive || p.Mode == "custom_only"
 	var rulePackLines []string
-	if crsActive {
+	if packsActive {
 		lines, linesErr := policyRulePackIncludeLines(p.ID, p.Name, store)
 		if linesErr != nil {
 			return "", linesErr
@@ -410,9 +412,9 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 		// 仅 phase:2 可读),而 DetectionOnly ctl 是事务级指令持续到 phase:2——
 		// 该类规则在检测模式下仅记录不阻断(见 emitCustomRules 相位说明)。
 		sb.WriteString("SecRuleEngine On\n")
-	case p.Mode == "custom_only" && (hasCustomRules || emitIPControl):
-		// 仅自定义:CRS 不加载,引擎为自定义规则/IP 控制而开;空策略
-		// (无启用规则且无 IP 控制)落入 default 不产空转 handler。
+	case p.Mode == "custom_only" && (hasCustomRules || emitIPControl || len(rulePackLines) > 0):
+		// 仅自定义:CRS 不加载,引擎为自定义规则/IP 控制/规则库而开;空策略
+		// (无启用规则、无 IP 控制、无规则库)落入 default 不产空转 handler。
 		sb.WriteString("SecRuleEngine On\n")
 	case emitIPControl:
 		// mode=off(2026-09-09 约定后):自定义规则不再生效,引擎仅为 IP 控制开。
@@ -878,14 +880,15 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 		for _, mapped := range scopeAllTargets {
 			sb.WriteString(fmt.Sprintf("SecRuleRemoveById %s\n", mapped))
 		}
-		// 商业规则包（专业版）：授权能力返回不透明的指令行，原样发射在 CRS 与
-		// 排除之后——商业规则明文永不出现在渲染产物、配置预览与 last_good 快照里；
-		// 授权能力报错即整条策略渲染失败（fail-visible，不静默少规则）。
-		for _, line := range rulePackLines {
-			sb.WriteString(line)
-			sb.WriteByte('\n')
-		}
+	}
 
+	// 商业规则包（专业版）：授权能力返回不透明的指令行，原样发射在 CRS 与
+	// 排除之后、终点标记之前——商业规则明文永不出现在渲染产物、配置预览与
+	// last_good 快照里；授权能力报错即整条策略渲染失败（fail-visible，不静默
+	// 少规则）。blocking/detection 与带选择的 custom_only 共用这一处发射。
+	for _, line := range rulePackLines {
+		sb.WriteString(line)
+		sb.WriteByte('\n')
 	}
 
 	// skipAfter 终点标记——IP ACL deny / 自定义 block 规则的 skipAfter
