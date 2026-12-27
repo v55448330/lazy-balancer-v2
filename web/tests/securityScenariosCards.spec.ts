@@ -122,16 +122,25 @@ test('DS-SN-2 摘要行与操作行常驻：摘要合并、最多两行；按钮
   assert.equal(geoSummary, '仅允许所选 · 地区 2 个')
   // 强度段：阈值只进摘要行
   assert.equal(scenarioConfigSummary('loginProtect', {}, { login_failures: 5 }), '阈值 5 次')
-  // 自动封禁摘要不得是纯档名（回归 2026-12-28：与「档位 · 模式」行重复成两个「标准」）；
-  // 只报该场景自己的开关事实。
-  const autobanOn = scenarioConfigSummary('autoban', {}, { autoban_enabled: true, autoban_profile: 'standard' })
-  const autobanOff = scenarioConfigSummary('autoban', {}, { autoban_enabled: false, autoban_profile: 'standard' })
-  assert.notEqual(autobanOn, '标准', '摘要不得退化为档名')
-  assert.notEqual(autobanOff, '标准', '摘要不得退化为档名')
-  assert.notEqual(autobanOn, autobanOff, '开关事实不同，摘要必须不同')
-  assert.doesNotMatch(autobanOn + autobanOff, /^标准$/, '任何一态都不得只剩档名')
+  // 自动封禁摘要 = 该档真实改变项，与档位参数同源（裁定 2026-12-28：知道档位改了什么）；
+  // 不得退化为纯档名（曾与「档位 · 模式」行重复成两个「标准」），也不得出现裸词条键
+  //（回归：删词条后摘要显示「autobanEnabled 启用」）。
+  const std = { autoban_threshold: 150, autoban_duration: '1h', autoban_escalation: 'off', autoban_counting: 'classic' }
+  const strict = { ...std, autoban_threshold: 100, autoban_duration: '6h', autoban_escalation: 'standard' }
+  const summaryStd = scenarioConfigSummary('autoban', {}, std)
+  const summaryStrict = scenarioConfigSummary('autoban', {}, strict)
+  for (const [name, text] of [['标准', summaryStd], ['偏严', summaryStrict]] as const) {
+    assert.notEqual(text, '标准', `${name}档摘要不得退化为档名`)
+    assert.doesNotMatch(text, /autobanEnabled|autobanProfile|levelParam/, `${name}档摘要不得出现裸词条键`)
+    assert.doesNotMatch(text, /^标准$/, '任何一档都不得只剩档名')
+  }
+  assert.match(summaryStd, /150/, '摘要含该档阈值')
+  assert.match(summaryStd, /1 小时/, '摘要含该档封禁时长')
+  assert.match(summaryStrict, /100/, '换档后阈值随之变化')
+  assert.match(summaryStrict, /6 小时/, '换档后时长随之变化')
+  assert.notEqual(summaryStd, summaryStrict, '不同档摘要必须不同（摘要反映档位差异）')
   // 判别自检：把摘要改回输出档名的合成实现必须被同一判据判红
-  const bare = scenarioConfigSummaryParts('autoban', {}, { autoban_enabled: true, autoban_profile: 'standard' }).map(() => '标准').join(' · ')
+  const bare = scenarioConfigSummaryParts('autoban', {}, std).map(() => '标准').join(' · ')
   assert.equal(bare, '标准')
   // 没有可显示项 = 空串（卡片不渲染该行）
   assert.equal(scenarioConfigSummary('webAttack', {}, undefined), '')

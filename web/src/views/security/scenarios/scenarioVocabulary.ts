@@ -43,11 +43,6 @@ export const SCENARIO_CARD_TAB_IDS: readonly string[] = ['protect', 'traffic', '
 /** 强度档名（relaxed/lenient/standard/strict/tightest）。 */
 export const strengthLevelLabel = (level: string): string => scenarioWord(`${NS}.strength.levelNames.${level}`, level)
 
-// 自动封禁摘要：只报开关事实，不重复档名（档位已由卡片的「档位 · 模式」行承载）。
-export const autobanProfileLabel = (enabled: boolean): string => {
-  const state = scenarioWord(`${NS}.settings.change.enabled.${enabled ? 'on' : 'off'}`, enabled ? 'on' : 'off')
-  return `${scenarioWord(`${NS}.settings.levelParam.autobanEnabled`, 'autobanEnabled')} ${state}`
-}
 
 /** 规模档名（personal/business/heavy/api）。 */
 export const scenarioScaleLabel = (scale: string): string => scenarioWord(`${NS}.scale.${scale}`, scale)
@@ -266,14 +261,17 @@ export const cloneIntent = (intent: SecurityScenarioIntent): SecurityScenarioInt
 // 词汇层纯函数：从场景 params 与当前强度档生成一行「标签 值」段（「 · 」连接）。
 // 阈值只以摘要形式出现在这一行；没有可显示项返回空串（卡片不渲染该行）。
 
-export interface ScenarioSummaryLevel {
-  autoban_enabled?: boolean
-  autoban_profile?: string
-  waf_anomaly_threshold?: number
-  login_failures?: number
-}
+// 摘要用的强度行 = API 完整档位条目（可选字段，便于夹具按需构造）。与档位参数行
+// 同一形状，自动封禁摘要才能与档位参数同源产出。
+export type ScenarioSummaryLevel = Partial<SecurityScenarioStrengthLevel>
 
 const summaryText = (key: string, params?: Record<string, unknown>): string => tSafe(`${NS}.summary.${key}`, params ?? {})
+
+/** 档位行是否带齐自动封禁四值（类型守卫：收窄为完整档位行）。 */
+const hasAutobanProfile = (level: ScenarioSummaryLevel | undefined): level is SecurityScenarioStrengthLevel =>
+  !!level &&
+  typeof level.autoban_threshold === 'number' && typeof level.autoban_duration === 'string' &&
+  typeof level.autoban_escalation === 'string' && typeof level.autoban_counting === 'string'
 
 /** 摘要段计算（导出便于逐段钉测；段序 = 通用参数段 → 地域段 → 强度段）。 */
 export const scenarioConfigSummaryParts = (key: string, params: Record<string, unknown> | undefined, level: ScenarioSummaryLevel | undefined): string[] => {
@@ -319,7 +317,12 @@ export const scenarioConfigSummaryParts = (key: string, params: Record<string, u
   // 强度段：只取与该场景直接对应的阈值（来自当前档，DS-SN-2 修订）。
   if (key === 'webAttack' && typeof level?.waf_anomaly_threshold === 'number') parts.push(summaryText('threshold', { v: level.waf_anomaly_threshold }))
   if (key === 'loginProtect' && typeof level?.login_failures === 'number') parts.push(summaryText('thresholdTimes', { v: level.login_failures }))
-  if (key === 'autoban') parts.push(autobanProfileLabel(level?.autoban_enabled === true))
+  // 自动封禁摘要与档位参数同源（同一函数产出，卡片摘要即「这一档改了什么」的紧凑形式）。
+  // 自动封禁摘要与档位参数同源（同一函数产出，卡片摘要即「这一档改了什么」的紧凑形式）。
+  // 类型层收窄：档位行四值齐全才产出（生产路径恒齐全；残缺行不出摘要，不靠断言掩盖）。
+  if (key === 'autoban' && hasAutobanProfile(level)) {
+    parts.push(scenarioLevelParamRows('autoban', level).map((row) => `${scenarioWord(row.labelKey, '')} ${row.text}`.trim()).join(' · '))
+  }
   return parts
 }
 
