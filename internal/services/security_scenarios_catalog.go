@@ -24,6 +24,7 @@ const (
 	SecurityScenarioProduceAutoban         = "autoban"          // 全局自动封禁配置（非策略行）
 	SecurityScenarioProduceAccessControl   = "access_control"   // 访问控制策略（ACL/GeoIP/名单联动）
 	SecurityScenarioProduceCRSExclusions   = "crs_exclusions"   // 写进 WAF 策略的 CRS 规则排除
+	SecurityScenarioProduceRulePacks       = "rule_packs"       // 只带规则库选择的策略（不加载内置规则库）
 )
 
 // 设置项键（场景设置弹框的稳定码；参数 JSON 形状见 SecurityScenarioDefaultParams）。

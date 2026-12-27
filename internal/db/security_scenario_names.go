@@ -8,6 +8,7 @@ package db
 // 词条归前端（按场景键/策略行名），本文件只作策略行 Name 的库存母本。
 const (
 	SecurityScenarioPolicyNameWebAttack           = "WAF 请求防护"
+	SecurityScenarioPolicyNameVirtualPatch        = "规则库防护"
 	SecurityScenarioPolicyNameDataLeakWAFResponse = "WAF 响应防护"
 	SecurityScenarioPolicyNameDataLeakHeaders     = "基础响应安全头"
 	SecurityScenarioPolicyNameSensitiveFiles      = "敏感文件防护"

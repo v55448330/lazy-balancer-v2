@@ -34,6 +34,7 @@ const (
 	SecurityScenarioWaitingRoom    = "waitingRoom"
 	SecurityScenarioAutoban        = "autoban"
 	SecurityScenarioAdminProtect   = "adminProtect"
+	SecurityScenarioVirtualPatch   = "virtualPatch"
 )
 
 // 页签键（目录卡片分组；名单联动无卡片、页签空）。

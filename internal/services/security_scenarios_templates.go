@@ -162,6 +162,74 @@ func SecurityScenarioPolicyTemplates(scenarioKey string, intent models.SecurityS
 	return nil, &ValidationError{Key: "security.scenarioKeyUnknown", Args: []any{scenarioKey}}
 }
 
+// SecurityScenarioPolicyTemplatesForPacks 与 SecurityScenarioPolicyTemplates 同，
+// 另接受「节点已安装的规则库清单」：只有虚拟补丁场景消费它（按已安装的库写选择）。
+// 应用层与测试用它把库清单显式传进来，模板层自己不读全局。
+func SecurityScenarioPolicyTemplatesForPacks(scenarioKey string, intent models.SecurityScenarioIntent, packs []entitlement.RulePackInfo) ([]models.SecurityPolicy, error) {
+	if scenarioKey != models.SecurityScenarioVirtualPatch {
+		return SecurityScenarioPolicyTemplates(scenarioKey, intent)
+	}
+	resolved := intent.Normalized()
+	resolved.Enabled = scenarioEnabledWithDefaults(resolved.Enabled)
+	if !scenarioStage3Modes[resolved.Mode] {
+		return nil, &ValidationError{Key: "security.scenarioModeInvalid", Args: []any{resolved.Mode}}
+	}
+	return scenarioVirtualPackTemplate(resolved, packs)
+}
+
+// scenarioVirtualPackParams 虚拟补丁场景的参数：只记关掉的（空 = 全选）。
+// disabled_packs = 整库关闭的库标识；excluded_rules = 按库的单条排除规则 ID。
+type scenarioVirtualPackParams struct {
+	DisabledPacks []string            `json:"disabled_packs"`
+	ExcludedRules map[string][]string `json:"excluded_rules"`
+}
+
+// scenarioVirtualPackTemplate 虚拟补丁：一条 custom_only 策略，带「每个已安装库一条
+// 规则选择」。默认库内全部规则选中（选择留空）；整库关闭 = 不写该库；单条关闭 =
+// 进该库的排除清单。未安装任何库时产零策略（社区版不动作、不报错）。
+// 关闭清单里引用已卸载的库可忽略（意图仍合法）；排除的规则 ID 不在该库里报参数无效。
+func scenarioVirtualPackTemplate(intent models.SecurityScenarioIntent, packs []entitlement.RulePackInfo) ([]models.SecurityPolicy, error) {
+	var params scenarioVirtualPackParams
+	if raw, ok := intent.Params[models.SecurityScenarioVirtualPatch]; ok && len(raw) > 0 {
+		if err := json.Unmarshal(raw, &params); err != nil {
+			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{err.Error()}}
+		}
+	}
+	disabled := make(map[string]bool, len(params.DisabledPacks))
+	for _, id := range params.DisabledPacks {
+		disabled[id] = true
+	}
+	selections := make([]entitlement.RulePackSelection, 0, len(packs))
+	for _, pack := range packs {
+		if disabled[pack.PackID] {
+			continue
+		}
+		sel := entitlement.RulePackSelection{PackID: pack.PackID}
+		known := make(map[string]bool, len(pack.Rules))
+		for _, rule := range pack.Rules {
+			known[rule.RuleID] = true
+		}
+		for _, id := range params.ExcludedRules[pack.PackID] {
+			if !known[id] {
+				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{pack.PackID + ":" + id}}
+			}
+			sel.ExcludedRules = append(sel.ExcludedRules, entitlement.RuleExclusion{RuleID: id})
+		}
+		selections = append(selections, sel)
+	}
+	if len(selections) == 0 {
+		return []models.SecurityPolicy{}, nil
+	}
+	refs, err := json.Marshal(selections)
+	if err != nil {
+		return nil, err
+	}
+	p := scenarioBasePolicy(db.SecurityScenarioPolicyNameVirtualPatch, models.PolicyTypeStage3)
+	p.Mode = "custom_only"
+	p.RulePackRefs = string(refs)
+	return []models.SecurityPolicy{p}, nil
+}
+
 // scenarioBasePolicy 场景托管策略的基线：全字段取读侧 COALESCE 生效值
 // （模板行 == 读回行，托管哈希稳定）。
 func scenarioBasePolicy(name, policyType string) models.SecurityPolicy {
@@ -199,6 +267,8 @@ func scenarioBasePolicy(name, policyType string) models.SecurityPolicy {
 		CCPathRules:          json.RawMessage("[]"),
 		QueueConfig:          json.RawMessage("{}"),
 		CRSDirection:         models.CRSDirectionBoth,
+		// 规则库选择缺省为空数组：与写入侧的缺省值一致（模板行 == 读回行，托管哈希稳定）。
+		RulePackRefs: "[]",
 		// 响应安全头列取读侧 COALESCE 默认（未配置=off/custom/{}），模板行与
 		// 读回行逐字段一致（托管哈希稳定）。
 		ResponseHeadersXContentTypeOptions: "off",
@@ -1210,6 +1280,7 @@ func scenarioManagedHashFields(p models.SecurityPolicy) (map[string]any, error) 
 		"waf_check_response": p.WAFCheckResponse, "log_request_body": p.LogRequestBody,
 		"crs_rule_groups": raw(p.CRSRuleGroups), "crs_excluded_rules": raw(p.CRSExcludedRules),
 		"crs_direction": p.CRSDirection, "custom_rules": raw(p.CustomRules),
+		"rule_pack_refs":    rawString(p.RulePackRefs),
 		"human_verify_mode": p.HumanVerifyMode, "human_verify_type": p.HumanVerifyType,
 		"human_verify_ttl": p.HumanVerifyTTL, "human_exempt_paths": raw(p.HumanExemptPaths),
 		"cc_detect_enabled": p.CCDetectEnabled,
