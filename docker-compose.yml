@@ -44,7 +44,7 @@ services:
   # README「快速开始」的 Docker Desktop 命令（bridge + -p 8000/80/443/443-udp
   # + named volume）启动，而非直接 docker compose up。
   lazy-balancer:
-    image: v55448330/lazy-balancer-v2:v2.5.2-beta
+    image: v55448330/lazy-balancer-v2:v2.5.2
     logging: *common-logging
     build:
       context: .
@@ -62,7 +62,7 @@ services:
         # 单轨口径（2026-12-01 约定）：全部版本位 = 当前发布的镜像 tag——
         # 测试版带 -beta 后缀（如 vX.Y.Z-beta），正式版不带（如 vX.Y.Z）；APP_VERSION
         # 与镜像 tag 逐字相同（契约钉测 cmd/server/version_consistency_test.go）。
-        VERSION: v2.5.2-beta
+        VERSION: v2.5.2
     container_name: lazy-balancer
     network_mode: host
     # Port mapping is not used with host network; Caddy binds directly to host ports.
@@ -105,7 +105,7 @@ services:
   # 从节点的生产部署就是同一份文件：在面板里切到从节点模式后，主节点面板经
   # 集群通道下发升级，由该节点自己的守护容器执行。
   lazy-balancer-updater:
-    image: v55448330/lazy-balancer-v2:v2.5.2-beta
+    image: v55448330/lazy-balancer-v2:v2.5.2
     logging: *common-logging
     container_name: lazy-balancer-updater
     entrypoint: ["/usr/local/bin/lazy-balancer-updater", "watch", "--root", "/app/data/app-upgrades"]
