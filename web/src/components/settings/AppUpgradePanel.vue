@@ -31,7 +31,8 @@
           <span v-if="lastCheckText" class="upgrade-state-text">{{ lastCheckText }}</span>
         </div>
       </FormRow>
-      <!-- 升级状态只在有事可说时出现：任务在途或已有结果；从未升级时不占行。
+      <!-- 升级状态只在有事可说时出现：任务在途或失败/回滚等有结局可报；从未升级与稳态（已是
+           目标版本）都不占行——稳态下检查行的「已是最新版本 · 检查于」已表达结论与时间。
            卡片不携带任何版本结论——有无可升级版本只来自用户点「检查升级」（DS-UP-3）。 -->
       <FormRow v-if="upgradeActivityVisible" :label="t('app.settings.appUpgrade.stateRow')">
         <div class="upgrade-state">
@@ -128,7 +129,7 @@ const autoUpgradeAllowed = computed(() => overview.value.auto_upgrade_allowed)
 const runtimeShapeKnown = computed(() => runtimeShape.value !== 'unknown')
 const shapeHint = computed(() => t(`app.settings.appUpgrade.shape.${runtimeShape.value}`))
 const hasUpgradeActivity = computed(() => status.value.state !== 'idle' || Boolean(status.value.target_version) || Boolean(status.value.error_key))
-const upgradeActivityVisible = computed(() => hasUpgradeActivity.value)
+const upgradeActivityVisible = computed(() => hasUpgradeActivity.value && !settledOnTarget.value)
 const upgradeTargetVersion = computed(() => status.value.target_version || '')
 const upgradeStateTime = computed(() => (status.value.updated_at ? formatDate(status.value.updated_at) : ''))
 

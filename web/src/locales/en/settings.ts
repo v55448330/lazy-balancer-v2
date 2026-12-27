@@ -1098,7 +1098,7 @@ export default {
           "cloud_mgmt": "View multi-cluster topology and node health, and manage remote upgrades from one place",
           "security_audit": "Verify domain ownership, scan TLS and HTTP exposure, and receive a risk report with remediation guidance",
           "crowd_telemetry": "Shares anonymized threat evidence only after explicit privacy consent; not presented as a capability benefit",
-          "technical_support": "Troubleshooting and configuration help while the licence is valid; a service commitment that needs no cloud connection"
+          "technical_support": "Professional support from the LazySoft team while the licence is valid: faster troubleshooting and configuration help, with priority handling for critical security matters"
         }
       },
       "cloudService": {

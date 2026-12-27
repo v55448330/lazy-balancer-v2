@@ -49,8 +49,8 @@ const (
 	FeatureCloudMgmt      = "cloud_mgmt"
 	FeatureSecurityAudit  = "security_audit"
 	FeatureCrowdTelemetry = "crowd_telemetry"
-	// FeatureTechnicalSupport 技术支持服务（授权服务项）：节点只展示已包含 / 未包含，
-	// 不是需要云端连接的功能，scope 归 node。
+	// FeatureTechnicalSupport 技术支持服务（授权服务项）：展示归「云端管理与持续服务」组
+	// （scope=cloud）；服务本身不依赖云端连接。
 	FeatureTechnicalSupport = "technical_support"
 )
 
@@ -101,7 +101,7 @@ func FeatureCatalog() []FeatureCatalogEntry {
 	for _, feature := range AllFeatures {
 		scope := "node"
 		switch feature {
-		case FeatureCloudMgmt, FeatureSecurityAudit, FeatureCrowdTelemetry:
+		case FeatureCloudMgmt, FeatureSecurityAudit, FeatureCrowdTelemetry, FeatureTechnicalSupport:
 			scope = "cloud"
 		}
 		out = append(out, FeatureCatalogEntry{Key: feature, Enabled: provider.FeatureEnabled(feature), Scope: scope})

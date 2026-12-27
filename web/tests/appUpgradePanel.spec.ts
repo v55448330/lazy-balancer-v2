@@ -97,7 +97,7 @@ test('AppUpgradePanel keeps real stages and visibility polling, with no stored r
   assert.doesNotMatch(panel, /\.upgrade-state-text \{[^}]*font-size/, '状态行文字不自写字号——正文默认由应用根与表单值列给出（DS-TX-1/2）')
   assert.doesNotMatch(summary, /<span v-if="upgradeTargetVersion">|<span v-if="upgradeStateTime">/, '目标版本与时间不再各占一个未设字号的 span')
   assert.match(panel, /const hasUpgradeActivity = computed\(\(\) => status\.value\.state !== 'idle' \|\| Boolean\(status\.value\.target_version\) \|\| Boolean\(status\.value\.error_key\)\)/)
-  assert.match(panel, /const upgradeActivityVisible = computed\(\(\) => hasUpgradeActivity\.value\)/)
+  assert.match(panel, /const upgradeActivityVisible = computed\(\(\) => hasUpgradeActivity\.value && !settledOnTarget\.value\)/, '稳态（已是目标版本）不再占状态行：检查行已表达结论与时间')
   assert.doesNotMatch(panel, /appUpgrade\.(stage|updatedAt)\b/, 'merged row shows the time and target inline; the standalone labels are gone')
   // 从未升级过的节点后端回空串状态/阶段：必须归一成 idle，否则「空闲」行会重新出现（实测于隔离节点）。
   assert.match(panel, /state: result\.status\.state \|\| 'idle', stage: result\.status\.stage \|\| 'idle'/)

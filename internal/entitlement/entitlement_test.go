@@ -295,10 +295,10 @@ func TestClusterLicenseSync_omitsLicenseWhenUnsigned(t *testing.T) {
 	}
 }
 
-// 技术支持是一项服务承诺，不是需要云端连接的功能：目录里 scope 为 node（区别于云管理 /
-// 云端安全检查 / 众包遥测这些 scope=cloud 的能力）；社区版如实为未包含。「签发了该能力的
-// 专业版按授权声明回答已包含」是专业版插件的行为（它验签后按声明回答），在那里测。
-func TestFeatureCatalog_technicalSupportIsANodeScopedService(t *testing.T) {
+// 技术支持是授权服务项，展示归「云端管理与持续服务」组（scope=cloud）；服务本身不依赖
+// 云端连接；社区版如实为未包含。「签发了该能力的专业版按授权声明回答已包含」是专业版
+// 插件的行为（它验签后按声明回答），在那里测。
+func TestFeatureCatalog_technicalSupportDisplaysUnderCloudGroup(t *testing.T) {
 	SetProvider(communityProvider{})
 	t.Cleanup(func() { SetProvider(nil) })
 	catalog := FeatureCatalog()
@@ -309,7 +309,7 @@ func TestFeatureCatalog_technicalSupportIsANodeScopedService(t *testing.T) {
 	if entry.Enabled {
 		t.Fatal("community edition must report technical support as not included")
 	}
-	if entry.Scope != "node" {
-		t.Fatalf("technical_support scope=%q, want node (a service entitlement, not a cloud-connected feature)", entry.Scope)
+	if entry.Scope != "cloud" {
+		t.Fatalf("technical_support scope=%q, want cloud (displayed under the cloud management group)", entry.Scope)
 	}
 }

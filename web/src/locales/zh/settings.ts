@@ -1098,7 +1098,7 @@ export default {
           "cloud_mgmt": "统一查看多集群拓扑与节点状态，并进行远程升级和集中管理",
           "security_audit": "验证域名资产，执行 TLS 与 HTTP 安全扫描，输出风险报告和整改建议",
           "crowd_telemetry": "在明确隐私授权后共享脱敏威胁证据，不参与能力目录展示",
-          "technical_support": "授权期内可获得问题排查与配置协助；这是一项服务承诺，不需要连接云端"
+          "technical_support": "授权期内由 LazySoft 团队提供专业技术支持：问题排查与配置协助响应更及时，重大安全事项优先处理"
         }
       },
       "cloudService": {
