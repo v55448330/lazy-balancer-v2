@@ -4,33 +4,18 @@
       <DialogHeader :icon="Setting" :title="t('app.security.scenarios.settings.dialogTitle', { name: name })" tone="primary" />
     </template>
 
-    <!-- 分步弹框（DS-SN-5 三轮 2026-12-28「全部执行」）：左步骤导航 + 右内容；
-         一个弹框仍只有一个 el-form（DS-FORM），步骤只是可见性分组；档位参数常驻左栏底部。 -->
+    <!-- 分步弹框（DS-SN-5 四轮裁定 2026-12-28）：顶部页签 + 内容区；页签数按场景动态，
+         只有一页时不显示页签栏。一个弹框仍只有一个 el-form（DS-FORM），页签只是可见性分组。
+         第一页签「档位与处置」= 强度档位 + 处置模式（拦截/仅观察在弹框配置，卡上只读显示）；
+         档位参数只读块放在该页签内容底部，与档位选择器同列。 -->
     <div class="scenario-settings-body">
-      <aside class="scenario-settings-nav" :aria-label="t('app.security.scenarios.settings.step.nav')">
-        <el-button
-          v-for="stepItem in visibleSteps"
-          :key="stepItem.key"
-          size="small"
-          link
-          class="scenario-settings-nav-item"
-          :class="{ 'is-active': activeStep === stepItem.key }"
-          @click="activeStep = stepItem.key"
-        >
-          {{ t(stepItem.labelKey) }}
-        </el-button>
-        <div v-if="hasLevel && levelParamRows.length > 0" class="scenario-settings-nav-params">
-          <div class="scenario-settings-nav-params-title">{{ t('app.security.scenarios.settings.levelParam.sectionTitle') }}</div>
-          <div v-for="row in levelParamRows" :key="row.labelKey" class="level-param-row">
-            <span class="level-param-label">{{ t(row.labelKey) }}</span>
-            <span class="level-param-value">{{ row.text }}</span>
-          </div>
-        </div>
-      </aside>
+      <el-tabs v-if="visibleSteps.length > 1" v-model="activeStep" class="scenario-settings-tabs">
+        <el-tab-pane v-for="stepItem in visibleSteps" :key="stepItem.key" :name="stepItem.key" :label="t(stepItem.labelKey)" />
+      </el-tabs>
       <div class="scenario-settings-main">
     <el-form label-position="left" label-width="auto" :disabled="proLocked">
       <FormNote hint-layout="below" v-if="proLocked" :text="t('app.security.scenarios.settings.note.proRequired')" />
-      <!-- 档位步（DS-SN-4）：档位驱动模板缺省；档位取值已在左栏常驻。 -->
+      <!-- 档位与处置页签（DS-SN-4）：强度档位驱动模板缺省；处置模式写该场景的模式覆盖。 -->
       <div v-show="activeStep === 'level'">
       <el-form-item v-if="hasLevel" :label="t('app.security.scenarios.settings.label.level')">
         <el-radio-group :model-value="draftLevel" @update:model-value="onLevelChange">
@@ -38,6 +23,19 @@
         </el-radio-group>
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.level')" />
       </el-form-item>
+      <el-form-item :label="t('app.security.scenarios.settings.label.mode')">
+        <el-radio-group v-model="draftMode">
+          <el-radio-button v-for="modeOption in SCENARIO_MODES" :key="modeOption" :value="modeOption">{{ scenarioModeLabel(modeOption) }}</el-radio-button>
+        </el-radio-group>
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.mode')" />
+      </el-form-item>
+      <DialogSectionHeader v-if="hasLevel && levelParamRows.length > 0" :title="t('app.security.scenarios.settings.levelParam.sectionTitle')" />
+      <div v-if="hasLevel && levelParamRows.length > 0" class="scenario-settings-level-params">
+        <div v-for="row in levelParamRows" :key="row.labelKey" class="level-param-row">
+          <span class="level-param-label">{{ t(row.labelKey) }}</span>
+          <span class="level-param-value">{{ row.text }}</span>
+        </div>
+      </div>
       </div>
       <!-- 攻击类型（按组选规则）已由场景规则弹框接管（DS-SN-10），这里不再重复入口。 -->
 
@@ -58,7 +56,8 @@
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.methods')" />
       </el-form-item>
 
-      <el-form-item v-if="has('trigger_action')" v-show="activeStep === 'action'" :label="t('app.security.scenarios.settings.label.trigger_action')">
+      <!-- 处置动作 / 人机验证 / 拦截页：处置的组成部分，与处置模式同页签。 -->
+      <el-form-item v-if="has('trigger_action')" v-show="activeStep === 'level'" :label="t('app.security.scenarios.settings.label.trigger_action')">
         <el-select v-model="draft.trigger_action" style="width: var(--form-control-w-short)">
           <el-option v-for="action in SCENARIO_ACTIONS" :key="action" :value="action" :label="actionLabel(action)" />
         </el-select>
@@ -66,7 +65,7 @@
       </el-form-item>
 
       <!-- 人机验证方式（契约 2026-12-28）：challenge 的子参数，与安全策略页同枚举。 -->
-      <el-form-item v-if="has('human_verify_type') && draft.trigger_action === 'challenge'" v-show="activeStep === 'action'" :label="t('app.security.scenarios.settings.label.human_verify_type')">
+      <el-form-item v-if="has('human_verify_type') && draft.trigger_action === 'challenge'" v-show="activeStep === 'level'" :label="t('app.security.scenarios.settings.label.human_verify_type')">
         <el-radio-group v-model="draft.human_verify_type">
           <el-radio value="slider">{{ t('app.security.policies.human.typeSlider') }}</el-radio>
           <el-radio value="js">{{ t('app.security.policies.human.typeJs') }}</el-radio>
@@ -75,7 +74,7 @@
       </el-form-item>
 
       <!-- 拦截页（契约 2026-12-28）：0 = 继承默认，说明带当前默认页名；数据来自拦截页目录，打开时加载。 -->
-      <el-form-item v-if="has('block_page')" v-show="activeStep === 'action'" :label="t('app.security.scenarios.settings.label.block_page')">
+      <el-form-item v-if="has('block_page')" v-show="activeStep === 'level'" :label="t('app.security.scenarios.settings.label.block_page')">
         <el-select v-model="draft.block_page" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.block_page')">
           <el-option :value="0" :label="t('app.security.scenarios.settings.inheritBlockPage')" />
           <el-option v-for="page in blockPageOptions" :key="page.id" :value="page.id" :label="page.name" />
@@ -278,6 +277,7 @@ import {
   SCENARIO_ACTIONS,
   SCENARIO_CRAWLER_ENGINE_OPTIONS,
   SCENARIO_LEVEL_SCENARIOS,
+  SCENARIO_MODES,
   SCENARIO_STRENGTH_LEVELS,
   SCENARIO_TRUST_LIST_NAME_KEY,
   SCENARIO_HTTP_METHODS,
@@ -285,6 +285,7 @@ import {
   crawlerEngineOptionLabel,
   scenarioCCPageOptions,
   scenarioLevelParamRows,
+  scenarioModeLabel,
   scenarioNameLabel,
   scenarioPathRatePageOptions,
   scenarioWord,
@@ -350,13 +351,15 @@ const props = defineProps<{
   level: string
   /** 强度档位条目（strength_levels，档位参数块数据源）。 */
   levels: ScenarioStrengthLevelItem[]
+  /** 生效处置模式 = 覆盖 ?? 全局（四轮裁定：模式在弹框配置）。 */
+  mode: string
   /** 专业版授权已激活（虚拟补丁参数未授权前禁编辑）。 */
   licensePro: boolean
 }>()
 
 const emit = defineEmits<{
   'update:visible': [value: boolean]
-  save: [params: Record<string, unknown>, level: string]
+  save: [params: Record<string, unknown>, level: string, mode: string]
 }>()
 
 const { t } = useI18n()
@@ -396,6 +399,8 @@ const has = (key: string): boolean => props.entry.settings.includes(key)
 // 强度档位（契约 2026-12-28）：带档位的场景在弹框顶部选档；响应安全头改档即套模板。
 const hasLevel = computed(() => SCENARIO_LEVEL_SCENARIOS.includes(props.entry.key))
 const draftLevel = ref(props.level)
+// 处置模式草稿（四轮裁定）：拦截 / 仅观察；确定时随参数一起回传，页面写 mode_overrides。
+const draftMode = ref(props.mode)
 
 const onLevelChange = (value: string | number | boolean | undefined): void => {
   draftLevel.value = String(value ?? '')
@@ -412,7 +417,8 @@ const levelParamRows = computed(() => {
   return item ? scenarioLevelParamRows(props.entry.key, item) : []
 })
 
-// 分步（DS-SN-5 三轮 2026-12-28「全部执行」）：键→步骤映射；场景没有的步骤不进导航。
+// 分步（DS-SN-5 四轮裁定 2026-12-28）：键→步骤映射；场景没有的步骤不进页签。
+// 「档位与处置」页签恒在（模式字段在其中）；无档位的场景该页只有处置模式。
 const SETTING_STEP_KEYS: Record<string, 'action' | 'scope' | 'params'> = {
   trigger_action: 'action',
   human_verify_type: 'action',
@@ -435,12 +441,10 @@ const SETTING_STEP_KEYS: Record<string, 'action' | 'scope' | 'params'> = {
   csp: 'params',
 }
 const activeStep = ref('level')
-// 展示词表查表过 hasOwn（库键守卫）；场景没有的步骤不进导航。
+// 展示词表查表过 hasOwn（库键守卫）；场景没有的步骤不进页签。
 const stepOf = (key: string): 'action' | 'scope' | 'params' | undefined => (hasOwn(SETTING_STEP_KEYS, key) ? SETTING_STEP_KEYS[key] : undefined)
 const visibleSteps = computed(() => {
-  const steps: { key: string; labelKey: string }[] = []
-  if (hasLevel.value) steps.push({ key: 'level', labelKey: 'app.security.scenarios.settings.step.level' })
-  if (props.entry.settings.some((key) => stepOf(key) === 'action')) steps.push({ key: 'action', labelKey: 'app.security.scenarios.settings.step.action' })
+  const steps: { key: string; labelKey: string }[] = [{ key: 'level', labelKey: 'app.security.scenarios.settings.step.levelAction' }]
   if (props.entry.settings.some((key) => stepOf(key) === 'scope')) steps.push({ key: 'scope', labelKey: 'app.security.scenarios.settings.step.scope' })
   if (props.entry.settings.some((key) => stepOf(key) === 'params')) steps.push({ key: 'params', labelKey: 'app.security.scenarios.settings.step.params' })
   return steps
@@ -567,6 +571,7 @@ watch(
     draft.trigger_action = typeof params.trigger_action === 'string' && params.trigger_action !== '' ? params.trigger_action : (props.entry.key === 'cc' ? 'challenge' : 'reject')
     draft.human_verify_type = params.human_verify_type === 'js' ? 'js' : 'slider'
     draftLevel.value = props.level
+    draftMode.value = props.mode
     activeStep.value = visibleSteps.value[0]?.key ?? 'level'
     draft.entries = asEntries(params.entries)
     draft.login_paths = asStringList(params.login_paths)
@@ -653,7 +658,7 @@ const confirmSettings = (): void => {
       params.csp = { mode: draft.csp_mode, template: draft.csp_template, value: draft.csp_value, config: draft.csp_config }
     }
   }
-  emit('save', params, draftLevel.value || props.level)
+  emit('save', params, draftLevel.value || props.level, draftMode.value)
   emit('update:visible', false)
 }
 </script>
@@ -680,52 +685,15 @@ const confirmSettings = (): void => {
 .scenario-entry-action { width: 96px; }
 .scenario-entries-table { width: 100%; }
 .scenario-entries-table :deep(.el-input-number--small) { width: 96px; }
-/* 分步弹框（DS-SN-5 三轮）：左导航 148px + 右内容；窄屏导航转顶部横排。 */
-.scenario-settings-body { display: flex; gap: var(--sp-16, 16px); min-height: 0; }
-.scenario-settings-nav {
-  width: 148px;
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4, 4px);
-  border-right: 1px solid var(--border-subtle);
-  padding-right: var(--sp-8, 8px);
-}
-.scenario-settings-nav-item {
-  width: 100%;
-  justify-content: flex-start;
-  margin: 0;
-  padding: 6px var(--sp-8, 8px);
-  font-size: var(--fs-body);
-  color: var(--text-regular, var(--text-secondary));
-}
-.scenario-settings-nav-item:hover { background: var(--surface-hover); }
-.scenario-settings-nav-item.is-active {
-  background: var(--surface-note);
-  color: var(--text-primary);
-  font-weight: 600;
-}
-.scenario-settings-nav-params {
-  margin-top: auto;
-  border-top: 1px solid var(--border-subtle);
-  padding-top: var(--sp-8, 8px);
+/* 分步弹框（DS-SN-5 四轮裁定 2026-12-28）：顶部页签 + 内容区，内容横向铺满。 */
+.scenario-settings-tabs { margin-bottom: var(--sp-8); }
+.scenario-settings-tabs :deep(.el-tabs__header) { margin-bottom: 0; }
+.scenario-settings-main { min-width: 0; }
+/* 档位参数只读块：随档位刷新，放在档位选择器下方同列（DS-FM 说明位：标签左、值右）。 */
+.scenario-settings-level-params {
+  max-width: 480px;
   display: flex;
   flex-direction: column;
   gap: 2px;
-}
-.scenario-settings-nav-params-title { font-size: var(--fs-note); color: var(--text-muted); }
-.scenario-settings-main { flex: 1; min-width: 0; }
-@media (max-width: 768px) {
-  .scenario-settings-body { flex-direction: column; }
-  .scenario-settings-nav {
-    width: 100%;
-    flex-direction: row;
-    flex-wrap: wrap;
-    border-right: none;
-    border-bottom: 1px solid var(--border-subtle);
-    padding-right: 0;
-    padding-bottom: var(--sp-8, 8px);
-  }
-  .scenario-settings-nav-params { margin-top: 0; border-top: none; }
 }
 </style>

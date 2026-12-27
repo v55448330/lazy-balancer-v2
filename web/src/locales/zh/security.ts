@@ -680,14 +680,13 @@ export default {
     "tab": { "all": "全部场景", "protect": "网站防护", "traffic": "流量与封禁", "access": "访问控制" },
     "mode": { "blocking": "拦截", "detection": "仅观察" },
     "card": {
-     "menu": "更多操作",
      "statusEnabled": "已启用",
      "statusDisabled": "未启用",
      "statusCustomized": "已自定义",
      "settings": "设置",
      "restoreStandard": "恢复标准",
      "restoreDone": "已恢复标准配置",
-     "sites": "站点"
+     "sites": "生效站点"
     },
     "desc": {
      "webAttack": "覆盖 SQL 注入、XSS、命令执行等常见 Web 攻击，灵敏度随强度档位调整",
@@ -766,6 +765,7 @@ export default {
       "trust_list_refs": "引用名单",
       "allowed_addresses": "允许地址",
       "level": "强度档位",
+      "mode": "处置方式",
       "human_verify_type": "人机验证方式"
      },
      "inheritBlockPage": "继承默认",
@@ -790,6 +790,7 @@ export default {
       "block_page_cc": "页面需与处置动作兼容（challenge/queue 需要带对应组件的页面）；继承默认 = 按动作与验证方式自动匹配内置挑战页。",
       "block_page_path_rate": "条目动作使用的拦截页；challenge/queue 条目需要带对应组件的页面；继承默认 = 按动作自动匹配内置页。",
       "level": "档位决定该场景的默认阈值与模板参数；响应安全头改档即套用该档模板，改过的字段仍可单独调整。",
+      "mode": "拦截：命中即阻断；仅观察：只记录不阻断。与全局模式相同时继承全局设置。",
       "human_verify_type": "challenge 动作发放的验证方式：滑块或 JS；拦截页缺省按验证方式自动匹配。",
       "trust_list_refs": "勾选的名单与内置信任名单一起参与信任直通；名单在 IP 名单页维护。",
       "allowed_addresses": "保护面板管理端口 8000，本机 127.0.0.1 不受限；填入允许访问的 IP 或 CIDR；留空 = 场景不生效。",
@@ -797,8 +798,9 @@ export default {
      "proRequired": "虚拟补丁配置需要专业版授权，激活后可编辑。"
     },
     "step": {
-     "nav": "设置步骤",
+     "nav": "设置页签",
      "level": "档位",
+     "levelAction": "档位与处置",
      "action": "处置",
      "scope": "名单与路径",
      "params": "参数"

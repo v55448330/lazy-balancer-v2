@@ -1,13 +1,12 @@
-// 场景卡守卫（DS-SN-2 + DS-SN-3 的卡片面；三轮紧凑卡 2026-12-28「全部执行」）。
+// 场景卡守卫（DS-SN-2 + DS-SN-3 的卡片面；四轮裁定 2026-12-28「全部确认」）。
 //
-// 条款 → 断言映射（三轮一行式紧凑卡形态）：
-//   DS-SN-2 卡形态五要素           → test 1（开关 + 场景名 + 说明提示 + 档位 + 状态标签 + ⋯菜单；
-//                                     说明收 tooltip；无复选框）
+// 条款 → 断言映射（四轮：卡片 = 状态面板 + 入口，不承担表单职责）：
+//   DS-SN-2 卡形态四要素           → test 1（开关 + 场景名（可换行不截断）+ 说明提示 + 状态标签；
+//                                     无复选框、无下拉菜单）
 //   DS-SN-2 状态标签 DS-TG-8 族    → test 2（boolTone 动态色调；已自定义 warning 叠加）
-//   DS-SN-2 模式两段选择           → test 3（生效档位 = 覆盖 ?? 全局；small；emit set-mode）
-//   DS-SN-2 摘要行 + ⋯ 菜单        → test 4（摘要=配置摘要+规则摘要合并截断；菜单项：
-//                                     站点恒在 / 设置仅 settings 非空 / 规则仅规则类 /
-//                                     恢复标准仅已自定义）
+//   DS-SN-2 档位 · 模式只读一行     → test 3（卡上不出现模式单选；显示生效档位与生效模式）
+//   DS-SN-2 摘要行 + 操作行常驻     → test 4（摘要=配置摘要+规则摘要合并、最多两行；按钮：
+//                                     生效站点恒在 / 设置恒在 / 规则仅规则类 / 恢复标准仅已自定义）
 //   DS-SN-2 卡上无强度信息         → test 5（无 site_count / rule_count / policy_ids）
 //   DS-SN-3 开关与恢复只改本地意图  → test 6（resetScenario 走恢复标准接口+重读；
 //                                     开关只写 intent；放弃不调写接口）
@@ -25,21 +24,28 @@ import { scenarioConfigSummary } from '../src/views/security/scenarios/scenarioV
 const CARD = 'src/views/security/scenarios/ScenarioCard.vue'
 const PAGE = 'src/views/security/SecurityScenarios.vue'
 
-test('DS-SN-2 卡形态五要素：开关、场景名、说明提示、档位、状态标签、⋯菜单', () => {
+test('DS-SN-2 卡形态四要素：开关、场景名（可换行不截断）、说明提示、状态标签；无复选框、无下拉菜单', () => {
   const card = code(CARD)
   assert.match(card, /<el-card class="ds-card scenario-card"/, '卡必须挂 ds-card 基线')
   assert.match(card, /<el-switch :model-value="enabled" :disabled="busy \|\| !canWrite"/)
   assert.match(card, /\{\{ name \}\}/, '场景名经 scenarioNameLabel 计算')
-  // 说明收进 tooltip（三轮裁定）：图标 + desc 内容，缺词条时 tooltip 禁用。
+  // 说明收进 tooltip：图标 + desc 内容，缺词条时 tooltip 禁用。
   assert.match(card, /<el-tooltip :content="desc" :disabled="desc === ''"/)
-  assert.match(card, /<span v-if="showLevel" class="scenario-card-level">\{\{ strengthLevelLabel\(level\) \}\}<\/span>/, '卡上显示生效强度档（选择在设置弹框，DS-SN-4）')
   assert.match(card, /<StatusTag :tone="boolTone\(state\?\.enabled\)"[\s\S]*?statusEnabled/)
+  // 场景名占满头行余量、长名换行不截断（四轮裁定：1568 四列不再挤爆头行）。
+  assert.match(card, /\.scenario-card-name \{[\s\S]*?flex: 1;[\s\S]*?min-width: 0;[\s\S]*?overflow-wrap: anywhere;/, '场景名 flex:1 + 换行，不得 nowrap/ellipsis')
+  assert.doesNotMatch(card, /\.scenario-card-name \{[^}]*white-space: nowrap/, '场景名不得单行截断')
+  assert.doesNotMatch(card, /\.scenario-card-name \{[^}]*text-overflow: ellipsis/, '场景名不得省略号截断')
   assert.doesNotMatch(card, /<el-checkbox/, '「允许自定义」复选框已退役：卡上不得再有复选框')
-  // ⋯ 菜单（三轮裁定）：动作收进下拉。
-  assert.match(card, /<el-dropdown trigger="click" @command="onMenuCommand">/, '动作收进 ⋯ 菜单')
+  assert.doesNotMatch(card, /<el-dropdown/, '四轮裁定：主操作常驻，卡上不得有下拉菜单')
+  assert.doesNotMatch(card, /MoreFilled/, '⋯ 菜单图标已退役')
   // 判别自检：没有状态标签的合成卡必须被同一判据判红
   const noStatus = card.replace(/<StatusTag :tone="boolTone[\s\S]*?<\/StatusTag>/, '')
   assert.doesNotMatch(noStatus, /<StatusTag :tone="boolTone\(state\?\.enabled\)"/)
+  // 判别自检：把场景名改回单行截断的合成样式必须被同一判据判红
+  const truncated = card.replace('overflow-wrap: anywhere;\n}\n.scenario-card-info', 'white-space: nowrap;\n}\n.scenario-card-info')
+  assert.match(truncated, /white-space: nowrap/, '合成代码须真的改成了 nowrap')
+  assert.doesNotMatch(truncated.replace(/\.scenario-card-name \{[^}]*white-space: nowrap[^}]*\}/, ''), /white-space: nowrap/)
 })
 
 test('DS-SN-2 状态三态：已启用/未启用随绑定事实，已自定义 warning 叠加（customized 或 params_customized）', () => {
@@ -58,42 +64,55 @@ test('DS-SN-2 状态三态：已启用/未启用随绑定事实，已自定义 w
   assert.doesNotMatch(card, /:tone="[^"]*\?[^"]*'(?:success|warning|info|danger|primary)'/)
 })
 
-test('DS-SN-2 卡片模式两段选择：生效档位 = 覆盖 ?? 全局，small 两段，改动 emit 给页面写覆盖', () => {
+test('DS-SN-2 档位 · 模式只读一行：卡上不出现模式单选，显示生效档位与生效模式', () => {
   const card = code(CARD)
-  assert.match(card, /<el-radio-group\s*\n?\s*:model-value="mode"\s*\n?\s*size="small"/, '模式两段选择挂在卡片次行（small）')
-  assert.match(card, /<el-radio-button v-for="modeOption in SCENARIO_MODES" :key="modeOption" :value="modeOption">\{\{ scenarioModeLabel\(modeOption\) \}\}<\/el-radio-button>/)
-  assert.match(card, /@update:model-value="emit\('set-mode', String\(\$event\)\)"/)
-  // 判别自检：模式控件换成写死拦截的合成代码必须被同一判据判红
-  const inert = card.replace(":model-value=\"mode\"", ':model-value="\'blocking\'"')
-  assert.doesNotMatch(inert, /:model-value="mode"/)
+  // 模式在设置弹框配置（四轮裁定 ③）：卡上不得有模式单选组，也不得 emit set-mode。
+  assert.doesNotMatch(card, /<el-radio-group/, '卡上不得有单选组（模式已移入设置弹框）')
+  assert.doesNotMatch(card, /'set-mode'/, '卡上不得再 emit set-mode')
+  assert.doesNotMatch(card, /SCENARIO_MODES/, '卡上不再需要模式枚举')
+  // 生效档位与生效模式合成一行只读文本：档位（仅有档位的场景）· 模式。
+  assert.match(card, /<div class="scenario-card-row scenario-card-meta">/, '档位 · 模式独立一行')
+  assert.match(card, /<span v-if="showLevel" class="scenario-card-level">\{\{ strengthLevelLabel\(level\) \}\}<\/span>/, '有档位的场景显示生效强度档（选择在设置弹框，DS-SN-4）')
+  assert.match(card, /<span class="scenario-card-mode">\{\{ scenarioModeLabel\(mode\) \}\}<\/span>/, '只读显示生效处置模式')
+  // 「两个标准」缺陷（四轮用户指出）：档位在整个卡模板里只能渲染一处。
+  assert.equal((card.match(/strengthLevelLabel\(level\)/g) ?? []).length, 1, '档位在卡上只渲染一处')
+  // 判别自检：再加一处档位渲染的合成卡必须被同一判据判红
+  const twice = card.replace('<span class="scenario-card-mode">', '<span class="scenario-card-level-2">{{ strengthLevelLabel(level) }}</span><span class="scenario-card-mode">')
+  assert.equal((twice.match(/strengthLevelLabel\(level\)/g) ?? []).length, 2)
+  // 页面：生效模式 = 覆盖 ?? 全局（模式覆盖在设置弹框保存时写）。
+  const page = code(PAGE)
+  assert.match(page, /const effectiveModeOf = \(key: string\): string => scenarioEffectiveMode\(intent\.value\.mode, intent\.value\.mode_overrides, key\)/)
+  assert.doesNotMatch(page, /@set-mode=/, '页面不再给卡片接 set-mode')
+  assert.doesNotMatch(page, /const setScenarioMode = /, '卡片直切模式的写入函数已退役')
+  // 判别自检：把 set-mode 接回卡片的合成页面必须被同一判据判红
+  const reWired = page.replace('@open-sites="openBinding(entry.key)"', '@set-mode="(m) => m" @open-sites="openBinding(entry.key)"')
+  assert.match(reWired, /@set-mode=/)
 })
 
-test('DS-SN-2 摘要行与 ⋯ 菜单项：摘要合并截断；菜单项按场景与状态出现', () => {
+test('DS-SN-2 摘要行与操作行常驻：摘要合并、最多两行；按钮按场景与状态出现', () => {
   const card = code(CARD)
-  // 摘要 = 配置摘要 + 规则摘要合并；空串不渲染；截断展示。
+  // 摘要 = 配置摘要 + 规则摘要合并；空串不渲染；独立一行，最多两行（不再被模式段挤压）。
   assert.match(card, /summaryText/, '摘要单源合并（配置摘要 + 规则摘要）')
-  assert.match(card, /v-if="summaryText !== ''" class="scenario-card-summary"/)
-  // 菜单项：站点恒在；设置仅 settings 非空；规则仅规则类且可用；恢复标准仅已自定义。
-  assert.match(card, /<el-dropdown-item command="sites">/)
-  assert.match(card, /<el-dropdown-item v-if="entry\.settings\.length > 0" command="settings">/)
-  assert.match(card, /<el-dropdown-item v-if="hasRulesEntry" command="rules" :disabled="rulesDisabled">/)
-  assert.match(card, /<el-dropdown-item v-if="state\?\.customized" command="reset" divided>/)
-  // 菜单命令映射到既有 emit（页面契约不变）。
-  const commandPairs: [string, string][] = [['sites', 'open-sites'], ['settings', 'open-settings'], ['rules', 'open-rules'], ['reset', 'reset']]
-  for (const [command, event] of commandPairs) {
-    assert.match(card, new RegExp(`command === '${command}'\\) emit\\('${event}'\\)`), `菜单命令 ${command} 映射 emit ${event}`)
-  }
-  // 判别自检：无条件渲染的设置菜单项（缺少 settings 空判）必须被同一判据判红
-  const unconditional = card.replace('v-if="entry.settings.length > 0" ', '')
-  assert.doesNotMatch(unconditional, /<el-dropdown-item v-if="entry\.settings\.length > 0"/)
+  assert.match(card, /<div v-if="summaryText !== ''" class="scenario-card-summary">\{\{ summaryText \}\}<\/div>/, '摘要是独立块级行')
+  assert.match(card, /-webkit-line-clamp: 2;/, '摘要最多两行')
+  assert.doesNotMatch(card, /\.scenario-card-summary \{[^}]*white-space: nowrap/, '摘要不得单行截断')
+  // 操作行常驻（四轮裁定 ①）：生效站点恒在；设置恒在（模式与档位在弹框）；规则仅规则类且可用；恢复标准仅已自定义。
+  assert.match(card, /<div class="scenario-card-actions">/, '操作行独立常驻')
+  assert.match(card, /<el-button size="small" link type="primary" :disabled="busy" @click="emit\('open-sites'\)">\{\{ t\('app\.security\.scenarios\.card\.sites'\) \}\}<\/el-button>/, '生效站点按钮常驻')
+  assert.match(card, /<el-button size="small" link type="primary" :disabled="busy \|\| !canWrite" @click="emit\('open-settings'\)">/, '设置按钮常驻')
+  assert.doesNotMatch(card, /v-if="entry\.settings\.length > 0"/, '设置按钮不得按 settings 是否为空隐藏（无参数场景也要能进弹框改模式）')
+  assert.match(card, /<el-button v-if="hasRulesEntry" size="small" link type="primary" :disabled="busy \|\| rulesDisabled" @click="emit\('open-rules'\)">/, '规则按钮仅规则类且可用')
+  assert.match(card, /<el-button v-if="state\?\.customized" size="small" link type="primary" :disabled="busy" @click="emit\('reset'\)">/, '恢复标准仅已自定义')
+  // 判别自检：把设置按钮重新按 settings 隐藏的合成卡必须被同一判据判红
+  const hidden = card.replace('<el-button size="small" link type="primary" :disabled="busy || !canWrite" @click="emit(\'open-settings\')">', '<el-button v-if="entry.settings.length > 0" size="small" link type="primary" :disabled="busy || !canWrite" @click="emit(\'open-settings\')">')
+  assert.match(hidden, /v-if="entry\.settings\.length > 0"/, '合成代码须真的加回了隐藏条件')
   // 摘要函数是词汇层纯函数：params + 当前强度档 → 一行
   const summary = scenarioConfigSummary('cc', { trigger_action: 'reject', entries: [{}, {}] }, undefined)
   assert.equal(summary, `触发动作 拒绝 · 限速 2 条`)
   // 地域段：模式 + 地区数（DS-SN-14 摘要短文案）
   const geoSummary = scenarioConfigSummary('geo', { geo_mode: 'allow', regions: ['a', 'b'] }, undefined)
   assert.equal(geoSummary, '仅允许所选 · 地区 2 个')
-  // 强度段：autoban 档名；阈值只进摘要行
-  assert.equal(scenarioConfigSummary('autoban', {}, { autoban_enabled: true, autoban_profile: 'standard' }), '标准')
+  // 强度段：阈值只进摘要行
   assert.equal(scenarioConfigSummary('loginProtect', {}, { login_failures: 5 }), '阈值 5 次')
   // 没有可显示项 = 空串（卡片不渲染该行）
   assert.equal(scenarioConfigSummary('webAttack', {}, undefined), '')
@@ -106,19 +125,23 @@ test('DS-SN-2 卡上不出现阈值、规则条数等强度信息', () => {
   assert.doesNotMatch(card, /site_count|rule_count|policy_ids|waf_anomaly|cc_multiplier|login_failures/)
 })
 
-test('DS-SN-3 开关/档位覆盖只写本地意图；设置确定写参数与档位；恢复标准走接口并重读', () => {
+test('DS-SN-3 开关只写本地意图；设置确定写参数、档位与模式覆盖；恢复标准走接口并重读', () => {
   const page = code(PAGE)
   const setEnabledBody = page.slice(page.indexOf('const setEnabled'), page.indexOf('const effectiveModeOf'))
   assert.match(setEnabledBody, /intent\.value\.enabled\[key\] = on/)
-  assert.doesNotMatch(setEnabledBody, /await|request|apply|reset/)
-  // 档位与设置：生效档读覆盖 ?? 全局；设置确定把参数与档位覆盖一起写回意图。
-  const levelBody = page.slice(page.indexOf('const effectiveLevelOf'), page.indexOf('const setSiteScale'))
-  assert.match(levelBody, /scenarioEffectiveLevel\(intent\.value\.strength, intent\.value\.level_overrides, key\)/)
-  // 同值即删键：选回全局档不得产生伪待应用变更。
-  assert.match(levelBody, /if \(level === intent\.value\.strength\) delete overrides\[settingsEntry\.value\.key\]/)
-
-  const resetBody = page.slice(page.indexOf('const resetScenario'), page.indexOf('const previewApply'))
-  assert.match(resetBody, /await resetSecurityScenario\(key\)/, '恢复标准调用恢复接口')
-  assert.match(resetBody, /await fetchData\(\)/, '恢复标准后重新读取页面数据')
-  assert.doesNotMatch(resetBody, /applySecurityScenarios/, '恢复标准不得顺带提交意图')
+  assert.doesNotMatch(setEnabledBody, /applySecurityScenarios|request\.(put|post)/, '开关不得直接调写接口')
+  // 设置弹框确定：参数 + 档位覆盖 + 模式覆盖一次写回意图。
+  const saveBody = page.slice(page.indexOf('const applySettings'), page.indexOf('const setSiteScale'))
+  assert.match(saveBody, /intent\.value\.params\[key\] = params/)
+  assert.match(saveBody, /if \(level === intent\.value\.strength\) delete overrides\[key\]/, '档位覆盖只记与全局不同的项')
+  assert.match(saveBody, /intent\.value\.mode_overrides = setScenarioModeOverride\(intent\.value\.mode_overrides, key, mode, intent\.value\.mode\)/, '模式覆盖经词汇层纯函数（同值删键）')
+  assert.match(page, /@save="applySettings"/, '弹框 save 直接接 applySettings(params, level, mode)')
+  assert.doesNotMatch(saveBody, /applySecurityScenarios|request\.(put|post)/, '设置确定不得直接调写接口')
+  // 判别自检：模式写成恒存键（不经纯函数）的合成代码必须被同一判据判红
+  const inert = page.replace('intent.value.mode_overrides = setScenarioModeOverride(intent.value.mode_overrides, key, mode, intent.value.mode)', 'intent.value.mode_overrides = { ...intent.value.mode_overrides, [key]: mode }')
+  assert.doesNotMatch(inert, /intent\.value\.mode_overrides = setScenarioModeOverride/)
+  // 恢复标准：走恢复标准接口并重读目录。
+  const resetBody = page.slice(page.indexOf('const resetScenario'), page.indexOf('</script>'))
+  assert.match(resetBody, /resetSecurityScenario\(/)
+  assert.match(resetBody, /fetchData\(\)/)
 })

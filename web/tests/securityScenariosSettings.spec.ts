@@ -88,9 +88,9 @@ test('DS-SN-5 表单形态：一个 el-form、左标签自适应、说明 FormNo
   assert.equal((dialog.match(/<el-form /g) ?? []).length, 1, '一个弹框一个 el-form')
   assert.match(dialog, /<el-form label-position="left" label-width="auto"[^>]*>/)
   // 每字段一条下方说明（DS-NS）：entries 的说明改为分区块（block 不计 below）；
-  // 同生另计：geo_mode（与地区共用守卫）、level（档位说明）、headersFollowLevel
-  // （响应安全头随档位说明）与 proRequired（虚拟补丁未授权说明）。
-  assert.equal((dialog.match(/<FormNote hint-layout="below"/g) ?? []).length, SETTING_KEYS.length + 3)
+  // 同生另计：geo_mode（与地区共用守卫）、level（档位说明）、mode（处置方式说明，四轮裁定 ③）、
+  // headersFollowLevel（响应安全头随档位说明）与 proRequired（虚拟补丁未授权说明）。
+  assert.equal((dialog.match(/<FormNote hint-layout="below"/g) ?? []).length, SETTING_KEYS.length + 4)
   // 判别自检：label-position=top 的合成表单必须被同一判据判红
   assert.doesNotMatch(dialog, /label-position="top"/)
 })
@@ -109,10 +109,10 @@ test('DS-SN-5 确定只写该场景参数对象：按 settings 键收集并归�
   assert.match(saveBody, /code >= 400 && code <= 499/)
   assert.match(dialog, /const SCENARIO_ENTRY_LIMIT = 50/)
   assert.match(dialog, /const SCENARIO_PREFIX_LIMIT = 8/)
-  // 页面把参数对象写回 intent.params[key]
+  // 页面把参数对象写回 intent.params[key]（场景键先落到局部变量，null 守卫在前）
   const page = code('src/views/security/SecurityScenarios.vue')
-  const applyBody = page.slice(page.indexOf('const applySettings'), page.indexOf('const applyStrength'))
-  assert.match(applyBody, /intent\.value\.params\[settingsEntry\.value\.key\] = params/)
+  const applyBody = page.slice(page.indexOf('const applySettings'), page.indexOf('const setSiteScale'))
+  assert.match(applyBody, /const key = settingsEntry\.value\.key\s*\n\s*intent\.value\.params\[key\] = params/)
 })
 
 test('DS-SN-5 条目表（DS-TB 面）：弹性列逐列登记、行内 small 控件、条数上限', () => {
@@ -166,13 +166,30 @@ test('DS-SN-5/18 拦截页下拉与内置信任名单编辑器（契约 2026-12-
   assert.doesNotMatch(intentWrite, /trustListId\.value > 0 && \(params\.trust_list_refs = trustEntries/)
 })
 
-test('DS-SN-5 三轮分步：左导航 + 单 el-form + 按步可见；档位参数常驻导航栏', () => {
+test('DS-SN-5 四轮分步：顶部页签（动态，单页不显示页签栏）+ 单 el-form；首页签 = 档位与处置；档位参数在内容底部', () => {
   const dialog = code(DIALOG)
-  assert.match(dialog, /class="scenario-settings-nav"/, '左步骤导航')
-  assert.match(dialog, /v-for="stepItem in visibleSteps"/, '步骤按场景动态')
+  // 顶部页签替代左导航（四轮裁定 ②）
+  assert.match(dialog, /<el-tabs v-if="visibleSteps\.length > 1" v-model="activeStep" class="scenario-settings-tabs">/, '顶部页签；只有一页时不显示页签栏')
+  assert.match(dialog, /<el-tab-pane v-for="stepItem in visibleSteps"/, '页签按场景动态')
+  assert.doesNotMatch(dialog, /class="scenario-settings-nav"/, '左导航已退役')
   assert.equal((dialog.match(/<el-form /g) ?? []).length, 1, '分步不拆表单：仍是一个 el-form')
-  assert.match(dialog, /scenario-settings-nav-params/, '档位参数常驻导航栏底部')
+  // 首页签 = 档位与处置：强度档位 + 处置模式同页签（四轮裁定 ③）
+  assert.match(dialog, /\{ key: 'level', labelKey: 'app\.security\.scenarios\.settings\.step\.levelAction' \}/, '首页签名 = 档位与处置')
+  assert.match(dialog, /<el-radio-group :model-value="draftLevel" @update:model-value="onLevelChange">/, '强度档位选择')
+  assert.match(dialog, /<el-radio-group v-model="draftMode">/, '处置模式选择在弹框')
+  assert.match(dialog, /<el-radio-button v-for="modeOption in SCENARIO_MODES" :key="modeOption" :value="modeOption">\{\{ scenarioModeLabel\(modeOption\) \}\}<\/el-radio-button>/)
+  assert.match(dialog, /emit\('save', params, draftLevel\.value \|\| props\.level, draftMode\.value\)/, '确定时把模式回传给页面')
+  // 处置动作 / 人机验证 / 拦截页归首页签（并入「档位与处置」后不得遗留在已消失的 action 步）
+  assert.doesNotMatch(dialog, /activeStep === 'action'/, 'action 步已并入首页签，不得残留')
+  assert.match(dialog, /<el-form-item v-if="has\('trigger_action'\)" v-show="activeStep === 'level'"/)
+  assert.match(dialog, /<el-form-item v-if="has\('block_page'\)" v-show="activeStep === 'level'"/)
+  // 档位参数只读块在首页签内容底部（与档位选择器同列）
+  assert.match(dialog, /class="scenario-settings-level-params"/, '档位参数块')
+  assert.match(dialog, /<DialogSectionHeader v-if="hasLevel && levelParamRows\.length > 0" :title="t\('app\.security\.scenarios\.settings\.levelParam\.sectionTitle'\)" \/>/)
+  assert.doesNotMatch(dialog, /scenario-settings-nav-params/, '左栏档位参数已退役')
   assert.match(dialog, /const stepOf = \(key: string\)/, '键→步骤查表（过 hasOwn）')
-  // 判别自检：无导航的合成模板必须被同一判据判红
-  assert.doesNotMatch(dialog.replace('class="scenario-settings-nav"', ''), /class="scenario-settings-nav"/)
+  // 判别自检：改回左导航的合成模板必须被同一判据判红
+  assert.match(dialog.replace('class="scenario-settings-tabs"', 'class="scenario-settings-tabs"') + '<aside class="scenario-settings-nav"></aside>', /class="scenario-settings-nav"/)
+  const single = dialog.replace('v-if="visibleSteps.length > 1" v-model="activeStep"', 'v-model="activeStep"')
+  assert.doesNotMatch(single, /v-if="visibleSteps\.length > 1" v-model="activeStep"/, '合成代码须真的去掉了单页隐藏条件')
 })

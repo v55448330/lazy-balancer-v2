@@ -680,14 +680,13 @@ export default {
     "tab": { "all": "All scenarios", "protect": "Website protection", "traffic": "Traffic & bans", "access": "Access control" },
     "mode": { "blocking": "Blocking", "detection": "Observe only" },
     "card": {
-     "menu": "More actions",
      "statusEnabled": "Enabled",
      "statusDisabled": "Disabled",
      "statusCustomized": "Customized",
      "settings": "Settings",
      "restoreStandard": "Restore standard",
      "restoreDone": "Restored to standard configuration",
-     "sites": "Sites"
+     "sites": "Effective sites"
     },
     "desc": {
      "webAttack": "Covers SQL injection, XSS, command execution and other common web attacks; sensitivity follows the strength level",
@@ -766,6 +765,7 @@ export default {
       "trust_list_refs": "Referenced lists",
       "allowed_addresses": "Allowed IPs",
       "level": "Strength level",
+      "mode": "Response",
       "human_verify_type": "Verification type"
      },
      "inheritBlockPage": "Inherit default",
@@ -790,6 +790,7 @@ export default {
       "block_page_cc": "The page must match the action (challenge/queue need a page with the matching widget); inherit default = pick the built-in challenge page by action and verification type.",
       "block_page_path_rate": "Block page used by entry actions; challenge/queue entries need a page with the matching widget; inherit default = pick the built-in page by action.",
       "level": "The level drives this scenario's default thresholds and templates; for response security headers switching the level applies that level's template, and tweaked fields stay editable.",
+      "mode": "Blocking: matched requests are stopped; observe only: logged but not stopped. Same as the global mode means the global setting applies.",
       "human_verify_type": "Verification issued by the challenge action: slider or JS; the block page defaults to the matching built-in challenge page.",
       "trust_list_refs": "Selected lists join the built-in trust list for trusted pass-through; manage lists on the IP lists page.",
       "allowed_addresses": "Protects the admin panel on port 8000; localhost 127.0.0.1 is never blocked. IPs or CIDRs allowed to reach it; empty = scenario inactive.",
@@ -797,8 +798,9 @@ export default {
      "proRequired": "Virtual patch settings require a Professional license; activate to edit."
     },
     "step": {
-     "nav": "Settings steps",
+     "nav": "Settings tabs",
      "level": "Level",
+     "levelAction": "Level & response",
      "action": "Response",
      "scope": "Lists & paths",
      "params": "Parameters"

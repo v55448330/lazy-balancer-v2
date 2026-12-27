@@ -61,7 +61,6 @@
             @toggle="(on) => setEnabled(entry.key, on)"
             @open-settings="openSettings(entry)"
             @open-rules="entry.key === SCENARIO_RULE_PACK_SCENARIO ? openRulePacks() : openRules(entry.key)"
-            @set-mode="(mode) => setScenarioMode(entry.key, mode)"
             @open-sites="openBinding(entry.key)"
             @reset="resetScenario(entry.key)"
           />
@@ -94,8 +93,9 @@
       :params="settingsParams"
       :level="settingsEntry ? effectiveLevelOf(settingsEntry.key) : 'standard'"
       :levels="view?.strength_levels ?? []"
+      :mode="settingsEntry ? effectiveModeOf(settingsEntry.key) : 'blocking'"
       :license-pro="proActive"
-      @save="(params, level) => applySettings(params, level)"
+      @save="applySettings"
     />
     <ScenarioApplyDialog v-model:visible="applyVisible" :mode="applyMode" :result="applyResult ?? emptyApplyResult" :summary="changeLines" :sites="view?.sites ?? []" @confirm="confirmApply" />
 
@@ -259,9 +259,6 @@ const setEnabled = (key: string, on: boolean): void => {
 
 // 每场景档位（DS-SN-2 修订）：显示生效档位 = 覆盖 ?? 全局；改动写覆盖、进未应用提示条。
 const effectiveModeOf = (key: string): string => scenarioEffectiveMode(intent.value.mode, intent.value.mode_overrides, key)
-const setScenarioMode = (key: string, mode: string): void => {
-  intent.value.mode_overrides = setScenarioModeOverride(intent.value.mode_overrides, key, mode, intent.value.mode)
-}
 
 // 每场景强度档（契约 2026-12-28）：生效档 = 覆盖 ?? 全局；档位在设置弹框选择。
 const effectiveLevelOf = (key: string): string => scenarioEffectiveLevel(intent.value.strength, intent.value.level_overrides, key)
@@ -285,14 +282,17 @@ const openSettings = (entry: SecurityScenarioCatalogEntry): void => {
   settingsVisible.value = true
 }
 
-const applySettings = (params: Record<string, unknown>, level: string): void => {
+const applySettings = (params: Record<string, unknown>, level: string, mode: string): void => {
   if (settingsEntry.value === null) return
-  intent.value.params[settingsEntry.value.key] = params
+  const key = settingsEntry.value.key
+  intent.value.params[key] = params
   // 档位覆盖只记与全局不同的项：选回全局档即删键，不产生伪待应用变更。
   const overrides = { ...(intent.value.level_overrides ?? {}) }
-  if (level === intent.value.strength) delete overrides[settingsEntry.value.key]
-  else overrides[settingsEntry.value.key] = level
+  if (level === intent.value.strength) delete overrides[key]
+  else overrides[key] = level
   intent.value.level_overrides = overrides
+  // 处置模式同口径（四轮裁定：模式在设置弹框配置）：与全局相同即删键。
+  intent.value.mode_overrides = setScenarioModeOverride(intent.value.mode_overrides, key, mode, intent.value.mode)
 }
 
 const setSiteScale = (siteKey: string, scale: string): void => {

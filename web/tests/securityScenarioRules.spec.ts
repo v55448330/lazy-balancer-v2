@@ -49,11 +49,11 @@ test('DS-SN-10 卡片摘要行（三轮紧凑卡）：规则摘要并入摘要�
   // 数字由页面的纯函数按当前意图实时算出并传入卡片（规则索引是页面级单例），卡片不自己拼数字。
   assert.match(page, /scenarioRulesSummary\(/, '摘要数字经 scenarioRulesSummary 计算')
   assert.match(page, /:rule-summary="ruleSummaryOf\(entry\.key\)"/, '摘要经 prop 传给卡片')
-  // 入口只对规则类场景渲染（菜单项 v-if=hasRulesEntry；按场景键判定，不按「有没有设置项」）
+  // 入口只对规则类场景渲染（操作行常驻按钮 v-if=hasRulesEntry；按场景键判定，不按「有没有设置项」）
   assert.match(card, /const isRuleLibrary = computed\(\(\) => SCENARIO_RULE_LIBRARY_SCENARIOS\.includes\(props\.entry\.key\)\)/, '规则类按场景键判定')
-  assert.match(card, /<el-dropdown-item v-if="hasRulesEntry" command="rules"/, '规则入口 = 菜单项，仅规则类场景')
+  assert.match(card, /<el-button v-if="hasRulesEntry" size="small" link type="primary" :disabled="busy \|\| rulesDisabled" @click="emit\('open-rules'\)">/, '规则入口 = 操作行常驻按钮，仅规则类场景（四轮裁定：主操作不进菜单）')
   // 判别自检：去掉 v-if 的合成模板必须被同一判据判红
-  assert.doesNotMatch(card.replace(' v-if="hasRulesEntry" command="rules"', ' command="rules"'), /v-if="hasRulesEntry" command="rules"/)
+  assert.doesNotMatch(card.replace(' v-if="hasRulesEntry" size="small" link type="primary" :disabled="busy || rulesDisabled" @click="emit(\'open-rules\')"', ' size="small" link type="primary" :disabled="busy || rulesDisabled" @click="emit(\'open-rules\')"'), /v-if="hasRulesEntry" size="small"/)
 })
 
 test('DS-SN-10 场景规则弹框：规则组复选、规则清单单条排除、按规则 ID 排除', () => {

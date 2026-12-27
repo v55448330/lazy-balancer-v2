@@ -117,14 +117,15 @@ test('DS-SN-1 页面骨架：页头站点范围按钮、四页签（全部场景
   assert.match(page, /t\('app\.security\.scenarios\.bar\.discard'\)/)
 })
 
-test('DS-SN-2 模式档位移到卡片：页头不再有全局两段选择，卡片按场景写 mode_overrides 且计未应用变更', () => {
+test('DS-SN-2 模式按场景覆盖：页头不再有全局两段选择，模式在设置弹框配置，确定时写 mode_overrides 且计未应用变更', () => {
   const page = code(PAGE)
-  // 页头不再渲染全局模式两段选择（2026-12-28 用户裁定：档位移到各场景卡片）
+  // 页头不再渲染全局模式两段选择（2026-12-28 用户裁定：档位移到各场景）
   assert.doesNotMatch(page, /scenario-mode-switch|v-model="intent\.mode"/)
-  // 卡片拿到生效档位（覆盖 ?? 全局）与写回事件
+  // 卡片只读拿到生效档位（覆盖 ?? 全局）；设置弹框拿到同一生效值，确定时经 applySettings 写回
   assert.match(page, /:mode="effectiveModeOf\(entry\.key\)"/)
-  assert.match(page, /@set-mode="\(mode\) => setScenarioMode\(entry\.key, mode\)"/)
-  const setModeBody = page.slice(page.indexOf('const setScenarioMode'), page.indexOf('// 配置摘要'))
+  assert.match(page, /:mode="settingsEntry \? effectiveModeOf\(settingsEntry\.key\) : 'blocking'"/, '设置弹框拿到生效模式（四轮裁定 ③）')
+  assert.match(page, /@save="applySettings"/)
+  const setModeBody = page.slice(page.indexOf('const applySettings'), page.indexOf('const setSiteScale'))
   assert.match(setModeBody, /intent\.value\.mode_overrides = setScenarioModeOverride\(intent\.value\.mode_overrides, key, mode, intent\.value\.mode\)/)
   // 生效档位 = 覆盖 ?? 全局（词汇层单源）
   const vocab = code('src/views/security/scenarios/scenarioVocabulary.ts')
@@ -147,6 +148,9 @@ test('DS-SN-2 模式档位移到卡片：页头不再有全局两段选择，卡
   // 判别自检：写覆盖的接线被换成写全局的合成代码必须被同一判据判红
   const inert = page.replace('intent.value.mode_overrides = setScenarioModeOverride(intent.value.mode_overrides, key, mode, intent.value.mode)', 'intent.value.mode = mode')
   assert.doesNotMatch(inert, /intent\.value\.mode_overrides = setScenarioModeOverride/)
+  // 卡片不再直切模式（四轮裁定 ③）：页面上不得有卡片 set-mode 接线
+  assert.doesNotMatch(page, /@set-mode=/)
+  assert.doesNotMatch(page, /const setScenarioMode = /)
 })
 
 test('DS-SN-3 未保存守卫：侧栏切页统一确认、刷新/关闭拦截、放弃只重读', () => {
