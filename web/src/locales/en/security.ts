@@ -676,7 +676,7 @@ export default {
      "loadFailed": "Failed to load scenario data"
     },
     "common": { "cancel": "Cancel", "confirm": "OK", "close": "Close", "retry": "Retry" },
-    "tab": { "protect": "Website protection", "traffic": "Traffic & bans", "access": "Access control" },
+    "tab": { "protect": "Website protection", "traffic": "Traffic & bans", "access": "Access control", "sites": "Site coverage" },
     "mode": { "blocking": "Blocking", "detection": "Observe only" },
     "card": {
      "statusEnabled": "Enabled",

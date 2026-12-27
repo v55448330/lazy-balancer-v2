@@ -676,7 +676,7 @@ export default {
      "loadFailed": "场景数据读取失败"
     },
     "common": { "cancel": "取消", "confirm": "确定", "close": "关闭", "retry": "重试" },
-    "tab": { "protect": "网站防护", "traffic": "流量与封禁", "access": "访问控制" },
+    "tab": { "protect": "网站防护", "traffic": "流量与封禁", "access": "访问控制", "sites": "站点适配" },
     "mode": { "blocking": "拦截", "detection": "仅观察" },
     "card": {
      "statusEnabled": "已启用",

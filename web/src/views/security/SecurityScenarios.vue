@@ -36,14 +36,27 @@
       </el-tooltip>
     </div>
 
-    <!-- 三个页签（DS-SN-1）：整段替换下方卡网格。 -->
+    <!-- 四个页签（DS-SN-1）：前三个整段替换下方卡网格；第四个是站点适配，独占整屏（DS-SN-12）。 -->
     <el-tabs v-model="activeTab" class="scenario-tabs">
       <el-tab-pane v-for="tab in SCENARIO_TAB_IDS" :key="tab" :label="scenarioTabLabel(tab)" :name="tab" />
     </el-tabs>
 
     <!-- :key 使切换页签时整段重建（不同页签的卡不共用实例，DS-SN-1）。
          卡上的开关/设置/允许自定义只改本地意图（DS-SN-3）。 -->
-    <div v-loading="loading" class="scenario-grid" :key="activeTab">
+    <div v-if="activeTab === 'sites'" class="scenario-sites-pane">
+      <ScenarioSitesTable
+        :sites="view?.sites ?? []"
+        :excluded-keys="intent.scope?.excluded ?? []"
+        :site-intents="intent.sites"
+        :can-write="canWrite"
+        @scale="(site, scale) => setSiteScale(site.caddy_id, scale)"
+        @scale-auto="(site) => clearSiteScale(site.caddy_id)"
+        @scope="(site, on) => toggleSiteScope(site.caddy_id, on)"
+        @open-config="openSiteConfig"
+      />
+    </div>
+
+    <div v-else v-loading="loading" class="scenario-grid" :key="activeTab">
       <ScenarioCard
         v-for="entry in catalogForTab(activeTab)"
         :key="entry.key"
@@ -61,17 +74,6 @@
         @reset="resetScenario(entry.key)"
       />
     </div>
-
-    <ScenarioSitesTable
-      :sites="view?.sites ?? []"
-      :excluded-keys="intent.scope?.excluded ?? []"
-      :site-intents="intent.sites"
-      :can-write="canWrite"
-      @scale="(site, scale) => setSiteScale(site.caddy_id, scale)"
-      @scale-auto="(site) => clearSiteScale(site.caddy_id)"
-      @scope="(site, on) => toggleSiteScope(site.caddy_id, on)"
-      @open-config="openSiteConfig"
-    />
 
     <ScenarioSiteConfigDialog
       v-model:visible="siteConfigVisible"
@@ -361,6 +363,7 @@ onUnmounted(() => {
 .scenario-strength-entry { display: flex; align-items: center; gap: var(--sp-8); }
 .scenario-strength-current { font-size: var(--fs-body); color: var(--text-secondary); }
 .scenario-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: var(--page-gap); }
+.scenario-sites-pane { min-height: 0; }
 /* 吸顶：滚动容器是 el-main，页头不固定，贴容器顶部即可（DS-SN-3）。 */
 .scenario-apply-bar {
   position: sticky;

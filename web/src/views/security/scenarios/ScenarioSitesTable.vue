@@ -17,7 +17,8 @@
     </div>
     <!-- 空态：非空 :empty-text 纯文本（DS-TB-6 认可的两形态之一）。
          首列多选（DS-SN-12），其后是参与防护（DS-SN-7 列序）；被排除的站点整行弱化，规模与受保护照常显示事实。 -->
-    <el-table class="ds-table scenario-sites-table" :data="pagedSites" stripe :empty-text="t('app.security.scenarios.sites.empty')" :row-class-name="rowClass" @selection-change="onSelectionChange">
+    <!-- 表体固定表头、内部滚动（DS-SN-12）：表体限高，筛选行与分页器始终可见。 -->
+    <el-table class="ds-table scenario-sites-table" :data="pagedSites" stripe :empty-text="t('app.security.scenarios.sites.empty')" :row-class-name="rowClass" :max-height="TABLE_HEIGHT" @selection-change="onSelectionChange">
       <el-table-column type="selection" width="48" />
       <el-table-column :label="t('app.security.scenarios.sites.colScope')" width="96">
         <template #default="{ row }">
@@ -125,6 +126,9 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
+// 表体高度取全站统一档位的最大档（DS-TB-10）：表头固定、表体内部滚动，筛选行与分页器始终可见。
+const TABLE_HEIGHT = 480
+
 const sourceLabel = (source: string): string => scenarioWord(`app.security.scenarios.sites.source.${source}`, source)
 
 // 筛选 / 分页 / 多选（DS-SN-12）：全部是显示态，不写意图。
@@ -133,7 +137,7 @@ const protocolFilter = ref<'all' | 'http' | 'tcp'>('all')
 const onlyExcluded = ref(false)
 const filteredSites = computed(() => filterScenarioSites(props.sites, search.value, protocolFilter.value, onlyExcluded.value, props.excludedKeys))
 const currentPage = ref(1)
-const pageSize = ref(20)
+const pageSize = ref(50)
 const { pagedItems: pagedSites } = useClampedPagination(filteredSites, currentPage, pageSize)
 // 筛选变化回第 1 页（否则停在一个可能已不存在的页码上）。
 watch([search, protocolFilter, onlyExcluded], () => {

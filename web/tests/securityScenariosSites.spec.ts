@@ -9,7 +9,7 @@
 //                                                     其余固定宽 300/96/120）
 //   DS-TB-6 空态                                     → test 5（非空纯文本，禁裸 el-empty）
 //   DS-SN-12 筛选行 + 分页 + 多选批量                  → test 7/8/9（搜索 320、协议筛选、仅看未参与；
-//                                                     TablePager 每页 20；首列多选 + 批量操作）
+//                                                     TablePager 每页 50；首列多选 + 批量操作）
 //
 // 运行：cd web && node --test tests/securityScenariosSites.spec.ts
 
@@ -28,7 +28,7 @@ const PAGE = 'src/views/security/SecurityScenarios.vue'
 test('DS-SN-7 四列结构与列宽登记', () => {
   const table = code(TABLE)
   // 数据源 = 分页后的行（DS-SN-12）；多选列在首列，其后是参与防护
-  assert.match(table, /<el-table class="ds-table scenario-sites-table" :data="pagedSites" stripe :empty-text="t\('app\.security\.scenarios\.sites\.empty'\)" :row-class-name="rowClass" @selection-change="onSelectionChange">/)
+  assert.match(table, /<el-table class="ds-table scenario-sites-table" :data="pagedSites" stripe :empty-text="t\('app\.security\.scenarios\.sites\.empty'\)" :row-class-name="rowClass" :max-height="TABLE_HEIGHT" @selection-change="onSelectionChange">/)
   assert.match(table, /<el-table-column type="selection" width="48" \/>/, '首列多选框（定宽）')
   for (const col of ['colSite', 'colScale', 'colProtected', 'colUnsupported']) {
     assert.match(table, new RegExp(`t\\('app\\.security\\.scenarios\\.sites\\.${col}'\\)`), `缺列头词条 ${col}`)
@@ -130,10 +130,16 @@ test('DS-SN-12 筛选行：搜索 320、协议筛选、仅看未参与；筛选�
   assert.deepEqual(filterScenarioSites(sites, 'nothing', 'all', false, []).length, 0, '无匹配 = 空（触发空态）')
 })
 
-test('DS-SN-12 分页：统一分页器，每页 20，筛选变化回第 1 页', () => {
+test('DS-SN-12 分页：统一分页器，每页 50，筛选变化回第 1 页，表体内部滚动', () => {
   const table = code(TABLE)
   assert.match(table, /<TablePager[\s\S]*?v-model:current-page="currentPage"[\s\S]*?v-model:page-size="pageSize"/, '统一分页器')
-  assert.match(table, /const pageSize = ref\(20\)/, '默认每页 20')
+  assert.match(table, /const pageSize = ref\(50\)/, '默认每页 50')
+  // 表体限高内部滚动：取全站统一档位常量（DS-TB-10），不自造动态高度
+  assert.match(table, /<el-table class="ds-table scenario-sites-table" :data="pagedSites"[^>]*:max-height="TABLE_HEIGHT"/, '表体限高内部滚动')
+  assert.match(table, /const TABLE_HEIGHT = 480/, '表体高度取统一档位最大档')
+  // 判别自检：去掉 max-height 后该断言必须红
+  const noScroll = table.replace(/ :max-height="TABLE_HEIGHT"/, '')
+  assert.doesNotMatch(noScroll, /<el-table class="ds-table scenario-sites-table" :data="pagedSites"[^>]*:max-height="TABLE_HEIGHT"/, '判别自检：无表体滚动时应红')
   assert.match(table, /useClampedPagination\(/, '分页夹紧（筛选后页码不越界）')
   assert.match(table, /watch\(\[search, protocolFilter, onlyExcluded\], \(\) => \{\s*currentPage\.value = 1/, '筛选变化回第 1 页')
 })

@@ -3,7 +3,7 @@
 // 条款 → 断言映射：
 //   DS-SN-1 注册点五处齐全          → test 1（pageIds / App.vue 分发 / 侧栏菜单与
 //                                     NAV_ITEMS / 导航词条 zh-en / 页面词条入口）
-//   DS-SN-1 页面骨架                 → test 2（PageHeader + 强度入口、三页签、
+//   DS-SN-1 页面骨架                 → test 2（PageHeader + 强度入口、四页签、
 //                                     卡网格 :key 整段替换、页头下方吸顶的未应用提示条）
 //   DS-SN-3 未保存守卫接线           → test 3（AppLayout.goPage 统一确认 +
 //                                     beforeunload + 放弃重读不调用写接口）
@@ -57,7 +57,7 @@ test('DS-SN-1 注册点五处：页面键、App.vue 分发、侧栏菜单、导�
   assert.equal(enTitle, 'Scenario protection')
 })
 
-test('DS-SN-1 页面骨架：页头强度入口、三页签、卡网格整段替换、页头下方吸顶的未应用提示条', () => {
+test('DS-SN-1 页面骨架：页头强度入口、四页签、卡网格整段替换、站点适配独占一页、页头下方吸顶的未应用提示条', () => {
   const page = code(PAGE)
   // 根容器与页头（DS-P 家族由 dsPageSkeleton 钉，这里只钉场景页特有形态）
   assert.match(page, /<div class="page">/)
@@ -65,8 +65,14 @@ test('DS-SN-1 页面骨架：页头强度入口、三页签、卡网格整段替
   // 强度入口：当前档名 + 调整按钮
   assert.match(page, /\{\{ strengthEntryLabel \}\}/)
   assert.match(page, /@click="strengthVisible = true"/)
-  // 三个页签：v-for 走 SCENARIO_TAB_IDS 单源
+  // 四个页签：v-for 走 SCENARIO_TAB_IDS 单源；第四个是站点适配
   assert.match(page, /<el-tab-pane v-for="tab in SCENARIO_TAB_IDS"[^>]*:label="scenarioTabLabel\(tab\)" :name="tab" \/>/)
+  const vocab = code('src/views/security/scenarios/scenarioVocabulary.ts')
+  assert.match(vocab, /export const SCENARIO_TAB_IDS: readonly string\[\] = \['protect', 'traffic', 'access', 'sites'\]/, '页签单源含站点适配')
+  // 站点适配页签独占整屏：站点表在页签容器里，卡网格与它互斥（DS-SN-12）
+  const sitesBlock = page.slice(page.indexOf('<div v-if="activeTab === \'sites\'"'), page.indexOf('<ScenarioSiteConfigDialog'))
+  assert.ok(sitesBlock.length > 0 && sitesBlock.includes('<ScenarioSitesTable'), '站点表在站点适配页签容器内')
+  assert.match(page, /<div v-else v-loading="loading" class="scenario-grid" :key="activeTab">/, '卡网格只在其余页签渲染')
   // 卡网格 :key="activeTab"：切换页签整段重建，不同页签的卡不共用实例
   assert.match(page, /class="scenario-grid" :key="activeTab"/)
   // 判别自检：去掉 :key 的合成模板必须被同一判据判红

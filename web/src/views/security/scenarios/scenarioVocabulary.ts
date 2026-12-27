@@ -29,7 +29,7 @@ export const scenarioNameLabel = (key: string): string => scenarioWord(`app.secu
 export const scenarioTabLabel = (tab: string): string => scenarioWord(`${NS}.tab.${tab}`, tab)
 
 /** 场景页三页签顺序（目录按 tab 分组渲染）。 */
-export const SCENARIO_TAB_IDS: readonly string[] = ['protect', 'traffic', 'access']
+export const SCENARIO_TAB_IDS: readonly string[] = ['protect', 'traffic', 'access', 'sites']
 
 /** 强度档名（relaxed/lenient/standard/strict/tightest）。 */
 export const strengthLevelLabel = (level: string): string => scenarioWord(`${NS}.strength.levelNames.${level}`, level)
