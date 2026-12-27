@@ -28,6 +28,8 @@ const SETTING_KEYS = [
   'allowed_origins',
   'methods',
   'trigger_action',
+  'human_verify_type',
+  'autoban_profile',
   'entries',
   'login_paths',
   'exempt_paths',
@@ -46,8 +48,13 @@ const SETTING_KEYS = [
 test('DS-SN-5 字段按目录 settings 渲染：14 个契约键逐一 v-if 守卫', () => {
   const dialog = code(DIALOG)
   for (const key of SETTING_KEYS) {
-    assert.match(dialog, new RegExp(`v-if="has\\('${key}'\\)"`), `设置项 ${key} 必须按目录键 v-if 渲染`)
-    assert.match(dialog, new RegExp(`:label="t\\('app\\.security\\.scenarios\\.settings\\.label\\.${key}'\\)"`), `设置项 ${key} 标签走词条`)
+    assert.match(dialog, new RegExp(`v-if="has\\('${key}'\\)`), `设置项 ${key} 必须按目录键 v-if 渲染`)
+    if (key === 'entries') {
+      // 条目表独立分区整宽渲染（960 档防横向滚动条）：标签 = 分区标题
+      assert.match(dialog, new RegExp(`DialogSectionHeader :title="t\\('app\\.security\\.scenarios\\.settings\\.label\\.${key}'\\)"`), `设置项 ${key} 标签走词条（分区标题）`)
+    } else {
+      assert.match(dialog, new RegExp(`:label="t\\('app\\.security\\.scenarios\\.settings\\.label\\.${key}'\\)"`), `设置项 ${key} 标签走词条`)
+    }
   }
   // 地域设置项是两个字段同生：模式（拦截所选 / 仅允许所选，下拉）+ 地区，共用 has('regions') 守卫。
   assert.match(dialog, /<el-form-item v-if="has\('regions'\)" :label="t\('app\.security\.scenarios\.settings\.label\.geo_mode'\)">/, '地域模式字段与地区同生')
@@ -81,7 +88,8 @@ test('DS-SN-5 表单形态：一个 el-form、左标签自适应、说明 FormNo
   const dialog = code(DIALOG)
   assert.equal((dialog.match(/<el-form /g) ?? []).length, 1, '一个弹框一个 el-form')
   assert.match(dialog, /<el-form label-position="left" label-width="auto">/)
-  // 每个字段的说明 = FormNote 强制控件下方（DS-NS），17 键全带；地域的模式字段多一条
+  // 每字段一条下方说明（DS-NS）：entries 的说明改为分区块（block 不计 below）；
+  // 同生另计：geo_mode（与地区共用守卫）与 level（档位说明）。
   assert.equal((dialog.match(/<FormNote hint-layout="below"/g) ?? []).length, SETTING_KEYS.length + 1)
   // 判别自检：label-position=top 的合成表单必须被同一判据判红
   assert.doesNotMatch(dialog, /label-position="top"/)
@@ -135,7 +143,12 @@ test('DS-SN-5/18 拦截页下拉与内置信任名单编辑器（契约 2026-12-
   const dialog = code(DIALOG)
   // 拦截页：0 = 继承默认，说明带当前默认页名；数据来自 GET /security/block-pages
   assert.match(dialog, /<el-option :value="0" :label="t\('app\.security\.scenarios\.settings\.inheritBlockPage'\)" \/>/)
-  assert.match(dialog, /v-for="page in blockPages"[\s\S]*?:label="page\.name"/)
+  assert.match(dialog, /v-for="page in blockPageOptions"[\s\S]*?:label="page\.name"/)
+  // 兼容过滤（契约 2026-12-28）：cc 按动作与验证方式、pathRate 按条目动作并集；所选页不再兼容回落「继承默认」
+  assert.match(dialog, /const blockPageOptions = computed<BlockPageOption\[\]>\(\(\) => \{/)
+  assert.match(dialog, /scenarioCCPageOptions\(blockPages\.value, draft\.trigger_action, draft\.human_verify_type\)/)
+  assert.match(dialog, /scenarioPathRatePageOptions\(blockPages\.value, draft\.entries\)/)
+  assert.match(dialog, /watch\(blockPageOptions, \(options\) => \{/)
   assert.match(dialog, /const defaultBlockPageName = computed\(\(\) => blockPages\.value\.find\(\(page\) => page\.is_default\)\?\.name \?\? '—'\)/)
   assert.match(dialog, /request\.get<APIResponse<BlockPageOption\[\]>>\('\/security\/block-pages', \{ silent: true \}\)/)
   assert.equal(i18n.global.t('app.security.scenarios.settings.note.block_page', { name: '默认页' }).includes('{name}'), false, '说明词条必须消费 {name}')

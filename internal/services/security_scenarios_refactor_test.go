@@ -51,7 +51,7 @@ func TestBlockPageCatalogSettings(t *testing.T) {
 		models.SecurityScenarioSensitiveFiles: true,
 		models.SecurityScenarioGeo:            true,
 		models.SecurityScenarioThreatIntel:    true,
-		models.SecurityScenarioCC:             true,
+		models.SecurityScenarioPathRateLimit:  true,
 		models.SecurityScenarioVirtualPatch:   true,
 	}
 	for key := range want {
@@ -67,7 +67,9 @@ func TestBlockPageCatalogSettings(t *testing.T) {
 		}
 	}
 	for _, key := range scenarioFamilyKeys {
-		if key == models.SecurityScenarioCC {
+		// cc 不再携带自由拦截页（缺省按动作与验证方式匹配内置页）；分路径
+		// 限流与 CC 共用家族行、按裁定显式带拦截页；其余成员不带。
+		if key == models.SecurityScenarioCC || key == models.SecurityScenarioPathRateLimit {
 			continue
 		}
 		entry, _ := SecurityScenarioCatalogByKey(key)
@@ -95,7 +97,7 @@ func TestGeoAndCCSettingsExpanded(t *testing.T) {
 		}
 	}
 	cc, _ := SecurityScenarioCatalogByKey(models.SecurityScenarioCC)
-	for _, key := range []string{ScenarioSettingExemptPaths, ScenarioSettingTriggerAction, ScenarioSettingBlockPage} {
+	for _, key := range []string{ScenarioSettingExemptPaths, ScenarioSettingTriggerAction, ScenarioSettingHumanVerifyType} {
 		if !has(cc, key) {
 			t.Fatalf("cc 缺少设置键 %s", key)
 		}

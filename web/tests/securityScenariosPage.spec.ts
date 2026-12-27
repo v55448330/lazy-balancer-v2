@@ -57,15 +57,14 @@ test('DS-SN-1 注册点五处：页面键、App.vue 分发、侧栏菜单、导�
   assert.equal(enTitle, 'Scenario protection')
 })
 
-test('DS-SN-1 页面骨架：页头强度入口与站点范围按钮、四页签（全部场景按类型分组）、卡网格整段替换、页头下方吸顶的未应用提示条', () => {
+test('DS-SN-1 页面骨架：页头站点范围按钮、四页签（全部场景按类型分组）、卡网格整段替换、页头下方吸顶的未应用提示条', () => {
   const page = code(PAGE)
   // 根容器与页头（DS-P 家族由 dsPageSkeleton 钉，这里只钉场景页特有形态）
   assert.match(page, /<div class="page">/)
   assert.match(page, /<PageHeader :title="t\('app\.security\.scenarios\.page\.title'\)"/)
-  // 强度入口：当前档名 + 调整按钮 +「站点范围」按钮（站点适配页签撤除，DS-SN-12 修订）
-  assert.match(page, /\{\{ strengthEntryLabel \}\}/)
-  assert.match(page, /@click="strengthVisible = true"/)
+  // 页头只剩「站点范围」按钮：强度入口退役（档位进各场景设置弹框，契约 2026-12-28）
   assert.match(page, /@click="sitesDialogVisible = true">\{\{ t\('app\.security\.scenarios\.page\.sitesScope'\) \}\}<\/el-button>/)
+  assert.doesNotMatch(page, /strengthEntryLabel|strengthVisible|ScenarioStrengthDialog/, '强度弹框与页头入口已整体退役')
   // 四个页签：v-for 走 SCENARIO_TAB_IDS 单源（全部场景 + 三个分类，站点适配不再占用页签）
   assert.match(page, /<el-tab-pane v-for="tab in SCENARIO_TAB_IDS"[^>]*:label="scenarioTabLabel\(tab\)" :name="tab" \/>/)
   const vocab = code('src/views/security/scenarios/scenarioVocabulary.ts')

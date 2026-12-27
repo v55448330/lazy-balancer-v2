@@ -166,15 +166,18 @@ func SecurityScenarioPolicyTemplates(scenarioKey string, intent models.SecurityS
 	if !scenarioStage3Modes[intent.Mode] {
 		return nil, &ValidationError{Key: "security.scenarioModeInvalid", Args: []any{intent.Mode}}
 	}
-	strength, err := SecurityScenarioResolveStrength(intent)
+	if _, err := SecurityScenarioResolveStrength(intent); err != nil {
+		return nil, err
+	}
+	scenarioStrength, err := SecurityScenarioStrengthFor(intent, scenarioKey)
 	if err != nil {
 		return nil, err
 	}
 	switch scenarioKey {
 	case models.SecurityScenarioWebAttack:
-		return scenarioWebAttackTemplate(intent, strength)
+		return scenarioWebAttackTemplate(intent, scenarioStrength)
 	case models.SecurityScenarioDataLeak:
-		return scenarioDataLeakTemplates(intent, strength)
+		return scenarioDataLeakTemplates(intent, scenarioStrength)
 	case models.SecurityScenarioSensitiveFiles:
 		return scenarioSensitiveFilesTemplate(intent)
 	case models.SecurityScenarioTrustSources:
@@ -182,7 +185,7 @@ func SecurityScenarioPolicyTemplates(scenarioKey string, intent models.SecurityS
 	case models.SecurityScenarioCC, models.SecurityScenarioPathRateLimit,
 		models.SecurityScenarioLoginProtect, models.SecurityScenarioErrorRateLimit,
 		models.SecurityScenarioWaitingRoom:
-		return scenarioCCFamilyTemplates(scenarioKey, intent, strength)
+		return scenarioCCFamilyTemplates(scenarioKey, intent, scenarioStrength)
 	case models.SecurityScenarioThreatIntel:
 		policy, err := scenarioThreatIntelTemplate(intent)
 		if err != nil {
@@ -582,11 +585,27 @@ type scenarioResponseHeadersParams struct {
 // 关闭，只按用户显式给出的参数生效。合法性全部交给策略模型的校验单源，这里不另写一套。
 func scenarioResponseHeadersTemplate(intent models.SecurityScenarioIntent) ([]models.SecurityPolicy, error) {
 	h := scenarioBasePolicy(db.SecurityScenarioPolicyNameDataLeakHeaders, models.PolicyTypeResponseHeaders)
+	// 各档位默认模板（与前端设置弹框同源）：宽松/偏宽/标准 = 零风险三项；
+	// 偏严加 HSTS（180 天）；严格再加长 HSTS（一年）与 frame=DENY。CSP 各档
+	// 都不自动开启（enforce 有断站风险，由用户显式配置）。
+	headerLevel, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioResponseHeaders)
+	if err != nil {
+		return nil, err
+	}
 	h.ResponseHeadersXContentTypeOptions = models.SecurityHeadersNosniff
 	h.ResponseHeadersReferrerPolicy = "strict-origin-when-cross-origin"
 	h.ResponseHeadersXFrameOptions = "SAMEORIGIN"
 	h.ResponseHeadersCSPMode = models.SecurityHeadersOff
 	h.ResponseHeadersCSPTemplate = models.ResponseHeadersCSPTemplateCustom
+	switch headerLevel.Level {
+	case models.SecurityScenarioStrengthStrict:
+		h.ResponseHeadersHSTSEnabled = true
+		h.ResponseHeadersHSTSMaxAge = 15552000
+	case models.SecurityScenarioStrengthTightest:
+		h.ResponseHeadersHSTSEnabled = true
+		h.ResponseHeadersHSTSMaxAge = 31536000
+		h.ResponseHeadersXFrameOptions = "DENY"
+	}
 	if raw, ok := intent.Params[models.SecurityScenarioResponseHeaders]; ok && len(raw) > 0 {
 		var p scenarioResponseHeadersParams
 		if err := json.Unmarshal(raw, &p); err != nil {
@@ -692,15 +711,17 @@ var scenarioCCScaleSuffixes = []string{
 // 路径规则/等待室贡献写进 CCPathRules / QueueConfig。
 func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenarioIntent, strength SecurityScenarioStrength) ([]models.SecurityPolicy, error) {
 	triggerAction := "challenge"
+	humanVerifyType := "slider"
 	exemptPaths := []string{}
 	blockPage := 0
 	if scenarioKey == models.SecurityScenarioCC {
 		raw, ok := intent.Params[models.SecurityScenarioCC]
 		if ok && len(raw) > 0 {
 			var params struct {
-				TriggerAction string   `json:"trigger_action"`
-				ExemptPaths   []string `json:"exempt_paths"`
-				BlockPage     int      `json:"block_page"`
+				TriggerAction   string   `json:"trigger_action"`
+				HumanVerifyType string   `json:"human_verify_type"`
+				ExemptPaths     []string `json:"exempt_paths"`
+				BlockPage       int      `json:"block_page"`
 			}
 			if err := json.Unmarshal(raw, &params); err != nil {
 				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioCC}}
@@ -710,6 +731,12 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 					return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioCC}}
 				}
 				triggerAction = params.TriggerAction
+			}
+			if params.HumanVerifyType != "" && params.HumanVerifyType != "slider" && params.HumanVerifyType != "js" {
+				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioCC}}
+			}
+			if params.HumanVerifyType != "" {
+				humanVerifyType = params.HumanVerifyType
 			}
 			if len(params.ExemptPaths) > 8 {
 				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioCC}}
@@ -726,6 +753,20 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 			blockPage = params.BlockPage
 		}
 	}
+	// 分路径限流与 CC 共用家族策略行（基行恒由 CC 生成）：CC 未显式选页且
+	// 分路径限流启用时，取分路径限流的拦截页（其条目的拒绝动作渲染同一条
+	// 策略的拦截页）。
+	if blockPage == 0 && scenarioEnabledWithDefaults(intent.Enabled)[models.SecurityScenarioPathRateLimit] {
+		if rawPR, okPR := intent.Params[models.SecurityScenarioPathRateLimit]; okPR && len(rawPR) > 0 {
+			var prParams struct {
+				BlockPage int `json:"block_page"`
+			}
+			if err := json.Unmarshal(rawPR, &prParams); err != nil || prParams.BlockPage < 0 {
+				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioPathRateLimit}}
+			}
+			blockPage = prParams.BlockPage
+		}
+	}
 	family := make([]models.SecurityPolicy, 0, 4)
 	for i, scaleKey := range []string{
 		models.SecurityScenarioScalePersonal, models.SecurityScenarioScaleBusiness,
@@ -737,7 +778,7 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 		}
 		p := scenarioBasePolicy(db.SecurityScenarioPolicyNameCC+scenarioCCScaleSuffixes[i], models.PolicyTypeStage2)
 		p.HumanVerifyMode = "auto"
-		p.HumanVerifyType = "slider"
+		p.HumanVerifyType = humanVerifyType
 		p.CCDetectEnabled = true
 		p.CCSessionAnomaly = baseline.SessionAnomaly
 		p.CCSessionUAThreshold = baseline.UAThreshold
@@ -749,7 +790,20 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 		if blockPage > 0 {
 			p.BlockPageID = blockPage
 		} else {
-			p.BlockPageID = models.BlockPageHumanSliderID
+			// 缺省页与安全策略页同逻辑：challenge 要人机组件页（滑块/JS 按
+			// 验证方式），queue 要排队组件页，reject 任意页取默认拦截页。
+			switch triggerAction {
+			case "challenge":
+				if humanVerifyType == "js" {
+					p.BlockPageID = models.BlockPageHumanJSID
+				} else {
+					p.BlockPageID = models.BlockPageHumanSliderID
+				}
+			case "queue":
+				p.BlockPageID = models.BlockPageRatelimitQueueID
+			default:
+				p.BlockPageID = models.BlockPageDefaultID
+			}
 		}
 		if len(exemptPaths) > 0 {
 			raw, err := json.Marshal(exemptPaths)
@@ -783,7 +837,11 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 		}
 		return injectScenarioPathRules(family, rules)
 	case models.SecurityScenarioLoginProtect:
-		rules, err := scenarioLoginProtectRules(strength, intent)
+		loginStrength, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioLoginProtect)
+		if err != nil {
+			return nil, err
+		}
+		rules, err := scenarioLoginProtectRules(loginStrength, intent)
 		if err != nil {
 			return nil, err
 		}
@@ -795,7 +853,11 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 		}
 		return injectScenarioPathRules(family, rules)
 	case models.SecurityScenarioWaitingRoom:
-		return scenarioInjectWaitingRoom(family, strength, intent)
+		waitStrength, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioWaitingRoom)
+		if err != nil {
+			return nil, err
+		}
+		return scenarioInjectWaitingRoom(family, waitStrength, intent)
 	}
 	return family, nil
 }

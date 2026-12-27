@@ -87,7 +87,10 @@ type SecurityScenarioIntent struct {
 	Mode              string             `json:"mode"`
 	// ModeOverrides 每场景处置模式覆盖（场景键 → blocking|detection）：缺键
 	// 继承全局 Mode。卡片级档位（拦截/仅观察）的存储形态；空 map=全部继承。
-	ModeOverrides    map[string]string          `json:"mode_overrides"`
+	ModeOverrides map[string]string `json:"mode_overrides"`
+	// LevelOverrides 每场景强度档覆盖（场景键 → 五档键）：缺键继承全局
+	// Strength。设置弹框档位选择的存储形态；空 map=全部继承。
+	LevelOverrides   map[string]string          `json:"level_overrides"`
 	Scope            *SecurityScenarioScope     `json:"scope"`
 	Enabled          map[string]bool            `json:"enabled"`
 	CustomizeAllowed map[string]bool            `json:"customize_allowed"`
@@ -103,6 +106,7 @@ func DefaultSecurityScenarioIntent() SecurityScenarioIntent {
 		StrengthOverrides: map[string]float64{},
 		Mode:              SecurityScenarioModeBlocking,
 		ModeOverrides:     map[string]string{},
+		LevelOverrides:    map[string]string{},
 		Scope:             &SecurityScenarioScope{All: true, Excluded: []string{}},
 		Enabled:           map[string]bool{},
 		CustomizeAllowed:  map[string]bool{},
@@ -125,6 +129,9 @@ func (intent SecurityScenarioIntent) Normalized() SecurityScenarioIntent {
 	}
 	if intent.ModeOverrides == nil {
 		intent.ModeOverrides = map[string]string{}
+	}
+	if intent.LevelOverrides == nil {
+		intent.LevelOverrides = map[string]string{}
 	}
 	if intent.Scope == nil {
 		intent.Scope = &SecurityScenarioScope{All: true, Excluded: []string{}}

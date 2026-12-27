@@ -33,6 +33,8 @@ export interface SecurityScenarioIntent {
   mode: string
   /** 每场景档位覆盖：场景键 → blocking|detection；缺键 = 继承全局 mode（契约 2026-12-28）。 */
   mode_overrides: Record<string, string>
+  /** 每场景强度档覆盖：场景键 → 五档键；缺键 = 继承全局 strength（契约 2026-12-28）。 */
+  level_overrides: Record<string, string>
   scope: SecurityScenarioScope
   enabled: Record<string, boolean>
   customize_allowed: Record<string, boolean>

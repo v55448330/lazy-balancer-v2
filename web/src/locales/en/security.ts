@@ -671,7 +671,6 @@ export default {
     "page": {
      "title": "Scenario protection",
      "desc": "Deploy site protection per scenario: toggles, strength and site scales in one place, applied after preview",
-     "adjustStrength": "Adjust",
      "modeLabel": "Mode",
      "sitesScope": "Site scope",
      "loadFailed": "Failed to load scenario data"
@@ -684,7 +683,6 @@ export default {
      "statusDisabled": "Disabled",
      "statusCustomized": "Customized",
      "settings": "Settings",
-     "allowCustomize": "Allow customization",
      "restoreStandard": "Restore standard",
      "restoreDone": "Restored to standard configuration",
      "sites": "Sites"
@@ -710,29 +708,7 @@ export default {
      "autoban": "Auto-bans abnormal sources at thresholds; fine-tune it on the security events page"
     },
     "strength": {
-     "currentLevel": "Current",
-     "customizedTitle": "Customized (based on {level})",
-     "paramColumn": "Parameter",
-     "overrideNote": "Numeric parameters can be fine-tuned on top of the current level; customized values take effect as custom, and switching levels discards them.",
-     "switchConfirmTitle": "Switch strength level",
-     "switchConfirmText": "There are fine-tuned parameters. Switching to “{level}” discards them and refills the whole set. Continue?",
      "levelNames": { "relaxed": "Relaxed", "lenient": "Lenient", "standard": "Standard", "strict": "Strict", "tightest": "Tightest" },
-     "levelDesc": {
-      "relaxed": "Blocks a few high-risk attacks with the fewest false positives",
-      "lenient": "Blocks common attacks with low false positives",
-      "standard": "Recommended baseline covering all rule groups",
-      "strict": "Higher sensitivity, more aggressive blocking",
-      "tightest": "Highest sensitivity for high-risk sites"
-     },
-     "param": {
-      "waf_anomaly_threshold": "WAF threshold",
-      "request_groups": "Detection scope",
-      "autoban": "Auto-ban",
-      "cc_multiplier": "CC threshold ×",
-      "login_failures": "Login failures",
-      "waiting_room_multiplier": "Queue quota ×"
-     },
-     "requestGroups": { "injection_and_rce": "Injection and RCE", "plus_protocol": "Injection + protocol", "all": "All rule groups" },
      "autobanProfile": { "off": "Off", "conservative": "Conservative", "standard": "Standard", "strict": "Strict", "enhanced": "Enhanced" }
     },
     "rules": {
@@ -786,9 +762,13 @@ export default {
       "exempt_paths": "Exempt paths",
       "block_page": "Block page",
       "trust_list_refs": "Referenced lists",
-      "allowed_addresses": "Allowed IPs"
+      "allowed_addresses": "Allowed IPs",
+      "level": "Strength level",
+      "human_verify_type": "Verification type",
+      "autoban_profile": "Enforcement profile"
      },
      "inheritBlockPage": "Inherit default",
+     "autobanProfileFollow": "Follow strength level",
      "note": {
       "attack_types": "Nothing selected = all attack types enabled; selected types only.",
       "protected_extensions": "Empty = protect common static asset types (images, videos, archives).",
@@ -807,6 +787,11 @@ export default {
       "crawler_exempt": "Verified search engine and AI crawlers skip geo blocking while enabled; no engine selected = all engines exempt.",
       "exempt_paths": "Requests matching these prefixes are not counted by CC; start with /, press Enter to add.",
       "block_page": "Show the chosen page when a request is blocked; inherit default = use the current default block page ({name}).",
+      "block_page_cc": "The page must match the action (challenge/queue need a page with the matching widget); inherit default = pick the built-in challenge page by action and verification type.",
+      "block_page_path_rate": "Block page used by entry actions; challenge/queue entries need a page with the matching widget; inherit default = pick the built-in page by action.",
+      "level": "The level drives this scenario's default thresholds and templates; for response security headers switching the level applies that level's template, and tweaked fields stay editable.",
+      "human_verify_type": "Verification issued by the challenge action: slider or JS; the block page defaults to the matching built-in challenge page.",
+      "autoban_profile": "Follows the strength level by default; an explicit choice overrides it (threshold, duration, escalation and counting).",
       "trust_list_refs": "Selected lists join the built-in trust list for trusted pass-through; manage lists on the IP lists page.",
       "allowed_addresses": "Protects the admin panel on port 8000; localhost 127.0.0.1 is never blocked. IPs or CIDRs allowed to reach it; empty = scenario inactive."
      },

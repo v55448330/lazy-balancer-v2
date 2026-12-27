@@ -6,9 +6,10 @@
 // DS-SN-9 / I18N §2.2）。场景名单源 = 策略页已建的
 // app.security.policies.managed.scenario.*（16 键，zh/en 成对）。
 
+import { ccPageCompatible } from '../../../utils/policyPayload.ts'
 import { tSafe } from '../../../i18n/tSafe.ts'
 import { isInitRuleId } from '../../../utils/crsGroups.ts'
-import type { SecurityScenarioIntent, SecurityScenarioStrengthLevel } from '../../../api/securityScenarios.ts'
+import type { SecurityScenarioIntent } from '../../../api/securityScenarios.ts'
 
 const NS = 'app.security.scenarios'
 
@@ -37,9 +38,6 @@ export const SCENARIO_CARD_TAB_IDS: readonly string[] = ['protect', 'traffic', '
 /** 强度档名（relaxed/lenient/standard/strict/tightest）。 */
 export const strengthLevelLabel = (level: string): string => scenarioWord(`${NS}.strength.levelNames.${level}`, level)
 
-/** 请求方向规则组三档（internal/services SecurityScenarioRequestGroups*）。 */
-export const requestGroupsLabel = (value: string): string => scenarioWord(`${NS}.strength.requestGroups.${value}`, value)
-
 /** 自动封禁档（宽松档 enabled=false → 显示「关闭」）。 */
 export const autobanProfileLabel = (enabled: boolean, profile: string): string => {
   const key = enabled ? profile : 'off'
@@ -65,6 +63,71 @@ export const setScenarioModeOverride = (overrides: Record<string, string> | unde
   ...(overrides ?? {}),
   [key]: mode,
 })
+
+// ---- 每场景强度档（契约 2026-12-28）----
+/** 设置弹框带档位选择的场景（档位驱动模板参数；internal/services 模板消费面）。 */
+export const SCENARIO_LEVEL_SCENARIOS: readonly string[] = ['webAttack', 'dataLeak', 'responseHeaders', 'cc', 'loginProtect', 'waitingRoom', 'autoban']
+
+/** 五档稳定键（internal/services scenarioStrengthLevels 同序）。 */
+export const SCENARIO_STRENGTH_LEVELS: readonly string[] = ['relaxed', 'lenient', 'standard', 'strict', 'tightest']
+
+/** 场景生效强度档 = 每场景覆盖 ?? 全局。 */
+export const scenarioEffectiveLevel = (strength: string, overrides: Record<string, string> | undefined, key: string): string =>
+  overrides?.[key] || strength || 'standard'
+
+/** 写某场景的强度档覆盖；返回新对象（不改入参）。 */
+export const setScenarioLevelOverride = (overrides: Record<string, string> | undefined, key: string, level: string): Record<string, string> =>
+  ({ ...(overrides ?? {}), [key]: level })
+
+/** CC 人机验证方式（challenge 子参数；与安全策略页同枚举）。 */
+export const SCENARIO_HUMAN_VERIFY_TYPES: readonly string[] = ['slider', 'js']
+
+/** 自动封禁执法档位（空 = 随强度档；internal/services scenarioAutobanProfiles 同域）。 */
+export const SCENARIO_AUTOBAN_PROFILES: readonly string[] = ['conservative', 'standard', 'strict', 'enhanced']
+
+/** 执法档位名（复用强度对照表的自动封禁档词条）。 */
+export const autobanProfileOptionLabel = (profile: string): string => scenarioWord(`${NS}.strength.autobanProfile.${profile}`, profile)
+
+/** 响应安全头各档位默认模板（与 internal/services scenarioResponseHeadersTemplate 同源）：
+ * 宽松/偏宽/标准 = 零风险三项；偏严加 HSTS（180 天）；严格再加长 HSTS 与 frame=DENY。 */
+export interface ResponseHeadersLevelTemplate {
+  x_content_type_options: string
+  referrer_policy: string
+  x_frame_options: string
+  hsts_enabled: boolean
+  hsts_max_age: number
+}
+
+const RESPONSE_HEADERS_BASE: ResponseHeadersLevelTemplate = {
+  x_content_type_options: 'nosniff',
+  referrer_policy: 'strict-origin-when-cross-origin',
+  x_frame_options: 'SAMEORIGIN',
+  hsts_enabled: false,
+  hsts_max_age: 31536000,
+}
+
+export const responseHeadersLevelTemplate = (level: string): ResponseHeadersLevelTemplate => {
+  if (level === 'strict') return { ...RESPONSE_HEADERS_BASE, hsts_enabled: true, hsts_max_age: 15552000 }
+  if (level === 'tightest') return { ...RESPONSE_HEADERS_BASE, hsts_enabled: true, hsts_max_age: 31536000, x_frame_options: 'DENY' }
+  return { ...RESPONSE_HEADERS_BASE }
+}
+
+/** 拦截页兼容过滤（与安全策略页 ccStage2PageOptions 同逻辑）：challenge 要
+ * 人机组件页（按验证方式）、queue 要排队组件页、reject 任意页。 */
+export const scenarioCCPageOptions = <T extends { id: number; content?: string }>(
+  pages: ReadonlyArray<T>,
+  action: string,
+  humanVerifyType: string,
+): T[] => pages.filter((page) => ccPageCompatible(page, action, humanVerifyType))
+
+/** 分路径限流条目动作集合的页面过滤：reject 不约束，其余动作的组件要求取并集。 */
+export const scenarioPathRatePageOptions = <T extends { id: number; content?: string }>(
+  pages: ReadonlyArray<T>,
+  entries: readonly { action: string }[],
+): T[] => {
+  const actions = [...new Set(entries.map((entry) => entry.action))].filter((action) => action !== 'reject')
+  return pages.filter((page) => actions.every((action) => ccPageCompatible(page, action, 'slider')))
+}
 
 /** 内置信任名单稳定码（defaultPresetIPListKey 产出；DS-SN-18：引用名单多选要排除它自己）。 */
 export const SCENARIO_TRUST_LIST_NAME_KEY = 'default_preset.trustList'
@@ -142,69 +205,6 @@ export const SCENARIO_STATUS_CODE_OPTIONS: readonly number[] = [400, 401, 403, 4
 /** 规模四档（models SecurityScenarioScale* 同序）。 */
 export const SCENARIO_SCALE_KEYS: readonly string[] = ['personal', 'business', 'heavy', 'api']
 
-/** 强度对照表行。param 是行判别；overrideKey 非空 = 可数值微调（写
- * intent.strength_overrides），min/max/step 为取值域（internal/services
- * strength 覆盖值域：阈值上界 20、倍率 (0,10]、失败次数 [1,100000]）。 */
-export interface StrengthParamRow {
-  param: 'wafThreshold' | 'requestGroups' | 'autoban' | 'ccMultiplier' | 'loginFailures' | 'waitingRoom'
-  overrideKey: 'waf_anomaly_threshold' | 'cc_multiplier' | 'login_failures' | 'waiting_room_multiplier' | null
-  labelKey: string
-  min?: number
-  max?: number
-  step?: number
-}
-
-export const STRENGTH_PARAM_ROWS: readonly StrengthParamRow[] = [
-  { param: 'wafThreshold', overrideKey: 'waf_anomaly_threshold', labelKey: `${NS}.strength.param.waf_anomaly_threshold`, min: 1, max: 20, step: 1 },
-  { param: 'requestGroups', overrideKey: null, labelKey: `${NS}.strength.param.request_groups` },
-  { param: 'autoban', overrideKey: null, labelKey: `${NS}.strength.param.autoban` },
-  { param: 'ccMultiplier', overrideKey: 'cc_multiplier', labelKey: `${NS}.strength.param.cc_multiplier`, min: 0.1, max: 10, step: 0.05 },
-  { param: 'loginFailures', overrideKey: 'login_failures', labelKey: `${NS}.strength.param.login_failures`, min: 1, max: 100000, step: 1 },
-  { param: 'waitingRoom', overrideKey: 'waiting_room_multiplier', labelKey: `${NS}.strength.param.waiting_room_multiplier`, min: 0.1, max: 10, step: 0.05 },
-]
-
-/** 对照表数值格状态：value=该格应显示的取值（该档基准值；仅当前档且有微调时
- * 为微调值）、editable=仅当前档列的可数值参数可编辑、overridden=当前档微调生效。
- * 纯函数：组件只消费它，绑定错档在 node --test 行为用例里逐格暴露。 */
-export interface StrengthCellState {
-  value: number
-  editable: boolean
-  overridden: boolean
-}
-
-export const strengthCellState = (
-  row: StrengthParamRow,
-  columnLevel: Partial<SecurityScenarioStrengthLevel>,
-  workLevel: string,
-  overrides: Record<string, number>,
-): StrengthCellState => {
-  const base = row.overrideKey === null ? undefined : (columnLevel as Record<string, unknown>)[row.overrideKey]
-  const isCurrentColumn = columnLevel.level === workLevel && row.overrideKey !== null
-  const override = isCurrentColumn ? overrides[row.overrideKey ?? ''] : undefined
-  return {
-    value: typeof override === 'number' ? override : (typeof base === 'number' ? base : 0),
-    editable: isCurrentColumn,
-    overridden: typeof override === 'number',
-  }
-}
-
-/** 对照表单元格文本：数值参数显示数值（倍率带 × 前缀），枚举参数显示档名；
- * 未知档键回落显示键本身（DS-SN-9）。 */
-export const strengthCellText = (row: StrengthParamRow, level: Partial<SecurityScenarioStrengthLevel>): string => {
-  const value = row.overrideKey === null ? undefined : (level as Record<string, unknown>)[row.overrideKey]
-  switch (row.param) {
-    case 'requestGroups':
-      return requestGroupsLabel(String(level.request_groups ?? ''))
-    case 'autoban':
-      return autobanProfileLabel(level.autoban_enabled === true, String(level.autoban_profile ?? ''))
-    case 'ccMultiplier':
-    case 'waitingRoom':
-      return typeof value === 'number' ? `×${value}` : '—'
-    default:
-      return typeof value === 'number' ? String(value) : '—'
-  }
-}
-
 const sameRecordJson = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 const keyedDiffCount = (left: Record<string, unknown>, right: Record<string, unknown>, same: (a: unknown, b: unknown) => boolean): number => {
@@ -224,6 +224,7 @@ export const scenarioChangeCount = (intent: SecurityScenarioIntent, baseline: Se
   if (intent.mode !== baseline.mode) count++
   if (!sameRecordJson(intent.scope, baseline.scope)) count++
   count += keyedDiffCount(intent.mode_overrides ?? {}, baseline.mode_overrides ?? {}, (a, b) => a === b)
+  count += keyedDiffCount(intent.level_overrides ?? {}, baseline.level_overrides ?? {}, (a, b) => a === b)
   count += keyedDiffCount(intent.enabled ?? {}, baseline.enabled ?? {}, (a, b) => a === b)
   count += keyedDiffCount(intent.customize_allowed ?? {}, baseline.customize_allowed ?? {}, (a, b) => a === b)
   count += keyedDiffCount(intent.params ?? {}, baseline.params ?? {}, sameRecordJson)
@@ -493,6 +494,7 @@ export const emptyScenarioIntent = (): SecurityScenarioIntent => ({
   strength_overrides: {},
   mode: 'blocking',
   mode_overrides: {},
+  level_overrides: {},
   scope: { all: true, excluded: [] },
   enabled: {},
   customize_allowed: {},

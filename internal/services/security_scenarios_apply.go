@@ -673,6 +673,19 @@ func normalizeScenarioIntent(input models.SecurityScenarioIntent) (models.Securi
 		}
 		intent.Sites[caddyID], _ = json.Marshal(scenarioSiteParams{Scale: params.Scale, Enabled: params.Enabled})
 	}
+	// 每场景强度档覆盖：键必须在目录内（未知键剔除——继承语义）；值只认
+	// 五档稳定键，非法值显式报错。
+	cleanedLevels := make(map[string]string, len(intent.LevelOverrides))
+	for key, value := range intent.LevelOverrides {
+		if !catalogKeys[key] {
+			continue
+		}
+		if _, ok := scenarioStrengthLevels[value]; !ok {
+			return intent, &ValidationError{Key: "security.scenarioStrengthUnknown", Args: []any{value}}
+		}
+		cleanedLevels[key] = value
+	}
+	intent.LevelOverrides = cleanedLevels
 	// 每场景档位覆盖：键必须在目录内，值只认 blocking|detection（未知键剔除
 	// ——继承语义；非法值显式报错）。
 	cleanedOverrides := make(map[string]string, len(intent.ModeOverrides))
@@ -1250,6 +1263,28 @@ func scenarioRowBoundToSite(state *scenarioCurrentState, row *models.SecurityPol
 	return false
 }
 
+// scenarioAutobanInputsChanged 自动封禁相关输入是否变化：启用开关、自动封禁
+// 档位（LevelOverrides[autoban] ?? 全局档）与 autoban_profile 参数。任一变化
+// 才允许应用计划重写自动封禁配置。
+func scenarioAutobanInputsChanged(intent, stored models.SecurityScenarioIntent) bool {
+	if scenarioEffectiveEnabled(intent)[models.SecurityScenarioAutoban] != scenarioEffectiveEnabled(stored)[models.SecurityScenarioAutoban] {
+		return true
+	}
+	// 生效档的处置模式也是自动封禁相关输入：全局切观察（或 autoban 自己的
+	// 覆盖切观察）把配置翻成演练态；别处场景的覆盖不影响这里。
+	if scenarioObservationModeFor(intent, models.SecurityScenarioAutoban) != scenarioObservationModeFor(stored, models.SecurityScenarioAutoban) {
+		return true
+	}
+	a, errA := SecurityScenarioStrengthFor(intent, models.SecurityScenarioAutoban)
+	b, errB := SecurityScenarioStrengthFor(stored, models.SecurityScenarioAutoban)
+	if errA == nil && errB == nil && (a.Level != b.Level || a.AutobanProfile != b.AutobanProfile) {
+		return true
+	}
+	pa, errPa := scenarioAutobanProfileParam(intent)
+	pb, errPb := scenarioAutobanProfileParam(stored)
+	return errPa == nil && errPb == nil && pa != pb
+}
+
 // scenarioAutobanConfigChanged 自动封禁十列是否有变化。
 func scenarioAutobanConfigChanged(current, template AutobanConfig) bool {
 	return current.Enabled != template.Enabled || current.Threshold != template.Threshold ||
@@ -1620,14 +1655,22 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		}
 	}
 
-	// ⑤ 自动封禁：启用写模板（观察模式用演练态）；关闭不动现有配置。
+	// ⑤ 自动封禁：只在「自动封禁相关输入」变化时重写模板——启用开关、
+	// 自动封禁档位（覆盖 ?? 全局档）或 autoban_profile 参数。其余改动
+	// （如别处场景的处置档）不拖着自动封禁进预览；现配置与模板的漂移
+	// 保留（管理员手工调过的列不被静默回填）。关闭不动现有配置。
 	if effective[models.SecurityScenarioAutoban] {
-		cfg := SecurityScenarioAutobanTemplate(strength)
-		cfg.DryRun = scenarioObservationModeFor(intent, models.SecurityScenarioAutoban)
-		if scenarioAutobanConfigChanged(state.autoban, cfg) {
-			prev := state.autoban
-			plan.autobanPrev = &prev
-			plan.autoban = &cfg
+		if scenarioAutobanInputsChanged(intent, state.intent) {
+			cfg, err := SecurityScenarioAutobanConfigForIntent(intent)
+			if err != nil {
+				return nil, err
+			}
+			cfg.DryRun = scenarioObservationModeFor(intent, models.SecurityScenarioAutoban)
+			if scenarioAutobanConfigChanged(state.autoban, cfg) {
+				prev := state.autoban
+				plan.autobanPrev = &prev
+				plan.autoban = &cfg
+			}
 		}
 	} else if state.autoban.Enabled {
 		plan.notice(ScenarioNoticeAutobanUntouched, models.SecurityScenarioAutoban, 0, 0, "")
@@ -2191,9 +2234,13 @@ func ResetSecurityScenario(key string, updatedBy int64) (*SecurityScenarioApplyR
 
 	switch {
 	case key == models.SecurityScenarioAutoban:
-		// 全局配置回模板：enabled 保留现值（不改开关），观察模式用演练态。
-		cfg := SecurityScenarioAutobanTemplate(strength)
-		cfg.DryRun = intent.Mode != models.SecurityScenarioModeBlocking
+		// 全局配置回模板：enabled 保留现值（不改开关），观察档按生效档，
+		// autoban_profile 参数优先于强度档。
+		cfg, err := SecurityScenarioAutobanConfigForIntent(intent)
+		if err != nil {
+			return nil, err
+		}
+		cfg.DryRun = scenarioObservationModeFor(intent, models.SecurityScenarioAutoban)
 		cfg.Enabled = state.autoban.Enabled
 		if scenarioAutobanConfigChanged(state.autoban, cfg) {
 			prev := state.autoban

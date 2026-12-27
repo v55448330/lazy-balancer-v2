@@ -7,6 +7,13 @@
     <!-- 只按目录 settings 渲染业务参数（DS-SN-5）；强度阈值不出现在这里。
          一个弹框一个 el-form，左标签自适应（DS-FORM/DS-FM）。 -->
     <el-form label-position="left" label-width="auto">
+      <!-- 强度档位（契约 2026-12-28）：档位驱动模板缺省；响应安全头改档即套模板，其它场景改档改服务端阈值。 -->
+      <el-form-item v-if="hasLevel" :label="t('app.security.scenarios.settings.label.level')">
+        <el-radio-group :model-value="draftLevel" @update:model-value="onLevelChange">
+          <el-radio-button v-for="levelKey in SCENARIO_STRENGTH_LEVELS" :key="levelKey" :value="levelKey">{{ strengthLevelLabel(levelKey) }}</el-radio-button>
+        </el-radio-group>
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.level')" />
+      </el-form-item>
       <!-- 攻击类型（按组选规则）已由场景规则弹框接管（DS-SN-10），这里不再重复入口。 -->
 
       <el-form-item v-if="has('protected_extensions')" :label="t('app.security.scenarios.settings.label.protected_extensions')">
@@ -33,18 +40,28 @@
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.trigger_action')" />
       </el-form-item>
 
+      <!-- 人机验证方式（契约 2026-12-28）：challenge 的子参数，与安全策略页同枚举。 -->
+      <el-form-item v-if="has('human_verify_type') && draft.trigger_action === 'challenge'" :label="t('app.security.scenarios.settings.label.human_verify_type')">
+        <el-radio-group v-model="draft.human_verify_type">
+          <el-radio value="slider">{{ t('app.security.policies.human.typeSlider') }}</el-radio>
+          <el-radio value="js">{{ t('app.security.policies.human.typeJs') }}</el-radio>
+        </el-radio-group>
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.human_verify_type')" />
+      </el-form-item>
+
       <!-- 拦截页（契约 2026-12-28）：0 = 继承默认，说明带当前默认页名；数据来自拦截页目录，打开时加载。 -->
       <el-form-item v-if="has('block_page')" :label="t('app.security.scenarios.settings.label.block_page')">
         <el-select v-model="draft.block_page" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.block_page')">
           <el-option :value="0" :label="t('app.security.scenarios.settings.inheritBlockPage')" />
-          <el-option v-for="page in blockPages" :key="page.id" :value="page.id" :label="page.name" />
+          <el-option v-for="page in blockPageOptions" :key="page.id" :value="page.id" :label="page.name" />
         </el-select>
-        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.block_page', { name: defaultBlockPageName })" />
+        <FormNote hint-layout="below" :text="t(`app.security.scenarios.settings.note.${blockPageNoteKey}`, { name: defaultBlockPageName })" />
       </el-form-item>
 
-      <!-- 条目表（DS-FM-3 内嵌表格标签顶对齐；弹性列=路径前缀，其余按内容固定宽，
-           DS-TB-24/31）：行内控件 small，不改变行高（DS-TB-14）。 -->
-      <el-form-item v-if="has('entries')" :label="t('app.security.scenarios.settings.label.entries')">
+      <!-- 条目表（DS-FM-3；弹性列=路径前缀，其余按内容固定宽，DS-TB-24/31）：
+           独立分区整宽渲染——960 档下六列合计超出左标签列内容宽，塞进表单项会出现横向滚动条。 -->
+      <template v-if="has('entries')">
+        <DialogSectionHeader :title="t('app.security.scenarios.settings.label.entries')" />
         <el-table class="ds-table scenario-entries-table" :data="draft.entries" stripe>
           <el-table-column :label="t('app.security.scenarios.settings.entry.prefix')" min-width="200">
             <template #default="{ row }">
@@ -90,9 +107,9 @@
             </template>
           </el-table-column>
         </el-table>
-        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.entries')" />
+        <FormNote block :text="t('app.security.scenarios.settings.note.entries')" />
         <el-button size="small" :disabled="draft.entries.length >= SCENARIO_ENTRY_LIMIT" @click="addEntry">{{ t('app.security.scenarios.settings.entry.add') }}</el-button>
-      </el-form-item>
+      </template>
 
       <el-form-item v-if="has('login_paths')" :label="t('app.security.scenarios.settings.label.login_paths')">
         <el-select v-model="draft.login_paths" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.paths')" style="width: 100%" />
@@ -166,6 +183,15 @@
       <el-form-item v-if="has('allowed_addresses')" :label="t('app.security.scenarios.settings.label.allowed_addresses')">
         <el-select v-model="draft.allowed_addresses" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.addresses')" style="width: 100%" />
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.allowed_addresses')" />
+      </el-form-item>
+
+      <!-- 自动封禁执法档位（契约 2026-12-28）：空 = 随强度档；显式选择覆盖档位映射。 -->
+      <el-form-item v-if="has('autoban_profile')" :label="t('app.security.scenarios.settings.label.autoban_profile')">
+        <el-select v-model="draft.autoban_profile" style="width: var(--form-control-w-mid)">
+          <el-option value="" :label="t('app.security.scenarios.settings.autobanProfileFollow')" />
+          <el-option v-for="profile in SCENARIO_AUTOBAN_PROFILES" :key="profile" :value="profile" :label="autobanProfileOptionLabel(profile)" />
+        </el-select>
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.autoban_profile')" />
       </el-form-item>
 
       <!-- 信任地址（DS-SN-18）：引用名单多选（过滤系统名单与内置信任名单本身）。 -->
@@ -268,18 +294,26 @@ import type { APIResponse } from '@/types'
 import { buildResponseSecurityCSPValue, defaultResponseSecurityCSPConfig, serializeResponseSecurityCSPConfig, type ResponseSecurityCSPMode, type ResponseSecurityCSPTemplate } from '@/utils/responseSecurityCSP'
 import {
   SCENARIO_ACTIONS,
+  SCENARIO_AUTOBAN_PROFILES,
   SCENARIO_CRAWLER_ENGINE_OPTIONS,
+  SCENARIO_LEVEL_SCENARIOS,
+  SCENARIO_STRENGTH_LEVELS,
   SCENARIO_TRUST_LIST_NAME_KEY,
   SCENARIO_HTTP_METHODS,
   SCENARIO_STATUS_CODE_OPTIONS,
+  autobanProfileOptionLabel,
   crawlerEngineOptionLabel,
+  responseHeadersLevelTemplate,
+  scenarioCCPageOptions,
   scenarioNameLabel,
+  scenarioPathRatePageOptions,
   scenarioWord,
+  strengthLevelLabel,
 } from './scenarioVocabulary.ts'
 import type { SecurityScenarioCatalogEntry } from '@/api/securityScenarios'
 
-/** 拦截页目录条目（GET /security/block-pages；只需 id/名称/默认标记）。 */
-interface BlockPageOption { id: number; name: string; is_default: boolean }
+/** 拦截页目录条目（GET /security/block-pages；content 供处置动作兼容过滤）。 */
+interface BlockPageOption { id: number; name: string; is_default: boolean; content?: string }
 /** 名单引用选项（GET /security/ip-lists 的展示面）。 */
 interface TrustListOption { id: number; name: string; system?: boolean; name_key?: string }
 /** 名单条目（GET /security/ip-lists/:id 的 entries）。 */
@@ -300,6 +334,8 @@ interface ScenarioSettingsDraft {
   allowed_origins: string[]
   methods: string[]
   trigger_action: string
+  human_verify_type: string
+  autoban_profile: string
   entries: ScenarioEntryDraft[]
   login_paths: string[]
   status_codes: number[]
@@ -336,11 +372,13 @@ const props = defineProps<{
   visible: boolean
   entry: SecurityScenarioCatalogEntry
   params: Record<string, unknown>
+  /** 生效强度档 = 覆盖 ?? 全局（契约 2026-12-28）。 */
+  level: string
 }>()
 
 const emit = defineEmits<{
   'update:visible': [value: boolean]
-  save: [params: Record<string, unknown>]
+  save: [params: Record<string, unknown>, level: string]
 }>()
 
 const { t } = useI18n()
@@ -353,6 +391,8 @@ const draft = reactive<ScenarioSettingsDraft>({
   allowed_origins: [],
   methods: [],
   trigger_action: 'reject',
+  human_verify_type: 'slider',
+  autoban_profile: '',
   entries: [],
   login_paths: [],
   status_codes: [],
@@ -382,8 +422,38 @@ const draft = reactive<ScenarioSettingsDraft>({
 
 const has = (key: string): boolean => props.entry.settings.includes(key)
 
+// 强度档位（契约 2026-12-28）：带档位的场景在弹框顶部选档；响应安全头改档即套模板。
+const hasLevel = computed(() => SCENARIO_LEVEL_SCENARIOS.includes(props.entry.key))
+const draftLevel = ref(props.level)
+
+const onLevelChange = (value: string | number | boolean | undefined): void => {
+  draftLevel.value = String(value ?? '')
+  if (has('x_content_type_options')) {
+    const tpl = responseHeadersLevelTemplate(draftLevel.value)
+    draft.x_content_type_options = tpl.x_content_type_options
+    draft.referrer_policy = tpl.referrer_policy
+    draft.x_frame_options = tpl.x_frame_options
+    draft.hsts_enabled = tpl.hsts_enabled
+    draft.hsts_max_age = tpl.hsts_max_age
+  }
+}
+
 const blockPages = ref<BlockPageOption[]>([])
 const defaultBlockPageName = computed(() => blockPages.value.find((page) => page.is_default)?.name ?? '—')
+
+// 拦截页兼容过滤（契约 2026-12-28，与安全策略页同逻辑）：cc 按处置动作与验证方式，
+// 分路径限流按条目动作并集；其它场景不过滤。所选页不再兼容时回落「继承默认」。
+const blockPageOptions = computed<BlockPageOption[]>(() => {
+  if (props.entry.key === 'cc') return scenarioCCPageOptions(blockPages.value, draft.trigger_action, draft.human_verify_type)
+  if (props.entry.key === 'pathRateLimit') return scenarioPathRatePageOptions(blockPages.value, draft.entries)
+  return [...blockPages.value]
+})
+const blockPageNoteKey = computed(() => (props.entry.key === 'cc' ? 'block_page_cc' : props.entry.key === 'pathRateLimit' ? 'block_page_path_rate' : 'block_page'))
+watch(blockPageOptions, (options) => {
+  if (has('block_page') && draft.block_page !== 0 && !options.some((page) => page.id === draft.block_page)) {
+    draft.block_page = 0
+  }
+})
 
 const trustRefOptions = ref<TrustListOption[]>([])
 const trustListId = ref(0)
@@ -486,7 +556,10 @@ watch(
     draft.protected_extensions = asStringList(params.protected_extensions)
     draft.allowed_origins = asStringList(params.allowed_origins)
     draft.methods = asStringList(params.methods)
-    draft.trigger_action = typeof params.trigger_action === 'string' && params.trigger_action !== '' ? params.trigger_action : 'reject'
+    draft.trigger_action = typeof params.trigger_action === 'string' && params.trigger_action !== '' ? params.trigger_action : (props.entry.key === 'cc' ? 'challenge' : 'reject')
+    draft.human_verify_type = params.human_verify_type === 'js' ? 'js' : 'slider'
+    draft.autoban_profile = typeof params.autoban_profile === 'string' ? params.autoban_profile : ''
+    draftLevel.value = props.level
     draft.entries = asEntries(params.entries)
     draft.login_paths = asStringList(params.login_paths)
     draft.status_codes = asNumberList(params.status_codes)
@@ -549,6 +622,8 @@ const confirmSettings = (): void => {
     else if (key === 'allowed_origins') params.allowed_origins = draft.allowed_origins.map((item) => item.trim()).filter((item) => item !== '')
     else if (key === 'methods') params.methods = [...draft.methods]
     else if (key === 'trigger_action') params.trigger_action = draft.trigger_action
+    else if (key === 'human_verify_type') params.human_verify_type = draft.human_verify_type
+    else if (key === 'autoban_profile') params.autoban_profile = draft.autoban_profile
     else if (key === 'entries') {
       params.entries = draft.entries.map((row) => ({
         path_prefixes: row.path_prefixes.map((item) => item.trim()).filter((item) => item.startsWith('/')).slice(0, SCENARIO_PREFIX_LIMIT),
@@ -584,7 +659,7 @@ const confirmSettings = (): void => {
       params.csp = { mode: draft.csp_mode, template: draft.csp_template, value: draft.csp_value, config: draft.csp_config }
     }
   }
-  emit('save', params)
+  emit('save', params, draftLevel.value || props.level)
   emit('update:visible', false)
 }
 </script>

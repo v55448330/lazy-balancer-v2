@@ -3,12 +3,8 @@
     <PageHeader :title="t('app.security.scenarios.page.title')" :desc="t('app.security.scenarios.page.desc')">
       <template #icon><el-icon><Lock /></el-icon></template>
       <template #actions>
-        <div class="scenario-strength-entry">
-          <span class="scenario-strength-current">{{ strengthEntryLabel }}</span>
-          <el-button size="default" :disabled="loading" @click="strengthVisible = true">{{ t('app.security.scenarios.page.adjustStrength') }}</el-button>
-          <!-- 站点范围（DS-SN-1 修订）：站点适配页签撤除，弹框整体复用站点表（DS-SN-12）。 -->
-          <el-button size="default" :disabled="loading" @click="sitesDialogVisible = true">{{ t('app.security.scenarios.page.sitesScope') }}</el-button>
-        </div>
+        <!-- 站点范围（DS-SN-1 修订）：站点适配页签撤除，弹框整体复用站点表（DS-SN-12）。 -->
+        <el-button size="default" :disabled="loading" @click="sitesDialogVisible = true">{{ t('app.security.scenarios.page.sitesScope') }}</el-button>
       </template>
     </PageHeader>
 
@@ -51,18 +47,17 @@
             :entry="entry"
             :state="stateOf(entry.key)"
             :enabled="intent.enabled[entry.key] === true"
-            :customize-allowed="intent.customize_allowed[entry.key] === true"
             :busy="applying || resettingKey === entry.key"
             :can-write="canWrite"
             :rule-summary="ruleSummaryOf(entry.key)"
             :rule-pack-summary="rulePackSummaryOf(entry.key)"
             :mode="effectiveModeOf(entry.key)"
-            :params-customized="stateOf(entry.key)?.params_customized === true"
+            :level="effectiveLevelOf(entry.key)"
+            :params-customized="cardCustomizedOf(entry.key)"
             :config-summary="configSummaryOf(entry.key)"
             @toggle="(on) => setEnabled(entry.key, on)"
             @open-settings="openSettings(entry)"
             @open-rules="entry.key === SCENARIO_RULE_PACK_SCENARIO ? openRulePacks() : openRules(entry.key)"
-            @toggle-customize="toggleCustomize(entry.key)"
             @set-mode="(mode) => setScenarioMode(entry.key, mode)"
             @open-sites="openBinding(entry.key)"
             @reset="resetScenario(entry.key)"
@@ -89,8 +84,14 @@
       :catalog="rulePacks"
       @save-rules="applyRulePackRules"
     />
-    <ScenarioStrengthDialog v-model:visible="strengthVisible" :levels="view?.strength_levels ?? []" :level="intent.strength" :overrides="intent.strength_overrides" @save="applyStrength" />
-    <ScenarioSettingsDialog v-model:visible="settingsVisible" v-if="settingsEntry" :entry="settingsEntry" :params="settingsParams" @save="applySettings" />
+    <ScenarioSettingsDialog
+      v-model:visible="settingsVisible"
+      v-if="settingsEntry"
+      :entry="settingsEntry"
+      :params="settingsParams"
+      :level="settingsEntry ? effectiveLevelOf(settingsEntry.key) : 'standard'"
+      @save="(params, level) => applySettings(params, level)"
+    />
     <ScenarioApplyDialog v-model:visible="applyVisible" :mode="applyMode" :result="applyResult ?? emptyApplyResult" :sites="view?.sites ?? []" @confirm="confirmApply" />
 
     <!-- 站点范围弹框（DS-SN-12 修订）：整体复用站点表——scope/规模/参与防护/站点级配置保持。 -->
@@ -158,9 +159,9 @@ import {
   scenarioConfigSummary,
   scenarioEffectiveMode,
   scenarioTabLabel,
+  scenarioEffectiveLevel,
   setScenarioModeOverride,
   setScenarioSiteOverride,
-  strengthLevelLabel,
   scenarioRulesSummary,
   type ScenarioRuleParams,
   type ScenarioSiteIntent,
@@ -169,7 +170,6 @@ import {
 import { isScenarioDirty, registerScenarioDiscard, setScenarioDirty } from '@/composables/useScenarioLeaveGuard'
 import ScenarioCard from './scenarios/ScenarioCard.vue'
 import ScenarioSiteBindingDialog from './scenarios/ScenarioSiteBindingDialog.vue'
-import ScenarioStrengthDialog from './scenarios/ScenarioStrengthDialog.vue'
 import ScenarioSettingsDialog from './scenarios/ScenarioSettingsDialog.vue'
 import ScenarioRulesDialog from './scenarios/ScenarioRulesDialog.vue'
 import ScenarioSiteConfigDialog from './scenarios/ScenarioSiteConfigDialog.vue'
@@ -198,7 +198,6 @@ const view = ref<SecurityScenarioView | null>(null)
 const baseline = ref<SecurityScenarioIntent | null>(null)
 const intent = ref<SecurityScenarioIntent>(emptyScenarioIntent())
 
-const strengthVisible = ref(false)
 const settingsVisible = ref(false)
 const settingsEntry = ref<SecurityScenarioCatalogEntry | null>(null)
 const rulesVisible = ref(false)
@@ -246,12 +245,6 @@ const groupsForTab = computed<{ tab: string; entries: SecurityScenarioCatalogEnt
 
 const stateOf = (key: string) => view.value?.scenarios.find((state) => state.key === key)
 
-const strengthEntryLabel = computed(() => {
-  const hasOverrides = Object.keys(intent.value.strength_overrides ?? {}).length > 0
-  if (hasOverrides) return t('app.security.scenarios.strength.customizedTitle', { level: strengthLevelLabel(intent.value.strength) })
-  return strengthLevelLabel(intent.value.strength)
-})
-
 const setEnabled = (key: string, on: boolean): void => {
   intent.value.enabled[key] = on
 }
@@ -262,16 +255,18 @@ const setScenarioMode = (key: string, mode: string): void => {
   intent.value.mode_overrides = setScenarioModeOverride(intent.value.mode_overrides, key, mode)
 }
 
-// 配置摘要（DS-SN-2 修订）：当前档叠上微调后交给词汇层纯函数。
-const currentLevel = computed(() => ({
-  ...((view.value?.strength_levels ?? []).find((level) => level.level === intent.value.strength) ?? {}),
-  ...intent.value.strength_overrides,
-}))
-const configSummaryOf = (key: string): string => scenarioConfigSummary(key, intent.value.params[key], currentLevel.value)
+// 每场景强度档（契约 2026-12-28）：生效档 = 覆盖 ?? 全局；档位在设置弹框选择。
+const effectiveLevelOf = (key: string): string => scenarioEffectiveLevel(intent.value.strength, intent.value.level_overrides, key)
+const cardCustomizedOf = (key: string): boolean =>
+  stateOf(key)?.params_customized === true ||
+  (intent.value.level_overrides?.[key] !== undefined && intent.value.level_overrides[key] !== intent.value.strength)
 
-const toggleCustomize = (key: string): void => {
-  intent.value.customize_allowed[key] = intent.value.customize_allowed[key] !== true
-}
+// 配置摘要（DS-SN-2 修订）：该场景生效档叠上微调后交给词汇层纯函数。
+const levelRowOf = (key: string) => ({
+  ...((view.value?.strength_levels ?? []).find((level) => level.level === effectiveLevelOf(key)) ?? {}),
+  ...intent.value.strength_overrides,
+})
+const configSummaryOf = (key: string): string => scenarioConfigSummary(key, intent.value.params[key], levelRowOf(key))
 
 const settingsParams = computed(() =>
   settingsEntry.value === null ? {} : (intent.value.params[settingsEntry.value.key] ?? {}),
@@ -282,14 +277,14 @@ const openSettings = (entry: SecurityScenarioCatalogEntry): void => {
   settingsVisible.value = true
 }
 
-const applySettings = (params: Record<string, unknown>): void => {
+const applySettings = (params: Record<string, unknown>, level: string): void => {
   if (settingsEntry.value === null) return
   intent.value.params[settingsEntry.value.key] = params
-}
-
-const applyStrength = (level: string, overrides: Record<string, number>): void => {
-  intent.value.strength = level
-  intent.value.strength_overrides = { ...overrides }
+  // 档位覆盖只记与全局不同的项：选回全局档即删键，不产生伪待应用变更。
+  const overrides = { ...(intent.value.level_overrides ?? {}) }
+  if (level === intent.value.strength) delete overrides[settingsEntry.value.key]
+  else overrides[settingsEntry.value.key] = level
+  intent.value.level_overrides = overrides
 }
 
 const setSiteScale = (siteKey: string, scale: string): void => {

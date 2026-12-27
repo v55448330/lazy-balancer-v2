@@ -671,7 +671,6 @@ export default {
     "page": {
      "title": "场景防护",
      "desc": "按场景部署站点安全防护：开关、强度与站点规模统一调整，预览确认后一次性应用",
-     "adjustStrength": "调整",
      "modeLabel": "模式",
      "sitesScope": "站点范围",
      "loadFailed": "场景数据读取失败"
@@ -684,7 +683,6 @@ export default {
      "statusDisabled": "未启用",
      "statusCustomized": "已自定义",
      "settings": "设置",
-     "allowCustomize": "允许自定义",
      "restoreStandard": "恢复标准",
      "restoreDone": "已恢复标准配置",
      "sites": "站点"
@@ -710,29 +708,7 @@ export default {
      "autoban": "按阈值自动封禁异常来源，细调在安全事件页"
     },
     "strength": {
-     "currentLevel": "当前",
-     "customizedTitle": "自定义（基于 {level} 档）",
-     "paramColumn": "参数",
-     "overrideNote": "数值参数可在当前档基础上微调，微调后按自定义生效；切换档位会丢弃微调并整组回填。",
-     "switchConfirmTitle": "切换强度档位",
-     "switchConfirmText": "已有微调参数，切换到“{level}”将丢弃微调并整组回填。是否继续？",
      "levelNames": { "relaxed": "宽松", "lenient": "偏宽", "standard": "标准", "strict": "偏严", "tightest": "严格" },
-     "levelDesc": {
-      "relaxed": "只拦高危攻击，误报最少",
-      "lenient": "拦常见攻击，误报较低",
-      "standard": "推荐基线，覆盖全部规则组",
-      "strict": "灵敏度更高，拦截更激进",
-      "tightest": "最高灵敏度，适合高风险站点"
-     },
-     "param": {
-      "waf_anomaly_threshold": "WAF 异常阈值",
-      "request_groups": "检测范围",
-      "autoban": "自动封禁",
-      "cc_multiplier": "CC 阈值倍率",
-      "login_failures": "登录失败次数",
-      "waiting_room_multiplier": "名额倍率"
-     },
-     "requestGroups": { "injection_and_rce": "注入与命令执行类", "plus_protocol": "注入 + 协议类", "all": "全部规则组" },
      "autobanProfile": { "off": "关闭", "conservative": "保守", "standard": "标准", "strict": "严格", "enhanced": "增强" }
     },
     "rules": {
@@ -786,9 +762,13 @@ export default {
       "exempt_paths": "路径豁免",
       "block_page": "拦截页",
       "trust_list_refs": "引用名单",
-      "allowed_addresses": "允许地址"
+      "allowed_addresses": "允许地址",
+      "level": "强度档位",
+      "human_verify_type": "人机验证方式",
+      "autoban_profile": "执法档位"
      },
      "inheritBlockPage": "继承默认",
+     "autobanProfileFollow": "随强度档",
      "note": {
       "attack_types": "不勾选 = 启用全部攻击类型检测；勾选后只检测所选类型。",
       "protected_extensions": "留空 = 保护常见静态资源类型（图片、视频、压缩包等）。",
@@ -807,6 +787,11 @@ export default {
       "crawler_exempt": "开启后已验证的搜索引擎与 AI 爬虫跳过地域拦截；不勾选引擎 = 全部豁免。",
       "exempt_paths": "命中前缀的请求不计入 CC 统计；以 / 开头，回车添加。",
       "block_page": "命中拦截时展示所选页面；继承默认 = 使用当前默认拦截页：{name}。",
+      "block_page_cc": "页面需与处置动作兼容（challenge/queue 需要带对应组件的页面）；继承默认 = 按动作与验证方式自动匹配内置挑战页。",
+      "block_page_path_rate": "条目动作使用的拦截页；challenge/queue 条目需要带对应组件的页面；继承默认 = 按动作自动匹配内置页。",
+      "level": "档位决定该场景的默认阈值与模板参数；响应安全头改档即套用该档模板，改过的字段仍可单独调整。",
+      "human_verify_type": "challenge 动作发放的验证方式：滑块或 JS；拦截页缺省按验证方式自动匹配。",
+      "autoban_profile": "默认随强度档；显式选择后以该档位为准（触发阈值、封禁时长、升级与计数口径）。",
       "trust_list_refs": "勾选的名单与内置信任名单一起参与信任直通；名单在 IP 名单页维护。",
       "allowed_addresses": "保护面板管理端口 8000，本机 127.0.0.1 不受限；填入允许访问的 IP 或 CIDR；留空 = 场景不生效。"
      },

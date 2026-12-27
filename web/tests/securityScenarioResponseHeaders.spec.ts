@@ -84,12 +84,19 @@ test('DS-SN-16 ③：默认只开零风险三项，HSTS 与 CSP 默认关', () =
   assert.match(block, /"csp":\s+map\[string\]any\{"mode": models\.SecurityHeadersOff/)
 
   const tpl = section(goTemplates(), 'func scenarioResponseHeadersTemplate(', '\n}\n')
-  const beforeParams = tpl.slice(0, tpl.indexOf('intent.Params['))
-  assert.match(beforeParams, /ResponseHeadersXContentTypeOptions = models\.SecurityHeadersNosniff/)
-  assert.match(beforeParams, /ResponseHeadersReferrerPolicy = "strict-origin-when-cross-origin"/)
-  assert.match(beforeParams, /ResponseHeadersXFrameOptions = "SAMEORIGIN"/)
-  assert.doesNotMatch(beforeParams, /ResponseHeadersHSTSEnabled = true/, 'HSTS 不得默认开')
-  assert.match(beforeParams, /ResponseHeadersCSPMode = models\.SecurityHeadersOff/, 'CSP 默认 off')
+  // 基础模板（档位 switch 之前）= 零风险三项 + CSP off；HSTS/CSP 任何档都不默认开
+  const baseBlock = tpl.slice(0, tpl.indexOf('switch headerLevel.Level'))
+  assert.match(baseBlock, /ResponseHeadersXContentTypeOptions = models\.SecurityHeadersNosniff/)
+  assert.match(baseBlock, /ResponseHeadersReferrerPolicy = "strict-origin-when-cross-origin"/)
+  assert.match(baseBlock, /ResponseHeadersXFrameOptions = "SAMEORIGIN"/)
+  assert.doesNotMatch(baseBlock, /ResponseHeadersHSTSEnabled = true/, 'HSTS 基础模板不得默认开')
+  assert.match(baseBlock, /ResponseHeadersCSPMode = models\.SecurityHeadersOff/, 'CSP 默认 off')
+  // 档位模板（契约 2026-12-28）：偏严开 HSTS(180d)；严格再加长 HSTS 与 frame=DENY
+  const levelSwitch = tpl.slice(tpl.indexOf('switch headerLevel.Level'), tpl.indexOf('if raw, ok := intent.Params['))
+  assert.match(levelSwitch, /SecurityScenarioStrengthStrict:[\s\S]*?ResponseHeadersHSTSMaxAge = 15552000/)
+  assert.match(levelSwitch, /SecurityScenarioStrengthTightest:[\s\S]*?ResponseHeadersHSTSMaxAge = 31536000/)
+  assert.match(levelSwitch, /SecurityScenarioStrengthTightest:[\s\S]*?ResponseHeadersXFrameOptions = "DENY"/)
+  assert.doesNotMatch(levelSwitch, /CSPMode = models\.SecurityHeaders(enforce|report-only)/i, 'CSP 任何档都不自动开')
 })
 
 test('DS-SN-16 ④：设置弹框按目录 settings 渲染，五个键各一项；三项各含「关闭」', () => {

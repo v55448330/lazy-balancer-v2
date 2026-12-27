@@ -30,6 +30,8 @@
     </div>
     <!-- 档位行：模式两段选择独占一行（1920 卡栅格下与底行元素互不挤压；1920 实测缺陷）。 -->
     <div class="scenario-card-mode-row">
+      <!-- 档位标签（契约 2026-12-28）：档位选择在各场景设置弹框；卡上只显示生效档。 -->
+      <span v-if="showLevel" class="scenario-card-level">{{ strengthLevelLabel(level) }}</span>
       <el-radio-group
         :model-value="mode"
         size="small"
@@ -41,10 +43,6 @@
       </el-radio-group>
     </div>
     <div class="scenario-card-foot">
-      <!-- 「允许自定义」是复选框，每张卡恒在（DS-SN-2）；只改本地意图。 -->
-      <el-checkbox :model-value="customizeAllowed" :disabled="busy || !canWrite" @change="emit('toggle-customize')">
-        {{ t('app.security.scenarios.card.allowCustomize') }}
-      </el-checkbox>
       <div class="scenario-card-foot-actions">
         <!-- 「站点」按钮打开该场景的绑定弹框（DS-SN-17）。 -->
         <el-button size="small" :disabled="busy || !canWrite" @click="emit('open-sites')">
@@ -70,15 +68,16 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { boolTone } from '@/utils/statusTone'
-import { SCENARIO_MODES, SCENARIO_RULE_LIBRARY_SCENARIOS, SCENARIO_RULE_PACK_SCENARIO, scenarioModeLabel, scenarioNameLabel } from './scenarioVocabulary.ts'
+import { SCENARIO_LEVEL_SCENARIOS, SCENARIO_MODES, SCENARIO_RULE_LIBRARY_SCENARIOS, SCENARIO_RULE_PACK_SCENARIO, scenarioModeLabel, scenarioNameLabel, strengthLevelLabel } from './scenarioVocabulary.ts'
 import type { SecurityScenarioCatalogEntry, SecurityScenarioState } from '@/api/securityScenarios'
 
 const props = defineProps<{
   entry: SecurityScenarioCatalogEntry
   state?: SecurityScenarioState
   enabled: boolean
-  customizeAllowed: boolean
   busy: boolean
+  /** 生效强度档（覆盖 ?? 全局；仅 SCENARIO_LEVEL_SCENARIOS 显示）。 */
+  level: string
   canWrite: boolean
   /** 规则摘要（DS-SN-10）：{组数, 条数}；仅规则库类场景使用。 */
   ruleSummary: { groups: number; rules: number }
@@ -98,7 +97,6 @@ const emit = defineEmits<{
   toggle: [on: boolean]
   'open-settings': []
   'open-rules': []
-  'toggle-customize': []
   'set-mode': [mode: string]
   'open-sites': []
   reset: []
@@ -118,6 +116,8 @@ const desc = computed(() => {
 const onToggle = (on: string | number | boolean): void => {
   emit('toggle', on === true)
 }
+
+const showLevel = computed(() => SCENARIO_LEVEL_SCENARIOS.includes(props.entry.key))
 </script>
 
 <style scoped>
@@ -139,7 +139,8 @@ const onToggle = (on: string | number | boolean): void => {
 .scenario-card-rules-text { font-size: var(--fs-note); color: var(--text-secondary); }
 /* 档位行：模式选择独占一行，不与底行元素争宽。 */
 .scenario-card-mode-row { display: flex; align-items: center; }
-/* 底部操作行：「允许自定义」复选框靠左，按钮靠右。 */
-.scenario-card-foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: var(--sp-8); }
+/* 底部操作行：站点/设置/恢复标准靠右。 */
+.scenario-card-foot { margin-top: auto; display: flex; justify-content: flex-end; align-items: center; gap: var(--sp-8); }
 .scenario-card-foot-actions { display: flex; align-items: center; gap: var(--sp-8); }
+.scenario-card-level { font-size: var(--fs-body); color: var(--text-secondary); }
 </style>

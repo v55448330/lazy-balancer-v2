@@ -55,6 +55,8 @@ const (
 	ScenarioSettingCrawlerExempt       = "crawler_exempt"         // geo：搜索引擎爬虫豁免
 	ScenarioSettingCrawlerEngines      = "crawler_engines"        // geo：豁免引擎清单（空=全部）
 	ScenarioSettingExemptPaths         = "exempt_paths"           // cc：人机验证路径豁免
+	ScenarioSettingHumanVerifyType     = "human_verify_type"      // cc：人机验证方式（slider/js；challenge 子参数）
+	ScenarioSettingAutobanProfile      = "autoban_profile"        // autoban：执法档位（空=随强度档）
 )
 
 // SecurityScenarioCatalogEntry 目录条目：一个场景的稳定事实。
@@ -103,9 +105,9 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 		Produces: []string{SecurityScenarioProduceCRSExclusions}},
 	{Key: models.SecurityScenarioCC, Tab: models.SecurityScenarioTabTraffic, DefaultOn: true, HasCard: true,
 		Produces: []string{SecurityScenarioProduceCC},
-		Settings: []string{ScenarioSettingTriggerAction, ScenarioSettingExemptPaths, ScenarioSettingBlockPage}},
+		Settings: []string{ScenarioSettingTriggerAction, ScenarioSettingHumanVerifyType, ScenarioSettingExemptPaths}},
 	{Key: models.SecurityScenarioPathRateLimit, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
-		Produces: []string{SecurityScenarioProduceCC}, Settings: []string{ScenarioSettingEntries},
+		Produces: []string{SecurityScenarioProduceCC}, Settings: []string{ScenarioSettingEntries, ScenarioSettingBlockPage},
 		SharesPolicyWith: models.SecurityScenarioCC},
 	{Key: models.SecurityScenarioLoginProtect, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceCC}, Settings: []string{ScenarioSettingLoginPaths},
@@ -119,7 +121,7 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 		Settings:         []string{ScenarioSettingMaxActive, ScenarioSettingCapacity},
 		SharesPolicyWith: models.SecurityScenarioCC},
 	{Key: models.SecurityScenarioAutoban, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
-		Produces: []string{SecurityScenarioProduceAutoban}, SupportsTCP: true},
+		Produces: []string{SecurityScenarioProduceAutoban}, Settings: []string{ScenarioSettingAutobanProfile}, SupportsTCP: true},
 	{Key: models.SecurityScenarioThreatIntel, Tab: models.SecurityScenarioTabAccess, DefaultOn: true, HasCard: true,
 		Produces: []string{SecurityScenarioProduceAccessControl}, Settings: []string{ScenarioSettingBlockPage}, SupportsTCP: true},
 	{Key: models.SecurityScenarioGeo, Tab: models.SecurityScenarioTabAccess, DefaultOn: false, HasCard: true,
@@ -231,7 +233,9 @@ func SecurityScenarioDefaultParams(scenarioKey string) (json.RawMessage, bool) {
 			"crawler_engines": []string{},
 		}), true
 	case models.SecurityScenarioCC:
-		return marshal(map[string]any{"trigger_action": "challenge", "exempt_paths": []string{}}), true
+		return marshal(map[string]any{"trigger_action": "challenge", "human_verify_type": "slider", "exempt_paths": []string{}}), true
+	case models.SecurityScenarioAutoban:
+		return marshal(map[string]any{"autoban_profile": ""}), true
 	case models.SecurityScenarioTrustSources:
 		return marshal(map[string]any{"trust_list_refs": []int64{}}), true
 	case models.SecurityScenarioResponseHeaders:

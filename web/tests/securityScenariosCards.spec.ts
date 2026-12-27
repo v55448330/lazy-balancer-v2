@@ -30,7 +30,8 @@ test('DS-SN-2 卡形态五要素：开关、场景名、说明、状态标签、
   assert.match(card, /\{\{ name \}\}/, '场景名经 scenarioNameLabel 计算')
   assert.match(card, /class="scenario-card-desc">\{\{ desc \}\}/, '一句说明')
   assert.match(card, /<StatusTag :tone="boolTone\(state\?\.enabled\)"[\s\S]*?statusEnabled/)
-  assert.match(card, /<el-checkbox[\s\S]*?@change="emit\('toggle-customize'\)"/, '操作区含「允许自定义」复选框')
+  assert.match(card, /<span v-if="showLevel" class="scenario-card-level">\{\{ strengthLevelLabel\(level\) \}\}<\/span>/, '卡上显示生效强度档（选择在设置弹框，契约 2026-12-28）')
+  assert.doesNotMatch(card, /<el-checkbox/, '「允许自定义」复选框已退役：卡上不得再有复选框')
   assert.match(card, /scenario-card-foot[\s\S]*?@click="emit\('open-settings'\)"/, '操作区含「设置」')
   // 判别自检：没有状态标签的合成卡必须被同一判据判红
   const noStatus = card.replace(/<StatusTag :tone="boolTone[\s\S]*?<\/StatusTag>/, '')
@@ -43,7 +44,9 @@ test('DS-SN-2 状态三态：已启用/未启用随绑定事实，已自定义 w
   assert.match(card, /<StatusTag v-if="state\?\.customized \|\| paramsCustomized" tone="warning"[\s\S]*?statusCustomized/)
   // params_customized 是后端下发的状态字段（契约 2026-12-28），页面按字段直传
   const page = code(PAGE)
-  assert.match(page, /:params-customized="stateOf\(entry\.key\)\?\.params_customized === true"/)
+  assert.match(page, /:params-customized="cardCustomizedOf\(entry\.key\)"/)
+  // 派生口径：params_customized 或档位覆盖异于全局档 → 已自定义
+  assert.match(page, /intent\.value\.level_overrides\?\.\[key\] !== undefined && intent\.value\.level_overrides\[key\] !== intent\.value\.strength/)
   // 判别自检：只看策略自定义、忽略 params_customized 的合成模板必须被同一判据判红
   const policyOnly = card.replace('state?.customized || paramsCustomized', 'state?.customized')
   assert.doesNotMatch(policyOnly, /paramsCustomized" tone="warning"/)
@@ -80,20 +83,15 @@ test('DS-SN-2 配置摘要行与「站点」按钮：摘要空串不渲染，站
   assert.match(scenarioConfigSummary('cc', { trigger_action: 'futureOp' }, undefined), /futureOp/)
 })
 
-test('DS-SN-2 操作区：允许自定义 = 卡上复选框（恒在、无「更多」下拉），设置仅 settings 非空，恢复标准 = 按钮仅已自定义', () => {
+test('DS-SN-2 操作区：站点/设置/恢复标准靠右，设置仅 settings 非空，恢复标准 = 按钮仅已自定义', () => {
   const card = code(CARD)
-  // 允许自定义是复选框，不带 v-if（每张卡恒在），受写权限约束。
-  assert.match(card, /<el-checkbox :model-value="customizeAllowed" :disabled="busy \|\| !canWrite"[^>]*@change="emit\('toggle-customize'\)"/, '允许自定义 = 复选框，每张卡恒在')
-  assert.doesNotMatch(card, /<el-checkbox v-if=/, '允许自定义复选框不得带条件渲染')
+  assert.doesNotMatch(card, /<el-checkbox/, '「允许自定义」复选框已退役（裁定 2026-12-28）')
   assert.doesNotMatch(card, /<el-dropdown/, '「更多」下拉已取消（DS-SN-2）')
   assert.match(card, /<el-button v-if="entry\.settings\.length > 0" size="small"[^>]*@click="emit\('open-settings'\)"/, '设置仅 settings 非空时渲染')
   assert.match(card, /<el-button v-if="state\?\.customized" size="small"[^>]*@click="emit\('reset'\)"/, '恢复标准 = 按钮，仅已自定义时出现')
   // 判别自检：无条件渲染的设置按钮（缺少 settings 空判）必须被同一判据判红
   const unconditional = card.replace('v-if="entry.settings.length > 0" ', '')
   assert.doesNotMatch(unconditional, /<el-button v-if="entry\.settings\.length > 0"/)
-  // 判别自检：把复选框换回带 v-if 的形态必须被同一判据判红
-  const conditional = card.replace('<el-checkbox :model-value', '<el-checkbox v-if="entry.key" :model-value')
-  assert.match(conditional, /<el-checkbox v-if=/)
 })
 
 test('DS-SN-2 卡上不出现阈值、规则条数等强度信息', () => {
@@ -101,13 +99,16 @@ test('DS-SN-2 卡上不出现阈值、规则条数等强度信息', () => {
   assert.doesNotMatch(card, /site_count|rule_count|policy_ids|waf_anomaly|cc_multiplier|login_failures/)
 })
 
-test('DS-SN-3 开关/允许自定义只写本地意图；恢复标准走接口并重读', () => {
+test('DS-SN-3 开关/档位覆盖只写本地意图；设置确定写参数与档位；恢复标准走接口并重读', () => {
   const page = code(PAGE)
-  const setEnabledBody = page.slice(page.indexOf('const setEnabled'), page.indexOf('const toggleCustomize'))
+  const setEnabledBody = page.slice(page.indexOf('const setEnabled'), page.indexOf('const effectiveModeOf'))
   assert.match(setEnabledBody, /intent\.value\.enabled\[key\] = on/)
   assert.doesNotMatch(setEnabledBody, /await|request|apply|reset/)
-  const customizeBody = page.slice(page.indexOf('const toggleCustomize'), page.indexOf('const settingsParams'))
-  assert.match(customizeBody, /intent\.value\.customize_allowed\[key\]/)
+  // 档位与设置：生效档读覆盖 ?? 全局；设置确定把参数与档位覆盖一起写回意图。
+  const levelBody = page.slice(page.indexOf('const effectiveLevelOf'), page.indexOf('const setSiteScale'))
+  assert.match(levelBody, /scenarioEffectiveLevel\(intent\.value\.strength, intent\.value\.level_overrides, key\)/)
+  // 同值即删键：选回全局档不得产生伪待应用变更。
+  assert.match(levelBody, /if \(level === intent\.value\.strength\) delete overrides\[settingsEntry\.value\.key\]/)
 
   const resetBody = page.slice(page.indexOf('const resetScenario'), page.indexOf('const previewApply'))
   assert.match(resetBody, /await resetSecurityScenario\(key\)/, '恢复标准调用恢复接口')

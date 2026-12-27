@@ -49,7 +49,6 @@ const NATIVE_BUTTON_WHITELIST: Record<string, number> = {
   'src/components/settings/RestoreFlowDialog.vue': 1,
   'src/views/security/SecurityPolicies.vue': 1,
   // 场景强度弹框 1：档位卡片 v-for 渲染五张（可选卡片，非按钮语义，同 SecurityEvents 封禁预设卡片）。
-  'src/views/security/scenarios/ScenarioStrengthDialog.vue': 1,
 }
 
 /** size="large" 白名单（DS-BT-10）：登录、MFA 绑定向导、恢复结果弹框。 */

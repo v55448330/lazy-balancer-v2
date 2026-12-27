@@ -1,13 +1,13 @@
-// 强度弹框守卫（DS-SN-4）。
+// 每场景强度档守卫（契约 2026-12-28，取代强度弹框对照表）。
 //
-// 条款 → 断言映射：
-//   DS-SN-4 五张档位卡横排、选档高亮     → test 1（v-for 档位卡 + active 绑定工作档）
-//   DS-SN-4 参数对照表：行=参数、列=五档   → test 2（STRENGTH_PARAM_ROWS 6 行 +
-//                                          列 v-for levels + 当前档整列高亮）
-//   DS-SN-4 数值微调只出在当前档列        → test 3（isEditableRow 判别 + 其它列纯文本）
-//   DS-SN-4 改任一项 → 自定义（基于 X 档）→ test 4（dialogTitle 双态）
-//   DS-SN-4 已有微调切档先确认，确认=丢弃并整组回填 → test 5
-//   词汇映射（DS-SN-9 面上）             → test 6（strengthCellText / 档名运行期）
+// 裁定 → 断言映射：
+//   档位覆盖继承语义（覆盖 ?? 全局）            → test 1（scenarioEffectiveLevel）
+//   写覆盖不改入参、键覆盖语义                  → test 2（setScenarioLevelOverride）
+//   响应安全头各档位默认模板（与后端模板同源）  → test 3（responseHeadersLevelTemplate）
+//   CC 拦截页按处置动作兼容过滤（参照安全策略页）→ test 4（scenarioCCPageOptions）
+//   分路径限流按条目动作并集过滤                → test 5（scenarioPathRatePageOptions）
+//   变更计数含档位覆盖键                        → test 6（scenarioChangeCount）
+//   带档位选择的场景清单与服务端模板消费面一致   → test 7（SCENARIO_LEVEL_SCENARIOS 形状钉）
 //
 // 每条带判别自检。
 //
@@ -16,160 +16,121 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { code } from './_helpers.ts'
 import {
-  STRENGTH_PARAM_ROWS,
-  autobanProfileLabel,
-  requestGroupsLabel,
-  strengthCellState,
-  strengthCellText,
-  strengthLevelLabel,
-  type StrengthParamRow,
+  SCENARIO_AUTOBAN_PROFILES,
+  SCENARIO_LEVEL_SCENARIOS,
+  SCENARIO_STRENGTH_LEVELS,
+  autobanProfileOptionLabel,
+  responseHeadersLevelTemplate,
+  scenarioCCPageOptions,
+  scenarioChangeCount,
+  scenarioEffectiveLevel,
+  scenarioPathRatePageOptions,
+  setScenarioLevelOverride,
 } from '../src/views/security/scenarios/scenarioVocabulary.ts'
-import type { SecurityScenarioStrengthLevel } from '../src/api/securityScenarios.ts'
+import type { SecurityScenarioIntent } from '../src/api/securityScenarios.ts'
 
-const DIALOG = 'src/views/security/scenarios/ScenarioStrengthDialog.vue'
-
-const row = (param: StrengthParamRow['param']): StrengthParamRow =>
-  STRENGTH_PARAM_ROWS.find((entry) => entry.param === param) as StrengthParamRow
-
-const standardLevel = {
-  level: 'standard',
-  waf_anomaly_threshold: 5,
-  request_groups: 'all',
-  autoban_enabled: true,
-  autoban_profile: 'standard',
-  cc_multiplier: 1,
-  login_failures: 10,
-  waiting_room_multiplier: 1,
-}
-
-test('DS-SN-4 五张档位卡横排，当前档高亮；标题随微调切换', () => {
-  const dialog = code(DIALOG)
-  assert.match(dialog, /<div class="strength-level-row">/)
-  assert.match(dialog, /<button[\s\S]*?v-for="level in levels"[\s\S]*?:class="\{ active: level\.level === workLevel \}"/)
-  assert.match(dialog, /class="strength-level-name">[\s\S]*?strengthLevelLabel\(level\.level\)/)
-  // 判别自检：active 绑定缺失的合成卡行必须被同一判据判红
-  const noActive = dialog.replace(':class="{ active: level.level === workLevel }"', '')
-  assert.doesNotMatch(noActive, /:class="\{ active: level\.level === workLevel \}"/)
-  // 标题：无微调显示档位名；有微调显示自定义（基于 X 档）
-  assert.match(dialog, /<DialogHeader :icon="Odometer" :title="dialogTitle" tone="primary" \/>/)
-  const titleBody = dialog.slice(dialog.indexOf('const dialogTitle'), dialog.indexOf('/** 行数据里当前基准档的参数原值'))
-  assert.match(titleBody, /hasOverrides\.value/)
-  assert.match(titleBody, /t\('app\.security\.scenarios\.strength\.customizedTitle', \{ level: strengthLevelLabel\(workLevel\.value\) \}\)/)
+const baseIntent = (): SecurityScenarioIntent => ({
+  strength: 'standard',
+  strength_overrides: {},
+  mode: 'blocking',
+  mode_overrides: {},
+  level_overrides: {},
+  scope: { all: true, excluded: [] },
+  enabled: {},
+  customize_allowed: {},
+  params: {},
+  sites: {},
 })
 
-test('DS-SN-4 参数对照表：行 = 参数，列 = 五档，当前档整列高亮', () => {
-  // 行单源：6 行（阈值/检测范围/自动封禁/CC 倍率/失败次数/名额倍率），
-  // 其中 4 行可微调（overrideKey 非空），2 行只随档位变化。
-  assert.equal(STRENGTH_PARAM_ROWS.length, 6)
-  assert.deepEqual(
-    STRENGTH_PARAM_ROWS.filter((entry) => entry.overrideKey !== null).map((entry) => entry.overrideKey),
-    ['waf_anomaly_threshold', 'cc_multiplier', 'login_failures', 'waiting_room_multiplier'],
-  )
-  assert.deepEqual(
-    STRENGTH_PARAM_ROWS.filter((entry) => entry.overrideKey === null).map((entry) => entry.param),
-    ['requestGroups', 'autoban'],
-  )
-  const dialog = code(DIALOG)
-  assert.match(dialog, /<el-table class="ds-table strength-param-table" :data="rows" stripe :cell-class-name="cellClass">/)
-  assert.match(dialog, /<el-table-column\s+v-for="level in levels"\s+:key="level\.level"\s+:label="strengthLevelLabel\(level\.level\)"\s+:property="level\.level"\s+width="140"\s*>/)
-  // 当前档列高亮：cellClass 按 column.property === workLevel 输出 is-current-level
-  const cellClassBody = dialog.slice(dialog.indexOf('const cellClass'), dialog.indexOf('/** 点另一档'))
-  assert.match(cellClassBody, /column\.property === workLevel\.value \? 'is-current-level' : ''/)
-  assert.match(dialog, /\.strength-param-table :deep\(\.is-current-level\) \{ background: var\(--primary-bg\); \}/)
+const page = (id: number, content: string): { id: number; name: string; content: string } => ({ id, name: `page-${id}`, content })
+
+test('生效档位 = 覆盖 ?? 全局（含判别自检：未知键回落全局）', () => {
+  // 判别自检：无覆盖时必须等于全局档，不是 undefined。
+  assert.equal(scenarioEffectiveLevel('strict', {}, 'webAttack'), 'strict')
+  assert.equal(scenarioEffectiveLevel('standard', { webAttack: 'tightest' }, 'webAttack'), 'tightest')
+  // 继承语义：其它场景缺键回落全局。
+  assert.equal(scenarioEffectiveLevel('standard', { webAttack: 'tightest' }, 'cc'), 'standard')
 })
 
-test('DS-SN-4 数值格绑定：每列取该档自己的值，微调只在当前档列', () => {
-  const dialog = code(DIALOG)
-  // 组件只消费纯函数 strengthCellState（cellOf），不再自算绑定值
-  assert.match(dialog, /v-if="cellOf\(row as EditableRow, level\)\.editable"/)
-  assert.match(dialog, /:model-value="cellOf\(row as EditableRow, level\)\.value"/)
-  assert.match(dialog, /@update:model-value="setOverride\(row as EditableRow, level\.level, \$event\)"/)
-  assert.match(dialog, /<span v-else[\s\S]*?\{\{ cellText\(row as EditableRow, level\) \}\}/)
-  // 微调写 overrides：仅当前档列可写入；等于档位原值时撤销覆盖
-  const overrideBody = dialog.slice(dialog.indexOf('const setOverride'), dialog.indexOf('const cellClass'))
-  assert.match(overrideBody, /columnLevel !== workLevel\.value/) 
-  assert.match(overrideBody, /workOverrides\.value\[row\.overrideKey\] = value/)
-  assert.match(overrideBody, /delete workOverrides\.value\[row\.overrideKey\]/)
-  // 行数据不得再携带「当前档」标记（历史缺陷：五列全命中当前档分支）
-  assert.doesNotMatch(dialog, /level: workLevel\.value/)
+test('写档位覆盖不改入参、可回写同档（判别自检：新对象）', () => {
+  const original = { cc: 'strict' }
+  const next = setScenarioLevelOverride(original, 'webAttack', 'lenient')
+  assert.deepEqual(next, { cc: 'strict', webAttack: 'lenient' })
+  assert.notEqual(next, original)
+  assert.deepEqual(original, { cc: 'strict' })
 })
 
-test('strengthCellState 逐格取值（五档 × 四个可数值参数，行为钉）', () => {
-  const levels: Partial<SecurityScenarioStrengthLevel>[] = [
-    { level: 'relaxed', waf_anomaly_threshold: 15, cc_multiplier: 2, login_failures: 20, waiting_room_multiplier: 2 },
-    { level: 'lenient', waf_anomaly_threshold: 10, cc_multiplier: 1.5, login_failures: 15, waiting_room_multiplier: 1.5 },
-    { level: 'standard', waf_anomaly_threshold: 5, cc_multiplier: 1, login_failures: 10, waiting_room_multiplier: 1 },
-    { level: 'strict', waf_anomaly_threshold: 3, cc_multiplier: 0.75, login_failures: 8, waiting_room_multiplier: 0.75 },
-    { level: 'tightest', waf_anomaly_threshold: 1, cc_multiplier: 0.5, login_failures: 5, waiting_room_multiplier: 0.5 },
-  ]
-  const numericRows = STRENGTH_PARAM_ROWS.filter((entry) => entry.overrideKey !== null)
-  assert.equal(numericRows.length, 4)
-  // 无微调：每格 = 该档基准值；只有当前档列可编辑
-  for (const row of numericRows) {
-    const key = row.overrideKey as keyof SecurityScenarioStrengthLevel
-    for (const columnLevel of levels) {
-      const cell = strengthCellState(row, columnLevel, 'standard', {})
-      assert.equal(cell.value, columnLevel[key], `${columnLevel.level}/${row.overrideKey} 应显示 ${String(columnLevel[key])}`)
-      assert.equal(cell.editable, columnLevel.level === 'standard')
-      assert.equal(cell.overridden, false)
-    }
+test('响应安全头档位模板：标准=零风险三项、偏严加 HSTS(180d)、严格再加长 HSTS 与 DENY', () => {
+  // 判别自检：标准档与宽松/偏宽同基（零风险三项，HSTS 关）。
+  for (const level of ['relaxed', 'lenient', 'standard']) {
+    const tpl = responseHeadersLevelTemplate(level)
+    assert.equal(tpl.x_content_type_options, 'nosniff')
+    assert.equal(tpl.referrer_policy, 'strict-origin-when-cross-origin')
+    assert.equal(tpl.x_frame_options, 'SAMEORIGIN')
+    assert.equal(tpl.hsts_enabled, false)
   }
-  // 当前档有微调：只有当前档列显示微调值；其余列仍是各自基准值
-  const wafRow = numericRows.find((entry) => entry.overrideKey === 'waf_anomaly_threshold') as StrengthParamRow
-  const overrides = { waf_anomaly_threshold: 7 }
-  assert.deepEqual(strengthCellState(wafRow, levels[2]!, 'standard', overrides), { value: 7, editable: true, overridden: true })
-  assert.equal(strengthCellState(wafRow, levels[3]!, 'standard', overrides).value, 3)
-  assert.equal(strengthCellState(wafRow, levels[3]!, 'standard', overrides).editable, false)
-  assert.equal(strengthCellState(wafRow, levels[0]!, 'standard', overrides).value, 15)
-  // 非当前档有微调也不显示（微调只属于工作档）
-  assert.equal(strengthCellState(wafRow, levels[0]!, 'strict', overrides).value, 15)
-  // 不可数值行永不编辑
-  const groupsRow = STRENGTH_PARAM_ROWS.find((entry) => entry.overrideKey === null) as StrengthParamRow
-  assert.equal(strengthCellState(groupsRow, levels[2]!, 'standard', overrides).editable, false)
+  const strict = responseHeadersLevelTemplate('strict')
+  assert.equal(strict.hsts_enabled, true)
+  assert.equal(strict.hsts_max_age, 15552000)
+  assert.equal(strict.x_frame_options, 'SAMEORIGIN')
+  const tightest = responseHeadersLevelTemplate('tightest')
+  assert.equal(tightest.hsts_enabled, true)
+  assert.equal(tightest.hsts_max_age, 31536000)
+  assert.equal(tightest.x_frame_options, 'DENY')
 })
 
-test('DS-SN-4 已有微调时切档先经确认：确认 = 丢弃微调并切档', () => {
-  const dialog = code(DIALOG)
-  const chooseBody = dialog.slice(dialog.indexOf('const chooseLevel'), dialog.indexOf('const confirmStrength'))
-  assert.match(chooseBody, /if \(hasOverrides\.value\) \{/)
-  assert.match(chooseBody, /await ElMessageBox\.confirm\(/)
-  assert.match(chooseBody, /workLevel\.value = level/)
-  assert.match(chooseBody, /workOverrides\.value = \{\}/, '切档整组回填并清除微调')
-  // 取消不切档
-  assert.match(chooseBody, /catch \{\s*return\s*\}/)
-  // 判别自检：无确认直接切档的合成实现必须被同一判据判红
-  const noConfirm = chooseBody.replace(/if \(hasOverrides\.value\) \{[\s\S]*?\n  \}\n/, '')
-  assert.doesNotMatch(noConfirm, /await ElMessageBox\.confirm\(/)
+test('CC 拦截页按处置动作兼容过滤（判别自检：reject 不过滤）', () => {
+  const pages = [
+    page(1, '默认拦截页'),
+    page(9005, '滑块 {{human_verify_widget}}'),
+    page(9006, 'JS {{human_js_widget}}'),
+    page(9007, '排队 {{queue_widget}}'),
+  ]
+  // challenge + slider：只要滑块组件页。
+  const sliderPages = scenarioCCPageOptions(pages, 'challenge', 'slider')
+  assert.deepEqual(sliderPages.map((p) => p.id), [9005])
+  // challenge + js：只要 JS 组件页。
+  assert.deepEqual(scenarioCCPageOptions(pages, 'challenge', 'js').map((p) => p.id), [9006])
+  // queue：只要排队组件页。
+  assert.deepEqual(scenarioCCPageOptions(pages, 'queue', 'slider').map((p) => p.id), [9007])
+  // reject：任意页。
+  assert.deepEqual(scenarioCCPageOptions(pages, 'reject', 'slider').map((p) => p.id), [1, 9005, 9006, 9007])
 })
 
-test('确定写回档位与微调并关闭弹框', () => {
-  const dialog = code(DIALOG)
-  const confirmBody = dialog.slice(dialog.indexOf('const confirmStrength'), dialog.indexOf('</script>'))
-  assert.match(confirmBody, /emit\('save', workLevel\.value, \{ \.\.\.workOverrides\.value \}\)/)
-  assert.match(confirmBody, /emit\('update:visible', false\)/)
-  // 页面接住 save 后只写本地意图
-  const page = code('src/views/security/SecurityScenarios.vue')
-  const applyBody = page.slice(page.indexOf('const applyStrength'), page.indexOf('const setSiteScale'))
-  assert.match(applyBody, /intent\.value\.strength = level/)
-  assert.match(applyBody, /intent\.value\.strength_overrides = \{ \.\.\.overrides \}/)
+test('分路径限流拦截页按条目动作并集过滤（reject 不约束）', () => {
+  const pages = [page(1, '默认页'), page(9005, '{{human_verify_widget}}'), page(9007, '{{queue_widget}}')]
+  // 条目混合 challenge + reject：页面需满足 challenge 组件要求。
+  const mixed = scenarioPathRatePageOptions(pages, [{ action: 'challenge' }, { action: 'reject' }])
+  assert.deepEqual(mixed.map((p) => p.id), [9005])
+  // 全 reject 条目：任意页。
+  assert.deepEqual(scenarioPathRatePageOptions(pages, [{ action: 'reject' }]).map((p) => p.id), [1, 9005, 9007])
+  // 混 challenge + queue：两组件都要 → 无兼容页（空清单，界面回落「继承默认」）。
+  assert.deepEqual(scenarioPathRatePageOptions(pages, [{ action: 'challenge' }, { action: 'queue' }]), [])
 })
 
-test('对照表单元格文本与档名词表（DS-SN-9 映射面）', () => {
-  // 数值倍率带 × 前缀；阈值裸数值
-  assert.equal(strengthCellText(row('ccMultiplier'), standardLevel), '×1')
-  assert.equal(strengthCellText(row('wafThreshold'), standardLevel), '5')
-  assert.equal(strengthCellText(row('requestGroups'), standardLevel), '全部规则组')
-  assert.equal(strengthCellText(row('autoban'), standardLevel), '标准')
-  const relaxedLevel = { ...standardLevel, level: 'relaxed', autoban_enabled: false, autoban_profile: '', request_groups: 'injection_and_rce', cc_multiplier: 2, waf_anomaly_threshold: 15 }
-  assert.equal(strengthCellText(row('autoban'), relaxedLevel), '关闭')
-  assert.equal(strengthCellText(row('requestGroups'), relaxedLevel), '注入与命令执行类')
-  assert.equal(strengthCellText(row('ccMultiplier'), relaxedLevel), '×2')
-  // 未知档键回落显示标识本身（DS-SN-9），不报错不空白
-  assert.equal(strengthLevelLabel('mystery'), 'mystery')
-  assert.equal(requestGroupsLabel('future_groups'), 'future_groups')
-  assert.equal(autobanProfileLabel(true, 'future'), 'future')
-  // 判别自检：同一行数据换参数必须得到不同文本（映射真的按行判别）
-  assert.notEqual(strengthCellText(row('ccMultiplier'), standardLevel), strengthCellText(row('wafThreshold'), standardLevel))
+test('变更计数：档位覆盖键逐键计、无变化计 0（判别自检）', () => {
+  const baseline = baseIntent()
+  assert.equal(scenarioChangeCount(baseIntent(), baseline), 0)
+  const changed = baseIntent()
+  changed.level_overrides = { cc: 'strict', loginProtect: 'lenient' }
+  assert.equal(scenarioChangeCount(changed, baseline), 2)
+  // 计数口径 = 按键差（与 mode_overrides 同口径）；「选回全局档不产生变更」
+  // 由写入侧保证（applySettings 同值删键，钉在 cards spec 的 DS-SN-3）。
+  const same = baseIntent()
+  same.level_overrides = { cc: 'standard' }
+  assert.equal(scenarioChangeCount(same, baseline), 1)
+})
+
+test('带档位选择的场景清单 = 七场景；五档与执法档位稳定键形状钉', () => {
+  // 判别自检：清单是子集防护——webAttack（档位驱动 WAF 阈值）必须在列。
+  assert.ok(SCENARIO_LEVEL_SCENARIOS.includes('webAttack'))
+  assert.deepEqual([...SCENARIO_LEVEL_SCENARIOS].sort(), ['autoban', 'cc', 'dataLeak', 'loginProtect', 'responseHeaders', 'waitingRoom', 'webAttack'].sort())
+  assert.deepEqual([...SCENARIO_STRENGTH_LEVELS], ['relaxed', 'lenient', 'standard', 'strict', 'tightest'])
+  assert.deepEqual([...SCENARIO_AUTOBAN_PROFILES], ['conservative', 'standard', 'strict', 'enhanced'])
+})
+
+test('执法档位名走强度域词条键（未知键回落键本身，DS-SN-9）', () => {
+  assert.ok(typeof autobanProfileOptionLabel('conservative') === 'string')
+  assert.equal(autobanProfileOptionLabel('future_profile'), 'future_profile')
 })

@@ -684,6 +684,58 @@ func TestSecurityScenarioObservationEngineBehavior(t *testing.T) {
 
 // ---- 全流程序列 ----
 
+// 回归钉测（处置档覆盖语义）：改 webAttack 的处置档覆盖不拖动自动封禁，
+// 手工调过的配置列不被模板回填；只有自动封禁生效档切观察（全局或其自身
+// 覆盖）才把配置翻成演练态。
+func TestSecurityScenarioApplyAutobanGateOnModeOverride(t *testing.T) {
+	setupIsolatedDB(t)
+	base := models.DefaultSecurityScenarioIntent()
+	base.Enabled[models.SecurityScenarioWebAttack] = true
+	base.Enabled[models.SecurityScenarioAutoban] = true
+	if _, err := ApplySecurityScenarios(base, false, 1); err != nil {
+		t.Fatalf("base apply: %v", err)
+	}
+	stored, err := LoadSecurityScenarioIntent()
+	if err != nil {
+		t.Fatalf("load intent: %v", err)
+	}
+	// 制造现配置与模板的漂移（管理员手工调阈值）：无关变更不得回填。
+	if _, err := db.DB.Exec(`UPDATE global_config SET autoban_threshold=? WHERE id=1`, 123); err != nil {
+		t.Fatalf("tune autoban: %v", err)
+	}
+	// 改 webAttack 的处置档覆盖：预览不得出现 set_autoban。
+	cover := stored
+	cover.ModeOverrides = map[string]string{models.SecurityScenarioWebAttack: "detection"}
+	res, err := ApplySecurityScenarios(cover, true, 1)
+	if err != nil {
+		t.Fatalf("override preview: %v", err)
+	}
+	if scenarioHasAction(res, ScenarioActionSetAutoban, models.SecurityScenarioAutoban) {
+		t.Fatalf("webAttack mode override must not touch autoban, actions=%v", res.Actions)
+	}
+	// 自动封禁生效档切观察（全局）：实做落库（stored 意图翻成观察档），
+	// 演练态写入出现在实做结果里（其后的预览幂等空清单）。
+	global := cover
+	global.Mode = "detection"
+	res2, err := ApplySecurityScenarios(global, false, 1)
+	if err != nil {
+		t.Fatalf("global observe apply: %v", err)
+	}
+	if !scenarioHasAction(res2, ScenarioActionSetAutoban, models.SecurityScenarioAutoban) {
+		t.Fatalf("global observe must flip autoban to dry-run, actions=%v", res2.Actions)
+	}
+	// 自动封禁自己的覆盖切回拦截：set_autoban 再次出现。
+	own := global
+	own.ModeOverrides[models.SecurityScenarioAutoban] = "blocking"
+	res3, err := ApplySecurityScenarios(own, true, 1)
+	if err != nil {
+		t.Fatalf("own override preview: %v", err)
+	}
+	if !scenarioHasAction(res3, ScenarioActionSetAutoban, models.SecurityScenarioAutoban) {
+		t.Fatalf("autoban blocking override must rewrite config, actions=%v", res3.Actions)
+	}
+}
+
 func TestSecurityScenarioApplyFullFlow(t *testing.T) {
 	spy := scenarioTestEnv(t)
 	seedScenarioSite(t, 1, "lb_a", "http", "a.test")

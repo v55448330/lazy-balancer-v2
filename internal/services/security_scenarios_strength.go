@@ -14,6 +14,8 @@ package services
 // 三档一律用「规则排除」表达（crs_rule_groups 恒留空 = 方向全集，见计划 1a）。
 
 import (
+	"encoding/json"
+
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
 )
@@ -125,10 +127,23 @@ var scenarioValidAnomalyThresholds = map[int]bool{1: true, 3: true, 5: true, 10:
 // （Normalized），覆盖键逐项生效（越界/未知键返回错误，错误形态=带稳定键的
 // ValidationError）。宽松档自动封禁被显式启用时仍取保守档。
 func SecurityScenarioResolveStrength(intent models.SecurityScenarioIntent) (SecurityScenarioStrength, error) {
+	return SecurityScenarioStrengthFor(intent, "")
+}
+
+// SecurityScenarioStrengthFor 按场景把意图解析为五档参数：场景档位覆盖
+// （LevelOverrides[scenarioKey]）优先，缺键继承全局 Strength（scenarioKey
+// 为空 = 全局档）；再叠全局数值微调（StrengthOverrides）。
+func SecurityScenarioStrengthFor(intent models.SecurityScenarioIntent, scenarioKey string) (SecurityScenarioStrength, error) {
 	intent = intent.Normalized()
-	base, ok := scenarioStrengthLevels[intent.Strength]
+	level := intent.Strength
+	if scenarioKey != "" {
+		if v, ok := intent.LevelOverrides[scenarioKey]; ok && v != "" {
+			level = v
+		}
+	}
+	base, ok := scenarioStrengthLevels[level]
 	if !ok {
-		return SecurityScenarioStrength{}, &ValidationError{Key: "security.scenarioStrengthUnknown", Args: []any{intent.Strength}}
+		return SecurityScenarioStrength{}, &ValidationError{Key: "security.scenarioStrengthUnknown", Args: []any{level}}
 	}
 	for key, value := range intent.StrengthOverrides {
 		switch key {
@@ -216,6 +231,45 @@ func SecurityScenarioAutobanTemplate(strength SecurityScenarioStrength) AutobanC
 		SuspicionMultiplier: spec.multiplier,
 		ConfirmFloorRatio:   spec.floorRatio,
 	}
+}
+
+// scenarioAutobanProfileParam 解析自动封禁档位参数（params.autoban 的
+// autoban_profile）：空 = 随强度档；非空只认四档稳定键，非法值报错。
+func scenarioAutobanProfileParam(intent models.SecurityScenarioIntent) (string, error) {
+	raw, ok := intent.Params[models.SecurityScenarioAutoban]
+	if !ok || len(raw) == 0 {
+		return "", nil
+	}
+	var params struct {
+		AutobanProfile string `json:"autoban_profile"`
+	}
+	if err := json.Unmarshal(raw, &params); err != nil {
+		return "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioAutoban}}
+	}
+	switch params.AutobanProfile {
+	case "", SecurityScenarioAutobanProfileConservative, SecurityScenarioAutobanProfileStandard,
+		SecurityScenarioAutobanProfileStrict, SecurityScenarioAutobanProfileEnhanced:
+		return params.AutobanProfile, nil
+	}
+	return "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioAutoban}}
+}
+
+// SecurityScenarioAutobanConfigForIntent 自动封禁配置解析单源：档位参数
+// （autoban_profile）优先，缺省随自动封禁场景的强度档
+// （LevelOverrides[autoban] ?? 全局档）。DryRun 由调用方按观察档覆。
+func SecurityScenarioAutobanConfigForIntent(intent models.SecurityScenarioIntent) (AutobanConfig, error) {
+	strength, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioAutoban)
+	if err != nil {
+		return AutobanConfig{}, err
+	}
+	profile, err := scenarioAutobanProfileParam(intent)
+	if err != nil {
+		return AutobanConfig{}, err
+	}
+	if profile != "" {
+		strength.AutobanProfile = profile
+	}
+	return SecurityScenarioAutobanTemplate(strength), nil
 }
 
 // scenarioRequestGroupExclusions 把 request_groups 三档表达为「规则排除」条目
