@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/services"
 )
 
@@ -29,10 +30,11 @@ func assertFeatureCatalogEntries(t *testing.T, data map[string]any) []any {
 	t.Helper()
 	status := nested(t, data, "status")
 	catalog, ok := status["feature_catalog"].([]any)
-	if !ok || len(catalog) != 7 {
-		t.Fatalf("status.feature_catalog must contain seven entries: %#v", status["feature_catalog"])
+	// 目录 = entitlement.AllFeatures（顺序即展示顺序）：不再写死数字与清单副本。
+	want := entitlement.AllFeatures
+	if !ok || len(catalog) != len(want) {
+		t.Fatalf("status.feature_catalog must contain %d entries: %#v", len(want), status["feature_catalog"])
 	}
-	want := []string{"unlimited_nodes", "oidc", "commercial_waf", "commercial_ip", "cloud_mgmt", "security_audit", "crowd_telemetry"}
 	for index, raw := range catalog {
 		entry, ok := raw.(map[string]any)
 		if !ok || entry["key"] != want[index] {
