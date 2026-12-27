@@ -90,14 +90,16 @@
       :entry="settingsEntry"
       :params="settingsParams"
       :level="settingsEntry ? effectiveLevelOf(settingsEntry.key) : 'standard'"
+      :levels="view?.strength_levels ?? []"
+      :license-pro="proActive"
       @save="(params, level) => applySettings(params, level)"
     />
     <ScenarioApplyDialog v-model:visible="applyVisible" :mode="applyMode" :result="applyResult ?? emptyApplyResult" :sites="view?.sites ?? []" @confirm="confirmApply" />
 
-    <!-- 站点范围弹框（DS-SN-12 修订）：整体复用站点表——scope/规模/参与防护/站点级配置保持。 -->
+    <!-- 生效站点弹框（DS-SN-12 修订）：整体复用站点表——scope/规模/参与防护/站点级配置保持。 -->
     <el-dialog v-model="sitesDialogVisible" class="dlg-form scenario-sites-dialog" width="min(1180px, 94vw)" :close-on-click-modal="false">
       <template #header>
-        <DialogHeader :icon="Share" :title="t('app.security.scenarios.page.sitesScope')" tone="primary" />
+        <DialogHeader :icon="Share" :title="t('app.security.scenarios.page.effectiveSitesTitle')" tone="primary" />
       </template>
       <ScenarioSitesTable
         :sites="view?.sites ?? []"
@@ -192,7 +194,7 @@ const loading = ref(false)
 const loadError = ref(false)
 const applying = ref(false)
 const resettingKey = ref('')
-const activeTab = ref<string>('protect')
+const activeTab = ref<string>('all')
 
 const view = ref<SecurityScenarioView | null>(null)
 const baseline = ref<SecurityScenarioIntent | null>(null)
@@ -252,7 +254,7 @@ const setEnabled = (key: string, on: boolean): void => {
 // 每场景档位（DS-SN-2 修订）：显示生效档位 = 覆盖 ?? 全局；改动写覆盖、进未应用提示条。
 const effectiveModeOf = (key: string): string => scenarioEffectiveMode(intent.value.mode, intent.value.mode_overrides, key)
 const setScenarioMode = (key: string, mode: string): void => {
-  intent.value.mode_overrides = setScenarioModeOverride(intent.value.mode_overrides, key, mode)
+  intent.value.mode_overrides = setScenarioModeOverride(intent.value.mode_overrides, key, mode, intent.value.mode)
 }
 
 // 每场景强度档（契约 2026-12-28）：生效档 = 覆盖 ?? 全局；档位在设置弹框选择。
@@ -360,7 +362,7 @@ const applySiteConfig = (siteIntent: ScenarioSiteIntent): void => {
   intent.value.sites[caddyId] = merged
 }
 
-// 站点范围弹框（DS-SN-12 修订）：页头按钮打开，表格的事件原样接到页面既有的意图写入函数。
+// 生效站点弹框（DS-SN-12 修订）：页头按钮打开，表格的事件原样接到页面既有的意图写入函数。
 const sitesDialogVisible = ref(false)
 // 恢复标准是服务端动作（DS-SN-2）：调用恢复标准接口并重新读取页面数据。
 const resetScenario = async (key: string): Promise<void> => {
@@ -379,12 +381,16 @@ const resetScenario = async (key: string): Promise<void> => {
 // 虚拟补丁（DS-SN-15）：规则库目录来自 /license 的 rule_packs（与策略页同一来源）；摘要按已安装库
 // 与当前意图参数实时计算。没有安装任何库（社区版）时摘要为 null，卡片显示「需要专业版」。
 const rulePacks = ref<RulePackInfo[]>([])
+// 专业版授权已激活（虚拟补丁参数未授权前禁编辑；与规则库目录同一来源）。
+const proActive = ref(false)
 const loadRulePackCatalog = async (): Promise<void> => {
   try {
     const res = await request.get<APIResponse<LicenseOverview>>('/license', { silent: true })
     rulePacks.value = res.data?.rule_packs ?? []
+    proActive.value = res.data?.status?.edition === 'pro' && res.data?.status?.active === true
   } catch {
     rulePacks.value = []
+    proActive.value = false
   }
 }
 const rulePackSummaryOf = (key: string) =>

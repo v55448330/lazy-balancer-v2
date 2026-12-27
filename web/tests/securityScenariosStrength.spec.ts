@@ -17,16 +17,17 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
-  SCENARIO_AUTOBAN_PROFILES,
   SCENARIO_LEVEL_SCENARIOS,
   SCENARIO_STRENGTH_LEVELS,
-  autobanProfileOptionLabel,
   responseHeadersLevelTemplate,
   scenarioCCPageOptions,
   scenarioChangeCount,
   scenarioEffectiveLevel,
+  scenarioLevelParamRows,
   scenarioPathRatePageOptions,
   setScenarioLevelOverride,
+  setScenarioModeOverride,
+  type ScenarioStrengthLevelItem,
 } from '../src/views/security/scenarios/scenarioVocabulary.ts'
 import type { SecurityScenarioIntent } from '../src/api/securityScenarios.ts'
 
@@ -127,10 +128,32 @@ test('带档位选择的场景清单 = 七场景；五档与执法档位稳定�
   assert.ok(SCENARIO_LEVEL_SCENARIOS.includes('webAttack'))
   assert.deepEqual([...SCENARIO_LEVEL_SCENARIOS].sort(), ['autoban', 'cc', 'dataLeak', 'loginProtect', 'responseHeaders', 'waitingRoom', 'webAttack'].sort())
   assert.deepEqual([...SCENARIO_STRENGTH_LEVELS], ['relaxed', 'lenient', 'standard', 'strict', 'tightest'])
-  assert.deepEqual([...SCENARIO_AUTOBAN_PROFILES], ['conservative', 'standard', 'strict', 'enhanced'])
 })
 
-test('执法档位名走强度域词条键（未知键回落键本身，DS-SN-9）', () => {
-  assert.ok(typeof autobanProfileOptionLabel('conservative') === 'string')
-  assert.equal(autobanProfileOptionLabel('future_profile'), 'future_profile')
+test('档位参数行按场景给出当前档的关键项（未知场景零行）', () => {
+  // 档位参数块（只读展示当前档实际改变项；裁定 2026-12-28）。
+  const item = (over: Partial<ScenarioStrengthLevelItem>): ScenarioStrengthLevelItem => ({
+    level: 'standard', waf_anomaly_threshold: 5, request_groups: 'plus_protocol', autoban_enabled: true,
+    autoban_profile: 'standard', cc_multiplier: 1, login_failures: 10, waiting_room_multiplier: 1, ...over,
+  })
+  const webRows = scenarioLevelParamRows('webAttack', item({}))
+  assert.ok(webRows.some((row) => row.labelKey.endsWith('wafThreshold')))
+  assert.ok(webRows.some((row) => row.labelKey.endsWith('requestGroups')))
+  // 判别自检：未知场景不给行（避免空面板）。
+  assert.deepEqual(scenarioLevelParamRows('virtualPatch', item({})), [])
+  // 自动封禁行展示生效档映射出的执法档（冗余参数已撤，档位即档）。
+  const autobanRows = scenarioLevelParamRows('autoban', item({ autoban_profile: 'strict' }))
+  assert.ok(autobanRows.some((row) => row.labelKey.endsWith('autobanProfile')))
+})
+
+test('模式覆盖往返：改回全局模式即删键（假待应用回归）', () => {
+  // 判别自检：与全局不同才留键。
+  const step1 = setScenarioModeOverride({}, 'cc', 'detection', 'blocking')
+  assert.deepEqual(step1, { cc: 'detection' })
+  const step2 = setScenarioModeOverride(step1, 'cc', 'blocking', 'blocking')
+  assert.deepEqual(step2, {})
+  assert.equal(scenarioChangeCount(
+    { ...baseIntent(), mode_overrides: step2 },
+    baseIntent(),
+  ), 0)
 })

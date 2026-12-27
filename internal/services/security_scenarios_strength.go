@@ -14,8 +14,6 @@ package services
 // 三档一律用「规则排除」表达（crs_rule_groups 恒留空 = 方向全集，见计划 1a）。
 
 import (
-	"encoding/json"
-
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
 )
@@ -233,41 +231,13 @@ func SecurityScenarioAutobanTemplate(strength SecurityScenarioStrength) AutobanC
 	}
 }
 
-// scenarioAutobanProfileParam 解析自动封禁档位参数（params.autoban 的
-// autoban_profile）：空 = 随强度档；非空只认四档稳定键，非法值报错。
-func scenarioAutobanProfileParam(intent models.SecurityScenarioIntent) (string, error) {
-	raw, ok := intent.Params[models.SecurityScenarioAutoban]
-	if !ok || len(raw) == 0 {
-		return "", nil
-	}
-	var params struct {
-		AutobanProfile string `json:"autoban_profile"`
-	}
-	if err := json.Unmarshal(raw, &params); err != nil {
-		return "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioAutoban}}
-	}
-	switch params.AutobanProfile {
-	case "", SecurityScenarioAutobanProfileConservative, SecurityScenarioAutobanProfileStandard,
-		SecurityScenarioAutobanProfileStrict, SecurityScenarioAutobanProfileEnhanced:
-		return params.AutobanProfile, nil
-	}
-	return "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioAutoban}}
-}
-
-// SecurityScenarioAutobanConfigForIntent 自动封禁配置解析单源：档位参数
-// （autoban_profile）优先，缺省随自动封禁场景的强度档
-// （LevelOverrides[autoban] ?? 全局档）。DryRun 由调用方按观察档覆。
+// SecurityScenarioAutobanConfigForIntent 自动封禁配置解析单源：随自动封禁
+// 场景的强度档（LevelOverrides[autoban] ?? 全局档，五档→四档执法映射）。
+// DryRun 由调用方按观察档覆。
 func SecurityScenarioAutobanConfigForIntent(intent models.SecurityScenarioIntent) (AutobanConfig, error) {
 	strength, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioAutoban)
 	if err != nil {
 		return AutobanConfig{}, err
-	}
-	profile, err := scenarioAutobanProfileParam(intent)
-	if err != nil {
-		return AutobanConfig{}, err
-	}
-	if profile != "" {
-		strength.AutobanProfile = profile
 	}
 	return SecurityScenarioAutobanTemplate(strength), nil
 }

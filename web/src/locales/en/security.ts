@@ -672,10 +672,11 @@ export default {
      "title": "Scenario protection",
      "desc": "Deploy site protection per scenario: toggles, strength and site scales in one place, applied after preview",
      "modeLabel": "Mode",
-     "sitesScope": "Site scope",
+     "sitesScope": "Effective sites",
+     "effectiveSitesTitle": "Global effective sites",
      "loadFailed": "Failed to load scenario data"
     },
-    "common": { "cancel": "Cancel", "confirm": "OK", "close": "Close", "retry": "Retry" },
+    "common": { "cancel": "Cancel", "confirm": "OK", "close": "Close", "retry": "Retry", "on": "On", "off": "Off" },
     "tab": { "all": "All scenarios", "protect": "Website protection", "traffic": "Traffic & bans", "access": "Access control" },
     "mode": { "blocking": "Blocking", "detection": "Observe only" },
     "card": {
@@ -764,11 +765,9 @@ export default {
       "trust_list_refs": "Referenced lists",
       "allowed_addresses": "Allowed IPs",
       "level": "Strength level",
-      "human_verify_type": "Verification type",
-      "autoban_profile": "Enforcement profile"
+      "human_verify_type": "Verification type"
      },
      "inheritBlockPage": "Inherit default",
-     "autobanProfileFollow": "Follow strength level",
      "note": {
       "attack_types": "Nothing selected = all attack types enabled; selected types only.",
       "protected_extensions": "Empty = protect common static asset types (images, videos, archives).",
@@ -791,9 +790,26 @@ export default {
       "block_page_path_rate": "Block page used by entry actions; challenge/queue entries need a page with the matching widget; inherit default = pick the built-in page by action.",
       "level": "The level drives this scenario's default thresholds and templates; for response security headers switching the level applies that level's template, and tweaked fields stay editable.",
       "human_verify_type": "Verification issued by the challenge action: slider or JS; the block page defaults to the matching built-in challenge page.",
-      "autoban_profile": "Follows the strength level by default; an explicit choice overrides it (threshold, duration, escalation and counting).",
       "trust_list_refs": "Selected lists join the built-in trust list for trusted pass-through; manage lists on the IP lists page.",
-      "allowed_addresses": "Protects the admin panel on port 8000; localhost 127.0.0.1 is never blocked. IPs or CIDRs allowed to reach it; empty = scenario inactive."
+      "allowed_addresses": "Protects the admin panel on port 8000; localhost 127.0.0.1 is never blocked. IPs or CIDRs allowed to reach it; empty = scenario inactive.",
+      "headersFollowLevel": "Base headers and HSTS are set automatically by the strength level (see the level parameters above); only CSP is configured here.",
+      "proRequired": "Virtual patch settings require a Professional license; activate to edit."
+     },
+    "levelParam": {
+     "sectionTitle": "Level parameters",
+     "wafThreshold": "WAF anomaly threshold",
+     "requestGroups": "Request groups",
+     "groupsInjectionRce": "Injection & RCE",
+     "groupsPlusProtocol": "Injection, RCE & protocol",
+     "groupsAll": "All groups",
+     "ccMultiplier": "CC threshold multiplier",
+     "loginFailures": "Login failure threshold",
+     "waitingRoomMultiplier": "Waiting-room capacity multiplier",
+     "autobanEnabled": "Auto ban",
+     "autobanProfile": "Enforcement profile",
+     "headersBase": "Base security headers",
+     "frame": "X-Frame-Options",
+     "hsts": "HSTS"
      },
      "trust": {
       "sectionTitle": "Trust list addresses",
@@ -1027,11 +1043,11 @@ export default {
      "frameSameOriginName": "Same origin only",
      "frameSameOriginDesc": "Only this site's own pages can embed it",
      "hstsLabel": "HSTS",
-     "hstsMaxAge": "Max age (seconds)",
+     "hstsMaxAge": "Max age",
      "hstsInclude": "Include subdomains",
      "hstsRisk": "HSTS applies only to HTTPS rule responses. Once cached, browsers force later visits to HTTPS; assess carefully before reverting to plaintext.",
      "hstsIncludeRisk": "Including subdomains extends mandatory HTTPS to every subdomain. Bind only to TLS-enabled HTTP rules.",
-     "hstsMaxAgeNote": "With HSTS enabled, max-age=0 still emits the header and asks browsers to remove the cached HSTS policy. This differs from off, which is unmanaged and preserves upstream values.",
+     "hstsMaxAgeNote": "Unit: seconds. With HSTS enabled, max-age=0 still emits the header and asks browsers to remove the cached HSTS policy. This differs from off, which is unmanaged and preserves upstream values.",
      "frameSameOriginRisk": "SAMEORIGIN blocks cross-origin embedding.",
      "nosniffRisk": "With nosniff, an incorrect upstream MIME type can make browsers reject scripts or styles.",
      "contentScopeNote": "Response security headers apply to normal upstream, static, redirect, human-challenge and custom block-page responses. Enforced CSP can restrict page scripts, styles, connections and framing. Report-only does not remove an upstream enforced CSP.",

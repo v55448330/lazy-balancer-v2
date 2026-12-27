@@ -1263,9 +1263,9 @@ func scenarioRowBoundToSite(state *scenarioCurrentState, row *models.SecurityPol
 	return false
 }
 
-// scenarioAutobanInputsChanged 自动封禁相关输入是否变化：启用开关、自动封禁
-// 档位（LevelOverrides[autoban] ?? 全局档）与 autoban_profile 参数。任一变化
-// 才允许应用计划重写自动封禁配置。
+// scenarioAutobanInputsChanged 自动封禁相关输入是否变化：启用开关与自动封禁
+// 档位（LevelOverrides[autoban] ?? 全局档）。任一变化才允许应用计划重写
+// 自动封禁配置。
 func scenarioAutobanInputsChanged(intent, stored models.SecurityScenarioIntent) bool {
 	if scenarioEffectiveEnabled(intent)[models.SecurityScenarioAutoban] != scenarioEffectiveEnabled(stored)[models.SecurityScenarioAutoban] {
 		return true
@@ -1277,12 +1277,7 @@ func scenarioAutobanInputsChanged(intent, stored models.SecurityScenarioIntent) 
 	}
 	a, errA := SecurityScenarioStrengthFor(intent, models.SecurityScenarioAutoban)
 	b, errB := SecurityScenarioStrengthFor(stored, models.SecurityScenarioAutoban)
-	if errA == nil && errB == nil && (a.Level != b.Level || a.AutobanProfile != b.AutobanProfile) {
-		return true
-	}
-	pa, errPa := scenarioAutobanProfileParam(intent)
-	pb, errPb := scenarioAutobanProfileParam(stored)
-	return errPa == nil && errPb == nil && pa != pb
+	return errA == nil && errB == nil && a.Level != b.Level
 }
 
 // scenarioAutobanConfigChanged 自动封禁十列是否有变化。
@@ -2234,8 +2229,7 @@ func ResetSecurityScenario(key string, updatedBy int64) (*SecurityScenarioApplyR
 
 	switch {
 	case key == models.SecurityScenarioAutoban:
-		// 全局配置回模板：enabled 保留现值（不改开关），观察档按生效档，
-		// autoban_profile 参数优先于强度档。
+		// 全局配置回模板：enabled 保留现值（不改开关），观察档按生效档。
 		cfg, err := SecurityScenarioAutobanConfigForIntent(intent)
 		if err != nil {
 			return nil, err

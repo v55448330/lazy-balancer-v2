@@ -29,7 +29,6 @@ const SETTING_KEYS = [
   'methods',
   'trigger_action',
   'human_verify_type',
-  'autoban_profile',
   'entries',
   'login_paths',
   'exempt_paths',
@@ -87,10 +86,11 @@ test('DS-SN-5 只放业务参数：强度阈值不出现在设置弹框', () => 
 test('DS-SN-5 表单形态：一个 el-form、左标签自适应、说明 FormNote 下置', () => {
   const dialog = code(DIALOG)
   assert.equal((dialog.match(/<el-form /g) ?? []).length, 1, '一个弹框一个 el-form')
-  assert.match(dialog, /<el-form label-position="left" label-width="auto">/)
+  assert.match(dialog, /<el-form label-position="left" label-width="auto"[^>]*>/)
   // 每字段一条下方说明（DS-NS）：entries 的说明改为分区块（block 不计 below）；
-  // 同生另计：geo_mode（与地区共用守卫）与 level（档位说明）。
-  assert.equal((dialog.match(/<FormNote hint-layout="below"/g) ?? []).length, SETTING_KEYS.length + 1)
+  // 同生另计：geo_mode（与地区共用守卫）、level（档位说明）、headersFollowLevel
+  // （响应安全头随档位说明）与 proRequired（虚拟补丁未授权说明）。
+  assert.equal((dialog.match(/<FormNote hint-layout="below"/g) ?? []).length, SETTING_KEYS.length + 3)
   // 判别自检：label-position=top 的合成表单必须被同一判据判红
   assert.doesNotMatch(dialog, /label-position="top"/)
 })

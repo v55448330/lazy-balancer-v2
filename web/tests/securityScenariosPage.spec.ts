@@ -18,7 +18,7 @@ import assert from 'node:assert/strict'
 import { code } from './_helpers.ts'
 import { PAGE_IDS } from '../src/utils/pageIds.ts'
 import { i18n } from '../src/i18n/index.ts'
-import { SCENARIO_MODES, cloneIntent, emptyScenarioIntent, scenarioChangeCount } from '../src/views/security/scenarios/scenarioVocabulary.ts'
+import { SCENARIO_MODES, cloneIntent, emptyScenarioIntent, scenarioChangeCount, setScenarioModeOverride } from '../src/views/security/scenarios/scenarioVocabulary.ts'
 
 const PAGE = 'src/views/security/SecurityScenarios.vue'
 const LAYOUT = 'src/components/layout/AppLayout.vue'
@@ -125,7 +125,7 @@ test('DS-SN-2 模式档位移到卡片：页头不再有全局两段选择，卡
   assert.match(page, /:mode="effectiveModeOf\(entry\.key\)"/)
   assert.match(page, /@set-mode="\(mode\) => setScenarioMode\(entry\.key, mode\)"/)
   const setModeBody = page.slice(page.indexOf('const setScenarioMode'), page.indexOf('// 配置摘要'))
-  assert.match(setModeBody, /intent\.value\.mode_overrides = setScenarioModeOverride\(intent\.value\.mode_overrides, key, mode\)/)
+  assert.match(setModeBody, /intent\.value\.mode_overrides = setScenarioModeOverride\(intent\.value\.mode_overrides, key, mode, intent\.value\.mode\)/)
   // 生效档位 = 覆盖 ?? 全局（词汇层单源）
   const vocab = code('src/views/security/scenarios/scenarioVocabulary.ts')
   assert.match(vocab, /export const scenarioEffectiveMode = \(mode: string, overrides: Record<string, string> \| undefined, key: string\): string =>\s*\n\s*overrides\?\.\[key\] \?\? mode/)
@@ -138,8 +138,14 @@ test('DS-SN-2 模式档位移到卡片：页头不再有全局两段选择，卡
   const changed = cloneIntent(baseline)
   changed.mode_overrides['webAttack'] = 'detection'
   assert.equal(scenarioChangeCount(changed, baseline), 1)
+  // 往返即删键：仅观察→拦截（全局档）不得留下伪待应用（回归 2026-12-28）。
+  const toggled = setScenarioModeOverride(setScenarioModeOverride({}, 'webAttack', 'detection', 'blocking'), 'webAttack', 'blocking', 'blocking')
+  assert.deepEqual(toggled, {})
+  const roundTripIntent = cloneIntent(baseline)
+  roundTripIntent.mode_overrides = toggled
+  assert.equal(scenarioChangeCount(roundTripIntent, baseline), 0)
   // 判别自检：写覆盖的接线被换成写全局的合成代码必须被同一判据判红
-  const inert = page.replace('intent.value.mode_overrides = setScenarioModeOverride(intent.value.mode_overrides, key, mode)', 'intent.value.mode = mode')
+  const inert = page.replace('intent.value.mode_overrides = setScenarioModeOverride(intent.value.mode_overrides, key, mode, intent.value.mode)', 'intent.value.mode = mode')
   assert.doesNotMatch(inert, /intent\.value\.mode_overrides = setScenarioModeOverride/)
 })
 

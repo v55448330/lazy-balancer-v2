@@ -74,14 +74,13 @@ test('DS-SN-16 ②：信息防泄漏不再携带响应安全头；存量行换�
   assert.match(exec.slice(0, exec.indexOf('托管名单先行')), /moveLegacyResponseHeadersRow\(tx\)/, '迁移必须在计划写入之前、同一事务内')
 })
 
-test('DS-SN-16 ③：默认只开零风险三项，HSTS 与 CSP 默认关', () => {
+test('DS-SN-16 ③：目录缺省只带 CSP；基础三项与 HSTS 改随档位，任何档 CSP 默认关', () => {
   const params = section(goCatalog(), 'func SecurityScenarioDefaultParams(', '\n}\n')
   const block = params.slice(params.indexOf('case models.SecurityScenarioResponseHeaders:'))
-  assert.match(block, /"x_content_type_options": models\.SecurityHeadersNosniff/)
-  assert.match(block, /"referrer_policy":\s+"strict-origin-when-cross-origin"/)
-  assert.match(block, /"x_frame_options":\s+"SAMEORIGIN"/)
-  assert.match(block, /"hsts":\s+map\[string\]any\{"enabled": false/)
   assert.match(block, /"csp":\s+map\[string\]any\{"mode": models\.SecurityHeadersOff/)
+  // 判别自检：随档位的键不再进目录缺省（改档即变，缺省携带会造成伪自定义）。
+  assert.doesNotMatch(block, /"x_content_type_options"/)
+  assert.doesNotMatch(block, /"hsts"/)
 
   const tpl = section(goTemplates(), 'func scenarioResponseHeadersTemplate(', '\n}\n')
   // 基础模板（档位 switch 之前）= 零风险三项 + CSP off；HSTS/CSP 任何档都不默认开
@@ -99,20 +98,16 @@ test('DS-SN-16 ③：默认只开零风险三项，HSTS 与 CSP 默认关', () =
   assert.doesNotMatch(levelSwitch, /CSPMode = models\.SecurityHeaders(enforce|report-only)/i, 'CSP 任何档都不自动开')
 })
 
-test('DS-SN-16 ④：设置弹框按目录 settings 渲染，五个键各一项；三项各含「关闭」', () => {
+test('DS-SN-16 ④：设置弹框只保留 CSP；基础三项与 HSTS 随档位（只读参数行）', () => {
   const src = settings()
-  for (const key of ['x_content_type_options', 'referrer_policy', 'x_frame_options', 'hsts', 'csp']) {
-    assert.match(goCatalogEntry('ResponseHeaders'), new RegExp(`ScenarioSetting\\w+`),
-      `后端目录 responseHeaders 必须声明设置项`)
-    assert.match(src, new RegExp(`has\\('${key}'\\)`), `设置弹框缺少设置键 ${key}`)
-  }
-  assert.match(goCatalogEntry('ResponseHeaders'), /Settings: \[\]string\{ScenarioSettingXContentTypeOptions, ScenarioSettingReferrerPolicy, ScenarioSettingXFrameOptions, ScenarioSettingHSTS, ScenarioSettingCSP\}/)
-
-  // 保存：五个键全部回填进场景参数，缺一个都会让后端回落默认而用户不知情。
+  assert.match(goCatalogEntry('ResponseHeaders'), /Settings: \[\]string\{ScenarioSettingCSP\}/)
+  assert.match(src, /has\('csp'\)/)
+  assert.match(src, /note\.headersFollowLevel/, '必须说明基础头与 HSTS 随档位')
+  assert.match(src, /levelParamRows/, '档位参数只读行必须在场')
+  // 保存只回填 CSP；随档位的键不再由弹框回填（改档即变，回填会冻结旧档值）。
   const confirm = section(src, 'const confirmSettings = ', '\n}\n')
-  for (const key of ['x_content_type_options', 'referrer_policy', 'x_frame_options', 'hsts', 'csp']) {
-    assert.match(confirm, new RegExp(`params\\.${key}\\b`), `保存时未回填 ${key}`)
-  }
+  assert.match(confirm, /params\.csp\b/)
+  assert.doesNotMatch(confirm, /params\.x_content_type_options|params\.hsts\b/)
 })
 
 test('DS-SN-16 ⑤：CSP 区块复用策略向导的 ResponseSecurityCSP——同一组件、同一组模板、同一套模式', () => {
@@ -130,16 +125,15 @@ test('DS-SN-16 ⑤：CSP 区块复用策略向导的 ResponseSecurityCSP——�
   assert.doesNotMatch(src, /cspTemplate\w*\s*[:=]\s*\[/)
 })
 
-test('DS-SN-16 ⑥：HSTS 显式打开、带风险说明、有效期上限同后端；含子域也带风险说明', () => {
-  const src = settings()
-  // HSTS 分区：从第一个 has('hsts') 到含子域那一项的 FormNote（含开关、风险说明、有效期上限、含子域风险说明）。
-  const hsts = section(src, `<template v-if="has('hsts')">`, `<template v-if="has('csp')">`)
-  assert.match(hsts, /v-model="draft\.hsts_enabled"/, 'HSTS 开关必须绑定 draft.hsts_enabled')
-  assert.match(section(src, 'const draft = reactive<ScenarioSettingsDraft>(', '\n})'), /hsts_enabled: false/, '前端初值：HSTS 默认关')
-  assert.match(section(src, 'const draft = reactive<ScenarioSettingsDraft>(', '\n})'), /csp_mode: 'off'/, '前端初值：CSP 默认关')
-  assert.match(hsts, /t\('app\.security\.policies\.responseHeaders\.hstsRisk'\)/, 'HSTS 开关旁必须有风险说明')
-  assert.match(hsts, /t\('app\.security\.policies\.responseHeaders\.hstsIncludeRisk'\)/, '含子域必须有风险说明')
-  assert.match(hsts, /:max="63072000"/, '有效期上限必须与后端 SecurityHeadersHSTSMaxAgeLimit 一致')
+test('DS-SN-16 ⑥：单位进说明不出标签（表单标准）；HSTS 取值在档位参数行展示', () => {
+  // 单位规则（裁定 2026-12-28）：标签不带单位括号，单位写在字段说明里。
+  assert.doesNotMatch(zh(), /有效时长（秒）/)
+  assert.match(zh(), /"hstsMaxAge": "有效时长"/)
+  assert.match(zh(), /hstsMaxAgeNote": "单位为秒。/)
+  assert.match(en(), /"hstsMaxAge": "Max age"/)
+  assert.match(en(), /hstsMaxAgeNote": "Unit: seconds\./)
+  // 档位参数行展示 HSTS 当前档取值；后端有效期上限钉保持。
+  assert.match(zh(), /"hsts": "HSTS"/)
   assert.match(code('../internal/models/security_headers.go'), /SecurityHeadersHSTSMaxAgeLimit\s*=\s*63072000/)
 })
 

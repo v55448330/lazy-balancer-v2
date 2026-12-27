@@ -672,10 +672,11 @@ export default {
      "title": "场景防护",
      "desc": "按场景部署站点安全防护：开关、强度与站点规模统一调整，预览确认后一次性应用",
      "modeLabel": "模式",
-     "sitesScope": "站点范围",
+     "sitesScope": "生效站点",
+     "effectiveSitesTitle": "全局生效站点",
      "loadFailed": "场景数据读取失败"
     },
-    "common": { "cancel": "取消", "confirm": "确定", "close": "关闭", "retry": "重试" },
+    "common": { "cancel": "取消", "confirm": "确定", "close": "关闭", "retry": "重试", "on": "开", "off": "关" },
     "tab": { "all": "全部场景", "protect": "网站防护", "traffic": "流量与封禁", "access": "访问控制" },
     "mode": { "blocking": "拦截", "detection": "仅观察" },
     "card": {
@@ -764,11 +765,9 @@ export default {
       "trust_list_refs": "引用名单",
       "allowed_addresses": "允许地址",
       "level": "强度档位",
-      "human_verify_type": "人机验证方式",
-      "autoban_profile": "执法档位"
+      "human_verify_type": "人机验证方式"
      },
      "inheritBlockPage": "继承默认",
-     "autobanProfileFollow": "随强度档",
      "note": {
       "attack_types": "不勾选 = 启用全部攻击类型检测；勾选后只检测所选类型。",
       "protected_extensions": "留空 = 保护常见静态资源类型（图片、视频、压缩包等）。",
@@ -791,9 +790,26 @@ export default {
       "block_page_path_rate": "条目动作使用的拦截页；challenge/queue 条目需要带对应组件的页面；继承默认 = 按动作自动匹配内置页。",
       "level": "档位决定该场景的默认阈值与模板参数；响应安全头改档即套用该档模板，改过的字段仍可单独调整。",
       "human_verify_type": "challenge 动作发放的验证方式：滑块或 JS；拦截页缺省按验证方式自动匹配。",
-      "autoban_profile": "默认随强度档；显式选择后以该档位为准（触发阈值、封禁时长、升级与计数口径）。",
       "trust_list_refs": "勾选的名单与内置信任名单一起参与信任直通；名单在 IP 名单页维护。",
-      "allowed_addresses": "保护面板管理端口 8000，本机 127.0.0.1 不受限；填入允许访问的 IP 或 CIDR；留空 = 场景不生效。"
+      "allowed_addresses": "保护面板管理端口 8000，本机 127.0.0.1 不受限；填入允许访问的 IP 或 CIDR；留空 = 场景不生效。",
+      "headersFollowLevel": "基础安全头与 HSTS 由强度档位自动设置（当前档取值见上方档位参数）；此处仅配置 CSP。",
+      "proRequired": "虚拟补丁配置需要专业版授权，激活后可编辑。"
+     },
+    "levelParam": {
+     "sectionTitle": "档位参数",
+     "wafThreshold": "WAF 异常阈值",
+     "requestGroups": "请求分组",
+     "groupsInjectionRce": "注入与 RCE",
+     "groupsPlusProtocol": "注入、RCE 与协议类",
+     "groupsAll": "全部分组",
+     "ccMultiplier": "CC 阈值倍率",
+     "loginFailures": "登录失败阈值",
+     "waitingRoomMultiplier": "等待室名额倍率",
+     "autobanEnabled": "自动封禁",
+     "autobanProfile": "执法档位",
+     "headersBase": "基础安全头",
+     "frame": "X-Frame-Options",
+     "hsts": "HSTS"
      },
      "trust": {
       "sectionTitle": "信任名单地址",
@@ -1027,11 +1043,11 @@ export default {
      "frameSameOriginName": "仅同源嵌入",
      "frameSameOriginDesc": "只有本站自己的页面可以嵌入本站",
      "hstsLabel": "HSTS",
-     "hstsMaxAge": "有效时长（秒）",
+     "hstsMaxAge": "有效时长",
      "hstsInclude": "包含子域名",
      "hstsRisk": "HSTS 只对 HTTPS 规则的响应生效；浏览器缓存后会强制后续访问使用 HTTPS，回退到明文前必须谨慎评估。",
      "hstsIncludeRisk": "包含子域名会把同样的强制 HTTPS 要求扩展到全部子域名；仅绑定启用 TLS 的 HTTP 规则。",
-     "hstsMaxAgeNote": "HSTS 开启时，max-age=0 也会下发该响应头，要求浏览器清除缓存的 HSTS 策略；这与关闭 HSTS（不管理、保留上游原值）不同。",
+     "hstsMaxAgeNote": "单位为秒。HSTS 开启时，max-age=0 也会下发该响应头，要求浏览器清除缓存的 HSTS 策略；这与关闭 HSTS（不管理、保留上游原值）不同。",
      "frameSameOriginRisk": "SAMEORIGIN 会阻止跨源嵌入。",
      "nosniffRisk": "nosniff 在上游 MIME 类型错误时可能让浏览器拒绝执行脚本或加载样式。",
      "contentScopeNote": "响应安全头适用于正常上游、静态返回、重定向、人机挑战和自定义拦截页响应。强制执行 CSP 可能限制页面脚本、样式、连接与嵌入；仅报告不会移除上游已经强制执行的 CSP。",

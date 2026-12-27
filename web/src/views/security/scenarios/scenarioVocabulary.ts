@@ -9,7 +9,11 @@
 import { ccPageCompatible } from '../../../utils/policyPayload.ts'
 import { tSafe } from '../../../i18n/tSafe.ts'
 import { isInitRuleId } from '../../../utils/crsGroups.ts'
-import type { SecurityScenarioIntent } from '../../../api/securityScenarios.ts'
+import type { SecurityScenarioIntent, SecurityScenarioStrengthLevel } from '../../../api/securityScenarios.ts'
+import { hasOwn } from '../../../utils/hasOwn.ts'
+
+/** 视图强度条目别名（档位参数块入参；字段见 api 层定义）。 */
+export type ScenarioStrengthLevelItem = SecurityScenarioStrengthLevel
 
 const NS = 'app.security.scenarios'
 
@@ -59,10 +63,13 @@ export const scenarioEffectiveMode = (mode: string, overrides: Record<string, st
   overrides?.[key] ?? mode
 
 /** 写某场景的档位覆盖；返回新对象（不改入参）。 */
-export const setScenarioModeOverride = (overrides: Record<string, string> | undefined, key: string, mode: string): Record<string, string> => ({
-  ...(overrides ?? {}),
-  [key]: mode,
-})
+export const setScenarioModeOverride = (overrides: Record<string, string> | undefined, key: string, mode: string, globalMode: string): Record<string, string> => {
+  const next = { ...(overrides ?? {}) }
+  // 与全局一致即删键：改回原值不产生伪待应用。
+  if (mode === globalMode) delete next[key]
+  else next[key] = mode
+  return next
+}
 
 // ---- 每场景强度档（契约 2026-12-28）----
 /** 设置弹框带档位选择的场景（档位驱动模板参数；internal/services 模板消费面）。 */
@@ -82,11 +89,51 @@ export const setScenarioLevelOverride = (overrides: Record<string, string> | und
 /** CC 人机验证方式（challenge 子参数；与安全策略页同枚举）。 */
 export const SCENARIO_HUMAN_VERIFY_TYPES: readonly string[] = ['slider', 'js']
 
-/** 自动封禁执法档位（空 = 随强度档；internal/services scenarioAutobanProfiles 同域）。 */
-export const SCENARIO_AUTOBAN_PROFILES: readonly string[] = ['conservative', 'standard', 'strict', 'enhanced']
+/** 档位参数行：当前档实际改变的配置（配置弹框只读展示）。 */
+export interface ScenarioLevelParamRow {
+  labelKey: string
+  text: string
+}
 
-/** 执法档位名（复用强度对照表的自动封禁档词条）。 */
-export const autobanProfileOptionLabel = (profile: string): string => scenarioWord(`${NS}.strength.autobanProfile.${profile}`, profile)
+const REQUEST_GROUP_LABEL_KEYS: Record<string, string> = {
+  injection_rce: 'app.security.scenarios.settings.levelParam.groupsInjectionRce',
+  plus_protocol: 'app.security.scenarios.settings.levelParam.groupsPlusProtocol',
+  all: 'app.security.scenarios.settings.levelParam.groupsAll',
+}
+
+/** 各场景档位参数行（labelKey=词条键；text=已本地化的当前值）。 */
+export const scenarioLevelParamRows = (key: string, item: ScenarioStrengthLevelItem): ScenarioLevelParamRow[] => {
+  const lp = 'app.security.scenarios.settings.levelParam'
+  switch (key) {
+    case 'webAttack':
+    case 'dataLeak':
+      return [
+        { labelKey: `${lp}.wafThreshold`, text: String(item.waf_anomaly_threshold) },
+        { labelKey: `${lp}.requestGroups`, text: scenarioWord(hasOwn(REQUEST_GROUP_LABEL_KEYS, item.request_groups) ? REQUEST_GROUP_LABEL_KEYS[item.request_groups] : '', item.request_groups) },
+      ]
+    case 'cc':
+      return [{ labelKey: `${lp}.ccMultiplier`, text: `×${item.cc_multiplier}` }]
+    case 'loginProtect':
+      return [{ labelKey: `${lp}.loginFailures`, text: String(item.login_failures) }]
+    case 'waitingRoom':
+      return [{ labelKey: `${lp}.waitingRoomMultiplier`, text: `×${item.waiting_room_multiplier}` }]
+    case 'autoban':
+      return [
+        { labelKey: `${lp}.autobanEnabled`, text: scenarioWord(`app.security.scenarios.common.${item.autoban_enabled ? 'on' : 'off'}`, item.autoban_enabled ? 'on' : 'off') },
+        { labelKey: `${lp}.autobanProfile`, text: scenarioWord(`app.security.scenarios.strength.autobanProfile.${item.autoban_profile || 'off'}`, item.autoban_profile) },
+      ]
+    case 'responseHeaders': {
+      const tpl = responseHeadersLevelTemplate(item.level)
+      return [
+        { labelKey: `${lp}.headersBase`, text: 'nosniff · Referrer strict-origin-when-cross-origin' },
+        { labelKey: `${lp}.frame`, text: tpl.x_frame_options },
+        { labelKey: `${lp}.hsts`, text: tpl.hsts_enabled ? `${tpl.hsts_max_age}s` : scenarioWord('app.security.scenarios.common.off', 'off') },
+      ]
+    }
+    default:
+      return []
+  }
+}
 
 /** 响应安全头各档位默认模板（与 internal/services scenarioResponseHeadersTemplate 同源）：
  * 宽松/偏宽/标准 = 零风险三项；偏严加 HSTS（180 天）；严格再加长 HSTS 与 frame=DENY。 */

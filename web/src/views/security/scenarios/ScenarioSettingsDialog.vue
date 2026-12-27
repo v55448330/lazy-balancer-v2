@@ -6,7 +6,8 @@
 
     <!-- 只按目录 settings 渲染业务参数（DS-SN-5）；强度阈值不出现在这里。
          一个弹框一个 el-form，左标签自适应（DS-FORM/DS-FM）。 -->
-    <el-form label-position="left" label-width="auto">
+    <el-form label-position="left" label-width="auto" :disabled="proLocked">
+      <FormNote hint-layout="below" v-if="proLocked" :text="t('app.security.scenarios.settings.note.proRequired')" />
       <!-- 强度档位（契约 2026-12-28）：档位驱动模板缺省；响应安全头改档即套模板，其它场景改档改服务端阈值。 -->
       <el-form-item v-if="hasLevel" :label="t('app.security.scenarios.settings.label.level')">
         <el-radio-group :model-value="draftLevel" @update:model-value="onLevelChange">
@@ -14,6 +15,14 @@
         </el-radio-group>
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.level')" />
       </el-form-item>
+      <!-- 档位参数（只读）：当前档实际改变的配置，改档即刷新。 -->
+      <template v-if="hasLevel && levelParamRows.length > 0">
+        <DialogSectionHeader :title="t('app.security.scenarios.settings.levelParam.sectionTitle')" />
+        <div v-for="row in levelParamRows" :key="row.labelKey" class="level-param-row">
+          <span class="level-param-label">{{ t(row.labelKey) }}</span>
+          <span class="level-param-value">{{ row.text }}</span>
+        </div>
+      </template>
       <!-- 攻击类型（按组选规则）已由场景规则弹框接管（DS-SN-10），这里不再重复入口。 -->
 
       <el-form-item v-if="has('protected_extensions')" :label="t('app.security.scenarios.settings.label.protected_extensions')">
@@ -185,15 +194,6 @@
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.allowed_addresses')" />
       </el-form-item>
 
-      <!-- 自动封禁执法档位（契约 2026-12-28）：空 = 随强度档；显式选择覆盖档位映射。 -->
-      <el-form-item v-if="has('autoban_profile')" :label="t('app.security.scenarios.settings.label.autoban_profile')">
-        <el-select v-model="draft.autoban_profile" style="width: var(--form-control-w-mid)">
-          <el-option value="" :label="t('app.security.scenarios.settings.autobanProfileFollow')" />
-          <el-option v-for="profile in SCENARIO_AUTOBAN_PROFILES" :key="profile" :value="profile" :label="autobanProfileOptionLabel(profile)" />
-        </el-select>
-        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.autoban_profile')" />
-      </el-form-item>
-
       <!-- 信任地址（DS-SN-18）：引用名单多选（过滤系统名单与内置信任名单本身）。 -->
       <el-form-item v-if="has('trust_list_refs')" :label="t('app.security.scenarios.settings.label.trust_list_refs')">
         <el-select v-model="draft.trust_list_refs" multiple filterable :placeholder="t('app.security.scenarios.settings.ph.trust_list_refs')" style="width: 100%">
@@ -201,53 +201,16 @@
         </el-select>
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.trust_list_refs')" />
       </el-form-item>
-      <!-- 响应安全头（DS-SN-16）：默认只开零风险三项；HSTS 与 CSP 由用户显式打开。控件形态与词条
-           全部复用策略向导（app.security.policies.responseHeaders.*），CSP 挂同一个组件。 -->
-      <el-form-item v-if="has('x_content_type_options')" :label="t('app.security.policies.responseHeaders.xctoLabel')">
-        <el-radio-group v-model="draft.x_content_type_options" :aria-label="t('app.security.policies.responseHeaders.xctoLabel')">
-          <el-radio value="off">{{ t('app.security.policies.responseHeaders.xctoOff') }}</el-radio>
-          <el-radio value="nosniff">{{ t('app.security.policies.responseHeaders.xctoNosniffName') }}</el-radio>
-        </el-radio-group>
-      </el-form-item>
-      <el-form-item v-if="has('referrer_policy')" :label="t('app.security.policies.responseHeaders.referrerLabel')">
-        <el-select v-model="draft.referrer_policy" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.policies.responseHeaders.referrerLabel')">
-          <el-option value="off" :label="t('app.security.policies.responseHeaders.referrerOff')" />
-          <el-option value="strict-origin-when-cross-origin" :label="t('app.security.policies.responseHeaders.referrerRecommendedName')" />
-          <el-option value="no-referrer" :label="t('app.security.policies.responseHeaders.referrerNoneName')" />
-        </el-select>
-      </el-form-item>
-      <el-form-item v-if="has('x_frame_options')" :label="t('app.security.policies.responseHeaders.frameLabel')">
-        <el-radio-group v-model="draft.x_frame_options" :aria-label="t('app.security.policies.responseHeaders.frameLabel')">
-          <el-radio value="off">{{ t('app.security.policies.responseHeaders.frameOff') }}</el-radio>
-          <el-radio value="DENY">{{ t('app.security.policies.responseHeaders.frameDenyName') }}</el-radio>
-          <el-radio value="SAMEORIGIN">{{ t('app.security.policies.responseHeaders.frameSameOriginName') }}</el-radio>
-        </el-radio-group>
-      </el-form-item>
-      <template v-if="has('hsts')">
-        <DialogSectionHeader :title="t('app.security.policies.responseHeaders.hstsLabel')" />
-        <el-form-item :label="t('app.security.policies.responseHeaders.hstsLabel')">
-          <el-switch v-model="draft.hsts_enabled" :aria-label="t('app.security.policies.responseHeaders.hstsLabel')" />
-          <FormNote :text="t('app.security.policies.responseHeaders.hstsRisk')" />
-        </el-form-item>
-      </template>
-      <template v-if="has('hsts') && draft.hsts_enabled">
-        <el-form-item :label="t('app.security.policies.responseHeaders.hstsMaxAge')">
-          <el-input-number v-model="draft.hsts_max_age" :min="0" :max="63072000" controls-position="right" style="width: var(--form-control-w-short)" />
-        </el-form-item>
-        <el-form-item :label="t('app.security.policies.responseHeaders.hstsInclude')">
-          <el-switch v-model="draft.hsts_include_subdomains" :aria-label="t('app.security.policies.responseHeaders.hstsInclude')" />
-          <FormNote :text="t('app.security.policies.responseHeaders.hstsIncludeRisk')" />
-        </el-form-item>
-      </template>
+      <!-- 响应安全头（DS-SN-16 修订）：基础三项与 HSTS 随强度档位（见上方档位参数），只保留 CSP 自定义。 -->
       <template v-if="has('csp')">
         <DialogSectionHeader :title="t('app.security.policies.responseHeaders.stepContent')" />
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.headersFollowLevel')" />
         <ResponseSecurityCSP
           :response_headers_csp_mode="draft.csp_mode"
           v-model:response_headers_csp_value="draft.csp_value"
           v-model:response_headers_csp_template="draft.csp_template"
           v-model:response_headers_csp_config="draft.csp_config"
           @update:response_headers_csp_mode="onCSPModeChange"
-          @frame-ancestors-guidance="draft.x_frame_options = $event"
         />
       </template>
     </el-form>
@@ -294,22 +257,21 @@ import type { APIResponse } from '@/types'
 import { buildResponseSecurityCSPValue, defaultResponseSecurityCSPConfig, serializeResponseSecurityCSPConfig, type ResponseSecurityCSPMode, type ResponseSecurityCSPTemplate } from '@/utils/responseSecurityCSP'
 import {
   SCENARIO_ACTIONS,
-  SCENARIO_AUTOBAN_PROFILES,
   SCENARIO_CRAWLER_ENGINE_OPTIONS,
   SCENARIO_LEVEL_SCENARIOS,
   SCENARIO_STRENGTH_LEVELS,
   SCENARIO_TRUST_LIST_NAME_KEY,
   SCENARIO_HTTP_METHODS,
   SCENARIO_STATUS_CODE_OPTIONS,
-  autobanProfileOptionLabel,
   crawlerEngineOptionLabel,
-  responseHeadersLevelTemplate,
   scenarioCCPageOptions,
+  scenarioLevelParamRows,
   scenarioNameLabel,
   scenarioPathRatePageOptions,
   scenarioWord,
   strengthLevelLabel,
 } from './scenarioVocabulary.ts'
+import type { ScenarioStrengthLevelItem } from './scenarioVocabulary.ts'
 import type { SecurityScenarioCatalogEntry } from '@/api/securityScenarios'
 
 /** 拦截页目录条目（GET /security/block-pages；content 供处置动作兼容过滤）。 */
@@ -335,7 +297,6 @@ interface ScenarioSettingsDraft {
   methods: string[]
   trigger_action: string
   human_verify_type: string
-  autoban_profile: string
   entries: ScenarioEntryDraft[]
   login_paths: string[]
   status_codes: number[]
@@ -351,12 +312,6 @@ interface ScenarioSettingsDraft {
   block_page: number
   trust_list_refs: number[]
   allowed_addresses: string[]
-  x_content_type_options: string
-  referrer_policy: string
-  x_frame_options: string
-  hsts_enabled: boolean
-  hsts_max_age: number
-  hsts_include_subdomains: boolean
   csp_mode: ResponseSecurityCSPMode
   csp_value: string
   csp_template: ResponseSecurityCSPTemplate
@@ -374,6 +329,10 @@ const props = defineProps<{
   params: Record<string, unknown>
   /** 生效强度档 = 覆盖 ?? 全局（契约 2026-12-28）。 */
   level: string
+  /** 强度档位条目（strength_levels，档位参数块数据源）。 */
+  levels: ScenarioStrengthLevelItem[]
+  /** 专业版授权已激活（虚拟补丁参数未授权前禁编辑）。 */
+  licensePro: boolean
 }>()
 
 const emit = defineEmits<{
@@ -392,7 +351,6 @@ const draft = reactive<ScenarioSettingsDraft>({
   methods: [],
   trigger_action: 'reject',
   human_verify_type: 'slider',
-  autoban_profile: '',
   entries: [],
   login_paths: [],
   status_codes: [],
@@ -408,12 +366,6 @@ const draft = reactive<ScenarioSettingsDraft>({
   block_page: 0,
   trust_list_refs: [],
   allowed_addresses: [],
-  x_content_type_options: 'nosniff',
-  referrer_policy: 'strict-origin-when-cross-origin',
-  x_frame_options: 'SAMEORIGIN',
-  hsts_enabled: false,
-  hsts_max_age: 31536000,
-  hsts_include_subdomains: false,
   csp_mode: 'off',
   csp_value: '',
   csp_template: 'custom',
@@ -428,15 +380,18 @@ const draftLevel = ref(props.level)
 
 const onLevelChange = (value: string | number | boolean | undefined): void => {
   draftLevel.value = String(value ?? '')
-  if (has('x_content_type_options')) {
-    const tpl = responseHeadersLevelTemplate(draftLevel.value)
-    draft.x_content_type_options = tpl.x_content_type_options
-    draft.referrer_policy = tpl.referrer_policy
-    draft.x_frame_options = tpl.x_frame_options
-    draft.hsts_enabled = tpl.hsts_enabled
-    draft.hsts_max_age = tpl.hsts_max_age
-  }
 }
+
+// 虚拟补丁未激活专业版授权前禁编辑（裁定 2026-12-28）。
+const proLocked = computed(() => props.entry.key === 'virtualPatch' && !props.licensePro)
+
+// 档位参数块：当前生效档的只读参数行，改档即刷新。
+const levelParamRows = computed(() => {
+  if (!hasLevel.value) return []
+  const effective = draftLevel.value || props.level
+  const item = props.levels.find((entry) => entry.level === effective)
+  return item ? scenarioLevelParamRows(props.entry.key, item) : []
+})
 
 const blockPages = ref<BlockPageOption[]>([])
 const defaultBlockPageName = computed(() => blockPages.value.find((page) => page.is_default)?.name ?? '—')
@@ -558,7 +513,6 @@ watch(
     draft.methods = asStringList(params.methods)
     draft.trigger_action = typeof params.trigger_action === 'string' && params.trigger_action !== '' ? params.trigger_action : (props.entry.key === 'cc' ? 'challenge' : 'reject')
     draft.human_verify_type = params.human_verify_type === 'js' ? 'js' : 'slider'
-    draft.autoban_profile = typeof params.autoban_profile === 'string' ? params.autoban_profile : ''
     draftLevel.value = props.level
     draft.entries = asEntries(params.entries)
     draft.login_paths = asStringList(params.login_paths)
@@ -580,14 +534,7 @@ watch(
     // 弹框数据源：拦截页目录与名单目录按需加载（打开时一次，失败静默退化）。
     if (props.entry.settings.includes('block_page')) void loadBlockPages()
     if (props.entry.settings.includes('trust_list_refs')) void loadTrustLists()
-    const hsts = (params.hsts ?? {}) as Record<string, unknown>
     const csp = (params.csp ?? {}) as Record<string, unknown>
-    draft.x_content_type_options = typeof params.x_content_type_options === 'string' ? params.x_content_type_options : 'nosniff'
-    draft.referrer_policy = typeof params.referrer_policy === 'string' ? params.referrer_policy : 'strict-origin-when-cross-origin'
-    draft.x_frame_options = typeof params.x_frame_options === 'string' ? params.x_frame_options : 'SAMEORIGIN'
-    draft.hsts_enabled = hsts.enabled === true
-    draft.hsts_max_age = asNumber(hsts.max_age, 31536000)
-    draft.hsts_include_subdomains = hsts.include_subdomains === true
     draft.csp_mode = csp.mode === 'report-only' || csp.mode === 'enforce' ? csp.mode : 'off'
     draft.csp_value = typeof csp.value === 'string' ? csp.value : ''
     draft.csp_template = csp.template === 'custom' || csp.template === 'general' || csp.template === 'static' || csp.template === 'api' ? csp.template : 'custom'
@@ -623,7 +570,6 @@ const confirmSettings = (): void => {
     else if (key === 'methods') params.methods = [...draft.methods]
     else if (key === 'trigger_action') params.trigger_action = draft.trigger_action
     else if (key === 'human_verify_type') params.human_verify_type = draft.human_verify_type
-    else if (key === 'autoban_profile') params.autoban_profile = draft.autoban_profile
     else if (key === 'entries') {
       params.entries = draft.entries.map((row) => ({
         path_prefixes: row.path_prefixes.map((item) => item.trim()).filter((item) => item.startsWith('/')).slice(0, SCENARIO_PREFIX_LIMIT),
@@ -649,12 +595,6 @@ const confirmSettings = (): void => {
     else if (key === 'exempt_paths') params.exempt_paths = draft.exempt_paths.map((item) => item.trim()).filter((item) => item.startsWith('/'))
     else if (key === 'trust_list_refs') params.trust_list_refs = [...draft.trust_list_refs]
     else if (key === 'allowed_addresses') params.allowed_addresses = draft.allowed_addresses.map((item) => item.trim()).filter((item) => item !== '')
-    else if (key === 'x_content_type_options') params.x_content_type_options = draft.x_content_type_options
-    else if (key === 'referrer_policy') params.referrer_policy = draft.referrer_policy
-    else if (key === 'x_frame_options') params.x_frame_options = draft.x_frame_options
-    else if (key === 'hsts') {
-      params.hsts = { enabled: draft.hsts_enabled, max_age: draft.hsts_max_age, include_subdomains: draft.hsts_include_subdomains }
-    }
     else if (key === 'csp') {
       params.csp = { mode: draft.csp_mode, template: draft.csp_template, value: draft.csp_value, config: draft.csp_config }
     }
@@ -665,6 +605,17 @@ const confirmSettings = (): void => {
 </script>
 
 <style scoped>
+/* 档位参数只读行（DS-FM 说明位：标签左、值右，单行一项）。 */
+.level-param-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 2px 0;
+}
+.level-param-label {
+  color: var(--text-muted);
+}
 /* 爬虫引擎多选与开关同行（DS-IN 同行控件间距）。 */
 .scenario-crawler-engines { width: var(--form-control-w-mid); margin-left: var(--sp-12); }
 /* 内置信任名单条目编辑：表格 + 添加行（DS-SN-18）。 */
