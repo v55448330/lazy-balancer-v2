@@ -117,11 +117,9 @@ export const scenarioLevelParamRows = (key: string, item: ScenarioStrengthLevelI
       return [{ labelKey: `${lp}.loginFailures`, text: String(item.login_failures) }]
     case 'waitingRoom':
       return [{ labelKey: `${lp}.waitingRoomMultiplier`, text: `×${item.waiting_room_multiplier}` }]
+    // 自动封禁：只报开关事实；执法档位与强度档位是同一概念（裁定 2026-12-28 去重），不单独列出。
     case 'autoban':
-      return [
-        { labelKey: `${lp}.autobanEnabled`, text: scenarioWord(`app.security.scenarios.common.${item.autoban_enabled ? 'on' : 'off'}`, item.autoban_enabled ? 'on' : 'off') },
-        { labelKey: `${lp}.autobanProfile`, text: scenarioWord(`app.security.scenarios.strength.autobanProfile.${item.autoban_profile || 'off'}`, item.autoban_profile) },
-      ]
+      return [{ labelKey: `${lp}.autobanEnabled`, text: scenarioWord(`app.security.scenarios.common.${item.autoban_enabled ? 'on' : 'off'}`, item.autoban_enabled ? 'on' : 'off') }]
     case 'responseHeaders': {
       const tpl = responseHeadersLevelTemplate(item.level)
       return [

@@ -183,9 +183,14 @@ test('DS-SN-5 四轮分步：顶部页签（动态，单页不显示页签栏）
   assert.doesNotMatch(dialog, /activeStep === 'action'/, 'action 步已并入首页签，不得残留')
   assert.match(dialog, /<el-form-item v-if="has\('trigger_action'\)" v-show="activeStep === 'level'"/)
   assert.match(dialog, /<el-form-item v-if="has\('block_page'\)" v-show="activeStep === 'level'"/)
-  // 档位参数只读块在首页签内容底部（与档位选择器同列）
-  assert.match(dialog, /class="scenario-settings-level-params"/, '档位参数块')
-  assert.match(dialog, /<DialogSectionHeader v-if="hasLevel && levelParamRows\.length > 0" :title="t\('app\.security\.scenarios\.settings\.levelParam\.sectionTitle'\)" \/>/)
+  // 档位参数只读块在首页签内容底部；只读行复用表单的 el-form-item 标签栅格，标签列与上方字段同列对齐
+  assert.match(dialog, /<el-form-item v-for="row in levelParamRows" :key="row\.labelKey" class="scenario-settings-level-params" :label="t\(row\.labelKey\)">/, '档位参数行 = el-form-item（走表单标签栅格）')
+  assert.doesNotMatch(dialog, /\.scenario-settings-level-params \{[^}]*max-width/, '档位参数块不得设宽度上限（值被甩离标签列）')
+  assert.match(dialog, /<DialogSectionHeader :title="t\('app\.security\.scenarios\.settings\.levelParam\.sectionTitle'\)" \/>/)
+  // 判别自检：改回独立 div 行的合成模板必须被同一判据判红
+  const divRows = dialog.replace(/<el-form-item v-for="row in levelParamRows"[\s\S]*?<\/el-form-item>/, '<div class="level-param-row"></div>')
+  assert.match(divRows, /class="level-param-row"/)
+  assert.doesNotMatch(divRows, /<el-form-item v-for="row in levelParamRows"/)
   assert.doesNotMatch(dialog, /scenario-settings-nav-params/, '左栏档位参数已退役')
   assert.match(dialog, /const stepOf = \(key: string\)/, '键→步骤查表（过 hasOwn）')
   // 判别自检：改回左导航的合成模板必须被同一判据判红

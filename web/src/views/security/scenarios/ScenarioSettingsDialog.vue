@@ -29,13 +29,13 @@
         </el-radio-group>
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.mode')" />
       </el-form-item>
-      <DialogSectionHeader v-if="hasLevel && levelParamRows.length > 0" :title="t('app.security.scenarios.settings.levelParam.sectionTitle')" />
-      <div v-if="hasLevel && levelParamRows.length > 0" class="scenario-settings-level-params">
-        <div v-for="row in levelParamRows" :key="row.labelKey" class="level-param-row">
-          <span class="level-param-label">{{ t(row.labelKey) }}</span>
-          <span class="level-param-value">{{ row.text }}</span>
-        </div>
-      </div>
+      <!-- 档位参数只读行：复用表单的 el-form-item 标签栅格，标签列与上方字段同一列对齐。 -->
+      <template v-if="hasLevel && levelParamRows.length > 0">
+      <DialogSectionHeader :title="t('app.security.scenarios.settings.levelParam.sectionTitle')" />
+      <el-form-item v-for="row in levelParamRows" :key="row.labelKey" class="scenario-settings-level-params" :label="t(row.labelKey)">
+        <span class="level-param-value">{{ row.text }}</span>
+      </el-form-item>
+      </template>
       </div>
       <!-- 攻击类型（按组选规则）已由场景规则弹框接管（DS-SN-10），这里不再重复入口。 -->
 
@@ -664,16 +664,9 @@ const confirmSettings = (): void => {
 </script>
 
 <style scoped>
-/* 档位参数只读行（DS-FM 说明位：标签左、值右，单行一项）。 */
-.level-param-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 2px 0;
-}
-.level-param-label {
-  color: var(--text-muted);
+/* 档位参数只读值：普通正文色，与可编辑控件的文字同基线。 */
+.level-param-value {
+  color: var(--text-primary);
 }
 /* 爬虫引擎多选与开关同行（DS-IN 同行控件间距）。 */
 .scenario-crawler-engines { width: var(--form-control-w-mid); margin-left: var(--sp-12); }
@@ -689,11 +682,11 @@ const confirmSettings = (): void => {
 .scenario-settings-tabs { margin-bottom: var(--sp-8); }
 .scenario-settings-tabs :deep(.el-tabs__header) { margin-bottom: 0; }
 .scenario-settings-main { min-width: 0; }
-/* 档位参数只读块：随档位刷新，放在档位选择器下方同列（DS-FM 说明位：标签左、值右）。 */
+/* 档位参数只读行：走表单标签栅格（el-form-item），不设宽度上限，值紧跟标签列。 */
 .scenario-settings-level-params {
-  max-width: 480px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  margin-bottom: var(--sp-8);
+}
+.scenario-settings-level-params:last-child {
+  margin-bottom: 0;
 }
 </style>

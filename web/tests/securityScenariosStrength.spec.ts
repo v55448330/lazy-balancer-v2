@@ -141,9 +141,10 @@ test('档位参数行按场景给出当前档的关键项（未知场景零行�
   assert.ok(webRows.some((row) => row.labelKey.endsWith('requestGroups')))
   // 判别自检：未知场景不给行（避免空面板）。
   assert.deepEqual(scenarioLevelParamRows('virtualPatch', item({})), [])
-  // 自动封禁行展示生效档映射出的执法档（冗余参数已撤，档位即档）。
+  // 自动封禁只报开关事实：执法档位与强度档位是同一概念，不得再单列一行（去重裁定 2026-12-28）。
   const autobanRows = scenarioLevelParamRows('autoban', item({ autoban_profile: 'strict' }))
-  assert.ok(autobanRows.some((row) => row.labelKey.endsWith('autobanProfile')))
+  assert.ok(autobanRows.some((row) => row.labelKey.endsWith('autobanEnabled')))
+  assert.equal(autobanRows.some((row) => row.labelKey.endsWith('autobanProfile')), false, '档位参数不得再出现执法档位行')
 })
 
 test('模式覆盖往返：改回全局模式即删键（假待应用回归）', () => {
