@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -254,5 +255,40 @@ func TestImportedCustomRuleIPListRefs_mustExist(t *testing.T) {
 	missingRows := []map[string]any{{"id": float64(1), "name": "r", "conditions": `[{"target":"client_ip","operator":"in","ip_list_ids":[999999]}]`}}
 	if err := validateImportedCustomRuleIPListRefs(context.Background(), db.DB, map[string][]map[string]any{"security_custom_rules": missingRows}); err == nil {
 		t.Fatal("未携带名单表时应按当前库校验")
+	}
+}
+
+// 场景拥有的地址列表禁止删除（与托管策略同口径）：此前只靠「被托管策略
+// 引用」间接拦——场景一关就能删，下次应用又被重建。普通自定义名单不受影响。
+func TestDeleteIPList_blockedForScenarioOwnedList(t *testing.T) {
+	setupSecurityPolicyTestDB(t)
+	g := newIPListRouter(t)
+	del := func(t *testing.T, id int64) (int, string) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		g.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/security/ip-lists/%d", id), nil))
+		return rec.Code, rec.Body.String()
+	}
+	owned, err := db.DB.Exec(`INSERT INTO security_ip_lists (name, entries, scenario_key) VALUES ('信任名单地址列表', '["203.0.113.1"]', 'trustSources')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownedID, _ := owned.LastInsertId()
+	code, body := del(t, ownedID)
+	if code != http.StatusBadRequest || !strings.Contains(body, "security.scenarioPolicyLocked") {
+		t.Fatalf("场景名单必须拒删 status=%d body=%s", code, body)
+	}
+	var still int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_ip_lists WHERE id=?`, ownedID).Scan(&still); err != nil || still != 1 {
+		t.Fatalf("被拒后名单必须仍在 rows=%d err=%v", still, err)
+	}
+	// 回归：普通自定义名单照常可删。
+	plain, err := db.DB.Exec(`INSERT INTO security_ip_lists (name, entries) VALUES ('办公网', '["10.0.0.0/8"]')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plainID, _ := plain.LastInsertId()
+	if code, body := del(t, plainID); code != http.StatusOK {
+		t.Fatalf("普通名单必须可删 status=%d body=%s", code, body)
 	}
 }

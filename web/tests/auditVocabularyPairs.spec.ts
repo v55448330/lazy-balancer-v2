@@ -250,7 +250,8 @@ test('行为钉：zh 原样、en 翻译、表外值回落原文', () => {
   assert.equal(auditActionLabel('创建'), '创建', 'zh 下枚举值原样')
   // 库值（后端审计明细里的资源名）保持原样，显示按安全域统一叫法（统一定名）。
   assert.equal(auditResourceLabel('负载规则'), '负载均衡规则', '库值「负载规则」显示为「负载均衡规则」')
-  assert.equal(auditResourceLabel('IP 地址列表'), 'IP 名单', '库值「IP 地址列表」显示为「IP 名单」')
+  // 显示名随叫法统一（裁定 2026-12-28）：库值「IP 地址列表」是数据、不动；显示为「地址列表」。
+  assert.equal(auditResourceLabel('IP 地址列表'), '地址列表', '库值「IP 地址列表」显示为「地址列表」')
   const saved = i18n.global.locale.value
   try {
     i18n.global.locale.value = 'en'

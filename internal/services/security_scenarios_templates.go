@@ -585,27 +585,14 @@ type scenarioResponseHeadersParams struct {
 // 关闭，只按用户显式给出的参数生效。合法性全部交给策略模型的校验单源，这里不另写一套。
 func scenarioResponseHeadersTemplate(intent models.SecurityScenarioIntent) ([]models.SecurityPolicy, error) {
 	h := scenarioBasePolicy(db.SecurityScenarioPolicyNameDataLeakHeaders, models.PolicyTypeResponseHeaders)
-	// 各档位默认模板（与前端设置弹框同源）：宽松/偏宽/标准 = 零风险三项；
-	// 偏严加 HSTS（180 天）；严格再加长 HSTS（一年）与 frame=DENY。CSP 各档
-	// 都不自动开启（enforce 有断站风险，由用户显式配置）。
-	headerLevel, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioResponseHeaders)
-	if err != nil {
-		return nil, err
-	}
+	// 默认只带三个零风险头；HSTS 与 CSP 不默认开启——HSTS 开不开取决于部署
+	// 形态（是否全站 HTTPS、是否带子域），CSP enforce 有断站风险，都由用户
+	// 显式配置。本场景不消费强度档位：加哪个头是开关集合，不是防护强度。
 	h.ResponseHeadersXContentTypeOptions = models.SecurityHeadersNosniff
 	h.ResponseHeadersReferrerPolicy = "strict-origin-when-cross-origin"
 	h.ResponseHeadersXFrameOptions = "SAMEORIGIN"
 	h.ResponseHeadersCSPMode = models.SecurityHeadersOff
 	h.ResponseHeadersCSPTemplate = models.ResponseHeadersCSPTemplateCustom
-	switch headerLevel.Level {
-	case models.SecurityScenarioStrengthStrict:
-		h.ResponseHeadersHSTSEnabled = true
-		h.ResponseHeadersHSTSMaxAge = 15552000
-	case models.SecurityScenarioStrengthTightest:
-		h.ResponseHeadersHSTSEnabled = true
-		h.ResponseHeadersHSTSMaxAge = 31536000
-		h.ResponseHeadersXFrameOptions = "DENY"
-	}
 	if raw, ok := intent.Params[models.SecurityScenarioResponseHeaders]; ok && len(raw) > 0 {
 		var p scenarioResponseHeadersParams
 		if err := json.Unmarshal(raw, &p); err != nil {

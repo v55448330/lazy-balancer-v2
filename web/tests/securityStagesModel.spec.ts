@@ -872,9 +872,9 @@ test('明细 · 条目合并与 ACL 名单计数：内联优先去重、引用�
   assert.deepEqual(detailsAt(0, trust, ipLists)?.trustEntries, [
     { value: '1.1.1.1', source: '内联' },
     { value: '2.2.2.2', source: '内联' },
-    { value: '3.3.3.3', remark: '备注', source: 'IP 名单：名单甲' },
+    { value: '3.3.3.3', remark: '备注', source: '地址列表：名单甲' },
     // 引用条目无备注时键存在但为 undefined（消费方按 ?? 展示，不得改写为默认文案）
-    { value: '4.4.4.4', remark: undefined, source: 'IP 名单：#11' },
+    { value: '4.4.4.4', remark: undefined, source: '地址列表：#11' },
   ])
 
   const acl = policyOf({
@@ -889,8 +889,8 @@ test('明细 · 条目合并与 ACL 名单计数：内联优先去重、引用�
   assert.equal(aclDetails?.aclInlineCount, 2, '内联按去重值计数')
   assert.deepEqual(aclDetails?.aclLists, [
     { name: '名单甲', count: 2 },
-    { name: 'IP 名单 #13', count: 0 },
-  ], '未加载的引用名单显性显示为“IP 名单 #id”，不得静默丢弃')
+    { name: '地址列表 #13', count: 0 },
+  ], '未加载的引用名单显性显示为“地址列表 #id”，不得静默丢弃')
 
   // ACL 关闭但保留名单：明细与摘要同门——不出 aclLists/aclInlineCount，
   // 遗留独立黑名单仍照常列出（它不受 ACL 开关门控）。

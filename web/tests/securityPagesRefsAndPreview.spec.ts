@@ -89,7 +89,7 @@ test('引用披露｜边界：结果只含状态与两个条数，不携带策�
 
 const RULES = 'src/views/security/SecurityRules.vue'
 
-test('引用策略列｜行类型承接列表接口的引用面（与 IP 名单行同形）', () => {
+test('引用策略列｜行类型承接列表接口的引用面（与地址列表行同形）', () => {
   const customRule = /interface CustomRule \{[^\n]*\}/.exec(code(RULES))?.[0]
   assert.ok(customRule, 'CustomRule 行类型必须存在')
   for (const field of ['ref_count: number', 'ref_count_enabled: number', 'ref_policies: SecurityRefPolicy[]']) {
@@ -109,7 +109,7 @@ test('引用策略列｜跨栈对表：字段名与后端列表行一致，删�
   assert.match(del, /http\.StatusConflict/)
 })
 
-test('引用策略列｜渲染点：计数 + 悬浮逐条具名 + 零引用占位，与 IP 名单引用列同形', () => {
+test('引用策略列｜渲染点：计数 + 悬浮逐条具名 + 零引用占位，与地址列表引用列同形', () => {
   const text = code(RULES)
   const customTab = section(text, 'v-show="activeTab === \'custom\'"', 'v-show="activeTab === \'ip-lists\'"')
   const columnTag = openTags(customTab, 'el-table-column').find((tag) => tag.includes("t('common.app.views.secRules.customTab.colPolicyRefs')"))
@@ -124,7 +124,7 @@ test('引用策略列｜渲染点：计数 + 悬浮逐条具名 + 零引用占�
   assert.match(column, /<span>\{\{ row\.ref_count \}\}<\/span>/, '单元格显示引用总数（含禁用策略）')
   assert.match(column, /<template v-else>\{\{ row\.ref_count \}\}<\/template>/, '零引用显示数字 0（不再显示“未被引用”）')
   const ipTab = section(text, 'v-show="activeTab === \'ip-lists\'"', 'ipListPage = 1" />')
-  assert.match(ipTab, /<template v-else>\{\{ row\.ref_count \}\}<\/template>/, '同页 IP 名单引用列零值同口径')
+  assert.match(ipTab, /<template v-else>\{\{ row\.ref_count \}\}<\/template>/, '同页地址列表引用列零值同口径')
 })
 
 test('删除自定义规则｜渲染点：确认框消费引用披露，只写条数、不列策略名，首行保留既有确认文案', () => {
@@ -173,8 +173,8 @@ test('引用策略｜词条：列头 / 披露引导行 zh/en 双侧在位且可�
   assert.ok(en('common.app.views.secRules.customTab.colPolicyRefs').length > 0)
   assert.equal(i18n.global.te('common.app.views.secRules.common.refNone', 'zh-CN'), false, 'zh 不得残留 refNone 词条键')
   assert.equal(i18n.global.te('common.app.views.secRules.common.refNone', 'en'), false, 'en 不得残留 refNone 词条键')
-  assert.match(i18n.global.t('common.app.views.secRules.msgs.ipListDeleteRefLead', { n: 2 }, { locale: 'zh-CN' }), /^该名单正被 2 条启用中的安全策略或自定义规则引用/, 'IP 名单删除披露必须带条数并点明“启用”')
-  assert.match(en('common.app.views.secRules.msgs.ipListDeleteRefLead'), /\{n\}/, 'IP 名单删除披露 en 词条必须带 {n}')
+  assert.match(i18n.global.t('common.app.views.secRules.msgs.ipListDeleteRefLead', { n: 2 }, { locale: 'zh-CN' }), /^该名单正被 2 条启用中的安全策略或自定义规则引用/, '地址列表删除披露必须带条数并点明“启用”')
+  assert.match(en('common.app.views.secRules.msgs.ipListDeleteRefLead'), /\{n\}/, '地址列表删除披露 en 词条必须带 {n}')
   const blockedLead = i18n.global.t('common.app.views.secRules.msgs.ruleDeleteRefBlockedLead', { n: 2 }, { locale: 'zh-CN' })
   assert.match(blockedLead, /^该规则正被 2 条启用中的安全策略引用/, '引导行必须带条数并点明“启用”')
   assert.match(zh('common.app.views.secRules.msgs.ruleDeleteRefDisabledLead'), /^引用该规则的 \{n\} 条策略均已禁用，不阻止删除/)

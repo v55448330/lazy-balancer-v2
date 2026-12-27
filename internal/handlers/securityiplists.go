@@ -631,9 +631,12 @@ type ipListRow struct {
 	Name string `json:"name"`
 	// NameKey 预置名单显示名稳定码（威胁情报库/自动封禁名单/默认地址列表才有；
 	// 用户自建名单为空串，界面按原文渲染）。
-	NameKey     string          `json:"name_key"`
-	Description string          `json:"description"`
-	Category    string          `json:"category"`
+	NameKey     string `json:"name_key"`
+	Description string `json:"description"`
+	Category    string `json:"category"`
+	// ScenarioKey 场景归属（场景拥有的名单非空）：前端显示「场景」标签并按类型筛选；
+	// 删除接口据此拒删。普通自建名单为空串。
+	ScenarioKey string          `json:"scenario_key"`
 	Entries     json.RawMessage `json:"entries,omitempty"`
 	EntryCount  int             `json:"entry_count"`
 	RefCount    int             `json:"ref_count"`
@@ -776,7 +779,7 @@ func (h *Handlers) ListIPLists(c *gin.Context) {
 	// 系统名单置顶（2026-10-14 约定）：内置威胁名单×3+自动封禁名单恒排
 	// 在用户自建列表之前；系统组内按更新时间序（威胁库更新任务/封禁写入会
 	// 刷新 updated_at），用户组随后；id 兜底保证确定性全序。
-	rows, err := db.DB.Query("SELECT id, name, COALESCE(description,''), COALESCE(category,''), CASE WHEN COALESCE(entries,'')='' THEN 0 ELSE json_array_length(COALESCE(entries,'[]')) END, COALESCE(created_by,0), COALESCE(created_at,''), COALESCE(updated_by,0), COALESCE(updated_at,''), COALESCE(system,0) FROM security_ip_lists ORDER BY COALESCE(system,0) DESC, updated_at DESC, id ASC")
+	rows, err := db.DB.Query("SELECT id, name, COALESCE(description,''), COALESCE(category,''), CASE WHEN COALESCE(entries,'')='' THEN 0 ELSE json_array_length(COALESCE(entries,'[]')) END, COALESCE(created_by,0), COALESCE(created_at,''), COALESCE(updated_by,0), COALESCE(updated_at,''), COALESCE(system,0), COALESCE(scenario_key,'') FROM security_ip_lists ORDER BY COALESCE(system,0) DESC, updated_at DESC, id ASC")
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
 		return
@@ -785,7 +788,7 @@ func (h *Handlers) ListIPLists(c *gin.Context) {
 	lists := []ipListRow{}
 	for rows.Next() {
 		var row ipListRow
-		if err := rows.Scan(&row.ID, &row.Name, &row.Description, &row.Category, &row.EntryCount, &row.CreatedBy, &row.CreatedAt, &row.UpdatedBy, &row.UpdatedAt, &row.System); err != nil {
+		if err := rows.Scan(&row.ID, &row.Name, &row.Description, &row.Category, &row.EntryCount, &row.CreatedBy, &row.CreatedAt, &row.UpdatedBy, &row.UpdatedAt, &row.System, &row.ScenarioKey); err != nil {
 			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
 			return
 		}
@@ -900,8 +903,8 @@ func (h *Handlers) GetIPList(c *gin.Context) {
 	}
 	var row ipListRow
 	var entriesJSON string
-	if err := db.DB.QueryRow("SELECT id, name, COALESCE(description,''), COALESCE(category,''), COALESCE(entries,'[]'), COALESCE(created_by,0), COALESCE(created_at,''), COALESCE(updated_by,0), COALESCE(updated_at,''), COALESCE(system,0) FROM security_ip_lists WHERE id=?", id).
-		Scan(&row.ID, &row.Name, &row.Description, &row.Category, &entriesJSON, &row.CreatedBy, &row.CreatedAt, &row.UpdatedBy, &row.UpdatedAt, &row.System); err != nil {
+	if err := db.DB.QueryRow("SELECT id, name, COALESCE(description,''), COALESCE(category,''), COALESCE(entries,'[]'), COALESCE(created_by,0), COALESCE(created_at,''), COALESCE(updated_by,0), COALESCE(updated_at,''), COALESCE(system,0), COALESCE(scenario_key,'') FROM security_ip_lists WHERE id=?", id).
+		Scan(&row.ID, &row.Name, &row.Description, &row.Category, &entriesJSON, &row.CreatedBy, &row.CreatedAt, &row.UpdatedBy, &row.UpdatedAt, &row.System, &row.ScenarioKey); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			c.JSON(http.StatusNotFound, apimsg.Envelope(404, "security.ipListNotFound"))
 			return
@@ -1339,8 +1342,8 @@ func (h *Handlers) DeleteIPList(c *gin.Context) {
 	// 存在性判定与读列合并为单条查询——ErrNoRows=404，其余=500
 	//（此前先 COUNT 再 SELECT 同一行，同事务内多一次往返与两套分支）。
 	var system int
-	var listName string
-	if err := tx.QueryRowContext(caddyWriteCtx(c), "SELECT COALESCE(system,0), COALESCE(name,'') FROM security_ip_lists WHERE id=?", id).Scan(&system, &listName); err != nil {
+	var listName, scenarioKey string
+	if err := tx.QueryRowContext(caddyWriteCtx(c), "SELECT COALESCE(system,0), COALESCE(name,''), COALESCE(scenario_key,'') FROM security_ip_lists WHERE id=?", id).Scan(&system, &listName, &scenarioKey); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			c.JSON(http.StatusNotFound, apimsg.Envelope(404, "security.ipListNotFound"))
 			return
@@ -1356,6 +1359,12 @@ func (h *Handlers) DeleteIPList(c *gin.Context) {
 			return
 		}
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.builtinIpListReadOnly"))
+		return
+	}
+	// 场景拥有的名单禁删（与托管策略同口径）：此前只靠「被托管策略引用」
+	// 间接拦——场景一关就能删，下次应用又被重建。条目的增删仍走名单编辑。
+	if scenarioKey != "" {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.scenarioPolicyLocked", scenarioKey, id))
 		return
 	}
 	// 仅 enabled=1 策略的引用阻止删除，与

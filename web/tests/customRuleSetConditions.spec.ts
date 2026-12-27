@@ -117,5 +117,5 @@ test('S5 来源 IP 说明与名单清空确认写明空名单的后果（中英�
   assert.match(enTip, /[Ee]mpty.*\bin\b.*not in.*every source/, 'en 来源 IP 说明应写明空名单语义')
   assert.match(enClear, /clear.*not in.*block.*every source/, 'en 名单清空确认应写明被 not in → block 规则引用时的后果')
   // 判别自检：只写“取并集”的旧说明不满足
-  assert.doesNotMatch('来源 IP 取真实客户端地址；名单与直接填写取并集。条目较多时建议使用 IP 名单', /空.*属于.*不属于.*所有来源/)
+  assert.doesNotMatch('来源 IP 取真实客户端地址；名单与直接填写取并集。条目较多时建议使用地址列表', /空.*属于.*不属于.*所有来源/)
 })

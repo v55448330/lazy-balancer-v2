@@ -141,3 +141,29 @@ func TestSecurityScenarioAutobanTemplateProfiles(t *testing.T) {
 		}
 	}
 }
+
+// 自动封禁场景启用 = 执法意图：配置的 Enabled 必须跟随场景开关，不得被
+// 档位表翻成 false。否则「打开开关 → 应用 → 开关自己关回去」且无提示
+// （宽松档 AutobanEnabled=false 曾直接写进配置）。档位只决定阈值 / 时长 /
+// 升级 / 计数，不决定开不开。
+func TestSecurityScenarioAutobanConfigEnabledFollowsScenarioSwitch(t *testing.T) {
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled[models.SecurityScenarioAutoban] = true
+	for _, level := range []string{
+		models.SecurityScenarioStrengthRelaxed, models.SecurityScenarioStrengthLenient,
+		models.SecurityScenarioStrengthStandard, models.SecurityScenarioStrengthStrict,
+		models.SecurityScenarioStrengthTightest,
+	} {
+		intent.LevelOverrides = map[string]string{models.SecurityScenarioAutoban: level}
+		cfg, err := SecurityScenarioAutobanConfigForIntent(intent)
+		if err != nil {
+			t.Fatalf("档位 %s: %v", level, err)
+		}
+		if !cfg.Enabled {
+			t.Fatalf("档位 %s：场景已启用，自动封禁配置 Enabled 不得为 false（参数=%+v）", level, cfg)
+		}
+		if err := ValidateAutobanConfig(cfg); err != nil {
+			t.Fatalf("档位 %s 参数未过现有写侧校验: %v", level, err)
+		}
+	}
+}

@@ -121,7 +121,7 @@ const actionColumnSlices = (text: string): string[] => {
   return slices
 }
 
-/** 无表头单按钮操作列（label="" 且单元格含 el-button，如排除规则/IP 名单删除列、查看列）：
+/** 无表头单按钮操作列（label="" 且单元格含 el-button，如排除规则/地址列表删除列、查看列）：
  * .ds-table 单元格水平内边距 2×16=32px，width < 80 时内容宽不足 48px，中英文「删除/Delete」
  * 会截断省略号；未包 .row-actions 则无法与 28px 行内控件中线对齐。 */
 const UNNAMED_ACTION_COL_MIN_W = 80

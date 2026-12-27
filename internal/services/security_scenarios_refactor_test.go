@@ -24,8 +24,9 @@ func TestTrustSourcesCatalogEntry(t *testing.T) {
 	if len(entry.Produces) != 1 || entry.Produces[0] != SecurityScenarioProduceAccessControl {
 		t.Fatalf("trustSources Produces 应为 access_control: %+v", entry.Produces)
 	}
-	if len(entry.Settings) != 1 || entry.Settings[0] != ScenarioSettingTrustListRefs {
-		t.Fatalf("trustSources Settings 应为 [trust_list_refs]: %+v", entry.Settings)
+	// 信任地址 = 固定名单的条目编辑（裁定 2026-12-28：不在场景里选引用名单）。
+	if len(entry.Settings) != 1 || entry.Settings[0] != ScenarioSettingTrustEntries {
+		t.Fatalf("trustSources Settings 应为 [trust_entries]: %+v", entry.Settings)
 	}
 }
 
@@ -362,6 +363,16 @@ func TestApplyTrustSourcesEndToEnd(t *testing.T) {
 	}
 	if len(parsed) != 1 || parsed[0] != listID {
 		t.Fatalf("refs 应为内置名单 id [%d]，得到 %s", listID, refs)
+	}
+	// 名单行归属场景（标注场景类型 + 禁止删除的前提）：新建路径必须直接写
+	// scenario_key，不得依赖启动迁移回填——否则新实例第一次应用建出的名单不受
+	// 禁删门保护。
+	var listScenarioKey string
+	if err := db.DB.QueryRow(`SELECT COALESCE(scenario_key,'') FROM security_ip_lists WHERE id=?`, listID).Scan(&listScenarioKey); err != nil {
+		t.Fatalf("读取内置信任名单归属: %v", err)
+	}
+	if listScenarioKey != models.SecurityScenarioTrustSources {
+		t.Fatalf("内置信任名单应归属 trustSources，得到 %q", listScenarioKey)
 	}
 }
 

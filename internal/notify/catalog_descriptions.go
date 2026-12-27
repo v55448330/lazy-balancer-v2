@@ -63,7 +63,7 @@ var catalogDescriptions = map[string]string{
 	"sec.autoban_summary":            "短时间内多个 IP 被自动封禁时合并提醒。",
 	"sec.autoban_expired":            "IP 的自动封禁到期解除时提醒。",
 	"sec.policy_changed":             "安全策略被创建、修改、删除、绑定或解绑时提醒。",
-	"sec.ip_list_changed":            "IP 名单或名单条目发生变化时提醒。",
+	"sec.ip_list_changed":            "地址列表或名单条目发生变化时提醒。",
 	"sec.custom_rule_changed":        "自定义安全规则被创建、修改或删除时提醒。",
 	"sec.block_page_changed":         "拦截页被创建、修改或删除时提醒。",
 	"sec.autoban_config_changed":     "自动封禁配置或累犯记录发生变化时提醒。",

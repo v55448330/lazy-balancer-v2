@@ -98,7 +98,7 @@ test('深链交接入口：10 个 window.open 调用点全部走 pageUrl，视�
   // 「查看自动封禁配置」必须带配置意图（事件页进页后自动打开配置弹框）
   assert.match(policies, /window\.open\(pageUrl\('security-events', \{ \[DEEP_LINK_PARAMS\.eventsAutoban\]: EVENTS_AUTOBAN_CONFIG \}\)/)
   assert.doesNotMatch(policies, /window\.open\(pageUrl\('security-policies'\)/, '同页跳转不得新开同页标签')
-  assert.doesNotMatch(policies, /securityRulesTab\]: 'ip-lists'/, '默认策略弹框的「打开 IP 名单」深链随弹框下线移除（DS-RH-12），不得复活')
+  assert.doesNotMatch(policies, /securityRulesTab\]: 'ip-lists'/, '默认策略弹框的「打开地址列表」深链随弹框下线移除（DS-RH-12），不得复活')
   // 消费侧参数名同样走常量
   assert.match(code('src/views/Rules.vue'), /get\(DEEP_LINK_PARAMS\.ruleSearch\)/)
   assert.match(code('src/views/security/SecurityRules.vue'), /get\(DEEP_LINK_PARAMS\.securityRulesTab\)/)

@@ -93,13 +93,14 @@ func TestSecurityScenarioCatalogEntryFacts(t *testing.T) {
 		{models.SecurityScenarioLoginProtect, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceCC}, []string{"login_paths"}, models.SecurityScenarioCC, false},
 		{models.SecurityScenarioErrorRateLimit, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceCC}, []string{"status_codes", "window_sec", "max_requests"}, models.SecurityScenarioCC, false},
 		{models.SecurityScenarioWaitingRoom, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceCC}, []string{"max_active", "capacity"}, models.SecurityScenarioCC, false},
-		{models.SecurityScenarioAutoban, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceAutoban}, []string{}, "", true},
+		{models.SecurityScenarioAutoban, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceAutoban}, []string{ScenarioSettingAutobanThreshold, ScenarioSettingAutobanDuration}, "", true},
 		{models.SecurityScenarioThreatIntel, models.SecurityScenarioTabAccess, true, true, []string{SecurityScenarioProduceAccessControl}, []string{"block_page"}, "", true},
 		{models.SecurityScenarioGeo, models.SecurityScenarioTabAccess, false, true, []string{SecurityScenarioProduceAccessControl}, []string{"regions", "mode", "crawler_exempt", "crawler_engines", "block_page"}, "", true},
 		{models.SecurityScenarioAdminProtect, models.SecurityScenarioTabAccess, false, true, []string{SecurityScenarioProducePanelGuard}, []string{"allowed_addresses"}, "", false},
-		{models.SecurityScenarioTrustSources, models.SecurityScenarioTabAccess, true, true, []string{SecurityScenarioProduceAccessControl}, []string{"trust_list_refs"}, "", true},
+		{models.SecurityScenarioTrustSources, models.SecurityScenarioTabAccess, true, true, []string{SecurityScenarioProduceAccessControl}, []string{"trust_entries"}, "", true},
 		{models.SecurityScenarioListLinkage, "", true, false, []string{SecurityScenarioProduceAccessControl}, nil, "", true},
-		{models.SecurityScenarioVirtualPatch, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceRulePacks}, []string{"block_page"}, "", false},
+		// 默认关：需要专业版授权，无授权时应用层拒绝新打开。
+		{models.SecurityScenarioVirtualPatch, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceRulePacks}, []string{"block_page"}, "", false},
 	}
 	for _, tc := range cases {
 		e, ok := SecurityScenarioCatalogByKey(tc.key)

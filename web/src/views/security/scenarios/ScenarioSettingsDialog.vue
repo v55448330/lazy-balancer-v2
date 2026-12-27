@@ -13,8 +13,7 @@
         <el-tab-pane v-for="stepItem in visibleSteps" :key="stepItem.key" :name="stepItem.key" :label="t(stepItem.labelKey)" />
       </el-tabs>
       <div class="scenario-settings-main">
-    <el-form label-position="left" label-width="auto" :disabled="proLocked">
-      <FormNote hint-layout="below" v-if="proLocked" :text="t('app.security.scenarios.settings.note.proRequired')" />
+    <el-form label-position="left" label-width="auto">
       <!-- 档位与处置页签（DS-SN-4）：强度档位驱动模板缺省；处置模式写该场景的模式覆盖。 -->
       <div v-show="activeStep === 'level'">
       <el-form-item v-if="hasLevel" :label="t('app.security.scenarios.settings.label.level')">
@@ -23,7 +22,7 @@
         </el-radio-group>
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.level')" />
       </el-form-item>
-      <el-form-item :label="t('app.security.scenarios.settings.label.mode')">
+      <el-form-item v-if="props.entry.has_mode" :label="t('app.security.scenarios.settings.label.mode')">
         <el-radio-group v-model="draftMode">
           <el-radio-button v-for="modeOption in SCENARIO_MODES" :key="modeOption" :value="modeOption">{{ scenarioModeLabel(modeOption) }}</el-radio-button>
         </el-radio-group>
@@ -163,6 +162,18 @@
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.max_requests')" />
       </el-form-item>
 
+      <el-form-item v-if="has('autoban_threshold')" v-show="activeStep === 'params'" :label="t('app.security.scenarios.settings.levelParam.autobanThreshold')">
+        <el-input-number v-model="draft.autoban_threshold" :min="1" :max="10000" :value-on-clear="0" :placeholder="String(levelParamRows.find((row) => row.labelKey.endsWith('.autobanThreshold'))?.text ?? '')" controls-position="right" style="width: var(--form-control-w-short)" />
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.autoban_override')" />
+      </el-form-item>
+
+      <el-form-item v-if="has('autoban_duration')" v-show="activeStep === 'params'" :label="t('app.security.scenarios.settings.levelParam.autobanDuration')">
+        <el-select v-model="draft.autoban_duration" clearable style="width: var(--form-control-w-short)" :placeholder="levelParamRows.find((row) => row.labelKey.endsWith('.autobanDuration'))?.text ?? ''">
+          <el-option v-for="d in AUTOBAN_DURATIONS" :key="d" :value="d" :label="autobanDurationLabel(d)" />
+        </el-select>
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.autoban_override')" />
+      </el-form-item>
+
       <el-form-item v-if="has('max_active')" v-show="activeStep === 'params'" :label="t('app.security.scenarios.settings.label.max_active')">
         <el-input-number v-model="draft.max_active" :min="1" :max="1000000" :value-on-clear="500" controls-position="right" style="width: var(--form-control-w-short)" />
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.max_active')" />
@@ -209,17 +220,11 @@
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.allowed_addresses')" />
       </el-form-item>
 
-      <!-- 信任地址（DS-SN-18）：引用名单多选（过滤系统名单与内置信任名单本身）。 -->
-      <el-form-item v-if="has('trust_list_refs')" v-show="activeStep === 'scope'" :label="t('app.security.scenarios.settings.label.trust_list_refs')">
-        <el-select v-model="draft.trust_list_refs" multiple filterable :placeholder="t('app.security.scenarios.settings.ph.trust_list_refs')" style="width: 100%">
-          <el-option v-for="list in trustRefOptions" :key="list.id" :value="list.id" :label="list.name" />
-        </el-select>
-        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.trust_list_refs')" />
-      </el-form-item>
-      <!-- 响应安全头（DS-SN-16 修订）：基础三项与 HSTS 随强度档位（见上方档位参数），只保留 CSP 自定义。 -->
+      <!-- 响应安全头（DS-SN-16 修订）：三项基础头固定开启、不随档位变化（本场景无档位）；
+           HSTS 不自动开启（取决于部署形态）；此处只配置 CSP。 -->
       <div v-if="has('csp')" v-show="activeStep === 'params'">
         <DialogSectionHeader :title="t('app.security.policies.responseHeaders.stepContent')" />
-        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.headersFollowLevel')" />
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.headersScope')" />
         <ResponseSecurityCSP
           :response_headers_csp_mode="draft.csp_mode"
           v-model:response_headers_csp_value="draft.csp_value"
@@ -230,8 +235,10 @@
       </div>
     </el-form>
 
-    <!-- 内置信任名单条目（DS-SN-18）：立即生效的名单编辑（走既有名单条目接口），不属于意图参数、不走「确定」。 -->
-    <div v-if="has('trust_list_refs')" v-show="activeStep === 'scope'">
+    <!-- 信任地址 = 固定名单的条目编辑（裁定 2026-12-28）：内置「信任名单地址列表」强制引用、不可删除，
+         用户只编辑它的条目（增删 / 导入 / 导出），不在场景里选引用名单。条目立即生效（走既有名单条目接口），
+         不属于意图参数、不走「确定」。 -->
+    <div v-if="has('trust_entries')" v-show="activeStep === 'scope'">
       <DialogSectionHeader :title="t('app.security.scenarios.settings.trust.sectionTitle')" />
       <el-table class="ds-table scenario-trust-table" :data="trustEntries" stripe :empty-text="t('app.security.scenarios.settings.trust.empty')">
         <el-table-column prop="value" :label="t('app.security.scenarios.settings.trust.colAddress')" min-width="200" />
@@ -246,6 +253,9 @@
       <div class="scenario-trust-add">
         <el-input v-model="newTrustEntry" style="width: 320px" clearable :placeholder="t('app.security.scenarios.settings.trust.entryPh')" :aria-label="t('app.security.scenarios.settings.trust.entryPh')" @keyup.enter="addTrustEntry" />
         <el-button size="small" :loading="trustSaving" :disabled="trustListId === 0" @click="addTrustEntry">{{ t('app.security.scenarios.settings.trust.add') }}</el-button>
+        <el-button size="small" :loading="trustSaving" :disabled="trustListId === 0" @click="importTrustInput?.click()">{{ t('app.security.scenarios.settings.trust.import') }}</el-button>
+        <input ref="importTrustInput" type="file" accept=".csv,.txt" class="scenario-trust-file" @change="onImportTrustFile" />
+        <el-button size="small" :disabled="trustEntries.length === 0" @click="exportTrustEntries">{{ t('app.security.scenarios.settings.trust.export') }}</el-button>
       </div>
       <FormNote block :text="t('app.security.scenarios.settings.trust.note')" />
     </div>
@@ -276,7 +286,6 @@ import { buildResponseSecurityCSPValue, defaultResponseSecurityCSPConfig, serial
 import {
   SCENARIO_ACTIONS,
   SCENARIO_CRAWLER_ENGINE_OPTIONS,
-  SCENARIO_LEVEL_SCENARIOS,
   SCENARIO_MODES,
   SCENARIO_STRENGTH_LEVELS,
   SCENARIO_TRUST_LIST_NAME_KEY,
@@ -292,6 +301,12 @@ import {
   strengthLevelLabel,
 } from './scenarioVocabulary.ts'
 import type { ScenarioStrengthLevelItem } from './scenarioVocabulary.ts'
+import { AUTOBAN_DURATIONS, autobanDurationLabel } from '@/utils/autobanStatus'
+import { isValidCidr } from '@/utils/ipAddress'
+import { formatIpListEntryLine, parseIpListEntryLine } from '@/utils/ipListCsv'
+import { computeImportOutcome, IP_LIST_IMPORT_MAX_BYTES } from '@/utils/ipListImport'
+import { saveBlob } from '@/utils/download'
+import { toast } from '@/utils/feedback'
 import type { SecurityScenarioCatalogEntry } from '@/api/securityScenarios'
 
 /** 拦截页目录条目（GET /security/block-pages；content 供处置动作兼容过滤）。 */
@@ -330,8 +345,10 @@ interface ScenarioSettingsDraft {
   crawler_engines: string[]
   exempt_paths: string[]
   block_page: number
-  trust_list_refs: number[]
   allowed_addresses: string[]
+  // 自动封禁覆盖项：0 / 空串 = 未覆盖（跟随档位值）。
+  autoban_threshold: number
+  autoban_duration: string
   csp_mode: ResponseSecurityCSPMode
   csp_value: string
   csp_template: ResponseSecurityCSPTemplate
@@ -353,8 +370,6 @@ const props = defineProps<{
   levels: ScenarioStrengthLevelItem[]
   /** 生效处置模式 = 覆盖 ?? 全局（四轮裁定：模式在弹框配置）。 */
   mode: string
-  /** 专业版授权已激活（虚拟补丁参数未授权前禁编辑）。 */
-  licensePro: boolean
 }>()
 
 const emit = defineEmits<{
@@ -386,8 +401,9 @@ const draft = reactive<ScenarioSettingsDraft>({
   crawler_engines: [],
   exempt_paths: [],
   block_page: 0,
-  trust_list_refs: [],
   allowed_addresses: [],
+  autoban_threshold: 0,
+  autoban_duration: '',
   csp_mode: 'off',
   csp_value: '',
   csp_template: 'custom',
@@ -396,8 +412,10 @@ const draft = reactive<ScenarioSettingsDraft>({
 
 const has = (key: string): boolean => props.entry.settings.includes(key)
 
-// 强度档位（契约 2026-12-28）：带档位的场景在弹框顶部选档；响应安全头改档即套模板。
-const hasLevel = computed(() => SCENARIO_LEVEL_SCENARIOS.includes(props.entry.key))
+// 强度档位（契约 2026-12-28）：带档位的场景在弹框顶部选档。
+// 能力判定读后端目录标志（单一事实源）：模板不消费档位的场景不渲染档位选择器，
+// 否则用户选了档却什么都没变。
+const hasLevel = computed(() => props.entry.has_strength)
 const draftLevel = ref(props.level)
 // 处置模式草稿（四轮裁定）：拦截 / 仅观察；确定时随参数一起回传，页面写 mode_overrides。
 const draftMode = ref(props.mode)
@@ -405,9 +423,6 @@ const draftMode = ref(props.mode)
 const onLevelChange = (value: string | number | boolean | undefined): void => {
   draftLevel.value = String(value ?? '')
 }
-
-// 虚拟补丁未激活专业版授权前禁编辑（裁定 2026-12-28）。
-const proLocked = computed(() => props.entry.key === 'virtualPatch' && !props.licensePro)
 
 // 档位参数块：当前生效档的只读参数行，改档即刷新。
 const levelParamRows = computed(() => {
@@ -418,7 +433,7 @@ const levelParamRows = computed(() => {
 })
 
 // 分步（DS-SN-5 四轮裁定 2026-12-28）：键→步骤映射；场景没有的步骤不进页签。
-// 「档位与处置」页签恒在（模式字段在其中）；无档位的场景该页只有处置模式。
+// 自动封禁的两个覆盖项归「参数」页签；它们只覆盖档位值，未填则跟随档位。
 const SETTING_STEP_KEYS: Record<string, 'action' | 'scope' | 'params'> = {
   trigger_action: 'action',
   human_verify_type: 'action',
@@ -432,19 +447,24 @@ const SETTING_STEP_KEYS: Record<string, 'action' | 'scope' | 'params'> = {
   status_codes: 'scope',
   regions: 'scope',
   crawler_exempt: 'scope',
-  trust_list_refs: 'scope',
+  trust_entries: 'scope',
   allowed_addresses: 'scope',
   window_sec: 'params',
   max_requests: 'params',
   max_active: 'params',
   capacity: 'params',
   csp: 'params',
+  autoban_threshold: 'params',
+  autoban_duration: 'params',
 }
 const activeStep = ref('level')
 // 展示词表查表过 hasOwn（库键守卫）；场景没有的步骤不进页签。
 const stepOf = (key: string): 'action' | 'scope' | 'params' | undefined => (hasOwn(SETTING_STEP_KEYS, key) ? SETTING_STEP_KEYS[key] : undefined)
 const visibleSteps = computed(() => {
-  const steps: { key: string; labelKey: string }[] = [{ key: 'level', labelKey: 'app.security.scenarios.settings.step.levelAction' }]
+  // 第一页签只在「本场景真有档位 / 处置 / 触发动作之一」时出现；三者皆无的
+  // 场景（13 个）只剩配置项页签，不再套同一个模板。
+  const steps: { key: string; labelKey: string }[] = []
+  if (hasLevel.value || props.entry.has_mode || props.entry.has_trigger_action) steps.push({ key: 'level', labelKey: 'app.security.scenarios.settings.step.levelAction' })
   if (props.entry.settings.some((key) => stepOf(key) === 'scope')) steps.push({ key: 'scope', labelKey: 'app.security.scenarios.settings.step.scope' })
   if (props.entry.settings.some((key) => stepOf(key) === 'params')) steps.push({ key: 'params', labelKey: 'app.security.scenarios.settings.step.params' })
   return steps
@@ -467,7 +487,7 @@ watch(blockPageOptions, (options) => {
   }
 })
 
-const trustRefOptions = ref<TrustListOption[]>([])
+const importTrustInput = ref<HTMLInputElement | null>(null)
 const trustListId = ref(0)
 const trustEntries = ref<TrustListEntry[]>([])
 const newTrustEntry = ref('')
@@ -490,14 +510,11 @@ const loadTrustEntries = async (listId: number): Promise<void> => {
 const loadTrustLists = async (): Promise<void> => {
   try {
     const res = await request.get<APIResponse<TrustListOption[]>>('/security/ip-lists', { silent: true })
-    const lists = res.data ?? []
-    // 引用选项 = 非系统名单且不是内置信任名单本身（DS-SN-18）。
-    trustRefOptions.value = lists.filter((list) => !list.system && list.name_key !== SCENARIO_TRUST_LIST_NAME_KEY)
-    const trust = lists.find((list) => list.name_key === SCENARIO_TRUST_LIST_NAME_KEY)
+    const trust = (res.data ?? []).find((list) => list.name_key === SCENARIO_TRUST_LIST_NAME_KEY)
     trustListId.value = trust?.id ?? 0
     if (trustListId.value > 0) await loadTrustEntries(trustListId.value)
   } catch {
-    trustRefOptions.value = []
+    trustListId.value = 0
   }
 }
 
@@ -528,6 +545,62 @@ const removeTrustEntry = async (value: string): Promise<void> => {
   } finally {
     trustSaving.value = false
   }
+}
+
+// 导出：与规则集页名单导出同源（utils/ipListCsv：首列地址、BOM、CSV 转义往返一致）。
+const exportTrustEntries = (): void => {
+  const entries = trustEntries.value.map((e) => ({ value: (e.value ?? '').trim(), remark: (e.remark ?? '').trim() })).filter((e) => e.value !== '')
+  if (entries.length === 0) {
+    toast.warning(t('common.app.views.secRules.msgs.nothingToExport'))
+    return
+  }
+  const csv = `\uFEFF${entries.map((e) => formatIpListEntryLine(e.value, e.remark)).join('\r\n')}`
+  saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'trust-addresses.csv')
+}
+
+// 导入：解析与规则集页同源（utils/ipListCsv / ipListImport）；已在名单内的行跳过，
+// 新条目逐条走既有追加接口（立即生效，与「添加」同路径）。
+const onImportTrustFile = (event: Event): void => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || trustListId.value === 0 || trustSaving.value) return
+  if (file.size > IP_LIST_IMPORT_MAX_BYTES) {
+    toast.error(t('common.app.views.secRules.msgs.importFileTooLarge', { maxMb: Math.round(IP_LIST_IMPORT_MAX_BYTES / (1024 * 1024)) }))
+    return
+  }
+  const reader = new FileReader()
+  reader.onload = async () => {
+    const text = typeof reader.result === 'string' ? reader.result : ''
+    const lines = text.split(/\r?\n/).map((l, i) => ({ no: i + 1, text: l.trim() })).filter((l) => l.text !== '')
+    const existing = new Set(trustEntries.value.map((e) => e.value.trim()).filter((v) => v !== ''))
+    const outcome = computeImportOutcome(existing, lines, (t) => parseIpListEntryLine(t, isValidCidr))
+    trustSaving.value = true
+    let added = 0
+    try {
+      for (const entry of outcome.newEntries) {
+        try {
+          await request.post(`/security/ip-lists/${trustListId.value}/ips`, { value: entry.value })
+          added += 1
+        } catch {
+          // 单条失败不中断整批；拦截器已提示
+        }
+      }
+      await loadTrustEntries(trustListId.value)
+      if (added > 0) {
+        toast.success(t('app.security.scenarios.settings.trust.importDone', { count: added }))
+      }
+      if (outcome.invalidLines.length > 0) {
+        toast.warning(t('common.app.views.secRules.msgs.importDoneWithInvalid', {
+          count: added, invalid: outcome.invalidLines.length,
+          lines: outcome.invalidLines.slice(0, 10).join('、') + (outcome.invalidLines.length > 10 ? t('common.app.views.secRules.msgs.etcSuffix') : ''),
+        }))
+      }
+    } finally {
+      trustSaving.value = false
+    }
+  }
+  reader.readAsText(file)
 }
 
 const actionLabel = (action: string): string => scenarioWord(`app.security.scenarios.settings.action.${action}`, action)
@@ -586,13 +659,13 @@ watch(
     draft.crawler_engines = asStringList(params.crawler_engines)
     draft.exempt_paths = asStringList(params.exempt_paths)
     draft.block_page = typeof params.block_page === 'number' && Number.isInteger(params.block_page) && params.block_page >= 0 ? params.block_page : 0
-    draft.trust_list_refs = Array.isArray(params.trust_list_refs)
-      ? params.trust_list_refs.map((item) => (typeof item === 'number' ? item : Number(item))).filter((item) => Number.isInteger(item) && item > 0)
-      : []
     draft.allowed_addresses = asStringList(params.allowed_addresses)
+    // 自动封禁覆盖项：正数 / 非空串才算已覆盖，否则保持未覆盖。
+    draft.autoban_threshold = typeof params.autoban_threshold === 'number' && Number.isInteger(params.autoban_threshold) && params.autoban_threshold > 0 ? params.autoban_threshold : 0
+    draft.autoban_duration = typeof params.autoban_duration === 'string' && params.autoban_duration !== '' ? params.autoban_duration : ''
     // 弹框数据源：拦截页目录与名单目录按需加载（打开时一次，失败静默退化）。
     if (props.entry.settings.includes('block_page')) void loadBlockPages()
-    if (props.entry.settings.includes('trust_list_refs')) void loadTrustLists()
+    if (props.entry.settings.includes('trust_entries')) void loadTrustLists()
     const csp = (params.csp ?? {}) as Record<string, unknown>
     draft.csp_mode = csp.mode === 'report-only' || csp.mode === 'enforce' ? csp.mode : 'off'
     draft.csp_value = typeof csp.value === 'string' ? csp.value : ''
@@ -621,7 +694,9 @@ const removeEntry = (index: number): void => {
 }
 
 const confirmSettings = (): void => {
-  const params: Record<string, unknown> = {}
+  // 基线=该场景现有参数：不在 entry.settings 里的存量键原样透传。场景收窄了入口
+  //（如信任地址不再提供「引用名单」）时，已保存的配置不能被「确定」静默清空。
+  const params: Record<string, unknown> = { ...(props.params ?? {}) }
   for (const key of props.entry.settings) {
     if (key === 'attack_types') params.attack_types = [...draft.attack_types]
     else if (key === 'protected_extensions') params.protected_extensions = draft.protected_extensions.map((item) => item.trim()).filter((item) => item !== '')
@@ -652,8 +727,10 @@ const confirmSettings = (): void => {
     else if (key === 'crawler_exempt') params.crawler_exempt = draft.crawler_exempt
     else if (key === 'crawler_engines') params.crawler_engines = [...draft.crawler_engines]
     else if (key === 'exempt_paths') params.exempt_paths = draft.exempt_paths.map((item) => item.trim()).filter((item) => item.startsWith('/'))
-    else if (key === 'trust_list_refs') params.trust_list_refs = [...draft.trust_list_refs]
     else if (key === 'allowed_addresses') params.allowed_addresses = draft.allowed_addresses.map((item) => item.trim()).filter((item) => item !== '')
+    // 自动封禁覆盖项：未覆盖（0 / 空串）不写键，由后端取档位值。
+    else if (key === 'autoban_threshold') { if (draft.autoban_threshold > 0) params.autoban_threshold = draft.autoban_threshold }
+    else if (key === 'autoban_duration') { if (draft.autoban_duration !== '') params.autoban_duration = draft.autoban_duration }
     else if (key === 'csp') {
       params.csp = { mode: draft.csp_mode, template: draft.csp_template, value: draft.csp_value, config: draft.csp_config }
     }
@@ -673,6 +750,7 @@ const confirmSettings = (): void => {
 /* 内置信任名单条目编辑：表格 + 添加行（DS-SN-18）。 */
 .scenario-trust-table { width: 100%; }
 .scenario-trust-add { display: flex; align-items: center; gap: var(--sp-8); margin-top: var(--sp-8); }
+.scenario-trust-file { display: none; }
 /* 条目表行内多值标签壳：32px 行内不撑破表格行高（DS-TB-14）。 */
 .scenario-entry-tags { width: 100%; }
 .scenario-entry-action { width: 96px; }

@@ -72,7 +72,7 @@ const (
 	EvtClusterSettingsChanged = "cfg.cluster_settings_changed"  // 集群设置
 	EvtCertConfigChanged      = "cert.config_changed"           // 免费证书域配置（CA/DNS/续期等）
 	EvtPolicyChanged          = "sec.policy_changed"            // 安全策略 CRUD/绑定/解绑/批量/拆分/默认策略（动作参数）
-	EvtIPListChanged          = "sec.ip_list_changed"           // IP 名单 CRUD/条目增删（动作参数）
+	EvtIPListChanged          = "sec.ip_list_changed"           // 地址列表 CRUD/条目增删（动作参数）
 	EvtCustomRuleChanged      = "sec.custom_rule_changed"       // 自定义安全规则 CRUD
 	EvtBlockPageChanged       = "sec.block_page_changed"        // 拦截页 CRUD
 	EvtAutobanCfgChanged      = "sec.autoban_config_changed"    // 自动封禁配置/累犯移除
@@ -172,7 +172,7 @@ var catalog = []catalogEntry{
 	{EvtClusterSettingsChanged, LevelInfo, false, "集群设置变更", "用户 %s 更新了集群设置"},
 	{EvtCertConfigChanged, LevelInfo, false, "免费证书配置变更", "用户 %s %s（%s）"},
 	{EvtPolicyChanged, LevelWarn, true, "安全策略变更", "用户 %s %s（策略：%s）"},
-	{EvtIPListChanged, LevelInfo, false, "IP 名单变更", "用户 %s %s（名单：%s）"},
+	{EvtIPListChanged, LevelInfo, false, "地址列表变更", "用户 %s %s（名单：%s）"},
 	{EvtCustomRuleChanged, LevelInfo, false, "自定义规则变更", "用户 %s %s（规则：%s）"},
 	{EvtBlockPageChanged, LevelInfo, false, "拦截页变更", "用户 %s %s（页面：%s）"},
 	{EvtAutobanCfgChanged, LevelWarn, true, "自动封禁配置变更", "用户 %s %s"},

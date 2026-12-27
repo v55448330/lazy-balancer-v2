@@ -35,13 +35,13 @@ func TestValidateConditions_setConditionErrorsAreKeyed(t *testing.T) {
 		{"请求方法不在可选范围", cond("method", "in", "get,TELEPORT"), "security.customRuleCondMethodNotAllowed", []any{2, "TELEPORT"},
 			`条件 2：请求方法 "TELEPORT" 不在可选范围内`},
 		{"名单 id 非正数", cond("client_ip", "in", "", 0), "security.customRuleCondIpListIdInvalid", []any{2},
-			"条件 2：IP 名单 id 无效"},
+			"条件 2：地址列表 id 无效"},
 		{"直接填写的地址非法", cond("client_ip", "in", "192.0.2.1,not-an-ip"), "security.customRuleCondIpInvalid", []any{2, "not-an-ip"},
 			`条件 2：IP 地址 "not-an-ip" 不是合法的 IP 或网段`},
 		{"网段非法", cond("client_ip", "not_in", "10.0.0.0/99"), "security.customRuleCondIpInvalid", []any{2, "10.0.0.0/99"},
 			`条件 2：IP 地址 "10.0.0.0/99" 不是合法的 IP 或网段`},
 		{"既没选名单也没填地址", cond("client_ip", "in", " "), "security.customRuleCondIpRequired", []any{2},
-			"条件 2：请选择 IP 名单或直接填写 IP 地址"},
+			"条件 2：请选择地址列表或直接填写 IP 地址"},
 	}
 	for _, c := range cases {
 		err := validateConditions([]models.CustomRuleCondition{{Target: "method", Operator: "in", Pattern: "GET"}, c.cond}, 0)

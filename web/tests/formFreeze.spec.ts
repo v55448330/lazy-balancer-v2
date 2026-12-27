@@ -60,7 +60,7 @@ test('拦截页编辑器：保存中冻结（含 CodeEditor readonly）', () => 
   assert.match(page, /show-word-limit :readonly="isReadOnly \|\| currentPage\?\.is_default \|\| currentPage\?\.is_builtin \|\| saving"/)
 })
 
-test('安全规则页：自定义规则与 IP 名单表单保存中冻结', () => {
+test('安全规则页：自定义规则与地址列表表单保存中冻结', () => {
   const page = code('src/views/security/SecurityRules.vue')
   assert.match(page, /<el-form label-position="left" label-width="auto" :model="ruleForm" :disabled="isReadOnly \|\| savingRule">/)
   assert.ok(openTags(page, 'el-form').some((tag) => tag.includes('v-loading="loadingIpListDetail"') && tag.includes(':disabled="savingIpList"')))

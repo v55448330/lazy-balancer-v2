@@ -111,7 +111,7 @@ func init() {
 	Register("audit.firstAdminInit", "首个管理员，系统初始化")
 	Register("audit.forcedReapplyVersion", "已强制重新应用版本：%d")
 	Register("audit.frequency", "频率：%s %s %s")
-	Register("audit.hotPathCertMaterialized", "IP 名单热路径证书物化，强制重载收敛")
+	Register("audit.hotPathCertMaterialized", "地址列表热路径证书物化，强制重载收敛")
 	Register("audit.importAttributionMismatch", "%d 条记录的归属用户与导入用户集不一致（未改写归属字段）")
 	Register("audit.importCertProviderNormalized", "证书任务提供商归一：%s")
 	Register("audit.importCertWarnings", "证书警告：%s")

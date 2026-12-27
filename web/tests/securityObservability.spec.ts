@@ -323,9 +323,11 @@ test('叫法统一｜安全域词条不再出现旧叫法：ACL 缩写、地址�
   const enViews = securityViewSubtrees.map((key) => section(code('src/locales/en/views.ts'), `'${key}': {`, '\n  },')).join('\n')
   const zhSec = dropPresetsBlock(code('src/locales/zh/security.ts'))
   const enSec = dropPresetsBlock(code('src/locales/en/security.ts'))
+  // 叫法（裁定 2026-12-28，取代此前方向）：地址列表是现行叫法，「IP 名单」为旧叫法。
+  // 中科大恶意 IP 名单（USTC）是外部情报源专名，不在此约定范围（presets 块已整体跳过）。
   const legacyZh: ReadonlyArray<readonly [RegExp, string]> = [
     [/ACL/, 'ACL 缩写'],
-    [/地址列表/, '地址列表'],
+    [/IP 名单/, 'IP 名单'],
     [/突刺/, '突刺'],
     [/转发规则|负载规则/, '转发规则 / 负载规则'],
   ]
@@ -335,8 +337,8 @@ test('叫法统一｜安全域词条不再出现旧叫法：ACL 缩写、地址�
   }
   const legacyEn: ReadonlyArray<readonly [RegExp, string]> = [
     [/ACL/, 'ACL'],
-    // 「crawler address lists」是爬虫地址库，不是 IP 名单对象
-    [/(?<!crawler )address lists?\b/i, 'address list'],
+    // 旧叫法 IP list（s）不得回潮；新叫法 Address list（含爬虫地址库 crawler address lists）合法
+    [/\bIP lists?\b/, 'IP list'],
     [/\bspikes?\b/i, 'spike'],
     [/forwarding rules?/i, 'forwarding rule'],
   ]

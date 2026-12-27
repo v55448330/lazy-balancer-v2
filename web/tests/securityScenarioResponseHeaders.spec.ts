@@ -74,36 +74,34 @@ test('DS-SN-16 ②：信息防泄漏不再携带响应安全头；存量行换�
   assert.match(exec.slice(0, exec.indexOf('托管名单先行')), /moveLegacyResponseHeadersRow\(tx\)/, '迁移必须在计划写入之前、同一事务内')
 })
 
-test('DS-SN-16 ③：目录缺省只带 CSP；基础三项与 HSTS 改随档位，任何档 CSP 默认关', () => {
+test('DS-SN-16 ③：目录缺省只带 CSP；三项基础头固定、不随档位，HSTS 与 CSP 都不默认开', () => {
   const params = section(goCatalog(), 'func SecurityScenarioDefaultParams(', '\n}\n')
   const block = params.slice(params.indexOf('case models.SecurityScenarioResponseHeaders:'))
   assert.match(block, /"csp":\s+map\[string\]any\{"mode": models\.SecurityHeadersOff/)
-  // 判别自检：随档位的键不再进目录缺省（改档即变，缺省携带会造成伪自定义）。
+  // 判别自检：固定开启的三项不进目录缺省（携带会造成伪自定义）。
   assert.doesNotMatch(block, /"x_content_type_options"/)
   assert.doesNotMatch(block, /"hsts"/)
 
   const tpl = section(goTemplates(), 'func scenarioResponseHeadersTemplate(', '\n}\n')
-  // 基础模板（档位 switch 之前）= 零风险三项 + CSP off；HSTS/CSP 任何档都不默认开
-  const baseBlock = tpl.slice(0, tpl.indexOf('switch headerLevel.Level'))
-  assert.match(baseBlock, /ResponseHeadersXContentTypeOptions = models\.SecurityHeadersNosniff/)
-  assert.match(baseBlock, /ResponseHeadersReferrerPolicy = "strict-origin-when-cross-origin"/)
-  assert.match(baseBlock, /ResponseHeadersXFrameOptions = "SAMEORIGIN"/)
-  assert.doesNotMatch(baseBlock, /ResponseHeadersHSTSEnabled = true/, 'HSTS 基础模板不得默认开')
-  assert.match(baseBlock, /ResponseHeadersCSPMode = models\.SecurityHeadersOff/, 'CSP 默认 off')
-  // 档位模板（契约 2026-12-28）：偏严开 HSTS(180d)；严格再加长 HSTS 与 frame=DENY
-  const levelSwitch = tpl.slice(tpl.indexOf('switch headerLevel.Level'), tpl.indexOf('if raw, ok := intent.Params['))
-  assert.match(levelSwitch, /SecurityScenarioStrengthStrict:[\s\S]*?ResponseHeadersHSTSMaxAge = 15552000/)
-  assert.match(levelSwitch, /SecurityScenarioStrengthTightest:[\s\S]*?ResponseHeadersHSTSMaxAge = 31536000/)
-  assert.match(levelSwitch, /SecurityScenarioStrengthTightest:[\s\S]*?ResponseHeadersXFrameOptions = "DENY"/)
-  assert.doesNotMatch(levelSwitch, /CSPMode = models\.SecurityHeaders(enforce|report-only)/i, 'CSP 任何档都不自动开')
+  // 默认 = 零风险三项 + CSP off；HSTS / CSP 不默认开。
+  assert.match(tpl, /ResponseHeadersXContentTypeOptions = models\.SecurityHeadersNosniff/)
+  assert.match(tpl, /ResponseHeadersReferrerPolicy = "strict-origin-when-cross-origin"/)
+  assert.match(tpl, /ResponseHeadersXFrameOptions = "SAMEORIGIN"/)
+  assert.doesNotMatch(tpl, /ResponseHeadersHSTSEnabled = true/, 'HSTS 不得默认开')
+  assert.match(tpl, /ResponseHeadersCSPMode = models\.SecurityHeadersOff/, 'CSP 默认 off')
+  // 去档位（裁定 2026-12-28）：加哪个头是开关集合、不是防护强度，模板不消费强度档位。
+  // 判别自检：同一判据对旧的档位 switch 必须判红。
+  const noLevel = /switch headerLevel\.Level|SecurityScenarioStrengthFor\(intent, models\.SecurityScenarioResponseHeaders\)/
+  assert.doesNotMatch(tpl, noLevel, '响应安全头模板不得再消费强度档位')
+  assert.match('switch headerLevel.Level {\ncase models.SecurityScenarioStrengthStrict:', noLevel)
 })
 
-test('DS-SN-16 ④：设置弹框只保留 CSP；基础三项与 HSTS 随档位（只读参数行）', () => {
+test('DS-SN-16 ④：设置弹框只保留 CSP；三项基础头固定开启、不随档位（场景无档位）', () => {
   const src = settings()
   assert.match(goCatalogEntry('ResponseHeaders'), /Settings: \[\]string\{ScenarioSettingCSP\}/)
   assert.match(src, /has\('csp'\)/)
-  assert.match(src, /note\.headersFollowLevel/, '必须说明基础头与 HSTS 随档位')
-  assert.match(src, /levelParamRows/, '档位参数只读行必须在场')
+  assert.match(src, /note\.headersScope/, '必须说明三项基础头固定开启、此处只配 CSP')
+  assert.doesNotMatch(src, /note\.headersFollowLevel/, '不得再声称基础头随档位（场景已去档位）')
   // 保存只回填 CSP；随档位的键不再由弹框回填（改档即变，回填会冻结旧档值）。
   const confirm = section(src, 'const confirmSettings = ', '\n}\n')
   assert.match(confirm, /params\.csp\b/)
@@ -132,8 +130,9 @@ test('DS-SN-16 ⑥：单位进说明不出标签（表单标准）；HSTS 取值
   assert.match(zh(), /hstsMaxAgeNote": "单位为秒。/)
   assert.match(en(), /"hstsMaxAge": "Max age"/)
   assert.match(en(), /hstsMaxAgeNote": "Unit: seconds\./)
-  // 档位参数行展示 HSTS 当前档取值；后端有效期上限钉保持。
-  assert.match(zh(), /"hsts": "HSTS"/)
+  // 响应安全头已去档位：HSTS 不再是档位参数（不随档位自动开启）。
+  assert.doesNotMatch(section(zh(), '"levelParam": {', '\n    },'), /"hsts": "HSTS"/)
+  // 后端有效期上限钉保持。
   assert.match(code('../internal/models/security_headers.go'), /SecurityHeadersHSTSMaxAgeLimit\s*=\s*63072000/)
 })
 

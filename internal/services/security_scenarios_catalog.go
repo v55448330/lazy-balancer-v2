@@ -50,12 +50,15 @@ const (
 	ScenarioSettingHSTS                = "hsts"                   // responseHeaders：HSTS（开关/有效期/含子域）
 	ScenarioSettingCSP                 = "csp"                    // responseHeaders：CSP（模式/模板/值/配置）
 	ScenarioSettingBlockPage           = "block_page"             // 通用：拦截页引用（缺省=场景默认页）
-	ScenarioSettingTrustListRefs       = "trust_list_refs"        // trustSources：内置信任名单之外的引用名单
+	ScenarioSettingTrustListRefs       = "trust_list_refs"        // trustSources：内置信任名单之外的引用名单（存量意图参数，模板仍读取；场景不再提供选择入口）
+	ScenarioSettingTrustEntries        = "trust_entries"          // trustSources：内置信任名单的条目编辑（增删 / 导入导出，直接编辑固定名单）
 	ScenarioSettingGeoMode             = "mode"                   // geo：拦截所选（deny）/仅允许所选（allow）
 	ScenarioSettingCrawlerExempt       = "crawler_exempt"         // geo：搜索引擎爬虫豁免
 	ScenarioSettingCrawlerEngines      = "crawler_engines"        // geo：豁免引擎清单（空=全部）
 	ScenarioSettingExemptPaths         = "exempt_paths"           // cc：人机验证路径豁免
 	ScenarioSettingHumanVerifyType     = "human_verify_type"      // cc：人机验证方式（slider/js；challenge 子参数）
+	ScenarioSettingAutobanThreshold    = "autoban_threshold"      // autoban：触发阈值（次/窗口），覆盖档位值
+	ScenarioSettingAutobanDuration     = "autoban_duration"       // autoban：封禁时长，覆盖档位值
 )
 
 // SecurityScenarioCatalogEntry 目录条目：一个场景的稳定事实。
@@ -72,6 +75,17 @@ type SecurityScenarioCatalogEntry struct {
 	Produces []string
 	// Settings 设置项键（ScenarioSetting*；nil=无业务设置项）。
 	Settings []string
+	// HasStrength 本场景的强度档位是否真的改变产物参数。false=档位对本场景
+	// 无效（模板不消费 strength），设置弹框不得渲染档位选择器——否则用户
+	// 选了档却什么都没变。只有模板真实消费强度字段的场景才为 true。
+	HasStrength bool
+	// HasMode 本场景是否有「拦截 / 仅观察」处置语义。false=产物没有可切换
+	// 的记录模式（放行类名单、纯头策略、全局配置、面板守卫），不得渲染处置
+	// 选择器。CC 家族的处置由触发动作表达，不在此列（HasTriggerAction）。
+	HasMode bool
+	// HasTriggerAction 本场景的处置由「触发动作」表达（CC 家族：拒绝 /
+	// 人机验证 / 排队）。与 HasMode 互斥。
+	HasTriggerAction bool
 	// SharesPolicyWith 共用策略指向的场景键：CC 家族四场景都写进 cc 的四条
 	// 策略（每站点 CC 是单选位），不出独立策略；其余为空。
 	SharesPolicyWith string
@@ -83,18 +97,24 @@ type SecurityScenarioCatalogEntry struct {
 }
 
 // securityScenarioCatalog 是目录的唯一清单（顺序=计划第 1 节目录序）。
+// HasStrength / HasMode / HasTriggerAction 逐场景取值依据 = 模板真实消费的
+// 字段（security_scenarios_templates.go），不是产品直觉；改模板消费面时
+// 必须同步这三列，否则弹框会渲染出改不动任何东西的选择器。
 var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 	// webAttack 没有设置弹框项：它的全部可配置项是规则选择（按组 / 按条），归场景
 	// 规则弹框；intent.params.webAttack.attack_types 仍由模板消费。
 	{Key: models.SecurityScenarioWebAttack, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
-		Produces: []string{SecurityScenarioProduceWAF}, Settings: []string{ScenarioSettingBlockPage}},
+		Produces: []string{SecurityScenarioProduceWAF}, Settings: []string{ScenarioSettingBlockPage},
+		HasStrength: true, HasMode: true},
 	{Key: models.SecurityScenarioDataLeak, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
-		Produces: []string{SecurityScenarioProduceWAFResponse}, Settings: []string{ScenarioSettingBlockPage}},
+		Produces: []string{SecurityScenarioProduceWAFResponse}, Settings: []string{ScenarioSettingBlockPage},
+		HasStrength: true, HasMode: true},
 	{Key: models.SecurityScenarioResponseHeaders, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
 		Produces: []string{SecurityScenarioProduceResponseHeaders},
 		Settings: []string{ScenarioSettingCSP}},
 	{Key: models.SecurityScenarioSensitiveFiles, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
-		Produces: []string{SecurityScenarioProduceCustomRules}, Settings: []string{ScenarioSettingBlockPage}},
+		Produces: []string{SecurityScenarioProduceCustomRules}, Settings: []string{ScenarioSettingBlockPage},
+		HasMode: true},
 	{Key: models.SecurityScenarioHotlink, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceSiteRules},
 		Settings: []string{ScenarioSettingProtectedExtensions, ScenarioSettingAllowedOrigins}},
@@ -103,24 +123,27 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 	{Key: models.SecurityScenarioFalsePositive, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
 		Produces: []string{SecurityScenarioProduceCRSExclusions}},
 	{Key: models.SecurityScenarioCC, Tab: models.SecurityScenarioTabTraffic, DefaultOn: true, HasCard: true,
-		Produces: []string{SecurityScenarioProduceCC},
-		Settings: []string{ScenarioSettingTriggerAction, ScenarioSettingHumanVerifyType, ScenarioSettingExemptPaths, ScenarioSettingBlockPage}},
+		Produces:    []string{SecurityScenarioProduceCC},
+		Settings:    []string{ScenarioSettingTriggerAction, ScenarioSettingHumanVerifyType, ScenarioSettingExemptPaths, ScenarioSettingBlockPage},
+		HasStrength: true, HasTriggerAction: true},
 	{Key: models.SecurityScenarioPathRateLimit, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceCC}, Settings: []string{ScenarioSettingEntries, ScenarioSettingBlockPage},
-		SharesPolicyWith: models.SecurityScenarioCC},
+		SharesPolicyWith: models.SecurityScenarioCC, HasTriggerAction: true},
 	{Key: models.SecurityScenarioLoginProtect, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceCC}, Settings: []string{ScenarioSettingLoginPaths},
-		SharesPolicyWith: models.SecurityScenarioCC},
+		SharesPolicyWith: models.SecurityScenarioCC, HasStrength: true, HasTriggerAction: true},
 	{Key: models.SecurityScenarioErrorRateLimit, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces:         []string{SecurityScenarioProduceCC},
 		Settings:         []string{ScenarioSettingStatusCodes, ScenarioSettingWindowSec, ScenarioSettingMaxRequests},
-		SharesPolicyWith: models.SecurityScenarioCC},
+		SharesPolicyWith: models.SecurityScenarioCC, HasTriggerAction: true},
 	{Key: models.SecurityScenarioWaitingRoom, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces:         []string{SecurityScenarioProduceCC},
 		Settings:         []string{ScenarioSettingMaxActive, ScenarioSettingCapacity},
-		SharesPolicyWith: models.SecurityScenarioCC},
+		SharesPolicyWith: models.SecurityScenarioCC, HasStrength: true, HasTriggerAction: true},
 	{Key: models.SecurityScenarioAutoban, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
-		Produces: []string{SecurityScenarioProduceAutoban}, Settings: []string{}, SupportsTCP: true},
+		Produces: []string{SecurityScenarioProduceAutoban},
+		Settings: []string{ScenarioSettingAutobanThreshold, ScenarioSettingAutobanDuration}, SupportsTCP: true,
+		HasStrength: true},
 	{Key: models.SecurityScenarioThreatIntel, Tab: models.SecurityScenarioTabAccess, DefaultOn: true, HasCard: true,
 		Produces: []string{SecurityScenarioProduceAccessControl}, Settings: []string{ScenarioSettingBlockPage}, SupportsTCP: true},
 	{Key: models.SecurityScenarioGeo, Tab: models.SecurityScenarioTabAccess, DefaultOn: false, HasCard: true,
@@ -130,12 +153,15 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 	{Key: models.SecurityScenarioAdminProtect, Tab: models.SecurityScenarioTabAccess, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProducePanelGuard},
 		Settings: []string{ScenarioSettingAllowedAddresses}},
+	// 信任地址：固定名单（内置「信任名单地址列表」）强制引用、不可删除；用户只编辑
+	// 它的条目，不在场景里选引用名单（存量 trust_list_refs 参数模板仍读取、不丢）。
 	{Key: models.SecurityScenarioTrustSources, Tab: models.SecurityScenarioTabAccess, DefaultOn: true, HasCard: true,
-		Produces: []string{SecurityScenarioProduceAccessControl}, Settings: []string{ScenarioSettingTrustListRefs}, SupportsTCP: true},
+		Produces: []string{SecurityScenarioProduceAccessControl}, Settings: []string{ScenarioSettingTrustEntries}, SupportsTCP: true},
 	// virtualPatch：管理全部已安装的 Lazy 规则库（商业 WAF 规则集与虚拟补丁库）。
 	// 没有设置弹框项：全部可配置项是规则选择（整库开关 + 单条排除），归场景
-	// 规则弹框。社区版未安装任何库时产零策略。
-	{Key: models.SecurityScenarioVirtualPatch, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
+	// 规则弹框。需要专业版授权：默认不推荐开启（新实例的推荐组合里不含它），
+	// 无授权时应用层拒绝新打开。
+	{Key: models.SecurityScenarioVirtualPatch, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceRulePacks}, Settings: []string{ScenarioSettingBlockPage}},
 	{Key: models.SecurityScenarioListLinkage, DefaultOn: true, HasCard: false,
 		Produces: []string{SecurityScenarioProduceAccessControl}, SupportsTCP: true},

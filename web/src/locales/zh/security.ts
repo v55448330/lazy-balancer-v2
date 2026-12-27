@@ -4,10 +4,10 @@ export default {
   "security": {
    "ipLocation": {
     "cell": {
-     "ariaLabel": "IP 名单管理：{ip}"
+     "ariaLabel": "地址列表管理：{ip}"
     },
     "header": {
-     "kicker": "IP 名单管理",
+     "kicker": "地址列表管理",
      "eventCountTip": "近 30 天安全事件",
      "eventCountUnit": "次事件"
     },
@@ -59,11 +59,11 @@ export default {
     },
     "sideDefs": {
      "deny": "黑名单",
-     "denyDesc": "用于显式拒绝的 IP 名单",
+     "denyDesc": "用于显式拒绝的地址列表",
      "allow": "白名单",
-     "allowDesc": "用于允许访问的 IP 名单",
+     "allowDesc": "用于允许访问的地址列表",
      "trust": "信任名单",
-     "trustDesc": "用于信任策略的 IP 名单"
+     "trustDesc": "用于信任策略的地址列表"
     },
     "verbs": {
      "block": "封禁",
@@ -209,7 +209,7 @@ export default {
     "actionDisable": "禁用",
     "actionEdit": "编辑",
     "actionEnable": "启用",
-    "ineffectiveNotice": "“自动封禁名单”尚未被启用中的 IP 访问控制（黑名单）策略引用；可在场景防护页确认“名单联动”已启用，或到“安全规则 → IP 名单”手动引用",
+    "ineffectiveNotice": "“自动封禁名单”尚未被启用中的 IP 访问控制（黑名单）策略引用；可在场景防护页确认“名单联动”已启用，或到“安全规则 → 地址列表”手动引用",
     "ineffectiveBindingNotice": "“自动封禁联动”策略已就绪并引用了名单，但尚未关联负载均衡规则——在策略编辑的“关联规则”步骤绑定规则后生效",
     "ineffectiveBoundNotice": "“自动封禁联动”策略已关联 {n} 条规则，但这些规则当前没有转发流量（TLS 类、已禁用或没有启用的上游），自动封禁暂不生效",
     "goToBindingRules": "前往绑定规则",
@@ -354,7 +354,7 @@ export default {
     "enableNote3": "建议先以观察模式运行，确认建议准确后再正式封禁",
     "enableNote4": "IPv6 按 /64 前缀封禁：同一 /64 下的其它地址会被连带封禁",
     "enableHowtoLabel": "生效方式",
-    "enableHowtoText": "在 IP 访问控制（黑名单）策略中引用 IP 名单“自动封禁名单”",
+    "enableHowtoText": "在 IP 访问控制（黑名单）策略中引用地址列表“自动封禁名单”",
     "disableConfirmTitle": "禁用自动封禁",
     "disableConfirm": "确认禁用自动封禁？任务调度将停止，禁用时会立即清除已到期的封禁条目并即时生效；未到期条目保留至到期自动失效。",
     "disableScopePermanent": "时长为“永久”的封禁条目不会到期——禁用后仍继续封禁该 IP，需要解除请手动从名单移除",
@@ -428,7 +428,7 @@ export default {
      "tipCrawlerNote": "；已验证爬虫放行流量计入检测放行（logged）、不计入正常请求列"
     },
     "libStatus": {
-     "crs": "CRS 规则集",
+     "crs": "防护规则",
      "ipGeo": "IP 地理库",
      "threatIntel": "威胁情报库",
      "crawlerDb": "爬虫地址库",
@@ -686,7 +686,7 @@ export default {
      "settings": "设置",
      "restoreStandard": "恢复标准",
      "restoreDone": "已恢复标准配置",
-     "sites": "生效站点"
+     "sitesWithCount": "生效站点 {n}"
     },
     "desc": {
      "webAttack": "覆盖 SQL 注入、XSS、命令执行等常见 Web 攻击，灵敏度随强度档位调整",
@@ -762,7 +762,6 @@ export default {
       "crawler_engines": "豁免引擎",
       "exempt_paths": "路径豁免",
       "block_page": "拦截页",
-      "trust_list_refs": "引用名单",
       "allowed_addresses": "允许地址",
       "level": "强度档位",
       "mode": "处置方式",
@@ -775,7 +774,7 @@ export default {
       "allowed_origins": "填入允许引用本站资源的域名；留空 = 不允许任何外部引用。",
       "methods": "勾选需要校验来源的请求方法。",
       "trigger_action": "触发限流后的处置方式。",
-      "entries": "每条 = 路径前缀 + 方法 + 窗口 + 次数 + 动作；最多 50 条，前缀以 / 开头。",
+      "entries": "每条 = 路径前缀 + 方法 + 窗口 + 次数 + 动作；窗口单位为秒；最多 50 条，前缀以 / 开头。",
       "login_paths": "留空 = 保护默认登录路径 /login；最多 8 个前缀。",
       "status_codes": "留空 = 按全部响应计数；填写后只统计所选状态码（400–499）。",
       "window_sec": "统计窗口时长（秒）。",
@@ -792,10 +791,9 @@ export default {
       "level": "档位决定该场景的默认阈值与模板参数；响应安全头改档即套用该档模板，改过的字段仍可单独调整。",
       "mode": "拦截：命中即阻断；仅观察：只记录不阻断。与全局模式相同时继承全局设置。",
       "human_verify_type": "challenge 动作发放的验证方式：滑块或 JS；拦截页缺省按验证方式自动匹配。",
-      "trust_list_refs": "勾选的名单与内置信任名单一起参与信任直通；名单在 IP 名单页维护。",
       "allowed_addresses": "保护面板管理端口 8000，本机 127.0.0.1 不受限；填入允许访问的 IP 或 CIDR；留空 = 场景不生效。",
-     "headersFollowLevel": "基础安全头与 HSTS 由强度档位自动设置（当前档取值见上方档位参数）；此处仅配置 CSP。",
-     "proRequired": "虚拟补丁配置需要专业版授权，激活后可编辑。"
+     "headersScope": "X-Content-Type-Options、Referrer-Policy、X-Frame-Options 三项固定开启；此处配置内容安全策略（CSP）。",
+     "autoban_override": "留空跟随当前强度档位；填写后固定为该值，不再随档位变化。"
     },
     "step": {
      "nav": "设置页签",
@@ -819,24 +817,26 @@ export default {
      "ccMultiplier": "CC 阈值倍率",
      "loginFailures": "登录失败阈值",
      "waitingRoomMultiplier": "等待室名额倍率",
-     "autobanEnabled": "自动封禁",
-     "autobanProfile": "执法档位",
-     "headersBase": "基础安全头",
-     "frame": "X-Frame-Options",
-     "hsts": "HSTS"
+     "autobanThreshold": "封禁次数",
+     "autobanDuration": "封禁时长",
+     "autobanEscalation": "累犯升级",
+     "autobanCounting": "计数方式"
      },
      "trust": {
       "sectionTitle": "信任名单地址",
       "colAddress": "地址",
       "entryPh": "输入 IP/CIDR 后回车或点添加",
       "add": "添加",
+      "import": "导入",
+      "export": "导出",
       "empty": "暂无地址",
-      "note": "内置名单条目保存后立即生效；条目也可在 IP 名单页维护。"
+      "note": "固定名单：场景启用即强制引用、不可删除；这里的增删与导入立即生效，无需点确定。"
+      ,"importDone": "已导入 {count} 条，立即生效"
      },
      "entry": {
       "prefix": "路径前缀",
       "methods": "方法",
-      "window": "窗口（秒）",
+      "window": "窗口",
       "count": "次数",
       "codes": "状态码",
       "action": "动作",
@@ -855,7 +855,6 @@ export default {
       "addresses": "如 203.0.113.0/24，回车添加",
       "regions": "如 广东，回车添加",
       "crawler_engines": "选择引擎，不选 = 全部",
-      "trust_list_refs": "选择要引用的名单"
      }
     },
     "summary": {
@@ -880,8 +879,14 @@ export default {
      "thresholdTimes": "阈值 {v} 次"
     },
     "binding": {
-     "dialogTitle": "{name}的站点绑定",
-     "dialogSubtitle": "跟随全局 = 用页面上该场景的开关；开启/关闭只对这个站点生效",
+     "dialogTitle": "{name} · 全局生效站点",
+     "dialogSubtitle": "默认全部站点生效；可为单个站点设为开启或关闭，或从场景中排除",
+     "summaryEffective": "生效 {n} / 范围内 {m} 个站点",
+     "summaryExcluded": "已排除 {k} 个",
+     "expand": "查看站点",
+     "collapse": "收起站点",
+     "modeExceptions": "单独设置（{n}）",
+     "modeFollowing": "跟随全局（{n}）",
      "colState": "生效",
      "stateExcluded": "未参与",
      "stateUnsupported": "不支持"
@@ -986,13 +991,13 @@ export default {
      "sep": "、",
      "cancel": "取消",
      "close": "关闭",
-     "extractAsList": "提取为 IP 名单",
-     "groupCustom": "自定义 IP 名单",
+     "extractAsList": "提取为地址列表",
+     "groupCustom": "自定义地址列表",
      "cloudFeedLine": "云端情报库 {version}：一级 {tier1} 条，二级 {tier2} 条",
      "ipEntryPlaceholder": "输入 IP/CIDR 后回车",
      "listWithNameCount": "{name}（{count} 条）",
-     "refListLabel": "引用 IP 名单",
-     "refListPlaceholder": "选择要引用的 IP 名单",
+     "refListLabel": "引用地址列表",
+     "refListPlaceholder": "选择要引用的地址列表",
      "goCreateEdit": "去创建/编辑",
      "enableLabel": "启用",
      "groupBuiltin": "内置威胁名单",
@@ -1303,12 +1308,12 @@ export default {
      "canaryTag": "试点 · 仅记录",
      "rulePackRules": "规则范围",
      "rulePackPlaceholder": "不选即包内全部规则",
-     "rulePackTip": "按分组或单条规则选择生效范围；排除可按规则号叠加全部 IP、指定 IP、IP 名单或路径前缀条件。",
+     "rulePackTip": "按分组或单条规则选择生效范围；排除可按规则号叠加全部 IP、指定 IP、地址列表或路径前缀条件。",
      "rulePackDetectionOnly": "仅检测",
      "rulePackDetectionOnlyTip": "命中只记录、不拦截",
      "rulePackExclusionRulePlaceholder": "选择规则",
-     "crsPlaceholder": "留空加载全部 CRS 规则",
-     "crsTip": "选择后仅加载所选规则组，留空加载全部 CRS 规则",
+     "crsPlaceholder": "留空加载全部防护规则",
+     "crsTip": "选择后仅加载所选规则组，留空加载全部防护规则",
      "crsTip2": "初始化与拦截评估为系统基础规则，随策略自动加载；通用误报豁免在选择全部规则时自动包含",
      "crsMaxEntriesWarn": "已选 {count} 条规则，超过上限 {max} 条：请改为勾选整组，并在下方“排除规则”中剔除个别规则",
      "customOnlyHint": "仅自定义模式：CRS 不生效，以下 CRS 配置不可用",
@@ -1317,11 +1322,11 @@ export default {
     "customRulesTip": "自定义规则在“规则集”页面创建，",
      "customTip": "自定义规则在检测/拦截/仅自定义模式下按规则内动作执行；计分动作在 CRS 开启时由异常阈值统一裁决（检测计分、拦截按阈值）。",
      "exclusionColTarget": "目标规则 × 作用域 × 条件",
-     "exclusionEmptyTip": "未添加排除规则——排除的目标规则/规则组不会被检测或拦截；作用域限定排除仅对所选来源 IP、IP 名单或路径生效",
+     "exclusionEmptyTip": "未添加排除规则——排除的目标规则/规则组不会被检测或拦截；作用域限定排除仅对所选来源 IP、地址列表或路径生效",
      "exclusionLabel": "排除规则",
      "exclusionSearchPlaceholder": "搜索规则 ID/描述，或输入组号、文件名",
-     "exclusionTableTip": "排除的目标规则/规则组不会被检测或拦截；作用域限定排除仅对所选来源 IP、IP 名单或路径生效",
-     "ipListSelectPlaceholder": "选择 IP 名单",
+     "exclusionTableTip": "排除的目标规则/规则组不会被检测或拦截；作用域限定排除仅对所选来源 IP、地址列表或路径生效",
+     "ipListSelectPlaceholder": "选择地址列表",
      "logRequestBody": "记录请求体",
      "logRequestBodyTip": "仅 CRS/自定义规则命中事件记录请求体；当前模式关闭时不记录",
      "logRequestBodyWarn": "开启后命中规则事件的请求体将明文记录到事件库（单条上限 64KB），可能包含密码等敏感信息，请仅在排障期间开启",
@@ -1337,7 +1342,7 @@ export default {
      "scopeAll": "全部 IP",
      "scopeAllHint": "对所有 IP 生效",
      "scopeIp": "指定 IP",
-     "scopeList": "IP 名单",
+     "scopeList": "地址列表",
      "scopePath": "路径前缀",
      "suggestionDesc": "{label}（{file}）",
      "thLoose": "宽松（阈值 {n}）",
@@ -1363,14 +1368,14 @@ export default {
      "modeAria": "IP 访问控制模式",
      "modeBypass": "免检测（名单中的 IP 跳过全部安全检测）",
      "modeDeny": "黑名单（拒绝名单中的 IP，其他正常检测）",
-     "refTip": "引用“规则集 → IP 名单”中的可复用名单，条目与上方内联名单合并生效",
+     "refTip": "引用“规则集 → 地址列表”中的可复用名单，条目与上方内联名单合并生效",
     "hintAllow": "仅名单内 IP 可访问",
     "hintBypass": "名单内 IP 跳过全部检测",
     "hintDeny": "名单内 IP 拒绝访问",
      "labelAllow": "允许 IP",
      "labelBypass": "免检测 IP",
      "labelDeny": "拒绝 IP",
-     "listFallback": "IP 名单"
+     "listFallback": "地址列表"
     },
     "geo": {
     provinces: {
@@ -1411,7 +1416,7 @@ export default {
     },
      "crawlerLabel": "爬虫豁免",
      "crawlerNoneWarn": "未勾选任何引擎：等于豁免全部引擎（此形态不可保存，请至少勾选一个或关闭爬虫豁免）",
-     "crawlerTip": "勾选的引擎经反向 DNS/官方 IP 段验证为真实爬虫后豁免地域拦截（IP 名单/WAF/CC 防护仍全量生效）；伪装爬虫 UA 的请求会被拒绝并记录攻击事件。360 无反查支持按官方 IP 段验证；标注“观察级”的引擎按厂商域名验证",
+     "crawlerTip": "勾选的引擎经反向 DNS/官方 IP 段验证为真实爬虫后豁免地域拦截（地址列表/WAF/CC 防护仍全量生效）；伪装爬虫 UA 的请求会被拒绝并记录攻击事件。360 无反查支持按官方 IP 段验证；标注“观察级”的引擎按厂商域名验证",
      "divider": "区域控制",
      "ipv4Note": "地域规则仅对 IPv4 生效：IPv6 与不可解析客户端按“海外”处理（拦截模式勾选海外时将被拦截；仅允许模式只勾选省份时将被拦截）。IP 库未安装时地域规则不可启用。",
      "ipv6Note": "地域规则对 IPv4/IPv6 同语义生效（IPv6 地理库已启用：海外精确到国家、国内精确到省）；不可解析客户端按“海外”处理（拦截模式勾选海外时将被拦截；仅允许模式只勾选省份时将被拦截）。IPv6 库缺失/损坏时 IPv6 客户端同样按“海外”处理。IP 库未安装时地域规则不可启用。",
@@ -1450,12 +1455,12 @@ export default {
      "categoryPlaceholder": "选择或输入分类",
      "confirm": "创建并引用",
      "inlineCount": "（内联 {n} 条）",
-     "nameLabel": "IP 名单名称",
-     "namePlaceholder": "IP 名单名称",
-     "note": "将创建 IP 名单并清空内联条目，引用后语义不变",
+     "nameLabel": "地址列表名称",
+     "namePlaceholder": "地址列表名称",
+     "note": "将创建地址列表并清空内联条目，引用后语义不变",
      "sourceLabel": "来源",
      "subtitle": "将内联 IP 转为可复用名单并关联到当前策略",
-     "title": "提取为 IP 名单",
+     "title": "提取为地址列表",
      "remark": "从策略提取"
     },
     "picker": {
@@ -1553,7 +1558,7 @@ export default {
      "migrateSkipped": "{n} 条规则跳过：{reasons}",
      "builtinDenyOnly": "内置威胁名单仅可用于黑名单模式，已从引用中移除",
      "exclusionNoIp": "第 {n} 条排除规则（指定 IP）未填写 IP",
-     "exclusionNoList": "第 {n} 条排除规则（IP 名单）未选择 IP 名单",
+     "exclusionNoList": "第 {n} 条排除规则（地址列表）未选择地址列表",
      "exclusionNoPath": "第 {n} 条排除规则（路径 URI）未填写路径",
      "exclusionNoTarget": "第 {n} 条排除规则未选择目标",
      "exclusionPathChars": "第 {n} 条排除规则（路径 URI）含非法字符（空白/控制字符/引号/反斜杠）或超过 256 字符",
@@ -1568,7 +1573,7 @@ export default {
      "capReached": "以下规则已达 {max} 条绑定上限，无法继续关联：{names}",
      "categoryTooLong": "分类不能超过 32 字符",
      "crawlerNoneSelected": "已开启爬虫豁免但未勾选任何引擎：空选等于豁免“全部引擎”。请至少勾选一个引擎，或关闭爬虫豁免",
-     "createdListNoId": "创建 IP 名单响应缺少 id",
+     "createdListNoId": "创建地址列表响应缺少 id",
      "createdPolicyNoId": "创建策略响应缺少 id",
      "deleteConfirm": "将删除策略“{name}”。删除后无法恢复，规则上原有的其它策略不受影响。",
      "deleteConfirmBtn": "确认删除",
@@ -1578,14 +1583,14 @@ export default {
      "discard": "放弃修改",
      "emptyAllowConfirm": "该策略关联的规则将拒绝所有请求，确定继续？",
      "emptyAllowTitle": "空白名单确认",
-     "extractConfirm": "确定创建 IP 名单“{name}”（{n} 条）并转为引用？内联条目将清空，拦截语义不变。",
-     "extractDone": "已创建 IP 名单“{name}”并转为引用，内联条目已清空（引用后语义不变），保存策略后生效",
+     "extractConfirm": "确定创建地址列表“{name}”（{n} 条）并转为引用？内联条目将清空，拦截语义不变。",
+     "extractDone": "已创建地址列表“{name}”并转为引用，内联条目已清空（引用后语义不变），保存策略后生效",
      "extractEmpty": "内联名单为空，无需提取",
-     "extractMax": "每个 IP 名单最多 2000 条条目",
+     "extractMax": "每个地址列表最多 2000 条条目",
      "invalidTrustEntry": "信任名单条目“{entry}”不是合法的 IP/CIDR",
      "keepEditing": "继续编辑",
-     "listNameRequired": "请输入 IP 名单名称",
-     "listNameTooLong": "IP 名单名称不能超过 50 字符",
+     "listNameRequired": "请输入地址列表名称",
+     "listNameTooLong": "地址列表名称不能超过 50 字符",
      "orderPartialFail": "策略已保存，但部分规则的绑定顺序同步失败；对话框保持打开，重新点击保存可重试（幂等）",
      "orderRejected": "策略已保存，但绑定顺序被服务端拒绝：请检查该批规则的绑定状态后重试（原样重试不会成功）",
      "orderSkipNote": "{name}（{reason}）",
@@ -1596,7 +1601,7 @@ export default {
      "regionLoadFailed": "地域数据加载失败，策略编辑中的地域选择暂不可用，可在编辑弹框内重试",
      "saveConfirm": "确定保存安全策略“{name}”？将立即重新加载 Caddy 配置。",
      "saveFailed": "保存失败",
-     "stage0NeedsIp": "阶段 0 · 信任名单策略必须配置至少一个信任 IP（内联或引用 IP 名单）",
+     "stage0NeedsIp": "阶段 0 · 信任名单策略必须配置至少一个信任 IP（内联或引用地址列表）",
      "stage2Conflict": "以下规则已绑定其它 CC 防护策略（每规则仅一条），请先解绑后再关联：{names}",
      "toggleConfirm": "确定{action}策略“{name}”？",
      "toggleConfirmTitle": "{action}策略",
@@ -1632,12 +1637,12 @@ export default {
      "preview": "配置预览"
     },
     "hint": {
-     "refCombo": "内联 {inline} 条 + 引用 IP 名单 {refs} 条（合计 {total} 条）"
+     "refCombo": "内联 {inline} 条 + 引用地址列表 {refs} 条（合计 {total} 条）"
     },
     "type": {
      "stage3": "阶段 3 · 内容防护（WAF：模式 / CRS / 自定义规则 / 拦截页）",
      "stage0": "阶段 0 · 信任名单（信任名单直接转发上游；可选保留检测记录）",
-     "stage1": "阶段 1 · IP 访问控制（IP 名单 / 地域拦截 / 拦截页）",
+     "stage1": "阶段 1 · IP 访问控制（地址列表 / 地域拦截 / 拦截页）",
      "stage2": "阶段 2 · CC 防护（人机挑战 / CC 异常检测）",
      "response_headers": "响应安全头（标准安全头 / HSTS / CSP）"
     },
@@ -1646,7 +1651,7 @@ export default {
      "blockPages": "拦截页面",
      "crsOptions": "CRS 规则选项",
      "customRules": "自定义规则",
-     "ipLists": "IP 名单",
+     "ipLists": "地址列表",
      "rules": "规则列表",
      "users": "用户列表"
     },
@@ -1664,7 +1669,7 @@ export default {
      "contradicts": "与规则组选择矛盾（排除优先）",
      "redundant": "冗余：排除优先生效",
      "allGroups": "全部规则组",
-     "fromRefLists": "（来自引用的 IP 名单{names}）",
+     "fromRefLists": "（来自引用的地址列表{names}）",
      "ifCoBoundSuffix": "（若两策略绑定同一规则）",
      "moreSuffix": "；共 {n} 条类似冲突",
      "selfAclAllow": "地址 {addr} 在“本策略”的访问控制名单中{src}、同时在“{peer}”的访问控制允许名单中——{detail}{suffix}",

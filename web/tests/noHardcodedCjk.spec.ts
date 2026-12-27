@@ -51,7 +51,7 @@ const FILE_EXEMPTIONS: ReadonlyArray<{ path: string; reason: string }> = [
   { path: 'src/utils/threatShared.ts', reason: '地名归一/后缀表（解析后端 geo 中文字段：省/市/自治区…）' },
   { path: 'src/utils/threatGlobe.ts', reason: '中国定位常量与中文地名匹配（威胁大屏取景/聚合）' },
   { path: 'src/utils/auditActionTone.ts', reason: '审计动作库值（zh）→ 色调表；库值是协议值' },
-  { path: 'src/utils/securityStages.ts', reason: 'IP 名单分类枚举（IP_LIST_CATEGORIES 原样上送后端）与库值比较' },
+  { path: 'src/utils/securityStages.ts', reason: '地址列表分类枚举（IP_LIST_CATEGORIES 原样上送后端）与库值比较' },
   { path: 'src/utils/triggeredFilter.ts', reason: '触发类型库值枚举（筛选参数原样上送后端）' },
   { path: 'src/utils/eventDefaultTemplates.ts', reason: '事件通知缺省模板的 zh 分支（模板正文=用户内容，按 lang 取）' },
   { path: 'src/utils/dailySamples.ts', reason: '日报预览样例值（模板正文示例内容，不是界面文案）' },

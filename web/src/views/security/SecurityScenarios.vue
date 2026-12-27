@@ -54,6 +54,7 @@
             :can-write="canWrite"
             :rule-summary="ruleSummaryOf(entry.key)"
             :rule-pack-summary="rulePackSummaryOf(entry.key)"
+            :license-pro="proActive"
             :mode="effectiveModeOf(entry.key)"
             :level="effectiveLevelOf(entry.key)"
             :params-customized="cardCustomizedOf(entry.key)"
@@ -94,7 +95,6 @@
       :level="settingsEntry ? effectiveLevelOf(settingsEntry.key) : 'standard'"
       :levels="view?.strength_levels ?? []"
       :mode="settingsEntry ? effectiveModeOf(settingsEntry.key) : 'blocking'"
-      :license-pro="proActive"
       @save="applySettings"
     />
     <ScenarioApplyDialog v-model:visible="applyVisible" :mode="applyMode" :result="applyResult ?? emptyApplyResult" :summary="changeLines" :sites="view?.sites ?? []" @confirm="confirmApply" />
@@ -286,13 +286,19 @@ const applySettings = (params: Record<string, unknown>, level: string, mode: str
   if (settingsEntry.value === null) return
   const key = settingsEntry.value.key
   intent.value.params[key] = params
-  // 档位覆盖只记与全局不同的项：选回全局档即删键，不产生伪待应用变更。
-  const overrides = { ...(intent.value.level_overrides ?? {}) }
-  if (level === intent.value.strength) delete overrides[key]
-  else overrides[key] = level
-  intent.value.level_overrides = overrides
-  // 处置模式同口径（四轮裁定：模式在设置弹框配置）：与全局相同即删键。
-  intent.value.mode_overrides = setScenarioModeOverride(intent.value.mode_overrides, key, mode, intent.value.mode)
+  // 档位 / 处置覆盖只对有该语义的场景写入（能力标志=后端目录，单一事实源）；
+  // 否则无档位语义的场景会凭空产生一条伪待应用变更。
+  if (settingsEntry.value.has_strength) {
+    // 档位覆盖只记与全局不同的项：选回全局档即删键，不产生伪待应用变更。
+    const overrides = { ...(intent.value.level_overrides ?? {}) }
+    if (level === intent.value.strength) delete overrides[key]
+    else overrides[key] = level
+    intent.value.level_overrides = overrides
+  }
+  if (settingsEntry.value.has_mode) {
+    // 处置模式同口径（四轮裁定：模式在设置弹框配置）：与全局相同即删键。
+    intent.value.mode_overrides = setScenarioModeOverride(intent.value.mode_overrides, key, mode, intent.value.mode)
+  }
 }
 
 const setSiteScale = (siteKey: string, scale: string): void => {

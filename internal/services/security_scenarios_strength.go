@@ -14,6 +14,8 @@ package services
 // 三档一律用「规则排除」表达（crs_rule_groups 恒留空 = 方向全集，见计划 1a）。
 
 import (
+	"encoding/json"
+
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
 )
@@ -231,15 +233,44 @@ func SecurityScenarioAutobanTemplate(strength SecurityScenarioStrength) AutobanC
 	}
 }
 
+// scenarioAutobanParams 自动封禁场景的可覆盖参数：只开放「触发阈值」与
+// 「封禁时长」两项（最常需要按业务调的）；升级策略与计数方式跟档位走、
+// 不单独开放——两者组合错误会产生漏封。0 / 空串=未覆盖，取档位值。
+type scenarioAutobanParams struct {
+	Threshold *int    `json:"autoban_threshold"`
+	Duration  *string `json:"autoban_duration"`
+}
+
 // SecurityScenarioAutobanConfigForIntent 自动封禁配置解析单源：随自动封禁
-// 场景的强度档（LevelOverrides[autoban] ?? 全局档，五档→四档执法映射）。
+// 场景的强度档（LevelOverrides[autoban] ?? 全局档，五档→四档执法映射），
+// 再叠场景参数里的阈值 / 时长覆盖。Enabled 跟随场景开关（不取档位表）；
 // DryRun 由调用方按观察档覆。
 func SecurityScenarioAutobanConfigForIntent(intent models.SecurityScenarioIntent) (AutobanConfig, error) {
 	strength, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioAutoban)
 	if err != nil {
 		return AutobanConfig{}, err
 	}
-	return SecurityScenarioAutobanTemplate(strength), nil
+	cfg := SecurityScenarioAutobanTemplate(strength)
+	// 启用 = 执法意图，跟随场景开关：档位表的 AutobanEnabled（宽松档为 false）
+	// 只描述「该档默认推不推荐开」，不得把用户已打开的场景翻成关闭——否则
+	// 打开开关 → 应用 → 开关自己关回去且无提示。
+	cfg.Enabled = scenarioEffectiveEnabled(intent)[models.SecurityScenarioAutoban]
+	if raw, ok := intent.Params[models.SecurityScenarioAutoban]; ok && len(raw) > 0 {
+		var params scenarioAutobanParams
+		if err := json.Unmarshal(raw, &params); err != nil {
+			return AutobanConfig{}, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioAutoban}}
+		}
+		if params.Threshold != nil && *params.Threshold > 0 {
+			cfg.Threshold = *params.Threshold
+		}
+		if params.Duration != nil && *params.Duration != "" {
+			cfg.Duration = *params.Duration
+		}
+	}
+	if err := ValidateAutobanConfig(cfg); err != nil {
+		return AutobanConfig{}, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioAutoban}}
+	}
+	return cfg, nil
 }
 
 // scenarioRequestGroupExclusions 把 request_groups 三档表达为「规则排除」条目

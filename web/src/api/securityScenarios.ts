@@ -18,6 +18,12 @@ export interface SecurityScenarioCatalogEntry {
   settings: string[]
   shares_policy_with: string
   supports_tcp: boolean
+  /** 能力标志（与后端目录同义，单一事实源）：强度档位是否真的改变本场景产物参数。 */
+  has_strength: boolean
+  /** 是否有「拦截 / 仅观察」处置语义。 */
+  has_mode: boolean
+  /** 处置是否由「触发动作」表达（CC 家族），与 has_mode 互斥。 */
+  has_trigger_action: boolean
 }
 
 /** 场景生效范围（internal/models SecurityScenarioScope）。 */
@@ -52,6 +58,11 @@ export interface SecurityScenarioStrengthLevel {
   cc_multiplier: number
   login_failures: number
   waiting_room_multiplier: number
+  /** 自动封禁档位的解析值（后端同一函数产出，前端只读展示，不硬编码）。 */
+  autoban_threshold: number
+  autoban_duration: string
+  autoban_escalation: string
+  autoban_counting: string
 }
 
 /** 规模档（前端只消费档位键；阈值细节归引擎）。 */
@@ -67,7 +78,12 @@ export interface SecurityScenarioState {
   /** params 与默认模板不同（契约 2026-12-28；与 customized 一起点亮「自定义」标签）。 */
   params_customized: boolean
   policy_ids: number[]
+  /** 已绑定该场景策略的站点数（=生效数）。 */
   site_count: number
+  /** 全部站点数。 */
+  site_total: number
+  /** 范围内站点数（全部 − 意图排除）。 */
+  site_in_scope: number
 }
 
 /** 站点视图（DS-SN-7 站点适配表的数据源）。caddy_id 是站点稳定标识：

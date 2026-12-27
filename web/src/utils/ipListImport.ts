@@ -34,6 +34,12 @@ type ImportLineParseResult =
  * existingValues：当前列表已有条目值（trim 后）；lines：文件非空行（no=1 起）。
  * parse 由调用方注入（SecurityRules 与测试同一实现，保持行语法单源）。
  */
+/**
+ * 名单条目导入体积上限（与备份导入同口径 128MB）：readAsText 前拒绝超大文件，
+ * 防全量读入内存冻结标签页。规则集名单弹框与场景「信任地址」条目导入共用。
+ */
+export const IP_LIST_IMPORT_MAX_BYTES = 128 * 1024 * 1024
+
 export function computeImportOutcome(
   existingValues: ReadonlySet<string>,
   lines: readonly ImportSourceLine[],

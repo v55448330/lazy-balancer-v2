@@ -46,10 +46,10 @@ export default {
           "rangesPlaceholder": "Paste the CDN's origin ranges (CIDR), per its official published list",
           "saveAsListBtn": "Save as list",
           "saveAsListDefaultName": "Trusted proxy ranges",
-          "listLoadWarn": "Failed to load IP lists: an empty \"referenced lists\" dropdown ≠ unconfigured, and the \"total N\" below also excludes entries from referenced lists",
+          "listLoadWarn": "Failed to load Address lists: an empty \"referenced lists\" dropdown ≠ unconfigured, and the \"total N\" below also excludes entries from referenced lists",
           "reloadBtn": "Reload",
           "referencedList": "Referenced lists",
-          "referencedListPlaceholder": "Choose an IP list to reference",
+          "referencedListPlaceholder": "Choose an Address list to reference",
           "listOptionLabel": "{name} ({count} entries)",
           "reloadEntriesBtn": "Reload entries",
           "headersLabel": "Request headers",
@@ -63,7 +63,7 @@ export default {
           "strictHint": "Takes the right-most trusted value; disabling is only for special proxy chains",
           "headersAcceptedHint": "Only requests from these ranges have their headers trusted; with no matched range, all headers are ignored (min /8 and /29). ",
           "refListLoadFailHint": "Failed to load entries for {count} referenced list(s). Totals are estimated from record counts (overlaps not deduplicated); saving fails if a list was deleted; the server uses the deduplicated count",
-          "mergedEffectHint": "Reusable lists from \"Rule sets → IP lists\" are referenced; their entries merge with the inline ranges above (total {total}, cap {cap})",
+          "mergedEffectHint": "Reusable lists from \"Rule sets → Address lists\" are referenced; their entries merge with the inline ranges above (total {total}, cap {cap})",
           "currentInlineRanges": "Current inline ranges ({count})"
         },
         "accessLog": {
@@ -101,8 +101,8 @@ export default {
           "closeBtn": "Close"
         },
         "list": {
-          "title": "Save as IP list",
-          "subtitle": "Turn inline ranges into a reusable shared IP list",
+          "title": "Save as Address list",
+          "subtitle": "Turn inline ranges into a reusable shared Address list",
           "source": "Source",
           "name": "List name",
           "category": "Category",

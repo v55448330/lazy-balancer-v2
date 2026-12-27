@@ -718,6 +718,19 @@ func normalizeScenarioIntent(input models.SecurityScenarioIntent) (models.Securi
 	if _, err := SecurityScenarioResolveStrength(intent); err != nil {
 		return intent, err
 	}
+	// 虚拟补丁需要专业版授权：无授权不得新打开（与规则包写路径同一判定
+	// 单源）。不拦的后果=开关显示「已启用」而模板静默产零策略。只拦「本次
+	// 提交把它从关变成开」：存量已开的意图原样提交不报错——否则社区版部署
+	// 任何一次无关的场景变更都会被拒、场景页被锁死；关闭永远合法。
+	if !RulePackFeatureEnabled() && scenarioEffectiveEnabled(intent)[models.SecurityScenarioVirtualPatch] {
+		storedOn := false
+		if stored, err := LoadSecurityScenarioIntent(); err == nil {
+			storedOn = scenarioEffectiveEnabled(stored)[models.SecurityScenarioVirtualPatch]
+		}
+		if !storedOn {
+			return intent, &ValidationError{Key: "security.rulePackProFeatureRequired"}
+		}
+	}
 	return intent, nil
 }
 
@@ -1263,9 +1276,10 @@ func scenarioRowBoundToSite(state *scenarioCurrentState, row *models.SecurityPol
 	return false
 }
 
-// scenarioAutobanInputsChanged 自动封禁相关输入是否变化：启用开关与自动封禁
-// 档位（LevelOverrides[autoban] ?? 全局档）。任一变化才允许应用计划重写
-// 自动封禁配置。
+// scenarioAutobanInputsChanged 自动封禁相关输入是否变化：启用开关、生效档的
+// 处置模式、以及两份意图解析出的自动封禁配置本身（档位与阈值 / 时长覆盖
+// 都体现在配置上，与 SecurityScenarioAutobanConfigForIntent 单源同口径）。
+// 任一变化才允许应用计划重写自动封禁配置。
 func scenarioAutobanInputsChanged(intent, stored models.SecurityScenarioIntent) bool {
 	if scenarioEffectiveEnabled(intent)[models.SecurityScenarioAutoban] != scenarioEffectiveEnabled(stored)[models.SecurityScenarioAutoban] {
 		return true
@@ -1275,9 +1289,14 @@ func scenarioAutobanInputsChanged(intent, stored models.SecurityScenarioIntent) 
 	if scenarioObservationModeFor(intent, models.SecurityScenarioAutoban) != scenarioObservationModeFor(stored, models.SecurityScenarioAutoban) {
 		return true
 	}
-	a, errA := SecurityScenarioStrengthFor(intent, models.SecurityScenarioAutoban)
-	b, errB := SecurityScenarioStrengthFor(stored, models.SecurityScenarioAutoban)
-	return errA == nil && errB == nil && a.Level != b.Level
+	a, errA := SecurityScenarioAutobanConfigForIntent(intent)
+	b, errB := SecurityScenarioAutobanConfigForIntent(stored)
+	// 解析失败（越界参数等）交由后续校验路径报错；这里不把失败当作「未变化」
+	// 以外的语义，仅在对称失败时视为无变化。
+	if errA != nil || errB != nil {
+		return errA == nil || errB == nil
+	}
+	return scenarioAutobanConfigChanged(a, b)
 }
 
 // scenarioAutobanConfigChanged 自动封禁十列是否有变化。
@@ -2046,9 +2065,10 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 			if !errors.Is(err, sql.ErrNoRows) {
 				return fmt.Errorf("读取内置信任名单: %w", err)
 			}
-			res, err := tx.Exec(`INSERT INTO security_ip_lists (name, description, category, entries, created_by, created_at, updated_by, updated_at)
-				VALUES (?, '', ?, '[]', ?, datetime('now'), ?, datetime('now'))`,
-				db.DefaultTrustListSeedName, defaultTrustListCategory, updatedBy, updatedBy)
+			// 名单行归属场景（禁删门的依据）：新建即写，不依赖启动迁移回填。
+			res, err := tx.Exec(`INSERT INTO security_ip_lists (name, description, category, entries, created_by, created_at, updated_by, updated_at, scenario_key)
+				VALUES (?, '', ?, '[]', ?, datetime('now'), ?, datetime('now'), ?)`,
+				db.DefaultTrustListSeedName, defaultTrustListCategory, updatedBy, updatedBy, models.SecurityScenarioTrustSources)
 			if err != nil {
 				return fmt.Errorf("创建内置信任名单: %w", err)
 			}

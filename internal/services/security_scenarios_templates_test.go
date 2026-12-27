@@ -1119,6 +1119,36 @@ func TestSecurityScenarioTemplatesResponseHeadersParams(t *testing.T) {
 	}
 }
 
+// 强度档位对本场景无效：加哪个安全头是开关集合，不是防护强度——五个档位
+// 下默认产物必须逐字段相同（HSTS / DENY 只能来自用户显式参数）。
+func TestSecurityScenarioTemplatesResponseHeadersIgnoreStrengthLevel(t *testing.T) {
+	var want *models.ResponseHeaderPolicyValues
+	for _, level := range []string{
+		models.SecurityScenarioStrengthRelaxed, models.SecurityScenarioStrengthLenient,
+		models.SecurityScenarioStrengthStandard, models.SecurityScenarioStrengthStrict,
+		models.SecurityScenarioStrengthTightest,
+	} {
+		intent := defaultIntent()
+		intent.LevelOverrides = map[string]string{models.SecurityScenarioResponseHeaders: level}
+		policies, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioResponseHeaders, intent)
+		if err != nil {
+			t.Fatalf("档位 %s 构建失败: %v", level, err)
+		}
+		got := policies[0].ResponseHeaderPolicyValues()
+		if want == nil {
+			want = &got
+			continue
+		}
+		// ResponseHeaderPolicyValues 是可比较的值类型（无 RawMessage）。
+		if got != *want {
+			t.Fatalf("档位 %s 的产物必须与其它档位相同:\n got %+v\nwant %+v", level, got, *want)
+		}
+	}
+	if want.Headers.HSTSEnabled != 0 || want.Headers.XFrameOptions != "SAMEORIGIN" {
+		t.Fatalf("任何档位都不得自动开启 HSTS 或 DENY: %+v", want.Headers)
+	}
+}
+
 // 畸形：非法取值、未知模板、非法有效期、非对象参数都必须被拒，不得静默回落默认。
 func TestSecurityScenarioTemplatesResponseHeadersRejectsMalformed(t *testing.T) {
 	for name, params := range map[string]string{

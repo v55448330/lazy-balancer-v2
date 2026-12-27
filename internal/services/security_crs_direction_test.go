@@ -134,3 +134,44 @@ func TestCRSDirection_nonEmptySelectionIgnoresDirection(t *testing.T) {
 	}
 	compileCRSDirectionDirectives(t, root, d)
 }
+
+// 仅响应方向 + 阻断状态码抬升：949 评估组不在该方向的 Include 集合内，
+// 面向 949110 的 SecRuleUpdateActionById 会指向未加载的规则、被引擎拒绝。
+// 抬码指令的存在性门必须与方向的 Include 语义同源（磁盘文件存在不算）。
+func TestCRSDirection_responseOnlyWithBlockStatusMustNotBumpRequestEvaluator(t *testing.T) {
+	root := seedCRSDirectionFixtureTree(t)
+	p := &models.SecurityPolicy{
+		AnomalyThreshold: 5, Mode: "blocking",
+		CRSDirection: "response", WAFCheckResponse: false,
+		CRSRuleGroups: []byte(`[]`),
+	}
+	// 合成阻断码 481（与 security_block_status_test 同口径）：只在 >0 时抬码。
+	d := mustDirectives(BuildCorazaDirectives(p, nil, "", false, 481, "lb_dir"))
+	if strings.Contains(d, "SecRuleUpdateActionById 949110") {
+		t.Fatalf("仅响应方向不得发射面向请求评估规则 949110 的抬码指令，got:\n%s", d)
+	}
+	// 响应侧评估规则 959100 必须被抬到阻断状态码（否则响应方向命中只记不拦）。
+	if !strings.Contains(d, "SecRuleUpdateActionById 959100 \"deny,status:481\"") {
+		t.Fatalf("仅响应方向必须抬升响应评估规则 959100 的阻断状态码，got:\n%s", d)
+	}
+	compileCRSDirectionDirectives(t, root, d)
+}
+
+// 仅请求方向的对称面：不加载 959，不得发射面向 959100 的抬码指令
+// （同一编译错误），且 949110 照常抬码。
+func TestCRSDirection_requestOnlyWithBlockStatusBumpsRequestEvaluatorOnly(t *testing.T) {
+	root := seedCRSDirectionFixtureTree(t)
+	p := &models.SecurityPolicy{
+		AnomalyThreshold: 5, Mode: "blocking",
+		CRSDirection: models.CRSDirectionRequest, WAFCheckResponse: true,
+		CRSRuleGroups: []byte(`[]`),
+	}
+	d := mustDirectives(BuildCorazaDirectives(p, nil, "", false, 481, "lb_dir"))
+	if !strings.Contains(d, "SecRuleUpdateActionById 949110 \"deny,status:481\"") {
+		t.Fatalf("仅请求方向必须抬升请求评估规则 949110，got:\n%s", d)
+	}
+	if strings.Contains(d, "SecRuleUpdateActionById 959100") {
+		t.Fatalf("仅请求方向不加载 959，不得发射面向 959100 的抬码指令，got:\n%s", d)
+	}
+	compileCRSDirectionDirectives(t, root, d)
+}

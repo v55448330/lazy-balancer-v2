@@ -107,6 +107,9 @@ const autobanDurationKey = (duration: string): string => {
   }
 }
 
+/** 封禁时长的合法取值（库值；与写侧 ValidAutobanDuration 同域）。 */
+export const AUTOBAN_DURATIONS: readonly string[] = ['10m', '30m', '1h', '6h', '12h', '24h', 'permanent']
+
 /**
  * 时长库值 → 展示文案（events.duration* 词条；未知值原样回显，空值占位「—」）。
  * 总览/事件两页时长展示与累犯弹框「上次执法/下次封禁」列共用本单源。

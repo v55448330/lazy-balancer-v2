@@ -11,9 +11,11 @@ package services
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/models"
 )
 
@@ -471,7 +473,7 @@ func TestSecurityScenarioApplyObservationMode(t *testing.T) {
 
 	intent := models.DefaultSecurityScenarioIntent()
 	for _, key := range SecurityScenarioCatalogKeys() {
-		intent.Enabled[key] = true
+		intent.Enabled[key] = key != models.SecurityScenarioVirtualPatch
 	}
 	intent.Params[models.SecurityScenarioAdminProtect], _ = json.Marshal(map[string]any{
 		"admin_paths":       []string{"/admin"},
@@ -736,6 +738,123 @@ func TestSecurityScenarioApplyAutobanGateOnModeOverride(t *testing.T) {
 	}
 }
 
+// 自动封禁阈值 / 封禁时长覆盖：改这两个参数必须进应用计划并真的写进配置
+// （「相关输入变化」门要认它们，否则用户改了设置、应用时被跳过）。越界值
+// 被拒（阈值上限 10000、时长取值非法），且不落库。
+func TestSecurityScenarioApplyAutobanThresholdDurationOverrides(t *testing.T) {
+	setupIsolatedDB(t)
+	base := models.DefaultSecurityScenarioIntent()
+	base.Enabled[models.SecurityScenarioAutoban] = true
+	if _, err := ApplySecurityScenarios(base, false, 1); err != nil {
+		t.Fatalf("base apply: %v", err)
+	}
+	before, err := GetAutobanConfig()
+	if err != nil {
+		t.Fatalf("read config: %v", err)
+	}
+	stored, err := LoadSecurityScenarioIntent()
+	if err != nil {
+		t.Fatalf("load intent: %v", err)
+	}
+	// 只改阈值与时长：预览必须出现 set_autoban。
+	tuned := stored
+	tuned.Params = map[string]json.RawMessage{}
+	for k, v := range stored.Params {
+		tuned.Params[k] = v
+	}
+	tuned.Params[models.SecurityScenarioAutoban], _ = json.Marshal(map[string]any{
+		"autoban_threshold": before.Threshold + 40, "autoban_duration": "12h",
+	})
+	res, err := ApplySecurityScenarios(tuned, true, 1)
+	if err != nil {
+		t.Fatalf("tuned preview: %v", err)
+	}
+	if !scenarioHasAction(res, ScenarioActionSetAutoban, models.SecurityScenarioAutoban) {
+		t.Fatalf("threshold/duration change must plan set_autoban, actions=%v", res.Actions)
+	}
+	if _, err := ApplySecurityScenarios(tuned, false, 1); err != nil {
+		t.Fatalf("tuned apply: %v", err)
+	}
+	after, err := GetAutobanConfig()
+	if err != nil {
+		t.Fatalf("read config after: %v", err)
+	}
+	if after.Threshold != before.Threshold+40 || after.Duration != "12h" {
+		t.Fatalf("overrides not applied: threshold %d→%d, duration %q→%q", before.Threshold, after.Threshold, before.Duration, after.Duration)
+	}
+	// 升级策略与计数方式跟档位走：不被参数触碰。
+	if after.Escalation != before.Escalation || after.CountingMode != before.CountingMode {
+		t.Fatalf("escalation/counting must follow level, got %q/%q (was %q/%q)", after.Escalation, after.CountingMode, before.Escalation, before.CountingMode)
+	}
+	// 越界：阈值超上限 / 时长非法 → 拒绝，配置不变。
+	for name, bad := range map[string]map[string]any{
+		"threshold_over_max": {"autoban_threshold": 10001},
+		"duration_invalid":   {"autoban_duration": "not-a-duration"},
+	} {
+		badIntent := stored
+		badIntent.Params = map[string]json.RawMessage{}
+		for k, v := range stored.Params {
+			badIntent.Params[k] = v
+		}
+		badIntent.Params[models.SecurityScenarioAutoban], _ = json.Marshal(bad)
+		if _, err := ApplySecurityScenarios(badIntent, true, 1); err == nil {
+			t.Fatalf("%s: out-of-range override must be rejected", name)
+		}
+	}
+	kept, err := GetAutobanConfig()
+	if err != nil {
+		t.Fatalf("read config after rejects: %v", err)
+	}
+	if kept.Threshold != after.Threshold || kept.Duration != after.Duration {
+		t.Fatalf("rejected overrides must not touch config: threshold=%d duration=%q", kept.Threshold, kept.Duration)
+	}
+}
+
+// 虚拟补丁需要专业版授权：社区版不得启用该场景（预览与实做都拒，稳定键=
+// 托管规则包的专业版要求）。不启用或显式关闭不报错；其它场景不受影响。
+// 未拒绝时的后果=开关显示「已启用」而模板静默产零策略。
+func TestSecurityScenarioApplyVirtualPatchRequiresPro(t *testing.T) {
+	scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_a", "http", "a.test")
+	entitlement.SetProvider(nil)
+	t.Cleanup(func() { entitlement.SetProvider(nil) })
+
+	for _, dryRun := range []bool{true, false} {
+		intent := models.DefaultSecurityScenarioIntent()
+		intent.Enabled[models.SecurityScenarioVirtualPatch] = true
+		_, err := ApplySecurityScenarios(intent, dryRun, 1)
+		var keyed *ValidationError
+		if !errors.As(err, &keyed) {
+			t.Fatalf("community edition enabling virtualPatch (dry_run=%v) must be rejected, got err=%v", dryRun, err)
+		}
+		if keyed.Key != "security.rulePackProFeatureRequired" {
+			t.Fatalf("unexpected key %q", keyed.Key)
+		}
+	}
+	// 显式关闭：合法，不报错；其它场景的启用不受授权门影响。
+	off := models.DefaultSecurityScenarioIntent()
+	off.Enabled[models.SecurityScenarioVirtualPatch] = false
+	off.Enabled[models.SecurityScenarioWebAttack] = true
+	if _, err := ApplySecurityScenarios(off, true, 1); err != nil {
+		t.Fatalf("community edition with virtualPatch off must be accepted: %v", err)
+	}
+	// 存量已开（例如授权到期前打开过）：原样提交不得报错——否则任何一次
+	// 无关的场景变更都会被拒、场景页被锁死。
+	if _, err := db.DB.Exec(`UPDATE security_scenario_state SET state=? WHERE id=1`, `{"enabled":{"`+models.SecurityScenarioVirtualPatch+`":true}}`); err != nil {
+		t.Fatalf("seed stored intent: %v", err)
+	}
+	legacy := models.DefaultSecurityScenarioIntent()
+	legacy.Enabled[models.SecurityScenarioVirtualPatch] = true
+	if _, err := ApplySecurityScenarios(legacy, true, 1); err != nil {
+		t.Fatalf("already-enabled virtualPatch must not lock the whole page: %v", err)
+	}
+	// 存量已开时把它关掉：合法。
+	legacy.Enabled[models.SecurityScenarioVirtualPatch] = false
+	if _, err := ApplySecurityScenarios(legacy, true, 1); err != nil {
+		t.Fatalf("turning virtualPatch off must be accepted: %v", err)
+	}
+}
+
 func TestSecurityScenarioApplyFullFlow(t *testing.T) {
 	spy := scenarioTestEnv(t)
 	seedScenarioSite(t, 1, "lb_a", "http", "a.test")
@@ -749,10 +868,12 @@ func TestSecurityScenarioApplyFullFlow(t *testing.T) {
 		t.Fatalf("step1 webAttack rows=%d", got)
 	}
 
-	// ② 全开（含家族与站点规则、adminProtect 名单、autoban）。
+	// ② 全开（含家族与站点规则、adminProtect 名单、autoban）。社区版不含
+	// 虚拟补丁——它需要专业版授权，应用层会拒绝新打开（覆盖见
+	// TestSecurityScenarioApplyVirtualPatch*）。
 	intent := models.DefaultSecurityScenarioIntent()
 	for _, key := range SecurityScenarioCatalogKeys() {
-		intent.Enabled[key] = true
+		intent.Enabled[key] = key != models.SecurityScenarioVirtualPatch
 	}
 	intent.Params[models.SecurityScenarioPathRateLimit], _ = json.Marshal(map[string]any{
 		"entries": []map[string]any{{

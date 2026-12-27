@@ -85,7 +85,7 @@ test('源行类型声明 name_key（只下发字段）', () => {
   assert.match(RULES, /interface ThreatSource \{[^}]*name_key\?: string/, 'ThreatSource 缺 name_key？')
 })
 
-test('IP 名单只读弹框：内置行名称/描述/分类按预置码渲染，编辑行保留表单输入', () => {
+test('地址列表只读弹框：内置行名称/描述/分类按预置码渲染，编辑行保留表单输入', () => {
   const dialog = section(RULES, 'v-model="ipListDialogVisible"', '</el-dialog>')
   // 内置行（system=1）不渲染库内中文输入，改渲染预置码文案
   assert.match(dialog, /v-if="editingIpListSystem" class="ip-list-preset-value">\{\{ ipListPresetName \}\}/)

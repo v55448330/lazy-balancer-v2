@@ -3,11 +3,11 @@
 // 裁定 → 断言映射：
 //   档位覆盖继承语义（覆盖 ?? 全局）            → test 1（scenarioEffectiveLevel）
 //   写覆盖不改入参、键覆盖语义                  → test 2（setScenarioLevelOverride）
-//   响应安全头各档位默认模板（与后端模板同源）  → test 3（responseHeadersLevelTemplate）
+//   响应安全头去档位：前端不再持有档位模板       → test 3（responseHeadersLevelTemplate 已移除）
 //   CC 拦截页按处置动作兼容过滤（参照安全策略页）→ test 4（scenarioCCPageOptions）
 //   分路径限流按条目动作并集过滤                → test 5（scenarioPathRatePageOptions）
 //   变更计数含档位覆盖键                        → test 6（scenarioChangeCount）
-//   带档位选择的场景清单与服务端模板消费面一致   → test 7（SCENARIO_LEVEL_SCENARIOS 形状钉）
+//   五档稳定键形状；场景能力清单不再由前端维护   → test 7
 //
 // 每条带判别自检。
 //
@@ -17,9 +17,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
-  SCENARIO_LEVEL_SCENARIOS,
   SCENARIO_STRENGTH_LEVELS,
-  responseHeadersLevelTemplate,
   scenarioCCPageOptions,
   scenarioChangeCount,
   scenarioEffectiveLevel,
@@ -30,6 +28,17 @@ import {
   type ScenarioStrengthLevelItem,
 } from '../src/views/security/scenarios/scenarioVocabulary.ts'
 import type { SecurityScenarioIntent } from '../src/api/securityScenarios.ts'
+import { code } from './_helpers.ts'
+
+/** 词汇层源码（剥注释视图）：代码存在性断言走它，避免注释掉实现也绿。 */
+const VOCAB = code('src/views/security/scenarios/scenarioVocabulary.ts')
+
+/** 档位条目夹具（标准档基线；自动封禁四值=标准档）。 */
+const levelItem = (over: Partial<ScenarioStrengthLevelItem>): ScenarioStrengthLevelItem => ({
+  level: 'standard', waf_anomaly_threshold: 5, request_groups: 'plus_protocol', autoban_enabled: true,
+  autoban_profile: 'standard', cc_multiplier: 1, login_failures: 10, waiting_room_multiplier: 1,
+  autoban_threshold: 150, autoban_duration: '1h', autoban_escalation: 'off', autoban_counting: 'classic', ...over,
+})
 
 const baseIntent = (): SecurityScenarioIntent => ({
   strength: 'standard',
@@ -62,23 +71,14 @@ test('写档位覆盖不改入参、可回写同档（判别自检：新对象�
   assert.deepEqual(original, { cc: 'strict' })
 })
 
-test('响应安全头档位模板：标准=零风险三项、偏严加 HSTS(180d)、严格再加长 HSTS 与 DENY', () => {
-  // 判别自检：标准档与宽松/偏宽同基（零风险三项，HSTS 关）。
-  for (const level of ['relaxed', 'lenient', 'standard']) {
-    const tpl = responseHeadersLevelTemplate(level)
-    assert.equal(tpl.x_content_type_options, 'nosniff')
-    assert.equal(tpl.referrer_policy, 'strict-origin-when-cross-origin')
-    assert.equal(tpl.x_frame_options, 'SAMEORIGIN')
-    assert.equal(tpl.hsts_enabled, false)
-  }
-  const strict = responseHeadersLevelTemplate('strict')
-  assert.equal(strict.hsts_enabled, true)
-  assert.equal(strict.hsts_max_age, 15552000)
-  assert.equal(strict.x_frame_options, 'SAMEORIGIN')
-  const tightest = responseHeadersLevelTemplate('tightest')
-  assert.equal(tightest.hsts_enabled, true)
-  assert.equal(tightest.hsts_max_age, 31536000)
-  assert.equal(tightest.x_frame_options, 'DENY')
+test('响应安全头去档位：前端不再持有档位分层模板（任何档位产物由后端单源决定）', () => {
+  // 前端曾有自己的一份 responseHeadersLevelTemplate（偏严自动 HSTS、严格自动 DENY），
+  // 与后端模板是两份各自维护的事实并已漂移；随「响应安全头去档位」裁定移除。
+  assert.doesNotMatch(VOCAB, /responseHeadersLevelTemplate/, '前端不得再维护响应安全头档位模板')
+  // 判别自检：同一判据对旧形态必须判红。
+  assert.match('export const responseHeadersLevelTemplate = ', /responseHeadersLevelTemplate/)
+  // 该场景的档位参数行为零行（没有档位语义）。
+  assert.deepEqual(scenarioLevelParamRows('responseHeaders', levelItem({})), [])
 })
 
 test('CC 拦截页按处置动作兼容过滤（判别自检：reject 不过滤）', () => {
@@ -123,28 +123,29 @@ test('变更计数：档位覆盖键逐键计、无变化计 0（判别自检）
   assert.equal(scenarioChangeCount(same, baseline), 1)
 })
 
-test('带档位选择的场景清单 = 七场景；五档与执法档位稳定键形状钉', () => {
-  // 判别自检：清单是子集防护——webAttack（档位驱动 WAF 阈值）必须在列。
-  assert.ok(SCENARIO_LEVEL_SCENARIOS.includes('webAttack'))
-  assert.deepEqual([...SCENARIO_LEVEL_SCENARIOS].sort(), ['autoban', 'cc', 'dataLeak', 'loginProtect', 'responseHeaders', 'waitingRoom', 'webAttack'].sort())
+test('五档稳定键形状；场景能力清单不再由前端维护', () => {
   assert.deepEqual([...SCENARIO_STRENGTH_LEVELS], ['relaxed', 'lenient', 'standard', 'strict', 'tightest'])
+  // 「哪些场景带档位 / 处置」读后端目录条目的能力标志，前端不再维护名单
+  //（旧名单曾含不消费档位的 responseHeaders，是漂移的实证）。
+  assert.doesNotMatch(VOCAB, /SCENARIO_LEVEL_SCENARIOS/, '前端不得再维护带档位场景名单')
 })
 
 test('档位参数行按场景给出当前档的关键项（未知场景零行）', () => {
-  // 档位参数块（只读展示当前档实际改变项；裁定 2026-12-28）。
-  const item = (over: Partial<ScenarioStrengthLevelItem>): ScenarioStrengthLevelItem => ({
-    level: 'standard', waf_anomaly_threshold: 5, request_groups: 'plus_protocol', autoban_enabled: true,
-    autoban_profile: 'standard', cc_multiplier: 1, login_failures: 10, waiting_room_multiplier: 1, ...over,
-  })
-  const webRows = scenarioLevelParamRows('webAttack', item({}))
+  const webRows = scenarioLevelParamRows('webAttack', levelItem({}))
   assert.ok(webRows.some((row) => row.labelKey.endsWith('wafThreshold')))
   assert.ok(webRows.some((row) => row.labelKey.endsWith('requestGroups')))
   // 判别自检：未知场景不给行（避免空面板）。
-  assert.deepEqual(scenarioLevelParamRows('virtualPatch', item({})), [])
-  // 自动封禁只报开关事实：执法档位与强度档位是同一概念，不得再单列一行（去重裁定 2026-12-28）。
-  const autobanRows = scenarioLevelParamRows('autoban', item({ autoban_profile: 'strict' }))
-  assert.ok(autobanRows.some((row) => row.labelKey.endsWith('autobanEnabled')))
-  assert.equal(autobanRows.some((row) => row.labelKey.endsWith('autobanProfile')), false, '档位参数不得再出现执法档位行')
+  assert.deepEqual(scenarioLevelParamRows('virtualPatch', levelItem({})), [])
+  // 自动封禁报该档真实改变的四项（阈值 / 时长 / 升级 / 计数）；执法档位与强度档位是
+  // 同一概念，不得再单列一行（去重裁定 2026-12-28）。
+  const autobanRows = scenarioLevelParamRows('autoban', levelItem({ autoban_threshold: 50, autoban_duration: '24h', autoban_escalation: 'aggressive', autoban_counting: 'evidence' }))
+  const suffixes = autobanRows.map((row) => row.labelKey.split('.').pop())
+  assert.deepEqual(suffixes, ['autobanThreshold', 'autobanDuration', 'autobanEscalation', 'autobanCounting'])
+  assert.equal(autobanRows[0].text, '50', '阈值取后端档位表的真实值')
+  // 时长 / 升级 / 计数的取值文案复用事件页既有词条（app.security.events.*）。
+  assert.equal(autobanRows[1].text, '24 小时')
+  assert.equal(autobanRows[2].text, '激进（二次起永久）')
+  assert.equal(autobanRows[3].text, '智能计数')
 })
 
 test('模式覆盖往返：改回全局模式即删键（假待应用回归）', () => {

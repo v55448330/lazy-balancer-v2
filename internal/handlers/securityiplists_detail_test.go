@@ -471,3 +471,49 @@ func TestExportIPList_filenameUsesListRowID(t *testing.T) {
 		t.Fatalf("Content-Disposition=%q, want %q（文件名须取库内行 ID，名称不参与）", got, want)
 	}
 }
+
+// 地址列表行标注场景类型（裁定 2026-12-28）：场景拥有的名单带 scenario_key，
+// 前端据此显示「场景」标签并按类型筛选；普通自建名单该字段为空串（恒在、不缺键）。
+func TestListIPLists_exposesScenarioKey(t *testing.T) {
+	newBackupTestHandlers(t)
+	if _, err := db.DB.Exec(`INSERT INTO security_ip_lists (name, category, entries, scenario_key) VALUES ('信任名单地址列表', '信任', '["203.0.113.1"]', 'trustSources')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DB.Exec(`INSERT INTO security_ip_lists (name, category, entries) VALUES ('办公网', '内网', '["10.0.0.0/8"]')`); err != nil {
+		t.Fatal(err)
+	}
+	gin.SetMode(gin.TestMode)
+	h := &Handlers{}
+	router := gin.New()
+	router.GET("/security/ip-lists", h.ListIPLists)
+
+	resp := httptest.NewRecorder()
+	router.ServeHTTP(resp, httptest.NewRequest(http.MethodGet, "/security/ip-lists", nil))
+	if resp.Code != http.StatusOK {
+		t.Fatalf("status=%d", resp.Code)
+	}
+	var payload struct {
+		Data []map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]map[string]any{}
+	for _, row := range payload.Data {
+		byName[row["name"].(string)] = row
+	}
+	owned, ok := byName["信任名单地址列表"]
+	if !ok {
+		t.Fatal("场景名单行缺失")
+	}
+	if key, present := owned["scenario_key"]; !present || key != "trustSources" {
+		t.Fatalf("场景名单必须带 scenario_key=trustSources，得到 %v（present=%v）", key, present)
+	}
+	plain, ok := byName["办公网"]
+	if !ok {
+		t.Fatal("普通名单行缺失")
+	}
+	if key, present := plain["scenario_key"]; !present || key != "" {
+		t.Fatalf("普通名单 scenario_key 必须为空串且键恒在，得到 %v（present=%v）", key, present)
+	}
+}

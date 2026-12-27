@@ -10,6 +10,7 @@ import { ccPageCompatible } from '../../../utils/policyPayload.ts'
 import { tSafe } from '../../../i18n/tSafe.ts'
 import { isInitRuleId } from '../../../utils/crsGroups.ts'
 import type { SecurityScenarioIntent, SecurityScenarioStrengthLevel } from '../../../api/securityScenarios.ts'
+import { autobanDurationLabel } from '../../../utils/autobanStatus.ts'
 import { hasOwn } from '../../../utils/hasOwn.ts'
 
 /** 视图强度条目别名（档位参数块入参；字段见 api 层定义）。 */
@@ -72,8 +73,9 @@ export const setScenarioModeOverride = (overrides: Record<string, string> | unde
 }
 
 // ---- 每场景强度档（契约 2026-12-28）----
-/** 设置弹框带档位选择的场景（档位驱动模板参数；internal/services 模板消费面）。 */
-export const SCENARIO_LEVEL_SCENARIOS: readonly string[] = ['webAttack', 'dataLeak', 'responseHeaders', 'cc', 'loginProtect', 'waitingRoom', 'autoban']
+// 「哪些场景带档位 / 处置」不再在前端维护名单：读后端目录条目的能力标志
+// has_strength / has_mode / has_trigger_action（单一事实源）。前端名单曾与
+// 模板真实消费面漂移（把不消费档位的场景也列进去）。
 
 /** 五档稳定键（internal/services scenarioStrengthLevels 同序）。 */
 export const SCENARIO_STRENGTH_LEVELS: readonly string[] = ['relaxed', 'lenient', 'standard', 'strict', 'tightest']
@@ -117,44 +119,23 @@ export const scenarioLevelParamRows = (key: string, item: ScenarioStrengthLevelI
       return [{ labelKey: `${lp}.loginFailures`, text: String(item.login_failures) }]
     case 'waitingRoom':
       return [{ labelKey: `${lp}.waitingRoomMultiplier`, text: `×${item.waiting_room_multiplier}` }]
-    // 自动封禁：只报开关事实；执法档位与强度档位是同一概念（裁定 2026-12-28 去重），不单独列出。
-    case 'autoban':
-      return [{ labelKey: `${lp}.autobanEnabled`, text: scenarioWord(`app.security.scenarios.common.${item.autoban_enabled ? 'on' : 'off'}`, item.autoban_enabled ? 'on' : 'off') }]
-    case 'responseHeaders': {
-      const tpl = responseHeadersLevelTemplate(item.level)
+    // 自动封禁：报该档真实改变的四项（阈值 / 封禁时长 / 升级策略 / 计数方式），
+    // 取值来自后端档位表；词条复用自动封禁设置页，不另写一份。
+    case 'autoban': {
+      // 取值词条复用事件页/自动封禁既有单源（app.security.events.*）：时长走
+      // autobanDurationLabel，升级与计数按取值映射到既有平铺键。
+      const ev = 'app.security.events.'
+      const cap = (v: string): string => v.charAt(0).toUpperCase() + v.slice(1)
       return [
-        { labelKey: `${lp}.headersBase`, text: 'nosniff · Referrer strict-origin-when-cross-origin' },
-        { labelKey: `${lp}.frame`, text: tpl.x_frame_options },
-        { labelKey: `${lp}.hsts`, text: tpl.hsts_enabled ? `${tpl.hsts_max_age}s` : scenarioWord('app.security.scenarios.common.off', 'off') },
+        { labelKey: `${lp}.autobanThreshold`, text: String(item.autoban_threshold) },
+        { labelKey: `${lp}.autobanDuration`, text: autobanDurationLabel(item.autoban_duration) },
+        { labelKey: `${lp}.autobanEscalation`, text: scenarioWord(`${ev}escalation${cap(item.autoban_escalation)}`, item.autoban_escalation) },
+        { labelKey: `${lp}.autobanCounting`, text: scenarioWord(`${ev}counting${cap(item.autoban_counting)}`, item.autoban_counting) },
       ]
     }
     default:
       return []
   }
-}
-
-/** 响应安全头各档位默认模板（与 internal/services scenarioResponseHeadersTemplate 同源）：
- * 宽松/偏宽/标准 = 零风险三项；偏严加 HSTS（180 天）；严格再加长 HSTS 与 frame=DENY。 */
-export interface ResponseHeadersLevelTemplate {
-  x_content_type_options: string
-  referrer_policy: string
-  x_frame_options: string
-  hsts_enabled: boolean
-  hsts_max_age: number
-}
-
-const RESPONSE_HEADERS_BASE: ResponseHeadersLevelTemplate = {
-  x_content_type_options: 'nosniff',
-  referrer_policy: 'strict-origin-when-cross-origin',
-  x_frame_options: 'SAMEORIGIN',
-  hsts_enabled: false,
-  hsts_max_age: 31536000,
-}
-
-export const responseHeadersLevelTemplate = (level: string): ResponseHeadersLevelTemplate => {
-  if (level === 'strict') return { ...RESPONSE_HEADERS_BASE, hsts_enabled: true, hsts_max_age: 15552000 }
-  if (level === 'tightest') return { ...RESPONSE_HEADERS_BASE, hsts_enabled: true, hsts_max_age: 31536000, x_frame_options: 'DENY' }
-  return { ...RESPONSE_HEADERS_BASE }
 }
 
 /** 拦截页兼容过滤（与安全策略页 ccStage2PageOptions 同逻辑）：challenge 要

@@ -40,15 +40,19 @@ const SETTING_KEYS = [
   'regions',
   'crawler_exempt',
   'block_page',
-  'trust_list_refs',
+  'trust_entries',
   'allowed_addresses',
 ]
 
-test('DS-SN-5 字段按目录 settings 渲染：14 个契约键逐一 v-if 守卫', () => {
+test('DS-SN-5 字段按目录 settings 渲染：契约键逐一 v-if 守卫', () => {
   const dialog = code(DIALOG)
   for (const key of SETTING_KEYS) {
     assert.match(dialog, new RegExp(`v-if="has\\('${key}'\\)`), `设置项 ${key} 必须按目录键 v-if 渲染`)
-    if (key === 'entries') {
+    if (key === 'trust_entries') {
+      // 信任地址条目编辑器：独立分区（固定名单，数据走名单 API）；标题走 trust.sectionTitle
+      assert.match(dialog, /v-if="has\('trust_entries'\)" v-show="activeStep === 'scope'"/, '信任条目编辑器按目录键渲染在 scope 页签')
+      assert.match(dialog, /DialogSectionHeader :title="t\('app\.security\.scenarios\.settings\.trust\.sectionTitle'\)"/, 'trust_entries 标签走分区标题词条')
+    } else if (key === 'entries') {
       // 条目表独立分区整宽渲染（960 档防横向滚动条）：标签 = 分区标题
       assert.match(dialog, new RegExp(`DialogSectionHeader :title="t\\('app\\.security\\.scenarios\\.settings\\.label\\.${key}'\\)"`), `设置项 ${key} 标签走词条（分区标题）`)
     } else {
@@ -89,7 +93,8 @@ test('DS-SN-5 表单形态：一个 el-form、左标签自适应、说明 FormNo
   assert.match(dialog, /<el-form label-position="left" label-width="auto"[^>]*>/)
   // 每字段一条下方说明（DS-NS）：entries 的说明改为分区块（block 不计 below）；
   // 同生另计：geo_mode（与地区共用守卫）、level（档位说明）、mode（处置方式说明，四轮裁定 ③）、
-  // headersFollowLevel（响应安全头随档位说明）与 proRequired（虚拟补丁未授权说明）。
+  // headersScope（响应安全头范围说明）与 autoban_override（两个覆盖项各一条）；信任地址已无表单字段
+  //（条目编辑器是分区，说明走 block）。
   assert.equal((dialog.match(/<FormNote hint-layout="below"/g) ?? []).length, SETTING_KEYS.length + 4)
   // 判别自检：label-position=top 的合成表单必须被同一判据判红
   assert.doesNotMatch(dialog, /label-position="top"/)
@@ -98,13 +103,15 @@ test('DS-SN-5 表单形态：一个 el-form、左标签自适应、说明 FormNo
 test('DS-SN-5 确定只写该场景参数对象：按 settings 键收集并归一化', () => {
   const dialog = code(DIALOG)
   const saveBody = dialog.slice(dialog.indexOf('const confirmSettings'), dialog.indexOf('</script>'))
-  for (const key of SETTING_KEYS) {
+  // trust_entries 是条目编辑器：条目走名单 API 立即生效，不进意图保存（见 DS-SN-5/18）。
+  for (const key of SETTING_KEYS.filter((k) => k !== 'trust_entries')) {
     assert.match(saveBody, new RegExp(`key === '${key}'`), `保存必须消费目录键 ${key}`)
   }
   // 归一化：路径前缀以 / 开头（登录路径与 CC 路径豁免同口径）、条数与状态码限界（上限常量声明于脚本前部）
   assert.match(saveBody, /key === 'exempt_paths'\) params\.exempt_paths = draft\.exempt_paths\.map\(\(item\) => item\.trim\(\)\)\.filter\(\(item\) => item\.startsWith\('\/'\)\)/)
   assert.match(saveBody, /key === 'block_page'\) params\.block_page = draft\.block_page/)
-  assert.match(saveBody, /key === 'trust_list_refs'\) params\.trust_list_refs = \[\.\.\.draft\.trust_list_refs\]/)
+  // 信任地址：场景不再提供「引用名单」入口，confirmSettings 不收集该键；存量参数经基线透传（见 DS-SN-5/18）。
+  assert.doesNotMatch(saveBody, /trust_list_refs/, '场景不再收集引用名单')
   assert.match(saveBody, /startsWith\('\/'\)/)
   assert.match(saveBody, /code >= 400 && code <= 499/)
   assert.match(dialog, /const SCENARIO_ENTRY_LIMIT = 50/)
@@ -131,7 +138,8 @@ test('DS-SN-5 条目表（DS-TB 面）：弹性列逐列登记、行内 small �
 })
 
 test('DS-SN-5 设置项标签 ≤6 汉字（DS-SN-9 文案面，运行期）', () => {
-  for (const key of SETTING_KEYS) {
+  // trust_entries 是条目编辑器（分区标题，非表单字段），没有 label.* 词条。
+  for (const key of SETTING_KEYS.filter((k) => k !== 'trust_entries')) {
     const label = i18n.global.t(`app.security.scenarios.settings.label.${key}`)
     assert.notEqual(label, `app.security.scenarios.settings.label.${key}`, `${key} 标签词条缺失`)
     const hanCount = (label.match(/\p{Script=Han}/gu) ?? []).length
@@ -152,18 +160,25 @@ test('DS-SN-5/18 拦截页下拉与内置信任名单编辑器（契约 2026-12-
   assert.match(dialog, /const defaultBlockPageName = computed\(\(\) => blockPages\.value\.find\(\(page\) => page\.is_default\)\?\.name \?\? '—'\)/)
   assert.match(dialog, /request\.get<APIResponse<BlockPageOption\[\]>>\('\/security\/block-pages', \{ silent: true \}\)/)
   assert.equal(i18n.global.t('app.security.scenarios.settings.note.block_page', { name: '默认页' }).includes('{name}'), false, '说明词条必须消费 {name}')
-  // 内置信任名单按稳定码识别；引用选项过滤系统名单与内置信任名单本身
-  assert.match(dialog, /SCENARIO_TRUST_LIST_NAME_KEY/)
-  assert.match(dialog, /lists\.filter\(\(list\) => !list\.system && list\.name_key !== SCENARIO_TRUST_LIST_NAME_KEY\)/)
-  // 内置名单条目内联编辑器：走既有名单条目接口，立即生效（不走「确定」、不写意图）
+  // 信任地址 = 固定名单的条目编辑（裁定 2026-12-28）：不在场景里选引用名单。
+  assert.match(dialog, /SCENARIO_TRUST_LIST_NAME_KEY/, '内置信任名单按稳定码识别')
+  assert.doesNotMatch(dialog, /trustRefOptions|v-model="draft\.trust_list_refs"/, '场景里不得再出现「引用名单」选择')
+  // 条目立即生效：走既有名单条目接口（增 / 删 / 导入追加），不走「确定」、不写意图
   assert.match(dialog, /request\.post\(`\/security\/ip-lists\/\$\{trustListId\.value\}\/ips`/)
   assert.match(dialog, /request\.post\(`\/security\/ip-lists\/\$\{trustListId\.value\}\/remove-ip`/)
+  // 导入 / 导出与规则集页名单同源（utils/ipListCsv / ipListImport / download），不另写解析
+  assert.match(dialog, /formatIpListEntryLine\(e\.value, e\.remark\)/, '导出走单源格式化')
+  assert.match(dialog, /parseIpListEntryLine\(t, isValidCidr\)/, '导入走单源解析')
+  assert.match(dialog, /computeImportOutcome\(existing, lines/, '判重 / 非法行走单源')
+  assert.match(dialog, /IP_LIST_IMPORT_MAX_BYTES/, '体积上限与规则集页同源')
   const saveBody = dialog.slice(dialog.indexOf('const confirmSettings'), dialog.indexOf('</script>'))
-  assert.doesNotMatch(saveBody, /trustEntries|trustListId/, '内置名单条目不进 confirmSettings 的意图参数')
-  // 判别自检：编辑器改走意图保存的合成代码必须被同一判据判红（confirmSettings 出现名单写入即红）
-  const intentWrite = saveBody.replace('params.trust_list_refs = [...draft.trust_list_refs]', 'params.trust_list_refs = trustEntries.value.map((e) => e.value)')
-  assert.match(intentWrite, /trustEntries\.value\.map/, '合成代码须真的替换了写入')
-  assert.doesNotMatch(intentWrite, /trustListId\.value > 0 && \(params\.trust_list_refs = trustEntries/)
+  assert.doesNotMatch(saveBody, /trustEntries|trustListId/, '名单条目不进 confirmSettings 的意图参数')
+  // 存量参数透传：场景收窄入口后，点「确定」不得把已保存的引用名单静默清空
+  assert.match(saveBody, /const params: Record<string, unknown> = \{ \.\.\.\(props\.params \?\? \{\}\) \}/, '收集以现有参数为基线')
+  // 判别自检：编辑器改走意图保存的合成代码必须被同一判据判红
+  const intentWrite = saveBody.replace("const params: Record<string, unknown> = { ...(props.params ?? {}) }", "const params: Record<string, unknown> = { trust_list_refs: trustEntries.value.map((e) => e.value) }")
+  assert.match(intentWrite, /trustEntries\.value\.map/, '合成代码须真的替换了基线')
+  assert.doesNotMatch(intentWrite, /const params: Record<string, unknown> = \{ \.\.\.\(props\.params \?\? \{\}\) \}/)
 })
 
 test('DS-SN-5 四轮分步：顶部页签（动态，单页不显示页签栏）+ 单 el-form；首页签 = 档位与处置；档位参数在内容底部', () => {

@@ -44,16 +44,24 @@
           <el-tab-pane :label="t('common.app.views.secRules.ipTab.tabIpLists')" name="ip-lists" />
         </el-tabs>
         <div class="rules-tab-tools">
-          <el-input v-if="activeTab === 'rules'" v-model="searchQuery" :placeholder="t('common.app.views.secRules.rulesTab.searchPlaceholder')" clearable :prefix-icon="Search" class="rules-tab-search" @clear="searchRules" @keyup.enter="searchRules" />
+          <template v-if="activeTab === 'rules'">
+            <el-input v-model="searchQuery" :placeholder="t('common.app.views.secRules.rulesTab.searchPlaceholder')" clearable :prefix-icon="Search" class="rules-tab-search" @clear="searchRules" @keyup.enter="searchRules" />
+            <el-select v-model="crsCategoryFilter" clearable style="width: 160px" :placeholder="t('common.app.views.secRules.rulesTab.categoryFilter')" :aria-label="t('common.app.views.secRules.rulesTab.categoryFilter')">
+              <el-option v-for="code in crsCategoryOptions" :key="code" :value="code" :label="crsCategoryLabel(code)" />
+            </el-select>
+          </template>
           <el-button v-else-if="activeTab === 'custom' && !isReadOnly" size="small" type="primary" :icon="Plus" @click="openRuleDialog()">{{ t('common.app.views.secRules.customTab.newRule') }}</el-button>
           <template v-else-if="activeTab === 'ip-lists'">
             <el-input v-model="ipListSearch" :placeholder="t('common.app.views.secRules.ipTab.ipSearchPlaceholder')" clearable :prefix-icon="Search" class="rules-tab-search" />
+            <el-select v-model="ipListKindFilter" clearable style="width: 160px" :placeholder="t('common.app.views.secRules.ipTab.kindFilter')" :aria-label="t('common.app.views.secRules.ipTab.kindFilter')">
+              <el-option v-for="opt in ipListKindOptions" :key="opt.value" :value="opt.value" :label="opt.label" />
+            </el-select>
             <el-button v-if="!isReadOnly" size="small" type="primary" :icon="Plus" @click="openIpListDialog()">{{ t('common.app.views.secRules.ipTab.newList') }}</el-button>
           </template>
         </div>
       </div>
       <div v-show="activeTab === 'rules'" class="rules-tab-content">
-          <el-table class="ds-table" :data="rules" v-loading="loadingRules" stripe @row-click="openRuleContent" style="cursor: pointer">
+          <el-table class="ds-table" :data="rulesFiltered" v-loading="loadingRules" stripe @row-click="openRuleContent" style="cursor: pointer">
             <template #empty><EmptyState :description="rulesLoadError ? t('common.app.views.secRules.rulesTab.loadFailRetry') : t('common.app.views.secRules.rulesTab.emptyRules')" :image-size="60" /></template>
             <el-table-column prop="filename" :label="t('common.app.views.secRules.rulesTab.colFilename')" min-width="320" show-overflow-tooltip />
             <el-table-column prop="category" :label="t('common.app.views.secRules.common.category')" min-width="210">
@@ -179,6 +187,7 @@
                 <AccessibleLink type="primary" @click="openIpListDialog(row as IPListRow)">{{ presetName(row as IPListRow) }}</AccessibleLink>
                 <StatusTag v-if="row.preset_autoban" tone="danger" style="margin-left: 6px;">{{ t('common.app.views.secRules.ipTab.autoBanTag') }}</StatusTag>
                 <StatusTag v-else-if="row.system" tone="warning" style="margin-left: 6px;">{{ t('common.app.views.secRules.ipTab.builtinTag') }}</StatusTag>
+                <StatusTag v-if="row.scenario_key" tone="primary" style="margin-left: 6px;">{{ t('common.app.views.secRules.ipTab.scenarioTag') }}</StatusTag>
               </template>
             </el-table-column>
             <el-table-column :label="t('common.app.views.secRules.common.category')" min-width="150">
@@ -721,7 +730,7 @@ import { cidrContains, isValidCidr } from '@/utils/ipAddress'
 import { IP_LIST_MAX_ENTRIES, canSaveIpList, mergeConcurrentBanEntries, needsEmptyListConfirm } from '@/utils/ipListSaveGuard'
 import { CUSTOM_RULE_MAX_CONDITIONS, CUSTOM_RULE_MAX_PATTERN_BYTES, canAddCondition, headerNameSaveAllowed, patternByteLength, patternOverLimit } from '@/utils/customRuleLimits'
 import {formatIpListEntryLine, parseIpListEntryLine} from '@/utils/ipListCsv'
-import { computeImportOutcome } from '@/utils/ipListImport'
+import { computeImportOutcome, IP_LIST_IMPORT_MAX_BYTES } from '@/utils/ipListImport'
 import { compileJSRegex } from '@/utils/regexPreview'
 import { popperViewportSafe } from '@/utils/popper'
 import { refDeleteDisclosure, type SecurityRefPolicy } from '@/utils/securityRefs'
@@ -1147,7 +1156,7 @@ const conditionChipParts = (cond: CustomRuleCondition): { target: string; operat
 interface CustomRule { id: number; name: string; description: string; conditions: CustomRuleCondition[]; condition_logic: 'and' | 'or'; action: string; score: number; enabled: boolean; ref_count: number; ref_count_enabled: number; ref_policies: SecurityRefPolicy[]; updated_at: string; updated_by: number }
 // 自动封禁名单条目携带加入时间/到期时间（UTC 墙钟串，formatDate 消费）
 interface IPListEntry { value: string; remark: string; created_at?: string; expires_at?: string }
-interface IPListRow { id: number; name: string; name_key?: string; description: string; category: string; entries: IPListEntry[]; entry_count: number; ref_count: number; ref_count_enabled?: number; ref_policies: SecurityRefPolicy[]; trusted_proxy_referenced?: boolean; trusted_proxy_scope?: string; created_by: number; created_at: string; updated_by: number; updated_at: string; system: boolean; preset_autoban?: boolean; ref_custom_rules?: { id: number; name: string; enabled: boolean }[] }
+interface IPListRow { id: number; name: string; name_key?: string; description: string; category: string; entries: IPListEntry[]; entry_count: number; ref_count: number; ref_count_enabled?: number; ref_policies: SecurityRefPolicy[]; trusted_proxy_referenced?: boolean; trusted_proxy_scope?: string; created_by: number; created_at: string; updated_by: number; updated_at: string; system: boolean; /** 场景归属（场景拥有的名单非空）：显示「场景」标签、按类型筛选。 */ scenario_key?: string; preset_autoban?: boolean; ref_custom_rules?: { id: number; name: string; enabled: boolean }[] }
 interface CRSUpdateInfo { readonly status: string; readonly trigger: string; readonly started_at: string; readonly finished_at: string; readonly message: string; readonly version: string }
 interface IP2RegionUpdateInfo { readonly status: string; readonly trigger: string; readonly started_at: string; readonly finished_at: string; readonly message: string; readonly version: string }
 interface ThreatUpdateInfo { running: boolean; trigger: string; started_at: string; finished_at: string; outcome: string }
@@ -1282,6 +1291,11 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = ref(10)
 const searchQuery = ref('')
+// 防护规则的类型筛选：选项从已加载清单的分类码推导（CRS 更新新增分类自动出现，
+// 不在前端硬编码清单）；只影响显示，不改服务端搜索。
+const crsCategoryFilter = ref('')
+const crsCategoryOptions = computed(() => [...new Set(rules.value.map((r) => r.category).filter((c): c is string => !!c))].sort())
+const rulesFiltered = computed(() => (crsCategoryFilter.value ? rules.value.filter((r) => r.category === crsCategoryFilter.value) : rules.value))
 const contentDialogVisible = ref(false)
 const loadingContent = ref(false)
 const currentFilename = ref('')
@@ -1325,16 +1339,30 @@ const loadingIpLists = ref(false)
 const ipListSearch = ref('')
 const ipListPage = ref(1)
 const ipListPageSize = ref(10)
+// 类型筛选（裁定 2026-12-28：地址列表越来越多，按类型筛选）：场景 / 系统 / 自建。
+type IpListKind = 'scenario' | 'system' | 'custom'
+const ipListKindOf = (l: IPListRow): IpListKind => (l.scenario_key ? 'scenario' : l.system ? 'system' : 'custom')
+const ipListKindFilter = ref<IpListKind | ''>('')
+const ipListKindOptions = computed<{ value: IpListKind; label: string }[]>(() => [
+  { value: 'scenario', label: t('common.app.views.secRules.ipTab.scenarioTag') },
+  { value: 'system', label: t('common.app.views.secRules.ipTab.builtinTag') },
+  { value: 'custom', label: t('common.app.views.secRules.ipTab.customTag') },
+])
 const ipListsFiltered = computed(() => {
   const query = ipListSearch.value.trim().toLowerCase()
-  if (!query) return ipLists.value
-  return ipLists.value.filter((l) => l.name.toLowerCase().includes(query) || presetName(l).toLowerCase().includes(query) || (l.category || '').toLowerCase().includes(query))
+  const kind = ipListKindFilter.value
+  if (!query && !kind) return ipLists.value
+  return ipLists.value.filter((l) => {
+    if (kind && ipListKindOf(l) !== kind) return false
+    if (!query) return true
+    return l.name.toLowerCase().includes(query) || presetName(l).toLowerCase().includes(query) || (l.category || '').toLowerCase().includes(query)
+  })
 })
 // IP 地址列表同款：删除末页末条后自动回夹——此前仅搜索有
 // 复位 watch，删除路径无收敛，越界 slice 返回空数组呈空白表格。
 const { pagedItems: ipListsPaged } = useClampedPagination(ipListsFiltered, ipListPage, ipListPageSize)
 // 搜索收窄后高页码会落在空页，回到第 1 页
-watch(ipListSearch, () => { ipListPage.value = 1 })
+watch([ipListSearch, ipListKindFilter], () => { ipListPage.value = 1 })
 const ipListDialogVisible = ref(false)
 // 内置名单（威胁情报库 system=1）弹框恒只读（管理员同）——内容只读查看/导出。
 // 例外：自动封禁预置名单条目可改（手动封禁/删除条目——删除即解封，
@@ -1680,10 +1708,6 @@ const deleteIpList = (row: IPListRow) => {
 
 // —— 条目纯前端导入/导出：只修改弹框内条目表，点保存前不落库 ——
 const importEntriesInput = ref<HTMLInputElement | null>(null)
-
-// 导入体积上限与备份导入同口径（BasicSettings IMPORT_MAX_BYTES=128MB）：
-// readAsText 前拒绝超大文件，防全量读入内存冻结标签页（自伤边界）。
-const IP_LIST_IMPORT_MAX_BYTES = 128 * 1024 * 1024
 
 const triggerImportEntries = (): void => {
   importEntriesInput.value?.click()

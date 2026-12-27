@@ -19,8 +19,11 @@ func TestSecurityScenarioCatalog_virtualPatchEntry(t *testing.T) {
 	if entry.Tab != models.SecurityScenarioTabProtect || !entry.HasCard {
 		t.Fatalf("virtual patch is a card on the protect tab: %+v", entry)
 	}
-	if !entry.DefaultOn {
-		t.Fatal("virtual patch is on by default (owner ruling)")
+	// 默认不推荐开启：本场景需要专业版授权，无授权时应用层拒绝新打开
+	//（早期裁定「默认开」的前提是社区版静默空转，已被「无授权不允许开启」
+	// 取代——两者不能同时成立，以最新裁定为准）。
+	if entry.DefaultOn {
+		t.Fatal("virtual patch must not be on by default: it requires a pro license")
 	}
 	if entry.SupportsTCP {
 		t.Fatal("rule libraries need HTTP semantics; the scenario must not support TCP sites")

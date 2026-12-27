@@ -19,7 +19,7 @@ test('TaskMonitor 按后端稳定码渲染（不再以中文任务名为键）',
   assert.match(member(tm, 'const categoryLabel ='), /hasOwn\(keys,/, 'categoryLabel 必须先 hasOwn')
 })
 
-test('IP 名单查询成功提示走 ElMessage.success（只读查询不走 MFA 宽限提示）', () => {
+test('地址列表查询成功提示走 ElMessage.success（只读查询不走 MFA 宽限提示）', () => {
   const sec = code('src/views/security/SecurityRules.vue')
   const fn = member(sec, 'const applyIpListQuery =')
   assert.match(fn, /toast\.success\(/, '查询成功提示必须为普通成功提示')

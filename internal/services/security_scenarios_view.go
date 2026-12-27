@@ -32,6 +32,11 @@ type SecurityScenarioCatalogItem struct {
 	Settings         []string `json:"settings"`
 	SharesPolicyWith string   `json:"shares_policy_with"`
 	SupportsTCP      bool     `json:"supports_tcp"`
+	// 能力标志（与目录同义）：前端据此决定设置弹框渲染哪几段——没有档位
+	// 语义的场景不渲染档位选择器，没有处置语义的不渲染拦截/仅观察。
+	HasStrength      bool `json:"has_strength"`
+	HasMode          bool `json:"has_mode"`
+	HasTriggerAction bool `json:"has_trigger_action"`
 }
 
 // SecurityScenarioStrengthItem 强度参数条目（strength 与 strength_levels 共用）。
@@ -44,6 +49,12 @@ type SecurityScenarioStrengthItem struct {
 	CCMultiplier          float64 `json:"cc_multiplier"`
 	LoginFailures         int     `json:"login_failures"`
 	WaitingRoomMultiplier float64 `json:"waiting_room_multiplier"`
+	// 自动封禁档位的解析值（由 SecurityScenarioAutobanTemplate 同一函数产出，
+	// 供前端只读展示「这一档改了什么」；不在前端硬编码）。
+	AutobanThreshold  int    `json:"autoban_threshold"`
+	AutobanDuration   string `json:"autoban_duration"`
+	AutobanEscalation string `json:"autoban_escalation"`
+	AutobanCounting   string `json:"autoban_counting"`
 }
 
 // SecurityScenarioScaleItem 规模档基准条目（单节点值；节点均摊由前端按需计算，
@@ -71,7 +82,11 @@ type SecurityScenarioStatus struct {
 	Customized       bool    `json:"customized"`
 	ParamsCustomized bool    `json:"params_customized"`
 	PolicyIDs        []int64 `json:"policy_ids"`
-	SiteCount        int     `json:"site_count"`
+	// SiteCount 已绑定该场景策略的站点数（=生效数）；SiteTotal 全部站点数；
+	// SiteInScope 范围内站点数（全部 − 意图排除）。前端显示「生效 N / 范围内 M」。
+	SiteCount   int `json:"site_count"`
+	SiteTotal   int `json:"site_total"`
+	SiteInScope int `json:"site_in_scope"`
 }
 
 // SecurityScenarioSiteView 站点适配条目（sites[]）。scale_source ∈ auto/manual；
@@ -102,8 +117,10 @@ type SecurityScenarioView struct {
 	Conflicts      []SecurityScenarioNotice       `json:"conflicts"`
 }
 
-// scenarioStrengthItem 强度参数 → 视图条目。
+// scenarioStrengthItem 强度参数 → 视图条目。自动封禁四值取档位模板（宽松档
+// 无 profile 时回落保守档，与模板同口径）。
 func scenarioStrengthItem(s SecurityScenarioStrength) SecurityScenarioStrengthItem {
+	ab := SecurityScenarioAutobanTemplate(s)
 	return SecurityScenarioStrengthItem{
 		Level:                 s.Level,
 		WAFAnomalyThreshold:   s.WAFAnomalyThreshold,
@@ -113,6 +130,10 @@ func scenarioStrengthItem(s SecurityScenarioStrength) SecurityScenarioStrengthIt
 		CCMultiplier:          s.CCMultiplier,
 		LoginFailures:         s.LoginFailures,
 		WaitingRoomMultiplier: s.WaitingRoomMultiplier,
+		AutobanThreshold:      ab.Threshold,
+		AutobanDuration:       ab.Duration,
+		AutobanEscalation:     ab.Escalation,
+		AutobanCounting:       ab.CountingMode,
 	}
 }
 
@@ -341,7 +362,10 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 		catalog = append(catalog, SecurityScenarioCatalogItem{
 			Key: entry.Key, Tab: entry.Tab, DefaultOn: entry.DefaultOn, HasCard: entry.HasCard,
 			Produces: produces, Settings: settings, SharesPolicyWith: entry.SharesPolicyWith,
-			SupportsTCP: entry.SupportsTCP,
+			SupportsTCP:      entry.SupportsTCP,
+			HasStrength:      entry.HasStrength,
+			HasMode:          entry.HasMode,
+			HasTriggerAction: entry.HasTriggerAction,
 		})
 	}
 
@@ -367,6 +391,8 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 		}
 		status.Customized = scenarioCustomizedFromFacts(state, key)
 		status.ParamsCustomized = scenarioParamsCustomized(intent, key)
+		status.SiteTotal = len(state.sites)
+		status.SiteInScope = len(inScope)
 		for _, site := range inScope {
 			if state.scenarioBoundOnSite(*site, key) {
 				status.SiteCount++

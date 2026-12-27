@@ -4,10 +4,10 @@ export default {
   "security": {
    "ipLocation": {
     "cell": {
-     "ariaLabel": "Manage IP lists: {ip}"
+     "ariaLabel": "Manage Address lists: {ip}"
     },
     "header": {
-     "kicker": "IP list management",
+     "kicker": "Address list management",
      "eventCountTip": "Security events in the last 30 days",
      "eventCountUnit": "events"
     },
@@ -59,11 +59,11 @@ export default {
     },
     "sideDefs": {
      "deny": "Blacklist",
-     "denyDesc": "IP list for explicit denial",
+     "denyDesc": "Address list for explicit denial",
      "allow": "Whitelist",
-     "allowDesc": "IP list for allowing access",
+     "allowDesc": "Address list for allowing access",
      "trust": "Trust list",
-     "trustDesc": "IP list for trust policies"
+     "trustDesc": "Address list for trust policies"
     },
     "verbs": {
      "block": "Ban",
@@ -209,7 +209,7 @@ export default {
     "actionDisable": "Disable",
     "actionEdit": "Edit",
     "actionEnable": "Enable",
-    "ineffectiveNotice": "The \"Auto-ban list\" is not referenced by an enabled IP access control (blacklist) policy; check that \"List linkage\" is enabled on the scenario protection page, or reference it manually in \"Security Rules → IP lists\".",
+    "ineffectiveNotice": "The \"Auto-ban list\" is not referenced by an enabled IP access control (blacklist) policy; check that \"List linkage\" is enabled on the scenario protection page, or reference it manually in \"Security Rules → Address lists\".",
     "ineffectiveBindingNotice": "The \"Auto-ban linkage\" policy is ready and references the list, but is not bound to any load balancing rule yet — bind rules in the policy editor's rule binding step to take effect",
     "ineffectiveBoundNotice": "The \"Auto-ban linkage\" policy is bound to {n} rule(s), but none of them currently forwards traffic (TLS-only, disabled, or without an enabled upstream) — auto-ban is not in effect yet",
     "goToBindingRules": "Go to rule binding",
@@ -354,7 +354,7 @@ export default {
     "enableNote3": "Run in observation mode first and confirm the suggestions are accurate before enforcing bans",
     "enableNote4": "IPv6 is banned by its /64 prefix: other addresses in the same /64 are affected too",
     "enableHowtoLabel": "How it takes effect",
-    "enableHowtoText": "Reference the IP list \"Auto-ban list\" in an IP access control (blacklist) policy",
+    "enableHowtoText": "Reference the Address list \"Auto-ban list\" in an IP access control (blacklist) policy",
     "disableConfirmTitle": "Disable auto-ban",
     "disableConfirm": "Disable auto-ban? Scheduling stops; expired ban entries are cleared immediately and take effect at once, while unexpired entries remain until they expire.",
     "disableScopePermanent": "Entries with \"permanent\" duration never expire — they keep blocking the IP after disabling; remove them from the list manually",
@@ -428,7 +428,7 @@ export default {
      "tipCrawlerNote": "; verified crawler traffic allowed through counts as detected (logged), not under Normal"
     },
     "libStatus": {
-     "crs": "CRS rule set",
+     "crs": "Protection rules",
      "ipGeo": "IP geo library",
      "threatIntel": "Threat intel library",
      "crawlerDb": "Crawler address library",
@@ -686,7 +686,7 @@ export default {
      "settings": "Settings",
      "restoreStandard": "Restore standard",
      "restoreDone": "Restored to standard configuration",
-     "sites": "Effective sites"
+     "sitesWithCount": "Effective sites {n}"
     },
     "desc": {
      "webAttack": "Covers SQL injection, XSS, command execution and other common web attacks; sensitivity follows the strength level",
@@ -762,7 +762,6 @@ export default {
       "crawler_engines": "Exempt engines",
       "exempt_paths": "Exempt paths",
       "block_page": "Block page",
-      "trust_list_refs": "Referenced lists",
       "allowed_addresses": "Allowed IPs",
       "level": "Strength level",
       "mode": "Response",
@@ -775,7 +774,7 @@ export default {
       "allowed_origins": "Domains allowed to embed this site's assets; empty = no external embedding allowed.",
       "methods": "Requests with these methods are validated.",
       "trigger_action": "What happens when the limit triggers.",
-      "entries": "Each entry = path prefixes + methods + window + count + action; up to 50 entries, prefixes start with /.",
+      "entries": "Each entry = path prefixes + methods + window + count + action; the window is in seconds; up to 50 entries, prefixes start with /.",
       "login_paths": "Empty = protect the default login path /login; up to 8 prefixes.",
       "status_codes": "Empty = count all responses; when set, only these status codes count (400–499).",
       "window_sec": "Statistics window in seconds.",
@@ -792,10 +791,9 @@ export default {
       "level": "The level drives this scenario's default thresholds and templates; for response security headers switching the level applies that level's template, and tweaked fields stay editable.",
       "mode": "Blocking: matched requests are stopped; observe only: logged but not stopped. Same as the global mode means the global setting applies.",
       "human_verify_type": "Verification issued by the challenge action: slider or JS; the block page defaults to the matching built-in challenge page.",
-      "trust_list_refs": "Selected lists join the built-in trust list for trusted pass-through; manage lists on the IP lists page.",
       "allowed_addresses": "Protects the admin panel on port 8000; localhost 127.0.0.1 is never blocked. IPs or CIDRs allowed to reach it; empty = scenario inactive.",
-     "headersFollowLevel": "Base headers and HSTS are set automatically by the strength level (see the level parameters above); only CSP is configured here.",
-     "proRequired": "Virtual patch settings require a Professional license; activate to edit."
+     "headersScope": "X-Content-Type-Options, Referrer-Policy and X-Frame-Options are always on; configure Content Security Policy (CSP) here.",
+     "autoban_override": "Leave empty to follow the current strength level; a value here is fixed and no longer follows the level."
     },
     "step": {
      "nav": "Settings tabs",
@@ -819,24 +817,26 @@ export default {
      "ccMultiplier": "CC threshold multiplier",
      "loginFailures": "Login failure threshold",
      "waitingRoomMultiplier": "Waiting-room capacity multiplier",
-     "autobanEnabled": "Auto ban",
-     "autobanProfile": "Enforcement profile",
-     "headersBase": "Base security headers",
-     "frame": "X-Frame-Options",
-     "hsts": "HSTS"
+     "autobanThreshold": "Ban threshold",
+     "autobanDuration": "Ban duration",
+     "autobanEscalation": "Repeat escalation",
+     "autobanCounting": "Counting mode"
      },
      "trust": {
       "sectionTitle": "Trust list addresses",
       "colAddress": "Address",
       "entryPh": "Type an IP/CIDR and press Enter",
       "add": "Add",
+      "import": "Import",
+      "export": "Export",
       "empty": "No addresses",
-      "note": "Built-in list entries take effect immediately once saved; they can also be managed on the IP lists page."
+      "note": "Fixed list: force-referenced while the scenario is on and cannot be deleted; additions, removals and imports here take effect immediately."
+      ,"importDone": "Imported {count} entries; effective immediately"
      },
      "entry": {
       "prefix": "Path prefixes",
       "methods": "Methods",
-      "window": "Window (s)",
+      "window": "Window",
       "count": "Count",
       "codes": "Status codes",
       "action": "Action",
@@ -855,7 +855,6 @@ export default {
       "addresses": "e.g. 203.0.113.0/24, press Enter",
       "regions": "e.g. Guangdong, press Enter",
       "crawler_engines": "Select engines; none = all",
-      "trust_list_refs": "Select lists to reference"
      }
     },
     "summary": {
@@ -880,8 +879,14 @@ export default {
      "thresholdTimes": "Threshold {v}"
     },
     "binding": {
-     "dialogTitle": "Site binding of {name}",
-     "dialogSubtitle": "Follow global = use the scenario switch on the page; On/Off applies to this site only",
+     "dialogTitle": "{name} · Sites in effect",
+     "dialogSubtitle": "All sites by default; a site can be switched on or off individually, or excluded from the scenario",
+     "summaryEffective": "Effective on {n} / {m} sites",
+     "summaryExcluded": "{k} excluded",
+     "expand": "Show sites",
+     "collapse": "Hide sites",
+     "modeExceptions": "Individually set ({n})",
+     "modeFollowing": "Following global ({n})",
      "colState": "State",
      "stateExcluded": "Not included",
      "stateUnsupported": "Unsupported"
@@ -986,13 +991,13 @@ export default {
      "sep": ", ",
      "cancel": "Cancel",
      "close": "Close",
-     "extractAsList": "Extract to IP list",
-     "groupCustom": "Custom IP lists",
+     "extractAsList": "Extract to Address list",
+     "groupCustom": "Custom Address lists",
      "cloudFeedLine": "Cloud intel feed {version}: tier 1 {tier1} entries, tier 2 {tier2} entries",
      "ipEntryPlaceholder": "Enter IP/CIDR and press Enter",
      "listWithNameCount": "{name} ({count} entries)",
-     "refListLabel": "Referenced IP lists",
-     "refListPlaceholder": "Select IP lists to reference",
+     "refListLabel": "Referenced Address lists",
+     "refListPlaceholder": "Select Address lists to reference",
      "goCreateEdit": "Create/Edit",
      "enableLabel": "Enable",
      "groupBuiltin": "Built-in threat lists",
@@ -1303,7 +1308,7 @@ export default {
      "canaryTag": "Canary · log only",
      "rulePackRules": "Rule scope",
      "rulePackPlaceholder": "Leave empty for all rules in the pack",
-     "rulePackTip": "Choose the effective scope by group or single rule; an exclusion combines a rule ID with all IPs, specific IPs, IP lists or a path-prefix condition.",
+     "rulePackTip": "Choose the effective scope by group or single rule; an exclusion combines a rule ID with all IPs, specific IPs, Address lists or a path-prefix condition.",
      "rulePackDetectionOnly": "Detection only",
      "rulePackDetectionOnlyTip": "Matches are logged but not blocked",
      "rulePackExclusionRulePlaceholder": "Select a rule",
@@ -1317,11 +1322,11 @@ export default {
      "customRulesTip": "Custom rules are created on the \"Rule Sets\" page. ",
      "customTip": "Custom rules execute their in-rule actions in detection/blocking/custom-only modes; scoring actions are adjudicated by the anomaly threshold when CRS is on (detection scores, blocking by threshold).",
      "exclusionColTarget": "Target rule × Scope × Condition",
-     "exclusionEmptyTip": "No exclusions yet — excluded target rules/groups are neither detected nor blocked; scoped exclusions apply only to the selected source IPs/IP lists/paths",
+     "exclusionEmptyTip": "No exclusions yet — excluded target rules/groups are neither detected nor blocked; scoped exclusions apply only to the selected source IPs/Address lists/paths",
      "exclusionLabel": "Excluded Rules",
      "exclusionSearchPlaceholder": "Search rule ID/description, or type a group number or file name",
-     "exclusionTableTip": "Excluded target rules/groups are neither detected nor blocked; scoped exclusions apply only to the selected source IPs/IP lists/paths",
-     "ipListSelectPlaceholder": "Select IP lists",
+     "exclusionTableTip": "Excluded target rules/groups are neither detected nor blocked; scoped exclusions apply only to the selected source IPs/Address lists/paths",
+     "ipListSelectPlaceholder": "Select Address lists",
      "logRequestBody": "Log request body",
      "logRequestBodyTip": "Request body is logged only for CRS/custom rule hit events; not recorded while the current mode is off",
      "logRequestBodyWarn": "When on, request bodies of rule-hit events are stored in plaintext in the event store (64KB per-event cap) and may contain passwords or other sensitive data — enable only for troubleshooting",
@@ -1337,7 +1342,7 @@ export default {
      "scopeAll": "All IPs",
      "scopeAllHint": "Applies to all IPs",
      "scopeIp": "Specific IPs",
-     "scopeList": "IP lists",
+     "scopeList": "Address lists",
      "scopePath": "Path prefix",
      "suggestionDesc": "{label} ({file})",
      "thLoose": "Loose (threshold {n})",
@@ -1363,14 +1368,14 @@ export default {
      "modeAria": "IP access control mode",
      "modeBypass": "No-inspection (listed IPs skip all security checks)",
      "modeDeny": "Blacklist (deny listed IPs, others pass normal checks)",
-     "refTip": "Reference reusable lists from \"Rule Sets → IP Lists\"; their entries merge with the inline list above",
+     "refTip": "Reference reusable lists from \"Rule Sets → Address Lists\"; their entries merge with the inline list above",
     "hintAllow": "Only listed IPs may access",
     "hintBypass": "Listed IPs skip all checks",
     "hintDeny": "Listed IPs are denied",
      "labelAllow": "Allow IPs",
      "labelBypass": "No-inspection IPs",
      "labelDeny": "Deny IPs",
-     "listFallback": "IP list"
+     "listFallback": "Address list"
     },
     "geo": {
     provinces: {
@@ -1411,7 +1416,7 @@ export default {
     },
      "crawlerLabel": "Crawler Exemption",
      "crawlerNoneWarn": "No engine selected: this exempts all engines (this state cannot be saved — select at least one engine or turn off crawler exemption)",
-     "crawlerTip": "Selected engines, once verified as genuine crawlers via reverse DNS/official IP ranges, are exempt from geo blocking (IP lists/WAF/CC protection still apply in full); requests faking crawler UAs are rejected and logged as attack events. 360 lacks reverse-DNS support and is verified via official IP ranges; engines marked \"provisional\" are verified by vendor domains",
+     "crawlerTip": "Selected engines, once verified as genuine crawlers via reverse DNS/official IP ranges, are exempt from geo blocking (Address lists/WAF/CC protection still apply in full); requests faking crawler UAs are rejected and logged as attack events. 360 lacks reverse-DNS support and is verified via official IP ranges; engines marked \"provisional\" are verified by vendor domains",
      "divider": "Region Control",
      "ipv4Note": "Geo rules apply to IPv4 only: IPv6 and unresolvable clients are treated as \"overseas\" (blocked in deny mode when overseas is selected; blocked in allow-only mode when only provinces are selected). Geo rules cannot be enabled until the IP library is installed.",
      "ipv6Note": "Geo rules apply to IPv4 and IPv6 with the same semantics (the IPv6 geo library is enabled: overseas resolved to country, domestic to province). Unresolvable clients are treated as \"overseas\" (blocked in deny mode when overseas is selected; blocked in allow-only mode when only provinces are selected). If the IPv6 library is missing or corrupted, IPv6 clients are likewise treated as \"overseas\". Geo rules cannot be enabled until the IP library is installed.",
@@ -1450,12 +1455,12 @@ export default {
      "categoryPlaceholder": "Select or enter a category",
      "confirm": "Create & Reference",
      "inlineCount": " ({n} inline)",
-     "nameLabel": "IP List Name",
-     "namePlaceholder": "IP list name",
-     "note": "An IP list will be created and inline entries cleared; referencing keeps the same semantics",
+     "nameLabel": "Address List Name",
+     "namePlaceholder": "Address list name",
+     "note": "An Address list will be created and inline entries cleared; referencing keeps the same semantics",
      "sourceLabel": "Source",
      "subtitle": "Convert inline IPs into a reusable list referenced by this policy",
-     "title": "Extract to IP List",
+     "title": "Extract to Address List",
      "remark": "Extracted from policy"
     },
     "picker": {
@@ -1553,7 +1558,7 @@ export default {
      "migrateSkipped": "{n} rules skipped: {reasons}",
      "builtinDenyOnly": "Built-in threat lists are blacklist-only and have been removed from references",
      "exclusionNoIp": "Exclusion #{n} (specific IPs): no IP entered",
-     "exclusionNoList": "Exclusion #{n} (IP list): no IP list selected",
+     "exclusionNoList": "Exclusion #{n} (Address list): no Address list selected",
      "exclusionNoPath": "Exclusion #{n} (path URI): no path entered",
      "exclusionNoTarget": "Exclusion #{n}: no target selected",
      "exclusionPathChars": "Exclusion #{n} (path URI) contains invalid characters (whitespace/control chars/quotes/backslash) or exceeds 256 characters",
@@ -1568,7 +1573,7 @@ export default {
      "capReached": "These rules reached the {max}-binding limit and cannot bind more: {names}",
      "categoryTooLong": "Category cannot exceed 32 characters",
      "crawlerNoneSelected": "Crawler exemption is on with no engine selected: an empty selection means exempting \"all engines\". Select at least one engine, or turn off crawler exemption",
-     "createdListNoId": "IP list creation response lacks id",
+     "createdListNoId": "Address list creation response lacks id",
      "createdPolicyNoId": "Policy creation response lacks id",
      "deleteConfirm": "Policy \"{name}\" will be deleted. This cannot be undone; other policies on the rules are unaffected.",
      "deleteConfirmBtn": "Delete",
@@ -1578,14 +1583,14 @@ export default {
      "discard": "Discard changes",
      "emptyAllowConfirm": "Rules bound to this policy will deny all requests. Continue?",
      "emptyAllowTitle": "Empty Whitelist Confirmation",
-     "extractConfirm": "Create IP list \"{name}\" ({n} entries) and switch to referencing? Inline entries will be cleared; blocking semantics unchanged.",
-     "extractDone": "IP list \"{name}\" created and referenced; inline entries cleared (referencing keeps semantics). Takes effect after saving the policy",
+     "extractConfirm": "Create Address list \"{name}\" ({n} entries) and switch to referencing? Inline entries will be cleared; blocking semantics unchanged.",
+     "extractDone": "Address list \"{name}\" created and referenced; inline entries cleared (referencing keeps semantics). Takes effect after saving the policy",
      "extractEmpty": "Inline list is empty; nothing to extract",
-     "extractMax": "Each IP list holds at most 2000 entries",
+     "extractMax": "Each Address list holds at most 2000 entries",
      "invalidTrustEntry": "Trust list entry \"{entry}\" is not a valid IP/CIDR",
      "keepEditing": "Keep editing",
-     "listNameRequired": "Please enter an IP list name",
-     "listNameTooLong": "IP list name cannot exceed 50 characters",
+     "listNameRequired": "Please enter an Address list name",
+     "listNameTooLong": "Address list name cannot exceed 50 characters",
      "orderPartialFail": "Policy saved, but binding order failed to sync for some rules; the dialog stays open — click Save again to retry (idempotent)",
      "orderRejected": "Policy saved, but the binding order was rejected by the server: check the binding state of those rules and retry (an identical retry will not succeed)",
      "orderSkipNote": "{name} ({reason})",
@@ -1596,7 +1601,7 @@ export default {
      "regionLoadFailed": "Failed to load geo data; region selection in policy editing is unavailable for now — retry inside the editor dialog",
      "saveConfirm": "Save security policy \"{name}\"? This reloads the Caddy configuration immediately.",
      "saveFailed": "Save failed",
-     "stage0NeedsIp": "A stage 0 · trust-list policy requires at least one trusted IP (inline or referenced IP list)",
+     "stage0NeedsIp": "A stage 0 · trust-list policy requires at least one trusted IP (inline or referenced Address list)",
      "stage2Conflict": "These rules already bind another CC protection policy (one per rule); unbind before binding: {names}",
      "toggleConfirm": "{action} policy \"{name}\"?",
      "toggleConfirmTitle": "{action} policy",
@@ -1632,12 +1637,12 @@ export default {
      "preview": "Preview"
     },
     "hint": {
-     "refCombo": "{inline} inline + {refs} from referenced IP lists ({total} total)"
+     "refCombo": "{inline} inline + {refs} from referenced Address lists ({total} total)"
     },
     "type": {
      "stage3": "Stage 3 · Content protection (WAF: mode / CRS / custom rules / block page)",
      "stage0": "Stage 0 · Trust list (trusted IPs go straight upstream; optionally keep detection records)",
-     "stage1": "Stage 1 · IP access control (IP lists / geo blocking / block page)",
+     "stage1": "Stage 1 · IP access control (Address lists / geo blocking / block page)",
      "stage2": "Stage 2 · CC protection (human challenge / CC anomaly detection)",
      "response_headers": "Response security headers (standard headers / HSTS / CSP)"
     },
@@ -1646,7 +1651,7 @@ export default {
      "blockPages": "block pages",
      "crsOptions": "CRS rule options",
      "customRules": "custom rules",
-     "ipLists": "IP lists",
+     "ipLists": "Address lists",
      "rules": "rule list",
      "users": "user list"
     },
@@ -1664,7 +1669,7 @@ export default {
      "contradicts": "Contradicts the rule-group selection (exclusion wins)",
      "redundant": "Redundant: exclusion wins",
      "allGroups": "all rule groups",
-     "fromRefLists": " (via referenced IP list(s) {names})",
+     "fromRefLists": " (via referenced Address list(s) {names})",
      "ifCoBoundSuffix": " (if both policies bind the same rule)",
      "moreSuffix": "; {n} similar conflicts in total",
      "selfAclAllow": "Address {addr} is in this policy's access-control list{src} and in \"{peer}\"'s allow list — {detail}{suffix}",

@@ -6,7 +6,7 @@
          拦截/仅观察在设置弹框配置，卡上只显示。所有动作只 emit 给页面。 -->
     <div class="scenario-card-row scenario-card-head">
       <!-- 主开关只改本地意图（DS-SN-3：拨动不直接生效）；只读节点禁用。 -->
-      <el-switch :model-value="enabled" :disabled="busy || !canWrite" :aria-label="name" @update:model-value="onToggle" />
+      <el-switch :model-value="enabled" :disabled="busy || !canWrite || proLocked" :aria-label="name" @update:model-value="onToggle" />
       <el-tooltip :content="desc" :disabled="desc === ''" :show-after="200" placement="top">
         <span class="scenario-card-name">{{ name }}<el-icon class="scenario-card-info" aria-hidden="true"><InfoFilled /></el-icon></span>
       </el-tooltip>
@@ -17,20 +17,23 @@
         <StatusTag v-if="state?.customized || paramsCustomized" tone="warning" disable-transitions>{{ t('app.security.scenarios.card.statusCustomized') }}</StatusTag>
       </span>
     </div>
-    <!-- 生效档位 · 处置模式：一行只读文本（DS-SN-4）；无档位的场景只显示模式。 -->
-    <div class="scenario-card-row scenario-card-meta">
-      <span v-if="showLevel" class="scenario-card-level">{{ strengthLevelLabel(level) }}</span>
-      <span v-if="showLevel" class="scenario-card-meta-sep">·</span>
-      <span class="scenario-card-mode">{{ scenarioModeLabel(mode) }}</span>
+    <!-- 生效档位 · 处置模式：一行只读文本（DS-SN-4）。两段各按后端能力标志渲染：
+         没有档位语义的场景不显示档位，没有处置语义的不显示「拦截 / 仅观察」
+        （放行类名单、纯头策略等本就没有可切换的记录模式）。两段皆无则整行不渲染。 -->
+    <div v-if="entry.has_strength || entry.has_mode" class="scenario-card-row scenario-card-meta">
+      <span v-if="entry.has_strength" class="scenario-card-level">{{ strengthLevelLabel(level) }}</span>
+      <span v-if="entry.has_strength && entry.has_mode" class="scenario-card-meta-sep">·</span>
+      <span v-if="entry.has_mode" class="scenario-card-mode">{{ scenarioModeLabel(mode) }}</span>
     </div>
     <!-- 配置摘要 + 规则摘要同源合并（DS-SN-2/10/15）；无内容不渲染；最多两行。 -->
     <div v-if="summaryText !== ''" class="scenario-card-summary">{{ summaryText }}</div>
-    <!-- 操作行常驻：生效站点与设置恒在（设置弹框第一页签 = 档位 + 处置模式，对每个场景都有内容）；
-         规则仅规则类且可用；恢复标准仅已自定义。 -->
+    <!-- 操作行常驻：生效站点与设置恒在；规则仅规则类且可用；恢复标准仅已自定义。
+         需要专业版授权的场景（虚拟补丁）在无授权时开关、设置、规则一并禁用——不允许开启和设置。
+         判定看真实授权状态（proLocked），不看「有没有装规则库」：已授权未装库不锁。 -->
     <div class="scenario-card-actions">
-      <el-button size="small" link type="primary" :disabled="busy" @click="emit('open-sites')">{{ t('app.security.scenarios.card.sites') }}</el-button>
-      <el-button size="small" link type="primary" :disabled="busy || !canWrite" @click="emit('open-settings')">{{ t('app.security.scenarios.card.settings') }}</el-button>
-      <el-button v-if="hasRulesEntry" size="small" link type="primary" :disabled="busy || rulesDisabled" @click="emit('open-rules')">{{ t('app.security.scenarios.rules.entry') }}</el-button>
+      <el-button size="small" link type="primary" :disabled="busy" @click="emit('open-sites')">{{ t('app.security.scenarios.card.sitesWithCount', { n: state?.site_count ?? 0 }) }}</el-button>
+      <el-button size="small" link type="primary" :disabled="busy || !canWrite || proLocked" @click="emit('open-settings')">{{ t('app.security.scenarios.card.settings') }}</el-button>
+      <el-button v-if="hasRulesEntry" size="small" link type="primary" :disabled="busy || rulesDisabled || proLocked" @click="emit('open-rules')">{{ t('app.security.scenarios.rules.entry') }}</el-button>
       <el-button v-if="state?.customized" size="small" link type="primary" :disabled="busy" @click="emit('reset')">{{ t('app.security.scenarios.card.restoreStandard') }}</el-button>
     </div>
   </el-card>
@@ -44,7 +47,7 @@ import { useI18n } from 'vue-i18n'
 import { InfoFilled } from '@element-plus/icons-vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { boolTone } from '@/utils/statusTone'
-import { SCENARIO_LEVEL_SCENARIOS, SCENARIO_RULE_LIBRARY_SCENARIOS, SCENARIO_RULE_PACK_SCENARIO, scenarioModeLabel, scenarioNameLabel, strengthLevelLabel } from './scenarioVocabulary.ts'
+import { SCENARIO_RULE_LIBRARY_SCENARIOS, SCENARIO_RULE_PACK_SCENARIO, scenarioModeLabel, scenarioNameLabel, strengthLevelLabel } from './scenarioVocabulary.ts'
 import type { SecurityScenarioCatalogEntry, SecurityScenarioState } from '@/api/securityScenarios'
 
 const props = defineProps<{
@@ -52,13 +55,15 @@ const props = defineProps<{
   state?: SecurityScenarioState
   enabled: boolean
   busy: boolean
-  /** 生效强度档（覆盖 ?? 全局；仅 SCENARIO_LEVEL_SCENARIOS 显示）。 */
+  /** 生效强度档（覆盖 ?? 全局；仅 has_strength 的场景显示）。 */
   level: string
   canWrite: boolean
   /** 规则摘要（DS-SN-10）：{组数, 条数}；仅规则库类场景使用。 */
   ruleSummary: { groups: number; rules: number }
   /** 规则库摘要（DS-SN-15）：{总数, 启用数}；null = 没有安装任何规则库（社区版，显示需要专业版）。 */
   rulePackSummary?: { total: number; enabled: number } | null
+  /** 专业版授权已激活（虚拟补丁未授权时开关 / 设置 / 规则禁用）。 */
+  licensePro: boolean
   /** 生效处置模式 = 覆盖 ?? 全局；只读显示，在设置弹框里改。 */
   mode: string
   /** params 与默认模板不同（契约 params_customized，与 customized 一起点亮「自定义」）。 */
@@ -92,13 +97,13 @@ const onToggle = (on: string | number | boolean): void => {
   emit('toggle', on === true)
 }
 
-const showLevel = computed(() => SCENARIO_LEVEL_SCENARIOS.includes(props.entry.key))
-
 const isRuleLibrary = computed(() => SCENARIO_RULE_LIBRARY_SCENARIOS.includes(props.entry.key))
 const isRulePacks = computed(() => props.entry.key === SCENARIO_RULE_PACK_SCENARIO)
 
 const hasRulesEntry = computed(() => isRuleLibrary.value || isRulePacks.value)
 const rulesDisabled = computed(() => isRulePacks.value && rulePackRequired.value)
+// 需要专业版授权的场景在无授权时锁定：不允许开启和设置（判定=真实授权状态）。
+const proLocked = computed(() => isRulePacks.value && !props.licensePro)
 
 // 规则摘要短语（DS-SN-10/15）；与配置摘要合并展示。
 const rulesText = computed(() => {

@@ -46,13 +46,13 @@ func assertKeySet(t *testing.T, where string, got map[string]struct{}, want []st
 
 // 契约键清单（一经发布不得改；与结构体 json 标签逐一对应）。
 var scenarioViewContractKeys = map[string][]string{
-	"catalog[]":         {"key", "tab", "default_on", "has_card", "produces", "settings", "shares_policy_with", "supports_tcp"},
+	"catalog[]":         {"key", "tab", "default_on", "has_card", "produces", "settings", "shares_policy_with", "supports_tcp", "has_strength", "has_mode", "has_trigger_action"},
 	"intent":            {"strength", "strength_overrides", "mode", "mode_overrides", "level_overrides", "scope", "enabled", "customize_allowed", "params", "sites"},
 	"intent.scope":      {"all", "excluded"},
-	"strength":          {"level", "waf_anomaly_threshold", "request_groups", "autoban_enabled", "autoban_profile", "cc_multiplier", "login_failures", "waiting_room_multiplier"},
-	"strength_levels[]": {"level", "waf_anomaly_threshold", "request_groups", "autoban_enabled", "autoban_profile", "cc_multiplier", "login_failures", "waiting_room_multiplier"},
+	"strength":          {"level", "waf_anomaly_threshold", "request_groups", "autoban_enabled", "autoban_profile", "cc_multiplier", "login_failures", "waiting_room_multiplier", "autoban_threshold", "autoban_duration", "autoban_escalation", "autoban_counting"},
+	"strength_levels[]": {"level", "waf_anomaly_threshold", "request_groups", "autoban_enabled", "autoban_profile", "cc_multiplier", "login_failures", "waiting_room_multiplier", "autoban_threshold", "autoban_duration", "autoban_escalation", "autoban_counting"},
 	"scales[]":          {"key", "window", "min_requests", "rps_limit", "ratio_4xx", "count_4xx", "ua_threshold", "session_anomaly", "max_active", "queue_capacity", "queue_ttl_minutes"},
-	"scenarios[]":       {"key", "enabled", "customized", "params_customized", "policy_ids", "site_count"},
+	"scenarios[]":       {"key", "enabled", "customized", "params_customized", "policy_ids", "site_count", "site_total", "site_in_scope"},
 	"sites[]":           {"site_id", "caddy_id", "name", "protocol", "domain", "scale", "scale_source", "requests_per_second", "protected_count", "bound", "unsupported"},
 	"conflicts[]":       {"code", "scenario", "site_id", "policy_id", "detail"},
 }
@@ -464,5 +464,56 @@ func TestSecurityScenarioView_unsupportedSites(t *testing.T) {
 		} else if len(got) != 0 {
 			t.Fatalf("HTTP 站点 unsupported=%v, want 空", got)
 		}
+	}
+}
+
+// 站点生效数（裁定 2026-12-28）：每个场景条目带「全部站点数」与「范围内站点数」，
+// 前端据此显示「生效 N / 范围内 M」与「已排除 K」。site_count 的语义不变
+// （已绑定该场景策略的站点数=生效数）。
+func TestSecurityScenarioView_siteTotalsFollowScope(t *testing.T) {
+	setupIsolatedDB(t)
+	seedScenarioSite(t, 1, "lb-tot-a", "http", "tot-a.example.test")
+	seedScenarioSite(t, 2, "lb-tot-b", "http", "tot-b.example.test")
+	seedScenarioSite(t, 3, "lb-tot-c", "tcp", "tot-c.example.test")
+	if _, err := ApplySecurityScenarios(models.DefaultSecurityScenarioIntent(), false, 1); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	intent, err := LoadSecurityScenarioIntent()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	view, err := GetSecurityScenarioView()
+	if err != nil {
+		t.Fatalf("view: %v", err)
+	}
+	status := scenarioViewStatus(view, models.SecurityScenarioWebAttack)
+	if status.SiteTotal != 3 || status.SiteInScope != 3 {
+		t.Fatalf("未排除时 total/in_scope 应为 3/3，得到 %d/%d", status.SiteTotal, status.SiteInScope)
+	}
+	// 排除一个站点：总数不变，范围内减一。
+	intent.Scope = &models.SecurityScenarioScope{All: true, Excluded: []string{"lb-tot-b"}}
+	if _, err := ApplySecurityScenarios(intent, false, 1); err != nil {
+		t.Fatalf("apply excluded: %v", err)
+	}
+	view, err = GetSecurityScenarioView()
+	if err != nil {
+		t.Fatalf("view excluded: %v", err)
+	}
+	status = scenarioViewStatus(view, models.SecurityScenarioWebAttack)
+	if status.SiteTotal != 3 || status.SiteInScope != 2 {
+		t.Fatalf("排除 1 个后 total/in_scope 应为 3/2，得到 %d/%d", status.SiteTotal, status.SiteInScope)
+	}
+	// 边界：全部排除 → 范围内 0，生效数也为 0（不再有站点绑定）。
+	intent.Scope = &models.SecurityScenarioScope{All: true, Excluded: []string{"lb-tot-a", "lb-tot-b", "lb-tot-c"}}
+	if _, err := ApplySecurityScenarios(intent, false, 1); err != nil {
+		t.Fatalf("apply all excluded: %v", err)
+	}
+	view, err = GetSecurityScenarioView()
+	if err != nil {
+		t.Fatalf("view all excluded: %v", err)
+	}
+	status = scenarioViewStatus(view, models.SecurityScenarioWebAttack)
+	if status.SiteInScope != 0 || status.SiteCount != 0 {
+		t.Fatalf("全部排除后 in_scope/site_count 应为 0/0，得到 %d/%d", status.SiteInScope, status.SiteCount)
 	}
 }

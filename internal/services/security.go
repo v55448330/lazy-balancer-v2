@@ -801,16 +801,21 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 		// 空匹配本就仅 warn，无需门）。
 		// 场景防护批次 A：选择为空的 response 方向也强制 901（响应全集不携带
 		// 请求方向的 901，phase:1 默认值必须先行）。
-		emitInfraInclude := func(name string) {
+		// 返回值=本策略是否真的 Include 了该文件（缺失时只告警不 Include）：
+		// 下方评估规则抬码门据此判定，保证「抬码」与「实际 Include」同源。
+		emitInfraInclude := func(name string) bool {
 			full := filepath.Join(crsDirectivesDir, "rules", name)
 			if _, err := os.Stat(full); err == nil {
 				sb.WriteString("Include /app/waf/crs/rules/" + name + "\n")
-			} else {
-				if msg := fmt.Sprintf("CRS 基础设施规则文件缺失，跳过强制 Include（%s，策略 %q）", name, p.Name); auditFailureShouldLog(msg) {
-					Logf("warn", "%s", msg)
-				}
+				return true
 			}
+			if msg := fmt.Sprintf("CRS 基础设施规则文件缺失，跳过强制 Include（%s，策略 %q）", name, p.Name); auditFailureShouldLog(msg) {
+				Logf("warn", "%s", msg)
+			}
+			return false
 		}
+		// 本策略实际加载了哪些拦截评估组（请求侧 949 / 响应侧 959）。
+		var includesRequestEvaluator, includesResponseEvaluator bool
 		if len(groups) == 0 {
 			// 树交换探针二次采样（发射点）：生成入口的采样之后还要付库探测、
 			// 索引惰性构建与逐（规则×策略）渲染（百毫秒级以上），窗口可能在此
@@ -829,14 +834,19 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 			switch models.CRSDirectionOrDefault(p.CRSDirection) {
 			case models.CRSDirectionRequest:
 				sb.WriteString("Include /app/waf/crs/rules/REQUEST-*.conf\n")
+				includesRequestEvaluator = true
 			case models.CRSDirectionResponse:
 				emitInfraInclude("REQUEST-901-INITIALIZATION.conf")
 				sb.WriteString("Include /app/waf/crs/rules/RESPONSE-*.conf\n")
+				includesResponseEvaluator = true
 			default:
 				if p.WAFCheckResponse {
 					sb.WriteString("Include /app/waf/crs/rules/*.conf\n")
+					includesRequestEvaluator = true
+					includesResponseEvaluator = true
 				} else {
 					sb.WriteString("Include /app/waf/crs/rules/REQUEST-*.conf\n")
+					includesRequestEvaluator = true
 				}
 			}
 		} else {
@@ -848,28 +858,26 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 			if err := emitCRSRuleGroupSelection(&sb, p, groups, chainIndex); err != nil {
 				return "", err
 			}
-			emitInfraInclude("REQUEST-949-BLOCKING-EVALUATION.conf")
+			includesRequestEvaluator = emitInfraInclude("REQUEST-949-BLOCKING-EVALUATION.conf")
 			if p.WAFCheckResponse {
-				emitInfraInclude("RESPONSE-959-BLOCKING-EVALUATION.conf")
+				includesResponseEvaluator = emitInfraInclude("RESPONSE-959-BLOCKING-EVALUATION.conf")
 			}
 		}
-		// 拦截页按触发策略归因：blockStatus>0 时把 CRS 入站拦截评估规则
-		// 949110 的 deny 抬为合成码（SecRuleUpdateActionById 真实抬码已经
-		// 引擎行为实证——interruption.Status==合成码）。发射门=949 评估文件
-		// 存在：指令在规则不存在时编译报错（directives.go:1262-1266），无论
-		// 全量 glob 还是选组+基础设施强制包含路径，文件存在即必然被 Include
-		// 覆盖；缺失时禁发（不拖垮整份配置加载，与 emitInfraInclude 存在性门
-		// 同格）。位置=Include 之后、配置期 RemoveById 之前——排除条目若
-		// 针对 949110，先抬码后删除不致「规则不存在」编译错误。
+		// 拦截页按触发策略归因：blockStatus>0 时把 CRS 拦截评估规则的 deny
+		// 抬为合成码（SecRuleUpdateActionById 真实抬码已经引擎行为实证——
+		// interruption.Status==合成码）。发射门必须与方向的 Include 语义同源：
+		// 指令在规则不存在时编译报错，而「评估文件存在于磁盘」不等于「本策略
+		// Include 了它」——仅响应方向不加载 949、仅请求方向不加载 959，按
+		// WAFCheckResponse 判定则仅响应方向的 959 永不抬码（命中只记录不拦）。
+		// 位置=Include 之后、配置期 RemoveById 之前——排除条目若针对评估
+		// 规则，先抬码后删除不致「规则不存在」编译错误。
 		if blockStatus > 0 {
-			if _, err := os.Stat(filepath.Join(crsDirectivesDir, "rules", "REQUEST-949-BLOCKING-EVALUATION.conf")); err == nil {
-				sb.WriteString(fmt.Sprintf("SecRuleUpdateActionById 949110 \"deny,status:%d\"\n", blockStatus))
+			if includesRequestEvaluator {
+				if _, err := os.Stat(filepath.Join(crsDirectivesDir, "rules", "REQUEST-949-BLOCKING-EVALUATION.conf")); err == nil {
+					sb.WriteString(fmt.Sprintf("SecRuleUpdateActionById 949110 \"deny,status:%d\"\n", blockStatus))
+				}
 			}
-			// 出站同款：响应体检查开启时 RESPONSE-959 被强制 Include，其评估
-			// 规则 959100 的 deny 不抬码会把出站拦截落到 host 兜底页/Caddy
-			// 默认 403 而非配置的阶段 3/属主策略页——与 949110 同门（文件存在
-			// 门）同位（Include 之后、配置期 RemoveById 之前）抬码。
-			if p.WAFCheckResponse {
+			if includesResponseEvaluator {
 				if _, err := os.Stat(filepath.Join(crsDirectivesDir, "rules", "RESPONSE-959-BLOCKING-EVALUATION.conf")); err == nil {
 					sb.WriteString(fmt.Sprintf("SecRuleUpdateActionById 959100 \"deny,status:%d\"\n", blockStatus))
 				}

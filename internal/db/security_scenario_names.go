@@ -55,5 +55,15 @@ func migrateTrustSourcesOwnership() error {
 	if moved, _ := result.RowsAffected(); moved > 0 {
 		log.Printf("启动迁移：信任名单行归属迁移 %d 行（listLinkage→trustSources）", moved)
 	}
+	// 内置信任名单行同样归属场景（禁删门的依据）：存量行由早期版本建出时未带
+	// 归属，幂等回填；仅命中名为内置名单且归属为空的行。
+	listResult, err := DB.Exec(`UPDATE security_ip_lists SET scenario_key=? WHERE name=? AND COALESCE(scenario_key,'')=''`,
+		models.SecurityScenarioTrustSources, DefaultTrustListSeedName)
+	if err != nil {
+		return err
+	}
+	if owned, _ := listResult.RowsAffected(); owned > 0 {
+		log.Printf("启动迁移：内置信任名单归属回填 %d 行", owned)
+	}
 	return nil
 }

@@ -101,7 +101,7 @@ test('非 MFA 端点与其它状态码一律不豁免', () => {
 })
 
 // 写操作验证「支持的操作」清单必须与后端 mfaStepUpGuard 的拦截面同源。
-// 任务监控操作 / 节点服务控制 / 站点坐标 / 指纹补救 / 自动封禁 / 爬虫库 / IP 名单 /
+// 任务监控操作 / 节点服务控制 / 站点坐标 / 指纹补救 / 自动封禁 / 爬虫库 / 地址列表 /
 // DNS 凭证连通性测试 等族曾被漏列——用户对这些写操作被要求验码会感到意外（守卫
 // 仍生效，不构成绕过）。清单单源在 utils/mfaScopeGroups，测试直接 import。
 test('MFA「支持的操作」清单覆盖 middleware 各写端点族', () => {
@@ -110,7 +110,7 @@ test('MFA「支持的操作」清单覆盖 middleware 各写端点族', () => {
   // 锚点只对 items 求值：把分组标题并进来时，与标题同名的锚点（如「负载规则」）
   // 会由标题满足——该组 items 被删空也仍绿（清单静默低估报警面）。
   const itemsFlat = MFA_SCOPE_GROUPS.map((g) => g.items.join('、')).join('\n')
-  for (const anchor of ['任务监控 运行', '服务控制', '节点站点坐标', '指纹钉', '自动封禁', '爬虫库', 'IP 名单', 'DNS 凭证连通性测试']) {
+  for (const anchor of ['任务监控 运行', '服务控制', '节点站点坐标', '指纹钉', '自动封禁', '爬虫库', '地址列表', 'DNS 凭证连通性测试']) {
     assert.ok(itemsFlat.includes(anchor), `MFA 清单缺「${anchor}」——用户对这些写操作会被要求验码`)
   }
   // i18n 后双钉：BasicSettings 弹框副标题已键化（app.settings.basic.mfaScope，settings 域）——
@@ -206,7 +206,7 @@ test('MFA 清单反查：middleware 全部写路由族均有清单锚点', () =>
     ['/api/v1/security/crawler-lib/', '爬虫库'],
     ['/api/v1/security/custom-rules', '自定义规则'],
     ['/api/v1/security/block-pages', '拦截页面'],
-    ['/api/v1/security/ip-lists', 'IP 名单'],
+    ['/api/v1/security/ip-lists', '地址列表'],
     ['/api/v1/security/autoban', '自动封禁'],
     ['/api/v1/security/events/:id/false-positive', '规则误报反馈标记'],
     ['/api/v1/rules/batch-block-pages', '拦截页面'],
@@ -314,7 +314,7 @@ const MFA_SCOPE_I18N_TABLE: Record<string, string> = {
   "scopeGroupSystem": "系统与服务",
   "scopeGroupUsersKeys": "用户与密钥",
   "scopeGroupNotify": "通知与 MCP",
-  "scopeIpListCrud": "IP 名单增删改与条目增删",
+  "scopeIpListCrud": "地址列表增删改与条目增删",
   "scopeLibUpdate": "CRS/IP 库更新与自动更新开关",
   "scopeManualSync": "手动同步",
   "scopeMcpSessionDisconnect": "MCP 会话强制断开",
