@@ -278,11 +278,11 @@ A compose deployment ships an upgrade guardian container (`lazy-balancer-updater
 
 Replica nodes are deployed with the same `docker-compose.yml` and carry their own guardian container, so upgrades can be dispatched from the primary's panel cluster-wide.
 
-Images of v2.5.2 and v2.5.2-beta only trust the old signing root key: clicking "Check for updates" on these versions reports a signature verification failure. Upgrading to a later version needs one manual pass (next section); online upgrades work again afterwards.
+Images older than v2.5.2 only trust the old signing root key: clicking "Check for updates" on v2.5.2-beta or earlier reports a signature verification failure. Upgrading to v2.5.2 needs one manual pass (next section); images from v2.5.2 on ship the dedicated release-manifest public key, so online upgrades work again afterwards.
 
 ### Manual upgrade (single-container deployments)
 
-Non-compose deployments cannot self-upgrade: pull the new image and recreate the container following the website documentation — keep the mount directories unchanged to preserve your data and license. Moving from v2.5.2 or v2.5.2-beta to a later version follows this same step.
+Non-compose deployments cannot self-upgrade: pull the new image and recreate the container following the website documentation — keep the mount directories unchanged to preserve your data and license. Moving from v2.5.2-beta or earlier follows this same step.
 
 ## Documentation
 
