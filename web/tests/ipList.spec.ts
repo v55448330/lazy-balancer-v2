@@ -431,3 +431,15 @@ test('条目过滤：过滤展示不破坏编辑写回与删除的原始索引�
   assert.doesNotMatch(page, /removeIpListEntry\(ipListEntryPageStart \+ \$index\)/, '过滤后不得再用分页下标删除')
 })
 
+
+test('场景拥有的地址列表不提供删除入口（裁定 2026-12-28：场景依赖的名单禁止删除）', () => {
+  const page = code('src/views/security/SecurityRules.vue')
+  // 与系统名单同口径：入口直接不渲染，而不是点了再报错；后端删除接口同样拒删
+  //（handlers TestDeleteIPList_blockedForScenarioOwnedList）。
+  assert.match(page, /v-if="!row\.system && !row\.scenario_key" size="small" link type="danger"[^>]*@click="deleteIpList\(row as IPListRow\)"/, '删除按钮必须同时排除系统名单与场景名单')
+  // 名称列的「场景」标签按 scenario_key 渲染
+  assert.match(page, /<StatusTag v-if="row\.scenario_key" tone="primary"[^>]*>\{\{ t\('common\.app\.views\.secRules\.ipTab\.scenarioTag'\) \}\}<\/StatusTag>/, '场景名单显示「场景」标签')
+  // 判别自检：去掉 scenario_key 条件的合成模板必须被同一判据判红
+  const legacy = page.replace('v-if="!row.system && !row.scenario_key" size="small" link type="danger"', 'v-if="!row.system" size="small" link type="danger"')
+  assert.doesNotMatch(legacy, /v-if="!row\.system && !row\.scenario_key" size="small" link type="danger"/)
+})

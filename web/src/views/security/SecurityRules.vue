@@ -227,7 +227,8 @@
               <template #default="{ row }">
                 <div class="row-actions">
                 <el-button size="small" link type="primary" @click="openIpListDialog(row as IPListRow)">{{ isReadOnly || (row.system && !row.preset_autoban) ? t('common.app.views.secRules.common.view') : t('common.app.views.secRules.common.edit') }}</el-button>
-                <el-button v-if="!row.system" size="small" link type="danger" :disabled="isReadOnly" @click="deleteIpList(row as IPListRow)">{{ t('common.app.views.secRules.common.delete') }}</el-button>
+                <!-- 场景拥有的名单不可删除（裁定 2026-12-28）：与系统名单同口径，不提供删除入口；后端同样拒删。 -->
+                <el-button v-if="!row.system && !row.scenario_key" size="small" link type="danger" :disabled="isReadOnly" @click="deleteIpList(row as IPListRow)">{{ t('common.app.views.secRules.common.delete') }}</el-button>
                 </div>
               </template>
             </el-table-column>
