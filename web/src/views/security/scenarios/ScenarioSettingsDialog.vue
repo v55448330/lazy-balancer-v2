@@ -140,6 +140,55 @@
         <el-select v-model="draft.allowed_addresses" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.addresses')" style="width: 100%" />
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.allowed_addresses')" />
       </el-form-item>
+      <!-- 响应安全头（DS-SN-16）：默认只开零风险三项；HSTS 与 CSP 由用户显式打开。控件形态与词条
+           全部复用策略向导（app.security.policies.responseHeaders.*），CSP 挂同一个组件。 -->
+      <el-form-item v-if="has('x_content_type_options')" :label="t('app.security.policies.responseHeaders.xctoLabel')">
+        <el-radio-group v-model="draft.x_content_type_options" :aria-label="t('app.security.policies.responseHeaders.xctoLabel')">
+          <el-radio value="off">{{ t('app.security.policies.responseHeaders.xctoOff') }}</el-radio>
+          <el-radio value="nosniff">{{ t('app.security.policies.responseHeaders.xctoNosniffName') }}</el-radio>
+        </el-radio-group>
+      </el-form-item>
+      <el-form-item v-if="has('referrer_policy')" :label="t('app.security.policies.responseHeaders.referrerLabel')">
+        <el-select v-model="draft.referrer_policy" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.policies.responseHeaders.referrerLabel')">
+          <el-option value="off" :label="t('app.security.policies.responseHeaders.referrerOff')" />
+          <el-option value="strict-origin-when-cross-origin" :label="t('app.security.policies.responseHeaders.referrerRecommendedName')" />
+          <el-option value="no-referrer" :label="t('app.security.policies.responseHeaders.referrerNoneName')" />
+        </el-select>
+      </el-form-item>
+      <el-form-item v-if="has('x_frame_options')" :label="t('app.security.policies.responseHeaders.frameLabel')">
+        <el-radio-group v-model="draft.x_frame_options" :aria-label="t('app.security.policies.responseHeaders.frameLabel')">
+          <el-radio value="off">{{ t('app.security.policies.responseHeaders.frameOff') }}</el-radio>
+          <el-radio value="DENY">{{ t('app.security.policies.responseHeaders.frameDenyName') }}</el-radio>
+          <el-radio value="SAMEORIGIN">{{ t('app.security.policies.responseHeaders.frameSameOriginName') }}</el-radio>
+        </el-radio-group>
+      </el-form-item>
+      <template v-if="has('hsts')">
+        <DialogSectionHeader :title="t('app.security.policies.responseHeaders.hstsLabel')" />
+        <el-form-item :label="t('app.security.policies.responseHeaders.hstsLabel')">
+          <el-switch v-model="draft.hsts_enabled" :aria-label="t('app.security.policies.responseHeaders.hstsLabel')" />
+          <FormNote :text="t('app.security.policies.responseHeaders.hstsRisk')" />
+        </el-form-item>
+      </template>
+      <template v-if="has('hsts') && draft.hsts_enabled">
+        <el-form-item :label="t('app.security.policies.responseHeaders.hstsMaxAge')">
+          <el-input-number v-model="draft.hsts_max_age" :min="0" :max="63072000" controls-position="right" style="width: var(--form-control-w-short)" />
+        </el-form-item>
+        <el-form-item :label="t('app.security.policies.responseHeaders.hstsInclude')">
+          <el-switch v-model="draft.hsts_include_subdomains" :aria-label="t('app.security.policies.responseHeaders.hstsInclude')" />
+          <FormNote :text="t('app.security.policies.responseHeaders.hstsIncludeRisk')" />
+        </el-form-item>
+      </template>
+      <template v-if="has('csp')">
+        <DialogSectionHeader :title="t('app.security.policies.responseHeaders.stepContent')" />
+        <ResponseSecurityCSP
+          :response_headers_csp_mode="draft.csp_mode"
+          v-model:response_headers_csp_value="draft.csp_value"
+          v-model:response_headers_csp_template="draft.csp_template"
+          v-model:response_headers_csp_config="draft.csp_config"
+          @update:response_headers_csp_mode="onCSPModeChange"
+          @frame-ancestors-guidance="draft.x_frame_options = $event"
+        />
+      </template>
     </el-form>
 
     <template #footer>
@@ -157,6 +206,9 @@ import { useI18n } from 'vue-i18n'
 import { Setting } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
+import ResponseSecurityCSP from '@/components/security/ResponseSecurityCSP.vue'
+import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
+import { buildResponseSecurityCSPValue, defaultResponseSecurityCSPConfig, serializeResponseSecurityCSPConfig, type ResponseSecurityCSPMode, type ResponseSecurityCSPTemplate } from '@/utils/responseSecurityCSP'
 import {
   SCENARIO_ACTIONS,
   SCENARIO_HTTP_METHODS,
@@ -192,6 +244,16 @@ interface ScenarioSettingsDraft {
   geo_mode: 'deny' | 'allow'
   admin_paths: string[]
   allowed_addresses: string[]
+  x_content_type_options: string
+  referrer_policy: string
+  x_frame_options: string
+  hsts_enabled: boolean
+  hsts_max_age: number
+  hsts_include_subdomains: boolean
+  csp_mode: ResponseSecurityCSPMode
+  csp_value: string
+  csp_template: ResponseSecurityCSPTemplate
+  csp_config: string
 }
 
 /** 条目上限（计划第 3 节：路径规则 50 条、单条前缀 1–8 个）。 */
@@ -231,6 +293,16 @@ const draft = reactive<ScenarioSettingsDraft>({
   geo_mode: 'deny',
   admin_paths: [],
   allowed_addresses: [],
+  x_content_type_options: 'nosniff',
+  referrer_policy: 'strict-origin-when-cross-origin',
+  x_frame_options: 'SAMEORIGIN',
+  hsts_enabled: false,
+  hsts_max_age: 31536000,
+  hsts_include_subdomains: false,
+  csp_mode: 'off',
+  csp_value: '',
+  csp_template: 'custom',
+  csp_config: '{}',
 })
 
 const has = (key: string): boolean => props.entry.settings.includes(key)
@@ -285,8 +357,31 @@ watch(
     draft.geo_mode = params.geo_mode === 'allow' ? 'allow' : 'deny'
     draft.admin_paths = asStringList(params.admin_paths)
     draft.allowed_addresses = asStringList(params.allowed_addresses)
+    const hsts = (params.hsts ?? {}) as Record<string, unknown>
+    const csp = (params.csp ?? {}) as Record<string, unknown>
+    draft.x_content_type_options = typeof params.x_content_type_options === 'string' ? params.x_content_type_options : 'nosniff'
+    draft.referrer_policy = typeof params.referrer_policy === 'string' ? params.referrer_policy : 'strict-origin-when-cross-origin'
+    draft.x_frame_options = typeof params.x_frame_options === 'string' ? params.x_frame_options : 'SAMEORIGIN'
+    draft.hsts_enabled = hsts.enabled === true
+    draft.hsts_max_age = asNumber(hsts.max_age, 31536000)
+    draft.hsts_include_subdomains = hsts.include_subdomains === true
+    draft.csp_mode = csp.mode === 'report-only' || csp.mode === 'enforce' ? csp.mode : 'off'
+    draft.csp_value = typeof csp.value === 'string' ? csp.value : ''
+    draft.csp_template = csp.template === 'custom' || csp.template === 'general' || csp.template === 'static' || csp.template === 'api' ? csp.template : 'custom'
+    draft.csp_config = typeof csp.config === 'string' ? csp.config : '{}'
   },
 )
+
+// CSP 从关到开时给「通用」模板作起点（与策略向导同一处理：先展开成值，用户再改）。
+const onCSPModeChange = (mode: ResponseSecurityCSPMode): void => {
+  if (mode !== 'off' && draft.csp_value.trim() === '') {
+    const config = defaultResponseSecurityCSPConfig('general')
+    draft.csp_template = 'general'
+    draft.csp_config = serializeResponseSecurityCSPConfig(config)
+    draft.csp_value = buildResponseSecurityCSPValue('general', config, draft.csp_value)
+  }
+  draft.csp_mode = mode
+}
 
 const addEntry = (): void => {
   draft.entries.push({ path_prefixes: [], methods: [], window_sec: 600, max_requests: 60, status_codes: [], action: 'reject' })
@@ -325,6 +420,15 @@ const confirmSettings = (): void => {
     }
     else if (key === 'admin_paths') params.admin_paths = draft.admin_paths.map((item) => item.trim()).filter((item) => item.startsWith('/'))
     else if (key === 'allowed_addresses') params.allowed_addresses = draft.allowed_addresses.map((item) => item.trim()).filter((item) => item !== '')
+    else if (key === 'x_content_type_options') params.x_content_type_options = draft.x_content_type_options
+    else if (key === 'referrer_policy') params.referrer_policy = draft.referrer_policy
+    else if (key === 'x_frame_options') params.x_frame_options = draft.x_frame_options
+    else if (key === 'hsts') {
+      params.hsts = { enabled: draft.hsts_enabled, max_age: draft.hsts_max_age, include_subdomains: draft.hsts_include_subdomains }
+    }
+    else if (key === 'csp') {
+      params.csp = { mode: draft.csp_mode, template: draft.csp_template, value: draft.csp_value, config: draft.csp_config }
+    }
   }
   emit('save', params)
   emit('update:visible', false)

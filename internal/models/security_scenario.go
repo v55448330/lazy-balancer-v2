@@ -24,17 +24,18 @@ const SecurityScenarioSiteRule = "siteRule"
 // 场景标识补全：目录 16 键的其余十个（完整目录与默认开/产出等事实由
 // 场景目录层持有，本文件只登记稳定键）。
 const (
-	SecurityScenarioSensitiveFiles = "sensitiveFiles"
-	SecurityScenarioHotlink        = "hotlink"
-	SecurityScenarioCSRF           = "csrf"
-	SecurityScenarioFalsePositive  = "falsePositive"
-	SecurityScenarioPathRateLimit  = "pathRateLimit"
-	SecurityScenarioLoginProtect   = "loginProtect"
-	SecurityScenarioErrorRateLimit = "errorRateLimit"
-	SecurityScenarioWaitingRoom    = "waitingRoom"
-	SecurityScenarioAutoban        = "autoban"
-	SecurityScenarioAdminProtect   = "adminProtect"
-	SecurityScenarioVirtualPatch   = "virtualPatch"
+	SecurityScenarioSensitiveFiles  = "sensitiveFiles"
+	SecurityScenarioHotlink         = "hotlink"
+	SecurityScenarioCSRF            = "csrf"
+	SecurityScenarioFalsePositive   = "falsePositive"
+	SecurityScenarioPathRateLimit   = "pathRateLimit"
+	SecurityScenarioLoginProtect    = "loginProtect"
+	SecurityScenarioErrorRateLimit  = "errorRateLimit"
+	SecurityScenarioWaitingRoom     = "waitingRoom"
+	SecurityScenarioAutoban         = "autoban"
+	SecurityScenarioAdminProtect    = "adminProtect"
+	SecurityScenarioVirtualPatch    = "virtualPatch"
+	SecurityScenarioResponseHeaders = "responseHeaders"
 )
 
 // 页签键（目录卡片分组；名单联动无卡片、页签空）。

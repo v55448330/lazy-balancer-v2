@@ -158,6 +158,8 @@ func SecurityScenarioPolicyTemplates(scenarioKey string, intent models.SecurityS
 		return []models.SecurityPolicy{}, nil
 	case models.SecurityScenarioVirtualPatch:
 		return scenarioVirtualPackTemplate(intent, entitlement.RulePackCatalog())
+	case models.SecurityScenarioResponseHeaders:
+		return scenarioResponseHeadersTemplate(intent)
 	}
 	return nil, &ValidationError{Key: "security.scenarioKeyUnknown", Args: []any{scenarioKey}}
 }
@@ -484,7 +486,7 @@ func scenarioWebAttackTemplate(intent models.SecurityScenarioIntent, strength Se
 	return []models.SecurityPolicy{p}, nil
 }
 
-// scenarioDataLeakTemplates 信息防泄漏两条：WAF 响应方向全集 + 基础响应安全头。
+// scenarioDataLeakTemplates 信息防泄漏一条：WAF 响应方向全集（响应安全头已是独立场景）。
 func scenarioDataLeakTemplates(intent models.SecurityScenarioIntent, strength SecurityScenarioStrength) ([]models.SecurityPolicy, error) {
 	waf := scenarioBasePolicy(db.SecurityScenarioPolicyNameDataLeakWAFResponse, models.PolicyTypeStage3)
 	waf.Mode = intent.Mode
@@ -492,12 +494,67 @@ func scenarioDataLeakTemplates(intent models.SecurityScenarioIntent, strength Se
 	waf.CRSDirection = models.CRSDirectionResponse
 	waf.WAFCheckResponse = true
 	waf.BlockPageID = models.BlockPageDefaultID
-	// 响应安全头基线 = 「基础响应安全头」种子值。
-	headers := scenarioBasePolicy(db.SecurityScenarioPolicyNameDataLeakHeaders, models.PolicyTypeResponseHeaders)
-	headers.ResponseHeadersXContentTypeOptions = models.SecurityHeadersNosniff
-	headers.ResponseHeadersReferrerPolicy = "strict-origin-when-cross-origin"
-	headers.ResponseHeadersXFrameOptions = "SAMEORIGIN"
-	return []models.SecurityPolicy{waf, headers}, nil
+	return []models.SecurityPolicy{waf}, nil
+}
+
+// scenarioResponseHeadersParams 响应安全头场景的参数形状：三项标准头各取一个值；HSTS 与 CSP
+// 是对象，字段与策略模型一一对应（CSP 的值由前端按模板展开后传入，后端不展开模板）。
+type scenarioResponseHeadersParams struct {
+	XContentTypeOptions string `json:"x_content_type_options"`
+	ReferrerPolicy      string `json:"referrer_policy"`
+	XFrameOptions       string `json:"x_frame_options"`
+	HSTS                *struct {
+		Enabled           bool `json:"enabled"`
+		MaxAge            int  `json:"max_age"`
+		IncludeSubdomains bool `json:"include_subdomains"`
+	} `json:"hsts"`
+	CSP *struct {
+		Mode     string `json:"mode"`
+		Template string `json:"template"`
+		Value    string `json:"value"`
+		Config   string `json:"config"`
+	} `json:"csp"`
+}
+
+// scenarioResponseHeadersTemplate 响应安全头一条策略。默认只开零风险三项；HSTS 与 CSP 默认
+// 关闭，只按用户显式给出的参数生效。合法性全部交给策略模型的校验单源，这里不另写一套。
+func scenarioResponseHeadersTemplate(intent models.SecurityScenarioIntent) ([]models.SecurityPolicy, error) {
+	h := scenarioBasePolicy(db.SecurityScenarioPolicyNameDataLeakHeaders, models.PolicyTypeResponseHeaders)
+	h.ResponseHeadersXContentTypeOptions = models.SecurityHeadersNosniff
+	h.ResponseHeadersReferrerPolicy = "strict-origin-when-cross-origin"
+	h.ResponseHeadersXFrameOptions = "SAMEORIGIN"
+	h.ResponseHeadersCSPMode = models.SecurityHeadersOff
+	h.ResponseHeadersCSPTemplate = models.ResponseHeadersCSPTemplateCustom
+	if raw, ok := intent.Params[models.SecurityScenarioResponseHeaders]; ok && len(raw) > 0 {
+		var p scenarioResponseHeadersParams
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioResponseHeaders}}
+		}
+		if p.XContentTypeOptions != "" {
+			h.ResponseHeadersXContentTypeOptions = p.XContentTypeOptions
+		}
+		if p.ReferrerPolicy != "" {
+			h.ResponseHeadersReferrerPolicy = p.ReferrerPolicy
+		}
+		if p.XFrameOptions != "" {
+			h.ResponseHeadersXFrameOptions = p.XFrameOptions
+		}
+		if p.HSTS != nil {
+			h.ResponseHeadersHSTSEnabled = p.HSTS.Enabled
+			h.ResponseHeadersHSTSMaxAge = p.HSTS.MaxAge
+			h.ResponseHeadersHSTSIncludeSubdomains = p.HSTS.IncludeSubdomains
+		}
+		if p.CSP != nil {
+			h.ResponseHeadersCSPMode = p.CSP.Mode
+			h.ResponseHeadersCSPTemplate = p.CSP.Template
+			h.ResponseHeadersCSPValue = p.CSP.Value
+			h.ResponseHeadersCSPConfig = p.CSP.Config
+		}
+		if verr := h.ResponseHeaderPolicyValues().Validate(); verr != nil {
+			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{verr.Field}}
+		}
+	}
+	return []models.SecurityPolicy{h}, nil
 }
 
 // scenarioSensitiveFileCategory 敏感文件清单分类（命中样例供测试逐类钉）。

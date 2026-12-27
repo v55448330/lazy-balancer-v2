@@ -236,6 +236,7 @@ func loadScenarioCurrentState() (*scenarioCurrentState, error) {
 		if err != nil {
 			return nil, fmt.Errorf("扫描托管策略行: %w", err)
 		}
+		row.ScenarioKey = scenarioRowOwner(row.ScenarioKey, row.Name, row.PolicyType)
 		state.rows = append(state.rows, row)
 	}
 	if err := policyRows.Err(); err != nil {
@@ -254,6 +255,7 @@ func loadScenarioCurrentState() (*scenarioCurrentState, error) {
 		if err := bindingRows.Scan(&row.RuleCaddyID, &row.PolicyID, &row.ScenarioKey, &row.PolicyType, &row.Enabled, &row.Name); err != nil {
 			return nil, fmt.Errorf("扫描策略绑定: %w", err)
 		}
+		row.ScenarioKey = scenarioRowOwner(row.ScenarioKey, row.Name, row.PolicyType)
 		state.bindings[row.RuleCaddyID] = append(state.bindings[row.RuleCaddyID], row)
 	}
 	if err := bindingRows.Err(); err != nil {
@@ -334,6 +336,16 @@ func (s *scenarioCurrentState) rowsByScenario(key string) []*models.SecurityPoli
 		}
 	}
 	return out
+}
+
+// scenarioRowOwner 托管策略行的归属场景。响应安全头曾是「信息防泄漏」名下的一条策略，
+// 拆成独立场景后，存量部署里那行（dataLeak + 基础响应安全头 + response_headers 类型）
+// 归 responseHeaders：装载时按此归属认领，事务内再由 moveLegacyResponseHeadersRow 落库。
+func scenarioRowOwner(key, name, policyType string) string {
+	if key == models.SecurityScenarioDataLeak && name == db.SecurityScenarioPolicyNameDataLeakHeaders && policyType == models.PolicyTypeResponseHeaders {
+		return models.SecurityScenarioResponseHeaders
+	}
+	return key
 }
 
 // scopeExcludedSet 意图范围的排除集。语义（models.SecurityScenarioScope 注释 +
@@ -1647,8 +1659,9 @@ func insertScenarioPolicy(tx *sql.Tx, w *scenarioPlanPolicyWrite, updatedBy int6
 		human_exempt_paths, cc_detect_enabled, cc_rps_limit, cc_rps_window, cc_4xx_ratio,
 		cc_min_requests, cc_4xx_count, cc_session_anomaly, cc_session_ua_threshold,
 		cc_trigger_action, cc_queue_wait_sec, cc_path_rules, queue_config, crs_direction,
-		scenario_key, managed_hash, rule_pack_refs)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		scenario_key, managed_hash, rule_pack_refs,
+		response_headers_x_content_type_options, response_headers_referrer_policy, response_headers_x_frame_options, response_headers_hsts_enabled, response_headers_hsts_max_age, response_headers_hsts_include_subdomains, response_headers_csp_mode, response_headers_csp_value, response_headers_csp_template, response_headers_csp_config)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		p.Name, "", p.Mode, p.AnomalyThreshold, p.IPACLMode, p.IPACLList, p.IPACLEnabled,
 		scenarioRawOr(p.IPWhitelist, "[]"), p.IPWhitelistEnabled, scenarioRawOr(p.IPBlacklist, "[]"),
 		scenarioRawOr(p.CRSRuleGroups, "[]"), scenarioRawOr(p.CRSExcludedRules, "[]"),
@@ -1661,7 +1674,8 @@ func insertScenarioPolicy(tx *sql.Tx, w *scenarioPlanPolicyWrite, updatedBy int6
 		p.CC4xxRatio, p.CCMinRequests, p.CC4xxCount, p.CCSessionAnomaly, p.CCSessionUAThreshold,
 		p.CCTriggerAction, p.CCQueueWaitSec, scenarioRawOr(p.CCPathRules, "[]"),
 		scenarioRawOr(p.QueueConfig, "{}"), p.CRSDirection, w.scenarioKey, w.managedHash,
-		scenarioStringOr(p.RulePackRefs, "[]"))
+		scenarioStringOr(p.RulePackRefs, "[]"),
+		p.ResponseHeadersXContentTypeOptions, p.ResponseHeadersReferrerPolicy, p.ResponseHeadersXFrameOptions, p.ResponseHeadersHSTSEnabled, p.ResponseHeadersHSTSMaxAge, p.ResponseHeadersHSTSIncludeSubdomains, p.ResponseHeadersCSPMode, p.ResponseHeadersCSPValue, p.ResponseHeadersCSPTemplate, scenarioStringOr(p.ResponseHeadersCSPConfig, "{}"))
 	if err != nil {
 		return 0, fmt.Errorf("写入托管策略行: %w", err)
 	}
@@ -1686,7 +1700,8 @@ func updateScenarioPolicy(tx *sql.Tx, w *scenarioPlanPolicyWrite, updatedBy int6
 		human_exempt_paths=?, cc_detect_enabled=?, cc_rps_limit=?, cc_rps_window=?, cc_4xx_ratio=?,
 		cc_min_requests=?, cc_4xx_count=?, cc_session_anomaly=?, cc_session_ua_threshold=?,
 		cc_trigger_action=?, cc_queue_wait_sec=?, cc_path_rules=?, queue_config=?, crs_direction=?,
-		managed_hash=?, rule_pack_refs=?, updated_at=datetime('now')
+		managed_hash=?, rule_pack_refs=?, updated_at=datetime('now'),
+		response_headers_x_content_type_options=?, response_headers_referrer_policy=?, response_headers_x_frame_options=?, response_headers_hsts_enabled=?, response_headers_hsts_max_age=?, response_headers_hsts_include_subdomains=?, response_headers_csp_mode=?, response_headers_csp_value=?, response_headers_csp_template=?, response_headers_csp_config=?
 		WHERE id=?`,
 		p.Name, p.Mode, p.AnomalyThreshold, p.IPACLMode, p.IPACLList, p.IPACLEnabled,
 		scenarioRawOr(p.IPWhitelist, "[]"), p.IPWhitelistEnabled, scenarioRawOr(p.IPBlacklist, "[]"),
@@ -1699,15 +1714,98 @@ func updateScenarioPolicy(tx *sql.Tx, w *scenarioPlanPolicyWrite, updatedBy int6
 		scenarioRawOr(p.HumanExemptPaths, "[]"), p.CCDetectEnabled, p.CCRPSLimit, p.CCRPSWindow,
 		p.CC4xxRatio, p.CCMinRequests, p.CC4xxCount, p.CCSessionAnomaly, p.CCSessionUAThreshold,
 		p.CCTriggerAction, p.CCQueueWaitSec, scenarioRawOr(p.CCPathRules, "[]"),
-		scenarioRawOr(p.QueueConfig, "{}"), p.CRSDirection, w.managedHash, scenarioStringOr(p.RulePackRefs, "[]"), w.id); err != nil {
+		scenarioRawOr(p.QueueConfig, "{}"), p.CRSDirection, w.managedHash, scenarioStringOr(p.RulePackRefs, "[]"),
+		p.ResponseHeadersXContentTypeOptions, p.ResponseHeadersReferrerPolicy, p.ResponseHeadersXFrameOptions, p.ResponseHeadersHSTSEnabled, p.ResponseHeadersHSTSMaxAge, p.ResponseHeadersHSTSIncludeSubdomains, p.ResponseHeadersCSPMode, p.ResponseHeadersCSPValue, p.ResponseHeadersCSPTemplate, scenarioStringOr(p.ResponseHeadersCSPConfig, "{}"), w.id); err != nil {
 		return fmt.Errorf("更新托管策略行 #%d: %w", w.id, err)
 	}
 	return nil
 }
 
+// moveLegacyResponseHeadersRow 把存量「基础响应安全头」托管行的 scenario_key 从 dataLeak 改为
+// responseHeaders（规则同 scenarioRowOwner）。幂等：改过之后不再命中；只改归属，不动字段与绑定。
+func moveLegacyResponseHeadersRow(tx *sql.Tx) error {
+	result, err := tx.Exec(`UPDATE security_policies SET scenario_key=? WHERE scenario_key=? AND name=? AND policy_type=?`,
+		models.SecurityScenarioResponseHeaders, models.SecurityScenarioDataLeak,
+		db.SecurityScenarioPolicyNameDataLeakHeaders, models.PolicyTypeResponseHeaders)
+	if err != nil {
+		return fmt.Errorf("move legacy response headers row: %w", err)
+	}
+	// 托管哈希把归属场景拌在里面：换了归属的行要按新归属重算，否则每次应用都会被判成「有变化」。
+	// 只重算未自定义的行（字段仍等于模板）；用户改过的行靠哈希差异识别，不动。
+	moved, err := result.RowsAffected()
+	if err != nil || moved == 0 {
+		return err
+	}
+	rows, err := tx.Query(`SELECT `+scenarioPolicyRowColumns+` FROM security_policies WHERE scenario_key=? AND name=?`,
+		models.SecurityScenarioResponseHeaders, db.SecurityScenarioPolicyNameDataLeakHeaders)
+	if err != nil {
+		return fmt.Errorf("reload moved response headers rows: %w", err)
+	}
+	defer rows.Close()
+	type rehash struct {
+		id   int64
+		hash string
+	}
+	var pending []rehash
+	for rows.Next() {
+		row, err := scanScenarioManagedRow(rows)
+		if err != nil {
+			return fmt.Errorf("scan moved response headers row: %w", err)
+		}
+		template := scenarioResponseHeadersBase()
+		if scenarioResponseHeadersEqualsTemplate(*row, template) {
+			pending = append(pending, rehash{id: int64(row.ID), hash: SecurityScenarioManagedHash(models.SecurityScenarioResponseHeaders, template)})
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, item := range pending {
+		if _, err := tx.Exec(`UPDATE security_policies SET managed_hash=?, response_headers_x_content_type_options=?, response_headers_referrer_policy=?, response_headers_x_frame_options=? WHERE id=?`,
+			item.hash, models.SecurityHeadersNosniff, "strict-origin-when-cross-origin", "SAMEORIGIN", item.id); err != nil {
+			return fmt.Errorf("rehash moved response headers row #%d: %w", item.id, err)
+		}
+	}
+	return nil
+}
+
+// scenarioResponseHeadersBase 响应安全头默认模板（与 scenarioResponseHeadersTemplate 的零参数形态一致）。
+func scenarioResponseHeadersBase() models.SecurityPolicy {
+	h := scenarioBasePolicy(db.SecurityScenarioPolicyNameDataLeakHeaders, models.PolicyTypeResponseHeaders)
+	h.ResponseHeadersXContentTypeOptions = models.SecurityHeadersNosniff
+	h.ResponseHeadersReferrerPolicy = "strict-origin-when-cross-origin"
+	h.ResponseHeadersXFrameOptions = "SAMEORIGIN"
+	h.ResponseHeadersCSPMode = models.SecurityHeadersOff
+	h.ResponseHeadersCSPTemplate = models.ResponseHeadersCSPTemplateCustom
+	return h
+}
+
+// scenarioResponseHeadersEqualsTemplate 存量行的响应头字段是否仍是模板默认（未自定义）。
+func scenarioResponseHeadersEqualsTemplate(row, template models.SecurityPolicy) bool {
+	for _, pair := range [][2]string{
+		{row.ResponseHeadersXContentTypeOptions, template.ResponseHeadersXContentTypeOptions},
+		{row.ResponseHeadersReferrerPolicy, template.ResponseHeadersReferrerPolicy},
+		{row.ResponseHeadersXFrameOptions, template.ResponseHeadersXFrameOptions},
+		{row.ResponseHeadersCSPMode, template.ResponseHeadersCSPMode},
+		{row.ResponseHeadersCSPTemplate, template.ResponseHeadersCSPTemplate},
+	} {
+		if pair[0] != pair[1] {
+			return false
+		}
+	}
+	return row.ResponseHeadersHSTSEnabled == template.ResponseHeadersHSTSEnabled &&
+		row.ResponseHeadersHSTSMaxAge == template.ResponseHeadersHSTSMaxAge &&
+		row.ResponseHeadersHSTSIncludeSubdomains == template.ResponseHeadersHSTSIncludeSubdomains &&
+		row.ResponseHeadersCSPValue == template.ResponseHeadersCSPValue &&
+		row.ResponseHeadersCSPConfig == template.ResponseHeadersCSPConfig
+}
+
 // executeScenarioPlan 在事务内执行应用计划（调用方负责提交/回滚）。动作清单
 // 与预览一致（计划期已定）；新建行的 id 只落库不回填动作（预览即结果）。
 func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error {
+	if err := moveLegacyResponseHeadersRow(tx); err != nil {
+		return err
+	}
 	// 托管名单先行（adminProtect 模板注入需要 id）。
 	listID := int64(0)
 	if plan.ipList != nil {

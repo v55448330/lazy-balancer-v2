@@ -29,20 +29,25 @@ const (
 
 // 设置项键（场景设置弹框的稳定码；参数 JSON 形状见 SecurityScenarioDefaultParams）。
 const (
-	ScenarioSettingProtectedExtensions = "protected_extensions" // hotlink：保护扩展名
-	ScenarioSettingAllowedOrigins      = "allowed_origins"      // hotlink/csrf：允许来源
-	ScenarioSettingMethods             = "methods"              // csrf：校验方法
-	ScenarioSettingTriggerAction       = "trigger_action"       // cc：触发动作
-	ScenarioSettingEntries             = "entries"              // pathRateLimit：条目表
-	ScenarioSettingLoginPaths          = "login_paths"          // loginProtect：登录路径
-	ScenarioSettingStatusCodes         = "status_codes"         // errorRateLimit：状态码
-	ScenarioSettingWindowSec           = "window_sec"           // errorRateLimit：窗口
-	ScenarioSettingMaxRequests         = "max_requests"         // errorRateLimit：次数
-	ScenarioSettingMaxActive           = "max_active"           // waitingRoom：站点进入名额
-	ScenarioSettingCapacity            = "capacity"             // waitingRoom：队列上限
-	ScenarioSettingRegions             = "regions"              // geo：地区
-	ScenarioSettingAdminPaths          = "admin_paths"          // adminProtect：后台路径
-	ScenarioSettingAllowedAddresses    = "allowed_addresses"    // adminProtect：允许地址
+	ScenarioSettingProtectedExtensions = "protected_extensions"   // hotlink：保护扩展名
+	ScenarioSettingAllowedOrigins      = "allowed_origins"        // hotlink/csrf：允许来源
+	ScenarioSettingMethods             = "methods"                // csrf：校验方法
+	ScenarioSettingTriggerAction       = "trigger_action"         // cc：触发动作
+	ScenarioSettingEntries             = "entries"                // pathRateLimit：条目表
+	ScenarioSettingLoginPaths          = "login_paths"            // loginProtect：登录路径
+	ScenarioSettingStatusCodes         = "status_codes"           // errorRateLimit：状态码
+	ScenarioSettingWindowSec           = "window_sec"             // errorRateLimit：窗口
+	ScenarioSettingMaxRequests         = "max_requests"           // errorRateLimit：次数
+	ScenarioSettingMaxActive           = "max_active"             // waitingRoom：站点进入名额
+	ScenarioSettingCapacity            = "capacity"               // waitingRoom：队列上限
+	ScenarioSettingRegions             = "regions"                // geo：地区
+	ScenarioSettingAdminPaths          = "admin_paths"            // adminProtect：后台路径
+	ScenarioSettingAllowedAddresses    = "allowed_addresses"      // adminProtect：允许地址
+	ScenarioSettingXContentTypeOptions = "x_content_type_options" // responseHeaders：X-Content-Type-Options
+	ScenarioSettingReferrerPolicy      = "referrer_policy"        // responseHeaders：Referrer-Policy
+	ScenarioSettingXFrameOptions       = "x_frame_options"        // responseHeaders：X-Frame-Options
+	ScenarioSettingHSTS                = "hsts"                   // responseHeaders：HSTS（开关/有效期/含子域）
+	ScenarioSettingCSP                 = "csp"                    // responseHeaders：CSP（模式/模板/值/配置）
 )
 
 // SecurityScenarioCatalogEntry 目录条目：一个场景的稳定事实。
@@ -76,7 +81,10 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 	{Key: models.SecurityScenarioWebAttack, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
 		Produces: []string{SecurityScenarioProduceWAF}},
 	{Key: models.SecurityScenarioDataLeak, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
-		Produces: []string{SecurityScenarioProduceWAFResponse, SecurityScenarioProduceResponseHeaders}},
+		Produces: []string{SecurityScenarioProduceWAFResponse}},
+	{Key: models.SecurityScenarioResponseHeaders, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
+		Produces: []string{SecurityScenarioProduceResponseHeaders},
+		Settings: []string{ScenarioSettingXContentTypeOptions, ScenarioSettingReferrerPolicy, ScenarioSettingXFrameOptions, ScenarioSettingHSTS, ScenarioSettingCSP}},
 	{Key: models.SecurityScenarioSensitiveFiles, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
 		Produces: []string{SecurityScenarioProduceCustomRules}},
 	{Key: models.SecurityScenarioHotlink, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
@@ -207,6 +215,14 @@ func SecurityScenarioDefaultParams(scenarioKey string) (json.RawMessage, bool) {
 		return json.RawMessage("{}"), true
 	case models.SecurityScenarioGeo:
 		return marshal(map[string]any{"regions": []string{scenarioGeoDefaultRegion}}), true
+	case models.SecurityScenarioResponseHeaders:
+		return marshal(map[string]any{
+			"x_content_type_options": models.SecurityHeadersNosniff,
+			"referrer_policy":        "strict-origin-when-cross-origin",
+			"x_frame_options":        "SAMEORIGIN",
+			"hsts":                   map[string]any{"enabled": false, "max_age": 31536000, "include_subdomains": false},
+			"csp":                    map[string]any{"mode": models.SecurityHeadersOff, "template": models.ResponseHeadersCSPTemplateCustom, "value": "", "config": "{}"},
+		}), true
 	case models.SecurityScenarioAdminProtect:
 		return marshal(map[string]any{
 			"admin_paths":       []string{"/admin"},

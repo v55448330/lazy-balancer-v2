@@ -151,36 +151,25 @@ func TestSecurityScenarioTemplatesFalsePositiveExclusions(t *testing.T) {
 	}
 }
 
-// TestSecurityScenarioTemplatesDataLeak：两条（响应 WAF + 响应安全头），与种子差异只在方向。
+// TestSecurityScenarioTemplatesDataLeak：只出响应方向 WAF 一条——响应安全头已是独立场景，
+// 不再寄生在这里。
 func TestSecurityScenarioTemplatesDataLeak(t *testing.T) {
 	policies, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioDataLeak, defaultIntent())
 	if err != nil {
 		t.Fatalf("dataLeak 模板构建失败: %v", err)
 	}
-	if len(policies) != 2 {
-		t.Fatalf("dataLeak 应产出 2 条策略, got %d", len(policies))
+	if len(policies) != 1 {
+		t.Fatalf("dataLeak 应只产出 1 条策略（响应 WAF），got %d", len(policies))
 	}
-	waf, headers := policies[0], policies[1]
-	if waf.Name != db.SecurityScenarioPolicyNameDataLeakWAFResponse || headers.Name != db.SecurityScenarioPolicyNameDataLeakHeaders {
-		t.Fatalf("名称不符: %q / %q", waf.Name, headers.Name)
+	waf := policies[0]
+	if waf.Name != db.SecurityScenarioPolicyNameDataLeakWAFResponse {
+		t.Fatalf("名称不符: %q", waf.Name)
 	}
 	if waf.CRSDirection != models.CRSDirectionResponse || string(waf.CRSRuleGroups) != "[]" {
 		t.Fatalf("响应 WAF 应为响应方向全集: dir=%s groups=%s", waf.CRSDirection, waf.CRSRuleGroups)
 	}
 	if !waf.WAFCheckResponse || waf.Mode != models.SecurityScenarioModeBlocking {
 		t.Fatalf("响应 WAF 应开启响应检查且为阻断: %+v", waf)
-	}
-	// 响应安全头基线 = 基础响应安全头种子值。
-	if headers.PolicyType != models.PolicyTypeResponseHeaders {
-		t.Fatalf("第二策略类型=%q, want response_headers", headers.PolicyType)
-	}
-	if headers.ResponseHeadersXContentTypeOptions != models.SecurityHeadersNosniff ||
-		headers.ResponseHeadersReferrerPolicy != "strict-origin-when-cross-origin" ||
-		headers.ResponseHeadersXFrameOptions != "SAMEORIGIN" {
-		t.Fatalf("响应安全头基线不符: %+v", headers)
-	}
-	if headers.ResponseHeadersHSTSEnabled || headers.ResponseHeadersCSPMode != "off" {
-		t.Fatalf("HSTS/CSP 应默认关闭")
 	}
 }
 
@@ -1082,5 +1071,85 @@ func TestSecurityScenarioTemplatesWebAttackExcludedRuleIds(t *testing.T) {
 	intent.Params[models.SecurityScenarioWebAttack] = json.RawMessage(`{"excluded_rule_ids":[942100]}`)
 	if _, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioWebAttack, intent); err == nil {
 		t.Fatalf("非字符串的规则 ID 应报错")
+	}
+}
+
+// TestSecurityScenarioTemplatesResponseHeadersDefaults：响应安全头是独立场景，默认只开零风险
+// 三项；HSTS 与 CSP 默认关闭（HSTS 下发后浏览器在有效期内拒绝 HTTP 且用户无法自行撤回，
+// CSP 定错即整站功能坏掉——两者只能由用户显式打开）。
+func TestSecurityScenarioTemplatesResponseHeadersDefaults(t *testing.T) {
+	policies, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioResponseHeaders, defaultIntent())
+	if err != nil {
+		t.Fatalf("responseHeaders 模板构建失败: %v", err)
+	}
+	if len(policies) != 1 {
+		t.Fatalf("responseHeaders 应只产出 1 条策略, got %d", len(policies))
+	}
+	h := policies[0]
+	if h.PolicyType != models.PolicyTypeResponseHeaders {
+		t.Fatalf("策略类型=%q, want response_headers", h.PolicyType)
+	}
+	if h.ResponseHeadersXContentTypeOptions != models.SecurityHeadersNosniff ||
+		h.ResponseHeadersReferrerPolicy != "strict-origin-when-cross-origin" ||
+		h.ResponseHeadersXFrameOptions != "SAMEORIGIN" {
+		t.Fatalf("默认三项应为 nosniff / strict-origin-when-cross-origin / SAMEORIGIN: %+v", h)
+	}
+	if h.ResponseHeadersHSTSEnabled || h.ResponseHeadersCSPMode != models.SecurityHeadersOff {
+		t.Fatalf("HSTS 与 CSP 不得默认开启: hsts=%v csp_mode=%q", h.ResponseHeadersHSTSEnabled, h.ResponseHeadersCSPMode)
+	}
+}
+
+// 目标形状：三项可逐项关闭或改值；HSTS 与 CSP 由用户显式打开后按参数生效。
+func TestSecurityScenarioTemplatesResponseHeadersParams(t *testing.T) {
+	intent := defaultIntent()
+	intent.Params[models.SecurityScenarioResponseHeaders] = json.RawMessage(`{
+		"x_content_type_options":"off",
+		"referrer_policy":"no-referrer",
+		"x_frame_options":"DENY",
+		"hsts":{"enabled":true,"max_age":31536000,"include_subdomains":true},
+		"csp":{"mode":"enforce","template":"static","value":"default-src 'self'; frame-ancestors 'self'"}
+	}`)
+	policies, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioResponseHeaders, intent)
+	if err != nil {
+		t.Fatalf("带参数构建失败: %v", err)
+	}
+	h := policies[0]
+	if h.ResponseHeadersXContentTypeOptions != models.SecurityHeadersOff ||
+		h.ResponseHeadersReferrerPolicy != "no-referrer" ||
+		h.ResponseHeadersXFrameOptions != "DENY" {
+		t.Fatalf("三项取值应随参数: %+v", h)
+	}
+	if !h.ResponseHeadersHSTSEnabled || h.ResponseHeadersHSTSMaxAge != 31536000 || !h.ResponseHeadersHSTSIncludeSubdomains {
+		t.Fatalf("HSTS 应按参数开启: %+v", h)
+	}
+	if h.ResponseHeadersCSPMode != models.SecurityHeadersCSPEnforce || h.ResponseHeadersCSPTemplate != models.ResponseHeadersCSPTemplateStatic ||
+		h.ResponseHeadersCSPValue != "default-src 'self'; frame-ancestors 'self'" {
+		t.Fatalf("CSP 应按参数开启（enforce + static 模板 + 展开后的 value）: mode=%q template=%q value=%q", h.ResponseHeadersCSPMode, h.ResponseHeadersCSPTemplate, h.ResponseHeadersCSPValue)
+	}
+}
+
+// 畸形：非法取值、未知模板、非法有效期、非对象参数都必须被拒，不得静默回落默认。
+func TestSecurityScenarioTemplatesResponseHeadersRejectsMalformed(t *testing.T) {
+	for name, params := range map[string]string{
+		"unknown x_content_type_options": `{"x_content_type_options":"bogus"}`,
+		"unknown referrer_policy":        `{"referrer_policy":"bogus"}`,
+		"unknown x_frame_options":        `{"x_frame_options":"bogus"}`,
+		"negative hsts max_age":          `{"hsts":{"enabled":true,"max_age":-1}}`,
+		"unknown csp template":           `{"csp":{"mode":"enforce","template":"bogus"}}`,
+		"unknown csp mode":               `{"csp":{"mode":"bogus"}}`,
+		"csp enabled without value":      `{"csp":{"mode":"enforce"}}`,
+		"over-limit hsts max_age":        `{"hsts":{"enabled":true,"max_age":999999999}}`,
+		"non-object params":              `[]`,
+	} {
+		intent := defaultIntent()
+		intent.Params[models.SecurityScenarioResponseHeaders] = json.RawMessage(params)
+		_, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioResponseHeaders, intent)
+		if err == nil {
+			t.Fatalf("%s: 必须被拒", name)
+		}
+		var verr *ValidationError
+		if !errors.As(err, &verr) {
+			t.Fatalf("%s: 应返回 ValidationError, got %T %v", name, err, err)
+		}
 	}
 }

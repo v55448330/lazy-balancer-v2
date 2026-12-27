@@ -689,7 +689,8 @@ export default {
     },
     "desc": {
      "webAttack": "覆盖 SQL 注入、XSS、命令执行等常见 Web 攻击，灵敏度随强度档位调整",
-     "dataLeak": "检查响应内容与安全响应头，降低源码、报错等敏感信息外泄风险",
+     "dataLeak": "检查响应内容，降低源码、报错等敏感信息外泄风险",
+     "responseHeaders": "默认开启 X-Content-Type-Options、Referrer-Policy、X-Frame-Options 三项浏览器安全头；HSTS 与 CSP 可在设置中按需开启",
      "sensitiveFiles": "拦截对备份、配置、密钥等敏感文件路径的探测请求",
      "hotlink": "校验来源头，阻止其他网站盗用站点的图片等静态资源",
      "csrf": "对状态变更请求校验来源，降低跨站伪造提交风险",
@@ -1650,6 +1651,7 @@ export default {
      "scenario": {
       "webAttack": "Web 攻击防护",
       "dataLeak": "信息防泄漏",
+      "responseHeaders": "响应安全头",
       "sensitiveFiles": "敏感文件防护",
       "hotlink": "防盗链",
       "csrf": "CSRF 防护",

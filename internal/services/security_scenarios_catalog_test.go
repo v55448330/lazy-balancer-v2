@@ -11,17 +11,7 @@ import (
 
 func TestSecurityScenarioCatalogKeys(t *testing.T) {
 	entries := SecurityScenarioCatalog()
-	if len(entries) != 17 {
-		t.Fatalf("目录条目数=%d, want 17", len(entries))
-	}
-	seen := map[string]bool{}
-	for _, e := range entries {
-		if seen[e.Key] {
-			t.Fatalf("场景键重复: %s", e.Key)
-		}
-		seen[e.Key] = true
-	}
-	for _, key := range []string{
+	keys := []string{
 		models.SecurityScenarioWebAttack, models.SecurityScenarioDataLeak,
 		models.SecurityScenarioSensitiveFiles, models.SecurityScenarioHotlink,
 		models.SecurityScenarioCSRF, models.SecurityScenarioFalsePositive,
@@ -30,8 +20,20 @@ func TestSecurityScenarioCatalogKeys(t *testing.T) {
 		models.SecurityScenarioWaitingRoom, models.SecurityScenarioAutoban,
 		models.SecurityScenarioThreatIntel, models.SecurityScenarioGeo,
 		models.SecurityScenarioAdminProtect, models.SecurityScenarioListLinkage,
-		models.SecurityScenarioVirtualPatch,
-	} {
+		models.SecurityScenarioVirtualPatch, models.SecurityScenarioResponseHeaders,
+	}
+	// 条数从键清单派生，不写死数字：再加场景时只改这一份清单。
+	if len(entries) != len(keys) {
+		t.Fatalf("目录条目数=%d, want %d（键清单）", len(entries), len(keys))
+	}
+	seen := map[string]bool{}
+	for _, e := range entries {
+		if seen[e.Key] {
+			t.Fatalf("场景键重复: %s", e.Key)
+		}
+		seen[e.Key] = true
+	}
+	for _, key := range keys {
 		if !seen[key] {
 			t.Fatalf("目录缺少场景键 %s", key)
 		}
@@ -78,7 +80,8 @@ func TestSecurityScenarioCatalogEntryFacts(t *testing.T) {
 		tcp      bool
 	}{
 		{models.SecurityScenarioWebAttack, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceWAF}, nil, "", false},
-		{models.SecurityScenarioDataLeak, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceWAFResponse, SecurityScenarioProduceResponseHeaders}, nil, "", false},
+		{models.SecurityScenarioDataLeak, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceWAFResponse}, nil, "", false},
+		{models.SecurityScenarioResponseHeaders, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceResponseHeaders}, []string{"x_content_type_options", "referrer_policy", "x_frame_options", "hsts", "csp"}, "", false},
 		{models.SecurityScenarioSensitiveFiles, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceCustomRules}, nil, "", false},
 		{models.SecurityScenarioHotlink, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceSiteRules}, []string{"protected_extensions", "allowed_origins"}, "", false},
 		{models.SecurityScenarioCSRF, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceSiteRules}, []string{"methods"}, "", false},
@@ -125,8 +128,8 @@ func TestSecurityScenarioCatalogEntryFacts(t *testing.T) {
 		t.Fatalf("未知场景键不应命中目录")
 	}
 	keys := SecurityScenarioCatalogKeys()
-	if len(keys) != 17 {
-		t.Fatalf("键清单数=%d, want 17", len(keys))
+	if len(keys) != len(cases) {
+		t.Fatalf("键清单数=%d, want %d（事实表行数）", len(keys), len(cases))
 	}
 }
 

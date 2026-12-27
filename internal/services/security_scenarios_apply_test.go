@@ -861,3 +861,127 @@ func TestSecurityScenarioApplyFullFlow(t *testing.T) {
 		t.Fatalf("reload hook must have been exercised")
 	}
 }
+
+// 响应安全头从「信息防泄漏」拆出为独立场景后，存量部署里挂在 dataLeak 名下的「基础响应
+// 安全头」托管行必须换归属到 responseHeaders：同一行（ID 不变）、绑定保留、三项值不变；
+// 不得另起一行同名的，也不得让旧行留在 dataLeak 名下成为不再产出的孤儿。
+func TestSecurityScenarioApplyMovesLegacyResponseHeadersToItsOwnScenario(t *testing.T) {
+	scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_a", "https", "a.test")
+	seedScenarioLegacyPolicy(t, 5, db.SecurityScenarioPolicyNameDataLeakHeaders, models.SecurityScenarioDataLeak, models.PolicyTypeResponseHeaders, true)
+	// 真实存量形态：三项已由旧模板写入，managed_hash 为空（旧默认策略）。
+	if _, err := db.DB.Exec(`UPDATE security_policies SET response_headers_x_content_type_options=?, response_headers_referrer_policy=?, response_headers_x_frame_options=? WHERE id=5`,
+		models.SecurityHeadersNosniff, "strict-origin-when-cross-origin", "SAMEORIGIN"); err != nil {
+		t.Fatalf("seed legacy header values: %v", err)
+	}
+	bindScenarioPolicy(t, "lb_a", 5)
+
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled[models.SecurityScenarioDataLeak] = true
+	intent.Enabled[models.SecurityScenarioResponseHeaders] = true
+	if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+
+	row := scenarioPolicyRowByID(t, 5)
+	if row.ScenarioKey != models.SecurityScenarioResponseHeaders {
+		t.Fatalf("legacy headers row must move to responseHeaders, scenario_key=%q", row.ScenarioKey)
+	}
+	if row.ResponseHeadersXContentTypeOptions != models.SecurityHeadersNosniff ||
+		row.ResponseHeadersReferrerPolicy != "strict-origin-when-cross-origin" ||
+		row.ResponseHeadersXFrameOptions != "SAMEORIGIN" {
+		t.Fatalf("the three default headers must be unchanged by the move: %+v", row)
+	}
+	if !scenarioBoundPolicyIDs(t, "lb_a")[5] {
+		t.Fatalf("the binding must survive the move")
+	}
+	if got := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioResponseHeaders); len(got) != 1 || got[0] != 5 {
+		t.Fatalf("responseHeaders must own exactly the moved row, got %v", got)
+	}
+	for _, id := range scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioDataLeak) {
+		if id == 5 {
+			t.Fatalf("dataLeak must no longer own the headers row")
+		}
+	}
+	var sameName int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policies WHERE name=?`, db.SecurityScenarioPolicyNameDataLeakHeaders).Scan(&sameName); err != nil || sameName != 1 {
+		t.Fatalf("there must be exactly one policy named %q, got %d (err=%v)", db.SecurityScenarioPolicyNameDataLeakHeaders, sameName, err)
+	}
+}
+
+// 回归：旧行被用户停用时同样换归属（否则它会留在 dataLeak 名下），但字段与停用状态不动。
+func TestSecurityScenarioApplyMovesDisabledLegacyResponseHeadersWithoutTouchingFields(t *testing.T) {
+	scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_a", "https", "a.test")
+	seedScenarioLegacyPolicy(t, 5, db.SecurityScenarioPolicyNameDataLeakHeaders, models.SecurityScenarioDataLeak, models.PolicyTypeResponseHeaders, false)
+	if _, err := db.DB.Exec(`UPDATE security_policies SET response_headers_x_frame_options='DENY' WHERE id=5`); err != nil {
+		t.Fatalf("seed customized disabled row: %v", err)
+	}
+
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled[models.SecurityScenarioResponseHeaders] = true
+	res, err := ApplySecurityScenarios(intent, false, 7)
+	if err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	row := scenarioPolicyRowByID(t, 5)
+	if row.ScenarioKey != models.SecurityScenarioResponseHeaders {
+		t.Fatalf("a disabled legacy headers row must still move to responseHeaders, scenario_key=%q", row.ScenarioKey)
+	}
+	if row.Enabled || row.ResponseHeadersXFrameOptions != "DENY" || row.ManagedHash != "" {
+		t.Fatalf("a disabled row must keep its state and fields: %+v", row)
+	}
+	if !scenarioHasNotice(res, ScenarioNoticePolicyDisabled) {
+		t.Fatalf("policy_disabled notice expected, actions=%v", res.Actions)
+	}
+}
+
+// 响应安全头的值必须真的落库：模板里的三项（以及用户显式打开的 HSTS / CSP）要写进策略行，
+// 而不是只在内存里的模板上。落库缺口会让「默认开启的三项」在实际渲染里全是 off。
+func TestSecurityScenarioApplyPersistsResponseHeaderValues(t *testing.T) {
+	scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_a", "https", "a.test")
+
+	// 目标：默认三项落库
+	if _, err := ApplySecurityScenarios(models.DefaultSecurityScenarioIntent(), false, 7); err != nil {
+		t.Fatalf("apply defaults: %v", err)
+	}
+	ids := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioResponseHeaders)
+	if len(ids) != 1 {
+		t.Fatalf("responseHeaders rows=%v, want exactly one", ids)
+	}
+	row := scenarioPolicyRowByID(t, ids[0])
+	if row.ResponseHeadersXContentTypeOptions != models.SecurityHeadersNosniff ||
+		row.ResponseHeadersReferrerPolicy != "strict-origin-when-cross-origin" ||
+		row.ResponseHeadersXFrameOptions != "SAMEORIGIN" {
+		t.Fatalf("the three default headers must be persisted, got xcto=%q ref=%q xfo=%q",
+			row.ResponseHeadersXContentTypeOptions, row.ResponseHeadersReferrerPolicy, row.ResponseHeadersXFrameOptions)
+	}
+
+	// 畸形/边界：用户显式打开的 HSTS 与 CSP 经已有行走 UPDATE 落库（不是只在新建时写）
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Params[models.SecurityScenarioResponseHeaders] = json.RawMessage(`{
+		"hsts":{"enabled":true,"max_age":600,"include_subdomains":true},
+		"csp":{"mode":"report-only","template":"api","value":"default-src 'none'; frame-ancestors 'none'","config":"{\"origins\":[]}"}
+	}`)
+	if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
+		t.Fatalf("apply params: %v", err)
+	}
+	row = scenarioPolicyRowByID(t, ids[0])
+	if !row.ResponseHeadersHSTSEnabled || row.ResponseHeadersHSTSMaxAge != 600 || !row.ResponseHeadersHSTSIncludeSubdomains {
+		t.Fatalf("HSTS must be persisted via UPDATE: %+v", row)
+	}
+	if row.ResponseHeadersCSPMode != models.SecurityHeadersCSPReportOnly || row.ResponseHeadersCSPTemplate != models.ResponseHeadersCSPTemplateAPI ||
+		row.ResponseHeadersCSPValue != "default-src 'none'; frame-ancestors 'none'" || row.ResponseHeadersCSPConfig != `{"origins":[]}` {
+		t.Fatalf("CSP must be persisted via UPDATE: mode=%q tpl=%q value=%q config=%q",
+			row.ResponseHeadersCSPMode, row.ResponseHeadersCSPTemplate, row.ResponseHeadersCSPValue, row.ResponseHeadersCSPConfig)
+	}
+	// 回归：带参数的意图重复应用同样幂等
+	res2, err := ApplySecurityScenarios(intent, false, 7)
+	if err != nil {
+		t.Fatalf("re-apply: %v", err)
+	}
+	if len(res2.Actions) != 0 {
+		t.Fatalf("second apply with params actions=%v, want empty", res2.Actions)
+	}
+}

@@ -339,6 +339,7 @@ export const siteHasOverride = (site: ScenarioSiteIntent): boolean => siteOverri
 export const SCENARIO_CATALOG_PROPS: readonly { key: string; has_card: boolean; supports_tcp: boolean }[] = [
   { key: 'webAttack', has_card: true, supports_tcp: false },
   { key: 'dataLeak', has_card: true, supports_tcp: false },
+  { key: 'responseHeaders', has_card: true, supports_tcp: false },
   { key: 'sensitiveFiles', has_card: true, supports_tcp: false },
   { key: 'hotlink', has_card: true, supports_tcp: false },
   { key: 'csrf', has_card: true, supports_tcp: false },

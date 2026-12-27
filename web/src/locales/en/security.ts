@@ -689,7 +689,8 @@ export default {
     },
     "desc": {
      "webAttack": "Covers SQL injection, XSS, command execution and other common web attacks; sensitivity follows the strength level",
-     "dataLeak": "Inspects response bodies and security headers to reduce leakage of source code and error details",
+     "dataLeak": "Inspects response bodies to reduce leakage of source code and error details",
+     "responseHeaders": "Enables the X-Content-Type-Options, Referrer-Policy and X-Frame-Options browser headers by default; HSTS and CSP can be turned on in settings",
      "sensitiveFiles": "Blocks probes for backups, configuration files and secret keys",
      "hotlink": "Validates referers to stop other sites from hotlinking your images and static assets",
      "csrf": "Validates origins of state-changing requests to reduce cross-site request forgery",
@@ -1650,6 +1651,7 @@ export default {
      "scenario": {
       "webAttack": "Web attack protection",
       "dataLeak": "Data leak protection",
+      "responseHeaders": "Response security headers",
       "sensitiveFiles": "Sensitive file protection",
       "hotlink": "Hotlink protection",
       "csrf": "CSRF protection",
