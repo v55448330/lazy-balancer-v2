@@ -788,7 +788,7 @@ export default {
       "block_page": "Show the chosen page when a request is blocked; inherit default = use the current default block page ({name}).",
       "block_page_cc": "The page must match the action (challenge/queue need a page with the matching widget); inherit default = pick the built-in challenge page by action and verification type.",
       "block_page_path_rate": "Block page used by entry actions; challenge/queue entries need a page with the matching widget; inherit default = pick the built-in page by action.",
-      "level": "The level drives this scenario's default thresholds and templates; for response security headers switching the level applies that level's template, and tweaked fields stay editable.",
+      "level": "The level sets this scenario's default parameters (see the level parameters below); switching the level swaps the whole set, and overridable parameters can be adjusted on the Parameters tab.",
       "mode": "Blocking: matched requests are stopped; observe only: logged but not stopped. Same as the global mode means the global setting applies.",
       "human_verify_type": "Verification issued by the challenge action: slider or JS; the block page defaults to the matching built-in challenge page.",
       "allowed_addresses": "Protects the admin panel on port 8000; localhost 127.0.0.1 is never blocked. IPs or CIDRs allowed to reach it; empty = scenario inactive.",
