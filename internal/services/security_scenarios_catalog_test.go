@@ -9,10 +9,10 @@ import (
 	"lazy-balancer-v2/internal/models"
 )
 
-func TestSecurityScenarioCatalogSixteenKeys(t *testing.T) {
+func TestSecurityScenarioCatalogKeys(t *testing.T) {
 	entries := SecurityScenarioCatalog()
-	if len(entries) != 16 {
-		t.Fatalf("目录条目数=%d, want 16", len(entries))
+	if len(entries) != 17 {
+		t.Fatalf("目录条目数=%d, want 17", len(entries))
 	}
 	seen := map[string]bool{}
 	for _, e := range entries {
@@ -30,6 +30,7 @@ func TestSecurityScenarioCatalogSixteenKeys(t *testing.T) {
 		models.SecurityScenarioWaitingRoom, models.SecurityScenarioAutoban,
 		models.SecurityScenarioThreatIntel, models.SecurityScenarioGeo,
 		models.SecurityScenarioAdminProtect, models.SecurityScenarioListLinkage,
+		models.SecurityScenarioVirtualPatch,
 	} {
 		if !seen[key] {
 			t.Fatalf("目录缺少场景键 %s", key)
@@ -44,7 +45,7 @@ func TestSecurityScenarioCatalogEntryFacts(t *testing.T) {
 		SecurityScenarioProduceResponseHeaders: true, SecurityScenarioProduceCustomRules: true,
 		SecurityScenarioProduceSiteRules: true, SecurityScenarioProduceCC: true,
 		SecurityScenarioProduceAutoban: true, SecurityScenarioProduceAccessControl: true,
-		SecurityScenarioProduceCRSExclusions: true,
+		SecurityScenarioProduceCRSExclusions: true, SecurityScenarioProduceRulePacks: true,
 	}
 	for _, e := range SecurityScenarioCatalog() {
 		for _, p := range e.Produces {
@@ -92,6 +93,7 @@ func TestSecurityScenarioCatalogEntryFacts(t *testing.T) {
 		{models.SecurityScenarioGeo, models.SecurityScenarioTabAccess, false, true, []string{SecurityScenarioProduceAccessControl}, []string{"regions"}, "", true},
 		{models.SecurityScenarioAdminProtect, models.SecurityScenarioTabAccess, false, true, []string{SecurityScenarioProduceCustomRules}, []string{"admin_paths", "allowed_addresses"}, "", false},
 		{models.SecurityScenarioListLinkage, "", true, false, []string{SecurityScenarioProduceAccessControl}, nil, "", true},
+		{models.SecurityScenarioVirtualPatch, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceRulePacks}, nil, "", false},
 	}
 	for _, tc := range cases {
 		e, ok := SecurityScenarioCatalogByKey(tc.key)
@@ -123,8 +125,8 @@ func TestSecurityScenarioCatalogEntryFacts(t *testing.T) {
 		t.Fatalf("未知场景键不应命中目录")
 	}
 	keys := SecurityScenarioCatalogKeys()
-	if len(keys) != 16 {
-		t.Fatalf("键清单数=%d, want 16", len(keys))
+	if len(keys) != 17 {
+		t.Fatalf("键清单数=%d, want 17", len(keys))
 	}
 }
 

@@ -113,7 +113,7 @@ const securityScenarioAdminProtectListName = "管理后台允许地址"
 // 读侧单源）追加 scenario_key/managed_hash 两列。列序与 scanScenarioManagedRow
 // 逐列对应；securityPolicyRowColumns 变更时本 Scan 必须同步（Scan 目标数不匹配
 // 会在运行期响亮失败）。
-var scenarioPolicyRowColumns = securityPolicyRowColumns + `, COALESCE(scenario_key,''), COALESCE(managed_hash,'')`
+var scenarioPolicyRowColumns = securityPolicyRowColumns + `, COALESCE(scenario_key,''), COALESCE(managed_hash,''), COALESCE(rule_pack_refs,'[]')`
 
 // scanScenarioManagedRow 按 scenarioPolicyRowColumns 列序扫描一行托管策略。
 func scanScenarioManagedRow(scanner securityPolicyRowScanner) (*models.SecurityPolicy, error) {
@@ -137,7 +137,7 @@ func scanScenarioManagedRow(scanner securityPolicyRowScanner) (*models.SecurityP
 		&p.ResponseHeadersHSTSEnabled, &p.ResponseHeadersHSTSMaxAge, &p.ResponseHeadersHSTSIncludeSubdomains,
 		&p.ResponseHeadersCSPMode, &p.ResponseHeadersCSPValue, &p.ResponseHeadersCSPTemplate, &p.ResponseHeadersCSPConfig,
 		&ccPathRules, &queueConfig, &p.CRSDirection,
-		&p.ScenarioKey, &p.ManagedHash); err != nil {
+		&p.ScenarioKey, &p.ManagedHash, &p.RulePackRefs); err != nil {
 		return nil, err
 	}
 	p.IPWhitelist = json.RawMessage(ipWhitelist)
@@ -1625,6 +1625,15 @@ func scenarioRawOr(r json.RawMessage, fallback string) string {
 	return string(r)
 }
 
+// scenarioStringOr 字符串列的「空则默认」，与 scenarioRawOr 同一口径（长度为 0 即缺省）；
+// 用于以字符串存储的列（如 rule_pack_refs）。
+func scenarioStringOr(v, fallback string) string {
+	if len(v) == 0 {
+		return fallback
+	}
+	return v
+}
+
 // insertScenarioPolicy 写入新建托管策略行（含托管身份两列）。
 func insertScenarioPolicy(tx *sql.Tx, w *scenarioPlanPolicyWrite, updatedBy int64) (int64, error) {
 	p := &w.policy
@@ -1638,8 +1647,8 @@ func insertScenarioPolicy(tx *sql.Tx, w *scenarioPlanPolicyWrite, updatedBy int6
 		human_exempt_paths, cc_detect_enabled, cc_rps_limit, cc_rps_window, cc_4xx_ratio,
 		cc_min_requests, cc_4xx_count, cc_session_anomaly, cc_session_ua_threshold,
 		cc_trigger_action, cc_queue_wait_sec, cc_path_rules, queue_config, crs_direction,
-		scenario_key, managed_hash)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		scenario_key, managed_hash, rule_pack_refs)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		p.Name, "", p.Mode, p.AnomalyThreshold, p.IPACLMode, p.IPACLList, p.IPACLEnabled,
 		scenarioRawOr(p.IPWhitelist, "[]"), p.IPWhitelistEnabled, scenarioRawOr(p.IPBlacklist, "[]"),
 		scenarioRawOr(p.CRSRuleGroups, "[]"), scenarioRawOr(p.CRSExcludedRules, "[]"),
@@ -1651,7 +1660,8 @@ func insertScenarioPolicy(tx *sql.Tx, w *scenarioPlanPolicyWrite, updatedBy int6
 		scenarioRawOr(p.HumanExemptPaths, "[]"), p.CCDetectEnabled, p.CCRPSLimit, p.CCRPSWindow,
 		p.CC4xxRatio, p.CCMinRequests, p.CC4xxCount, p.CCSessionAnomaly, p.CCSessionUAThreshold,
 		p.CCTriggerAction, p.CCQueueWaitSec, scenarioRawOr(p.CCPathRules, "[]"),
-		scenarioRawOr(p.QueueConfig, "{}"), p.CRSDirection, w.scenarioKey, w.managedHash)
+		scenarioRawOr(p.QueueConfig, "{}"), p.CRSDirection, w.scenarioKey, w.managedHash,
+		scenarioStringOr(p.RulePackRefs, "[]"))
 	if err != nil {
 		return 0, fmt.Errorf("写入托管策略行: %w", err)
 	}
@@ -1676,7 +1686,7 @@ func updateScenarioPolicy(tx *sql.Tx, w *scenarioPlanPolicyWrite, updatedBy int6
 		human_exempt_paths=?, cc_detect_enabled=?, cc_rps_limit=?, cc_rps_window=?, cc_4xx_ratio=?,
 		cc_min_requests=?, cc_4xx_count=?, cc_session_anomaly=?, cc_session_ua_threshold=?,
 		cc_trigger_action=?, cc_queue_wait_sec=?, cc_path_rules=?, queue_config=?, crs_direction=?,
-		managed_hash=?, updated_at=datetime('now')
+		managed_hash=?, rule_pack_refs=?, updated_at=datetime('now')
 		WHERE id=?`,
 		p.Name, p.Mode, p.AnomalyThreshold, p.IPACLMode, p.IPACLList, p.IPACLEnabled,
 		scenarioRawOr(p.IPWhitelist, "[]"), p.IPWhitelistEnabled, scenarioRawOr(p.IPBlacklist, "[]"),
@@ -1689,7 +1699,7 @@ func updateScenarioPolicy(tx *sql.Tx, w *scenarioPlanPolicyWrite, updatedBy int6
 		scenarioRawOr(p.HumanExemptPaths, "[]"), p.CCDetectEnabled, p.CCRPSLimit, p.CCRPSWindow,
 		p.CC4xxRatio, p.CCMinRequests, p.CC4xxCount, p.CCSessionAnomaly, p.CCSessionUAThreshold,
 		p.CCTriggerAction, p.CCQueueWaitSec, scenarioRawOr(p.CCPathRules, "[]"),
-		scenarioRawOr(p.QueueConfig, "{}"), p.CRSDirection, w.managedHash, w.id); err != nil {
+		scenarioRawOr(p.QueueConfig, "{}"), p.CRSDirection, w.managedHash, scenarioStringOr(p.RulePackRefs, "[]"), w.id); err != nil {
 		return fmt.Errorf("更新托管策略行 #%d: %w", w.id, err)
 	}
 	return nil

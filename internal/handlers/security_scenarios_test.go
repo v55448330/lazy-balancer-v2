@@ -156,8 +156,9 @@ func TestSecurityScenarioEndpoints_viewPassthrough(t *testing.T) {
 	if err := json.Unmarshal(resp.Data, &view); err != nil {
 		t.Fatalf("decode view: %v", err)
 	}
-	if len(view.Catalog) != 16 {
-		t.Fatalf("catalog=%d, want 16（目录全量下发）", len(view.Catalog))
+	// 目录全量下发：条数 = 目录规模（含虚拟补丁场景）。
+	if len(view.Catalog) != len(services.SecurityScenarioCatalog()) {
+		t.Fatalf("catalog=%d, want %d（目录全量下发）", len(view.Catalog), len(services.SecurityScenarioCatalog()))
 	}
 	if view.Intent.Strength != models.SecurityScenarioStrengthStandard {
 		t.Fatalf("intent.strength=%q, want standard（零值意图回落标准档）", view.Intent.Strength)

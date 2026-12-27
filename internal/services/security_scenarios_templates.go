@@ -34,6 +34,7 @@ import (
 	"strings"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/models"
 )
 
@@ -155,6 +156,8 @@ func SecurityScenarioPolicyTemplates(scenarioKey string, intent models.SecurityS
 		// 自动封禁是全局配置（SecurityScenarioAutobanTemplate）；误报优化
 		// 写进 webAttack 策略的规则排除——两者都无独立策略行。
 		return []models.SecurityPolicy{}, nil
+	case models.SecurityScenarioVirtualPatch:
+		return scenarioVirtualPackTemplate(intent, entitlement.RulePackCatalog())
 	}
 	return nil, &ValidationError{Key: "security.scenarioKeyUnknown", Args: []any{scenarioKey}}
 }

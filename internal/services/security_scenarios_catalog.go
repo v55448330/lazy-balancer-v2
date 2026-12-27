@@ -110,6 +110,11 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 	{Key: models.SecurityScenarioAdminProtect, Tab: models.SecurityScenarioTabAccess, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceCustomRules},
 		Settings: []string{ScenarioSettingAdminPaths, ScenarioSettingAllowedAddresses}},
+	// virtualPatch：管理全部已安装的 Lazy 规则库（商业 WAF 规则集与虚拟补丁库）。
+	// 没有设置弹框项：全部可配置项是规则选择（整库开关 + 单条排除），归场景
+	// 规则弹框。社区版未安装任何库时产零策略。
+	{Key: models.SecurityScenarioVirtualPatch, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
+		Produces: []string{SecurityScenarioProduceRulePacks}},
 	{Key: models.SecurityScenarioListLinkage, DefaultOn: true, HasCard: false,
 		Produces: []string{SecurityScenarioProduceAccessControl}, SupportsTCP: true},
 }
