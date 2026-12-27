@@ -1087,7 +1087,8 @@ export default {
           "commercial_ip": "Lazy threat address library",
           "cloud_mgmt": "Multi-cluster cloud management",
           "security_audit": "Cloud security assessment",
-          "crowd_telemetry": "Threat intelligence sharing"
+          "crowd_telemetry": "Threat intelligence sharing",
+          "technical_support": "Technical support service"
         },
         "featureDescriptions": {
           "unlimited_nodes": "No limits on clusters, master/follower nodes or centrally managed deployments",
@@ -1096,7 +1097,8 @@ export default {
           "commercial_ip": "Continuously updated global malicious-IP intelligence, referenced per policy in IP access control",
           "cloud_mgmt": "View multi-cluster topology and node health, and manage remote upgrades from one place",
           "security_audit": "Verify domain ownership, scan TLS and HTTP exposure, and receive a risk report with remediation guidance",
-          "crowd_telemetry": "Shares anonymized threat evidence only after explicit privacy consent; not presented as a capability benefit"
+          "crowd_telemetry": "Shares anonymized threat evidence only after explicit privacy consent; not presented as a capability benefit",
+          "technical_support": "Troubleshooting and configuration help while the licence is valid; a service commitment that needs no cloud connection"
         }
       },
       "cloudService": {

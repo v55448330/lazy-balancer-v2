@@ -49,6 +49,9 @@ const (
 	FeatureCloudMgmt      = "cloud_mgmt"
 	FeatureSecurityAudit  = "security_audit"
 	FeatureCrowdTelemetry = "crowd_telemetry"
+	// FeatureTechnicalSupport 技术支持服务（授权服务项）：节点只展示已包含 / 未包含，
+	// 不是需要云端连接的功能，scope 归 node。
+	FeatureTechnicalSupport = "technical_support"
 )
 
 // AllFeatures 签发侧可授予的全部特性（顺序即对外的展示顺序）。
@@ -60,6 +63,7 @@ var AllFeatures = []string{
 	FeatureCloudMgmt,
 	FeatureSecurityAudit,
 	FeatureCrowdTelemetry,
+	FeatureTechnicalSupport,
 }
 
 // Status 当前实例的授权状态。
@@ -82,7 +86,7 @@ type Status struct {
 	LicenseRevision      int64      `json:"license_revision,omitempty"`     // 续期递增，节点据此刷新声明
 }
 
-// FeatureCatalogEntry 是一项能力的完整展示投影：社区版也返回全部七项，
+// FeatureCatalogEntry 是一项能力的完整展示投影：社区版也返回全部能力，
 // enabled 如实为 false；scope 区分纯本节点能力与需要云端连接的能力。
 type FeatureCatalogEntry struct {
 	Key     string `json:"key"`

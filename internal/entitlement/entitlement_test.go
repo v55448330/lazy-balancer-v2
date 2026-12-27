@@ -254,7 +254,7 @@ func TestFeatureCatalog_usesRuntimeGatesAndCloudScopes(t *testing.T) {
 func TestAllFeatures_matchesTheLicenseClaim(t *testing.T) {
 	want := []string{
 		FeatureUnlimitedNodes, FeatureOIDC, FeatureCommercialWAF, FeatureCommercialIP,
-		FeatureCloudMgmt, FeatureSecurityAudit, FeatureCrowdTelemetry,
+		FeatureCloudMgmt, FeatureSecurityAudit, FeatureCrowdTelemetry, FeatureTechnicalSupport,
 	}
 	if len(AllFeatures) != len(want) {
 		t.Fatalf("特性清单=%v，应为 %v", AllFeatures, want)
@@ -292,5 +292,24 @@ func TestClusterLicenseSync_omitsLicenseWhenUnsigned(t *testing.T) {
 	signed, err := json.Marshal(ClusterLicenseSync{License: json.RawMessage(`{"license":"signed"}`)})
 	if err != nil || !bytes.Contains(signed, []byte(`"license":{"license":"signed"}`)) {
 		t.Fatalf("带签名授权的载荷必须原样携带: %s err=%v", signed, err)
+	}
+}
+
+// 技术支持是一项服务承诺，不是需要云端连接的功能：目录里 scope 为 node（区别于云管理 /
+// 云端安全检查 / 众包遥测这些 scope=cloud 的能力）；社区版如实为未包含。「签发了该能力的
+// 专业版按授权声明回答已包含」是专业版插件的行为（它验签后按声明回答），在那里测。
+func TestFeatureCatalog_technicalSupportIsANodeScopedService(t *testing.T) {
+	SetProvider(communityProvider{})
+	t.Cleanup(func() { SetProvider(nil) })
+	catalog := FeatureCatalog()
+	if len(catalog) == 0 || catalog[len(catalog)-1].Key != FeatureTechnicalSupport {
+		t.Fatalf("the catalog must end with %q (stable display order); got %v", FeatureTechnicalSupport, catalog)
+	}
+	entry := catalog[len(catalog)-1]
+	if entry.Enabled {
+		t.Fatal("community edition must report technical support as not included")
+	}
+	if entry.Scope != "node" {
+		t.Fatalf("technical_support scope=%q, want node (a service entitlement, not a cloud-connected feature)", entry.Scope)
 	}
 }
