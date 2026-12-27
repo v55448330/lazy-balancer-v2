@@ -5,7 +5,7 @@
 //                                          设置项/动作码/原因码运行期取值）
 //   DS-SN-9 未知标识回落显示标识本身     → test 2（回落 + console.warn，不报错不空白）
 //   DS-SN-9 场景名单源（策略页词条）     → test 3（vocabulary 读 managed.scenario.*，
-//                                          树中 16 键）
+//                                          树中键数 = 事实表条数 + 无卡片场景）
 //   DS-SN-9 zh/en 成对同位               → test 4（scenarios 子树叶键集相等）
 //   界面文本不用直角引号                  → test 5（命名空间值无「」）
 //   组件模板零硬编码中文                  → test 6（模板全部 t() 驱动）
@@ -18,6 +18,7 @@ import assert from 'node:assert/strict'
 import { code, webFiles } from './_helpers.ts'
 import { i18n } from '../src/i18n/index.ts'
 import {
+  SCENARIO_CATALOG_PROPS,
   scenarioActionLabel,
   scenarioNameLabel,
   scenarioNoticeLabel,
@@ -74,11 +75,13 @@ test('DS-SN-9 稳定键 → 词条：全族映射运行期取值', () => {
   assert.equal(t('app.security.scenarios.leave.discard'), '放弃并离开')
 })
 
-test('卡说明覆盖全部 15 张卡（zh=en）；新提示码有词条', () => {
+test('卡说明覆盖全部有卡片的场景（zh=en）；新提示码有词条', () => {
   const descZh = subtree('zh-CN', 'app.security.scenarios.desc')
   const descEn = subtree('en', 'app.security.scenarios.desc')
   const keys = Object.keys(descZh).sort()
-  assert.equal(keys.length, 15, '目录 15 张卡都要一句说明')
+  // 计数随前端目录事实表：有卡片的场景每张一句说明（事实表是单源，不在这里写死数字）。
+  const cardKeys = SCENARIO_CATALOG_PROPS.filter((e) => e.has_card).map((e) => e.key).sort()
+  assert.deepEqual(keys, cardKeys, '有卡片的场景每张都要一句说明')
   assert.deepEqual(Object.keys(descEn).sort(), keys, 'desc 键集 zh=en')
   assert.ok(keys.includes('falsePositive') && keys.includes('autoban'), 'falsePositive/autoban 已是卡片')
   assert.notEqual(scenarioNoticeLabel('observe_mode_not_enforced'), 'observe_mode_not_enforced', '新提示码缺词条')
@@ -115,11 +118,13 @@ test('DS-SN-9 未知标识回落显示标识本身（fail-visible），不报错
   assert.equal(cleanWarnings.length, 0)
 })
 
-test('DS-SN-9 场景名单源：vocabulary 读 managed.scenario.*，树中 16 键', () => {
+test('DS-SN-9 场景名单源：vocabulary 读 managed.scenario.*，树中键数 = 目录键数', () => {
   const vocab = code('src/views/security/scenarios/scenarioVocabulary.ts')
   assert.match(vocab, /app\.security\.policies\.managed\.scenario\.\$\{key\}/)
-  const keys = Object.keys(subtree('zh-CN', 'app.security.policies.managed.scenario'))
-  assert.equal(keys.length, 16, '单源 16 个场景键')
+  const keys = Object.keys(subtree('zh-CN', 'app.security.policies.managed.scenario')).sort()
+  // 名单源覆盖目录全部键：事实表的条目 + 没有卡片、不进站点级弹框的名单联动。
+  const catalogKeys = [...SCENARIO_CATALOG_PROPS.map((e) => e.key), 'listLinkage'].sort()
+  assert.deepEqual(keys, catalogKeys, '场景名词典的键集 = 目录键集')
   for (const key of keys) assert.notEqual(scenarioNameLabel(key), key, `场景 ${key} 词条缺失`)
 })
 

@@ -67,9 +67,10 @@
         :busy="applying || resettingKey === entry.key"
         :can-write="canWrite"
         :rule-summary="ruleSummaryOf(entry.key)"
+        :rule-pack-summary="rulePackSummaryOf(entry.key)"
         @toggle="(on) => setEnabled(entry.key, on)"
         @open-settings="openSettings(entry)"
-        @open-rules="openRules(entry.key)"
+        @open-rules="entry.key === SCENARIO_RULE_PACK_SCENARIO ? openRulePacks() : openRules(entry.key)"
         @toggle-customize="toggleCustomize(entry.key)"
         @reset="resetScenario(entry.key)"
       />
@@ -86,6 +87,13 @@
     />
 
     <ScenarioRulesDialog v-model:visible="rulesVisible" :scenario-key="rulesKey" :params="rulesParams" @save-rules="applyRules" />
+    <ScenarioRulePacksDialog
+      v-model:visible="rulePacksVisible"
+      :scenario-key="SCENARIO_RULE_PACK_SCENARIO"
+      :params="intent.params[SCENARIO_RULE_PACK_SCENARIO]"
+      :catalog="rulePacks"
+      @save-rules="applyRulePackRules"
+    />
     <ScenarioStrengthDialog v-model:visible="strengthVisible" :levels="view?.strength_levels ?? []" :level="intent.strength" :overrides="intent.strength_overrides" @save="applyStrength" />
     <ScenarioSettingsDialog v-model:visible="settingsVisible" v-if="settingsEntry" :entry="settingsEntry" :params="settingsParams" @save="applySettings" />
     <ScenarioApplyDialog v-model:visible="applyVisible" :mode="applyMode" :result="applyResult ?? emptyApplyResult" :sites="view?.sites ?? []" @confirm="confirmApply" />
@@ -114,6 +122,8 @@ import {
 import {
   SCENARIO_MODES,
   SCENARIO_TAB_IDS,
+  SCENARIO_RULE_PACK_SCENARIO,
+  scenarioRulePackSummary,
   cloneIntent,
   emptyScenarioIntent,
   scenarioChangeCount,
@@ -132,6 +142,10 @@ import ScenarioRulesDialog from './scenarios/ScenarioRulesDialog.vue'
 import ScenarioSiteConfigDialog from './scenarios/ScenarioSiteConfigDialog.vue'
 import ScenarioApplyDialog from './scenarios/ScenarioApplyDialog.vue'
 import { issueCrsIndexSession, useCrsRuleIndex } from '@/composables/useCrsRuleIndex.ts'
+import ScenarioRulePacksDialog from './scenarios/ScenarioRulePacksDialog.vue'
+import { request } from '@/utils/api'
+import type { APIResponse } from '@/types'
+import type { LicenseOverview, RulePackInfo } from '@/types/license'
 import ScenarioSitesTable from './scenarios/ScenarioSitesTable.vue'
 
 const { t } = useI18n()
@@ -262,6 +276,7 @@ const applyRules = (params: ScenarioRuleParams): void => {
   intent.value.params[rulesKey.value] = { ...(intent.value.params[rulesKey.value] ?? {}), ...params }
 }
 
+
 // 站点级配置（DS-SN-13）：继承全局、可覆盖开关。弹框保存只写本地意图的该站点条目
 // （保留同条目里的规模覆盖），进未应用提示条（DS-SN-3）。
 const siteConfigVisible = ref(false)
@@ -298,6 +313,28 @@ const resetScenario = async (key: string): Promise<void> => {
     resettingKey.value = ''
   }
 }
+
+// 虚拟补丁（DS-SN-15）：规则库目录来自 /license 的 rule_packs（与策略页同一来源）；摘要按已安装库
+// 与当前意图参数实时计算。没有安装任何库（社区版）时摘要为 null，卡片显示「需要专业版」。
+const rulePacks = ref<RulePackInfo[]>([])
+const loadRulePackCatalog = async (): Promise<void> => {
+  try {
+    const res = await request.get<APIResponse<LicenseOverview>>('/license', { silent: true })
+    rulePacks.value = res.data?.rule_packs ?? []
+  } catch {
+    rulePacks.value = []
+  }
+}
+const rulePackSummaryOf = (key: string) =>
+  key === SCENARIO_RULE_PACK_SCENARIO ? scenarioRulePackSummary(intent.value.params[key], rulePacks.value) : undefined
+const rulePacksVisible = ref(false)
+const openRulePacks = (): void => {
+  rulePacksVisible.value = true
+}
+const applyRulePackRules = (params: { disabled_packs: string[]; excluded_rules: Record<string, string[]> }): void => {
+  intent.value.params[SCENARIO_RULE_PACK_SCENARIO] = params
+}
+void loadRulePackCatalog()
 
 // 没有任何变更时不进入预览，直接提示（DS-SN-6）。
 const previewApply = async (): Promise<void> => {

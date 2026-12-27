@@ -352,6 +352,7 @@ export const SCENARIO_CATALOG_PROPS: readonly { key: string; has_card: boolean; 
   { key: 'threatIntel', has_card: true, supports_tcp: true },
   { key: 'geo', has_card: true, supports_tcp: true },
   { key: 'adminProtect', has_card: true, supports_tcp: false },
+  { key: 'virtualPatch', has_card: true, supports_tcp: false },
 ]
 
 /** 弹框行：该站点支持的每个场景一行（TCP 站点不列内容防护类）；has_card=false 的场景不列。 */
@@ -382,3 +383,115 @@ export const emptyScenarioIntent = (): SecurityScenarioIntent => ({
   params: {},
   sites: {},
 })
+
+// —— 虚拟补丁场景（DS-SN-15）：一张卡片管理全部已安装的 Lazy 规则库 ——
+// 规则分两类，由所属的库决定：普通 WAF 规则在「商业 WAF 规则集」，虚拟补丁在
+// 「虚拟补丁库」；不另设类型字段。只记关掉的（空 = 全选），与 Web 攻击防护的规则
+// 选择同一存储口径。
+
+export const SCENARIO_RULE_PACK_SCENARIO = 'virtualPatch' as const
+
+/** 弹框里库的顺序：虚拟补丁库在前，其余按目录顺序。 */
+export const SCENARIO_RULE_PACK_ORDER: readonly string[] = ['pack-cve-virtual-patches', 'pack-commercial-crs-pro']
+
+export interface ScenarioRulePackRuleLike {
+  rule_id: string
+  name_zh: string
+  name_en: string
+  severity: string
+  cve_ids: readonly string[]
+  status?: string
+}
+
+export interface ScenarioRulePackLike {
+  pack_id: string
+  name_zh: string
+  name_en: string
+  version?: string
+  rule_count?: number
+  rules: readonly ScenarioRulePackRuleLike[]
+}
+
+/** 虚拟补丁场景的参数：只记关掉的。 */
+export interface ScenarioRulePackParams {
+  disabled_packs: string[]
+  excluded_rules: Record<string, string[]>
+}
+
+export interface ScenarioRulePackEntry {
+  pack: ScenarioRulePackLike
+  enabled: boolean
+  excludedRuleIds: string[]
+  rules: readonly ScenarioRulePackRuleLike[]
+}
+
+export interface ScenarioRulePackSelection {
+  packs: ScenarioRulePackEntry[]
+}
+
+const emptyRulePackParams = (): ScenarioRulePackParams => ({ disabled_packs: [], excluded_rules: {} })
+
+/** 从意图参数解出「关掉的」清单；缺键或畸形按零值（全选）处理。 */
+export const scenarioRulePackParams = (raw: unknown): ScenarioRulePackParams => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return emptyRulePackParams()
+  const r = raw as Record<string, unknown>
+  const disabled = Array.isArray(r.disabled_packs) ? r.disabled_packs.filter((v): v is string => typeof v === 'string') : []
+  const excluded: Record<string, string[]> = {}
+  if (r.excluded_rules && typeof r.excluded_rules === 'object' && !Array.isArray(r.excluded_rules)) {
+    for (const [packId, ids] of Object.entries(r.excluded_rules as Record<string, unknown>)) {
+      if (Array.isArray(ids)) excluded[packId] = ids.filter((v): v is string => typeof v === 'string')
+    }
+  }
+  return { disabled_packs: disabled, excluded_rules: excluded }
+}
+
+/** 把已安装的库目录与「关掉的」清单合成弹框的工作副本；虚拟补丁库在前。 */
+export const scenarioRulePackSelection = (raw: unknown, catalog: readonly ScenarioRulePackLike[]): ScenarioRulePackSelection => {
+  const params = scenarioRulePackParams(raw)
+  const disabled = new Set(params.disabled_packs)
+  const ordered = [...catalog].sort((a, b) => {
+    const ia = SCENARIO_RULE_PACK_ORDER.indexOf(a.pack_id)
+    const ib = SCENARIO_RULE_PACK_ORDER.indexOf(b.pack_id)
+    return (ia < 0 ? SCENARIO_RULE_PACK_ORDER.length : ia) - (ib < 0 ? SCENARIO_RULE_PACK_ORDER.length : ib)
+  })
+  return {
+    packs: ordered.map((pack) => {
+      const excluded = new Set(params.excluded_rules[pack.pack_id] ?? [])
+      return {
+        pack,
+        enabled: !disabled.has(pack.pack_id),
+        excludedRuleIds: [...excluded],
+        rules: pack.rules,
+      }
+    }),
+  }
+}
+
+/** 从工作副本回写「关掉的」清单（只记关掉的：全选时为空）。 */
+export const scenarioRulePackParamsFromSelection = (sel: ScenarioRulePackSelection): ScenarioRulePackParams => {
+  const params = emptyRulePackParams()
+  for (const entry of sel.packs) {
+    if (!entry.enabled) {
+      params.disabled_packs.push(entry.pack.pack_id)
+      continue
+    }
+    if (entry.excludedRuleIds.length > 0) params.excluded_rules[entry.pack.pack_id] = [...entry.excludedRuleIds]
+  }
+  return params
+}
+
+/** 卡片摘要：{ 总数, 启用数 }；没有安装任何库时返回 null（界面显示需要专业版）。 */
+export const scenarioRulePackSummary = (
+  raw: unknown,
+  catalog: readonly ScenarioRulePackLike[],
+): { total: number; enabled: number } | null => {
+  if (catalog.length === 0) return null
+  const sel = scenarioRulePackSelection(raw, catalog)
+  let total = 0
+  let enabled = 0
+  for (const entry of sel.packs) {
+    total += entry.rules.length
+    if (entry.enabled) enabled += entry.rules.length - new Set(entry.excludedRuleIds).size
+  }
+  return { total, enabled }
+}

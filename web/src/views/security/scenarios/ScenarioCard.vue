@@ -17,6 +17,14 @@
       <span class="scenario-card-rules-text">{{ t('app.security.scenarios.rules.summary', { groups: ruleSummary.groups, rules: ruleSummary.rules }) }}</span>
       <el-button size="small" link type="primary" :disabled="busy" @click="emit('open-rules')">{{ t('app.security.scenarios.rules.entry') }}</el-button>
     </div>
+    <!-- 虚拟补丁（DS-SN-15）：管理全部已安装的规则库。摘要「规则 N 条」按已安装库实时计算；
+         没有安装任何库（社区版）时显示「需要专业版」、入口禁用，开关照常可拨动但不产生动作。 -->
+    <div v-else-if="entry.key === SCENARIO_RULE_PACK_SCENARIO" class="scenario-card-rules-summary" :class="{ 'is-required': rulePackRequired }">
+      <span class="scenario-card-rules-text">
+        {{ rulePackRequired ? t('app.security.scenarios.rulePacks.requiresPro') : t('app.security.scenarios.rulePacks.summary', { enabled: rulePackSummary?.enabled ?? 0, total: rulePackSummary?.total ?? 0 }) }}
+      </span>
+      <el-button size="small" link type="primary" :disabled="busy || rulePackRequired" @click="emit('open-rules')">{{ t('app.security.scenarios.rules.entry') }}</el-button>
+    </div>
     <div class="scenario-card-foot">
       <!-- 「允许自定义」是复选框，每张卡恒在（DS-SN-2）；只改本地意图。 -->
       <el-checkbox :model-value="customizeAllowed" :disabled="busy || !canWrite" @change="emit('toggle-customize')">
@@ -43,7 +51,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { boolTone } from '@/utils/statusTone'
-import { SCENARIO_RULE_LIBRARY_SCENARIOS, scenarioNameLabel } from './scenarioVocabulary.ts'
+import { SCENARIO_RULE_LIBRARY_SCENARIOS, SCENARIO_RULE_PACK_SCENARIO, scenarioNameLabel } from './scenarioVocabulary.ts'
 import type { SecurityScenarioCatalogEntry, SecurityScenarioState } from '@/api/securityScenarios'
 
 const props = defineProps<{
@@ -55,7 +63,11 @@ const props = defineProps<{
   canWrite: boolean
   /** 规则摘要（DS-SN-10）：{组数, 条数}；仅规则库类场景使用。 */
   ruleSummary: { groups: number; rules: number }
+  /** 规则库摘要（DS-SN-15）：{总数, 启用数}；null = 没有安装任何规则库（社区版，显示需要专业版）。 */
+  rulePackSummary?: { total: number; enabled: number } | null
 }>()
+
+const rulePackRequired = computed(() => props.rulePackSummary === null || props.rulePackSummary === undefined)
 
 const emit = defineEmits<{
   toggle: [on: boolean]

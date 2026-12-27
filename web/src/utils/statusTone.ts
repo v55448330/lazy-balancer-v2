@@ -282,6 +282,16 @@ export const contentTypeTone = (ct?: string): Tone => {
   return 'info'
 }
 
+/** 规则库规则的严重程度（RuleMeta.severity）：critical=danger、high=warning、medium=primary、其余 info。 */
+export const ruleSeverityTone = (severity: string | null | undefined): Tone => {
+  switch (severity) {
+    case 'critical': return 'danger'
+    case 'high': return 'warning'
+    case 'medium': return 'primary'
+    default: return 'info'
+  }
+}
+
 /** 自动封禁建议强度：high=danger、mid=warning、其余 info（band 判定单源 utils/autobanStatus）。 */
 export const autobanSuggestionTone = (count: number, threshold: number): Tone => {
   const band = suggestionBand(count, threshold)

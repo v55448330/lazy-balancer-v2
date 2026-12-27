@@ -107,6 +107,7 @@ const NON_PAGE_VIEWS: Record<string, true> = {
   'src/views/security/scenarios/ScenarioCard.vue': true,
   'src/views/security/scenarios/ScenarioStrengthDialog.vue': true,
   'src/views/security/scenarios/ScenarioRulesDialog.vue': true,
+  'src/views/security/scenarios/ScenarioRulePacksDialog.vue': true,
   'src/views/security/scenarios/ScenarioSiteConfigDialog.vue': true,
   'src/views/security/scenarios/ScenarioSettingsDialog.vue': true,
   'src/views/security/scenarios/ScenarioApplyDialog.vue': true,

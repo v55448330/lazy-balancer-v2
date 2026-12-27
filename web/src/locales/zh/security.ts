@@ -701,6 +701,7 @@ export default {
      "threatIntel": "拦截威胁情报库与恶意地址名单中的来源（含名单联动）",
      "geo": "按省、市或国家放行或拦截来源",
      "adminProtect": "限制管理后台路径仅允许指定地址访问",
+     "virtualPatch": "管理全部 Lazy 规则库：商业 WAF 规则与虚拟补丁，默认全开，可逐条或整库关闭",
      "falsePositive": "豁免两类常见的误报规则，减少正常请求被拦",
      "autoban": "按阈值自动封禁异常来源，细调在安全事件页"
     },
@@ -741,6 +742,22 @@ export default {
      "rulesColumn": "规则",
      "empty": "没有启用的规则组",
      "noteDefaultAll": "默认全部选中。关掉一组或排除单条后，其余规则与规则库升级新增的规则仍然生效。"
+    },
+    "rulePacks": {
+     "dialogTitle": "{name}的规则",
+     "entry": "规则",
+     "summary": "规则 {enabled} / {total} 条",
+     "requiresPro": "需要专业版",
+     "packsColumn": "规则库",
+     "rulesColumn": "规则",
+     "empty": "没有启用的规则库",
+     "noteDefaultAll": "默认全部选中。关掉一个规则库或排除单条后，其余规则与规则库升级新增的规则仍然生效。每条规则只显示标题、严重程度与 CVE 编号，不显示规则内容。",
+     "severity": {
+      "critical": "严重",
+      "high": "高",
+      "medium": "中",
+      "low": "低"
+     }
     },
     "settings": {
      "dialogTitle": "{name}设置",
@@ -1646,7 +1663,8 @@ export default {
       "threatIntel": "威胁情报拦截",
       "geo": "地域访问限制",
       "adminProtect": "管理后台保护",
-      "listLinkage": "名单联动"
+      "listLinkage": "名单联动",
+      "virtualPatch": "虚拟补丁"
      }
     },
     "stageName": {

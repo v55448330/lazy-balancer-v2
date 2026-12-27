@@ -701,6 +701,7 @@ export default {
       "threatIntel": "Blocks sources flagged by threat intel and managed block entries (includes list linkage)",
      "geo": "Allows or blocks visitors by province, city or country",
      "adminProtect": "Restricts admin panel paths to allowed addresses",
+     "virtualPatch": "Manages every Lazy rule library: commercial WAF rules and virtual patches, all on by default, each rule or library can be switched off",
      "falsePositive": "Exempts two common false-positive rule groups so legitimate requests are less likely to be blocked",
      "autoban": "Auto-bans abnormal sources at thresholds; fine-tune it on the security events page"
     },
@@ -741,6 +742,22 @@ export default {
      "rulesColumn": "Rules",
      "empty": "No rule group is enabled",
      "noteDefaultAll": "All rules are selected by default. After you turn off a group or exclude a rule, the rest keep working, including rules added by future rule set updates."
+    },
+    "rulePacks": {
+     "dialogTitle": "Rules of {name}",
+     "entry": "Rules",
+     "summary": "{enabled} of {total} rules on",
+     "requiresPro": "Requires Pro",
+     "packsColumn": "Rule library",
+     "rulesColumn": "Rules",
+     "empty": "No rule library is enabled",
+     "noteDefaultAll": "All rules are selected by default. After you turn off a library or exclude a rule, the rest keep working, including rules added by future library updates. Each rule shows only its title, severity and CVE IDs, never its content.",
+     "severity": {
+      "critical": "Critical",
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+     }
     },
     "settings": {
      "dialogTitle": "{name} settings",
@@ -1646,7 +1663,8 @@ export default {
       "threatIntel": "Threat intel blocking",
       "geo": "Geo restrictions",
       "adminProtect": "Admin panel protection",
-      "listLinkage": "List linkage"
+      "listLinkage": "List linkage",
+      "virtualPatch": "Virtual patch"
      }
     },
     "stageName": {
