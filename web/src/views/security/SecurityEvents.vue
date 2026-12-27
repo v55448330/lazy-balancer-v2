@@ -525,7 +525,7 @@
               <el-descriptions-item label="URI" :span="2">{{ ctxIsTcp ? t('app.security.events.tcpPlaceholder') : (ctxEvent.uri || '—') }}</el-descriptions-item>
               <!-- 规则协议徽标（数据源=event_type；字段缺失不显示——防御式）：
                    TCP 青 = 全局 proto-tcp-tag 单源，HTTP 蓝 = el-tag primary -->
-              <el-descriptions-item :label="t('app.security.events.ctxTriggeredRule')"><StatusTag v-if="ctxEvent.event_type === 'tcp'" class="proto-tcp-tag event-proto-tag" tone="info">TCP</StatusTag><StatusTag v-else-if="ctxEvent.event_type" tone="primary" class="event-proto-tag">HTTP</StatusTag>{{ [ctxEvent.rule_name, ctxEvent.rule_triggered ? `id:${ctxEvent.rule_triggered}` : ''].filter(Boolean).join(' · ') || '—' }}</el-descriptions-item>
+              <el-descriptions-item :label="t('app.security.events.ctxTriggeredRule')"><StatusTag v-if="ctxEvent.event_type === 'tcp'" class="proto-tcp-tag event-proto-tag" tone="info">TCP</StatusTag><StatusTag v-else-if="ctxEvent.event_type" tone="primary" class="event-proto-tag">HTTP</StatusTag>{{ rulePackAttributionLabel(ctxEvent) || [ctxEvent.rule_name, ctxEvent.rule_triggered ? `id:${ctxEvent.rule_triggered}` : ''].filter(Boolean).join(' · ') || '—' }}</el-descriptions-item>
               <el-descriptions-item :label="t('app.security.events.ctxPolicy')">{{ ctxEvent.policy_name || '—' }}</el-descriptions-item>
               <el-descriptions-item :label="t('app.security.events.colAction')">
                 <StatusTag :tone="eventActionTone(ctxEvent.action, ctxEvent.rule_triggered)">
@@ -638,9 +638,9 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import { autobanStatusTone, automaticBanSourceTone, eventActionTone } from '@/utils/statusTone'
 import { toast } from '@/utils/feedback'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
-interface SecurityEvent { id: number; event_time: string; rule_caddy_id: string; rule_name: string; policy_id: number; policy_name: string; client_ip: string; ip_location: string; method: string; uri: string; event_type: string; rule_triggered: string; rule_msg: string; trigger_type?: string; action: string; anomaly_score: number; duration_us: number; precheck_us: number; request_headers: string; request_body: string }
+interface SecurityEvent { id: number; event_time: string; rule_caddy_id: string; rule_name: string; policy_id: number; policy_name: string; pack_name_zh?: string; pack_name_en?: string; rule_title_zh?: string; rule_title_en?: string; rule_severity?: string; client_ip: string; ip_location: string; method: string; uri: string; event_type: string; rule_triggered: string; rule_msg: string; trigger_type?: string; action: string; anomaly_score: number; duration_us: number; precheck_us: number; request_headers: string; request_body: string }
 
 // 自动封禁：状态卡/配置弹框 ——（状态契约 AutobanStatus/AutobanSuggestion 单源
 // composables/useAutobanStatus，总览/事件页共用）
@@ -1131,6 +1131,14 @@ const triggerTypeLabel = (raw?: string): string => {
   // 与本文件「未登记值回落原文」的注释契约冲突——hasOwn 守卫与全站词表扫描同判据。
   const k = hasOwn(TRIGGER_TYPE_KEYS, raw) ? TRIGGER_TYPE_KEYS[raw] : undefined
   return k ? t(`app.security.events.triggerType.${k}`) : raw
+}
+
+/** 规则包规则的归因文案：库名 · 规则标题（按界面语言选）；非规则包规则返回空串。 */
+const rulePackAttributionLabel = (row: SecurityEvent): string => {
+  const en = locale.value === 'en'
+  const pack = en ? row.pack_name_en : row.pack_name_zh
+  const title = en ? row.rule_title_en : row.rule_title_zh
+  return [pack, title].filter(Boolean).join(' · ')
 }
 
 const stageLabel = (row: SecurityEvent): string => {

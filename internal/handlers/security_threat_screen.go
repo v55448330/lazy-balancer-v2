@@ -21,6 +21,7 @@ import (
 	"lazy-balancer-v2/geoipnames"
 	"lazy-balancer-v2/internal/apimsg"
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/models"
 	"lazy-balancer-v2/internal/services"
 )
@@ -2820,4 +2821,50 @@ func triggerTypeForRule(ruleTriggered string) string {
 		return family.key
 	}
 	return "其他"
+}
+
+// rulePackRuleRef 是一条规则包规则在已安装目录里的归因信息（库名、标题、严重程度）。
+// 名称与标题中英并列原样返回，由前端按界面语言选择——后端不替用户选语言。
+type rulePackRuleRef struct {
+	packNameZH   string
+	packNameEN   string
+	ruleTitleZH  string
+	ruleTitleEN  string
+	ruleSeverity string
+}
+
+// buildRulePackRuleIndex 把已安装规则包目录摊平成「规则 ID → 归因信息」，供事件列表
+// 读时关联。只取透明元数据（库显示名、规则标题、严重程度），不碰规则正文；目录为空
+// （社区版或未同步）时返回空索引，所有事件都不带规则包归因。
+func buildRulePackRuleIndex() map[string]rulePackRuleRef {
+	catalog := entitlement.RulePackCatalog()
+	if len(catalog) == 0 {
+		return nil
+	}
+	index := make(map[string]rulePackRuleRef)
+	for _, pack := range catalog {
+		for _, rule := range pack.Rules {
+			index[rule.RuleID] = rulePackRuleRef{
+				packNameZH: pack.NameZH, packNameEN: pack.NameEN,
+				ruleTitleZH: rule.NameZH, ruleTitleEN: rule.NameEN,
+				ruleSeverity: rule.Severity,
+			}
+		}
+	}
+	return index
+}
+
+// attributeRulePackEvent 给由规则包规则触发的事件补上库名、标题与严重程度。
+// 规则 ID 不在任何已安装包里（CRS、自定义规则、预检）时不动事件行。
+func attributeRulePackEvent(e *models.SecurityEvent, index map[string]rulePackRuleRef) {
+	if e == nil || index == nil || e.RuleTriggered == "" {
+		return
+	}
+	ref, ok := index[e.RuleTriggered]
+	if !ok {
+		return
+	}
+	e.PackNameZH, e.PackNameEN = ref.packNameZH, ref.packNameEN
+	e.RuleTitleZH, e.RuleTitleEN = ref.ruleTitleZH, ref.ruleTitleEN
+	e.RuleSeverity = ref.ruleSeverity
 }

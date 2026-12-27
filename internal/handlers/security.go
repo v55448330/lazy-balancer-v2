@@ -6073,6 +6073,7 @@ func (h *Handlers) ListSecurityEvents(c *gin.Context) {
 	// truncateEventListHeaders），被切断的键数由 securityEventListHeadersTotalSQL
 	// 在 SQL 侧数出总键数后相减得出——前端仍按 _lb_list_dropped_headers 展示
 	// 「已隐藏 N 个头」。
+	rulePackIndex := buildRulePackRuleIndex()
 	rows, err := db.MetricsDB.Query(`SELECT e.id, e.event_time, COALESCE(e.rule_caddy_id,''), COALESCE(e.policy_id,0), COALESCE(e.client_ip,''), COALESCE(e.method,''), COALESCE(e.uri,''), COALESCE(e.event_type,''), COALESCE(e.rule_triggered,''), COALESCE(e.rule_msg,''), COALESCE(e.action,''), COALESCE(e.anomaly_score, 0),
 		COALESCE(e.rule_name,''), COALESCE(e.policy_name,''), COALESCE(e.duration_us,0), COALESCE(e.precheck_us,0), `+securityEventListFieldSQL("e.request_headers")+`, `+securityEventListHeadersTotalSQL("e.request_headers")+`, `+securityEventListFieldSQL("e.request_body")+`, COALESCE(e.cc_evidence,'')
 		FROM security_events e`+where+" ORDER BY e.event_time DESC, e.id DESC LIMIT ? OFFSET ?", queryArgs...)
@@ -6108,6 +6109,7 @@ func (h *Handlers) ListSecurityEvents(c *gin.Context) {
 		// 触发类型必须在 Scan 成功后、append 前接线——
 		// 旧实现把赋值放在错误分支里，成功路径恒为空串（前端列全空）。
 		e.TriggerType = triggerTypeForRule(e.RuleTriggered)
+		attributeRulePackEvent(&e, rulePackIndex)
 		// 列表响应字节上限：100 行 × 64KB 头/体可 >15MB。
 		// 列表侧二次截断到 16KB/字段（详情弹框仍可看到截断标记）。
 		// 头只重序列化前缀中完整的成员（被切断的键计入隐藏数）；体按 base64 4 对齐。

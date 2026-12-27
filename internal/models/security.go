@@ -562,6 +562,14 @@ type SecurityEvent struct {
 	AnomalyScore  int    `json:"anomaly_score"`
 	RuleName      string `json:"rule_name"`
 	PolicyName    string `json:"policy_name"`
+	// 规则包归因（读时按已安装规则包目录关联，不落库）：由 Lazy 规则库的规则触发时，
+	// 带出库名、规则标题与严重程度。只有透明元数据，不含规则正文；非规则包规则
+	// 触发的事件三者为空（JSON 省略）。
+	PackNameZH   string `json:"pack_name_zh,omitempty"`
+	PackNameEN   string `json:"pack_name_en,omitempty"`
+	RuleTitleZH  string `json:"rule_title_zh,omitempty"`
+	RuleTitleEN  string `json:"rule_title_en,omitempty"`
+	RuleSeverity string `json:"rule_severity,omitempty"`
 	// DurationUs：安全链处理耗时（微秒；审计写插件注入本行顶层 lb_timing 字段
 	// 直取——历史侧车退役;历史行/缺席为 0，前端显示为「—」;亚毫秒精度
 	// 0.xxx ms 展示）。
