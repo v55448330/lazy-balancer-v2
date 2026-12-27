@@ -1142,7 +1142,7 @@ export default {
       'loadFailRetry': '加载失败，请重试',
       'searchPlaceholder': '搜索规则文件名或分类',
       'categoryFilter': '按类型筛选',
-      'tabCrs': 'CRS 规则',
+      'tabCrs': '防护规则',
     },
     'updateDialogs': {
       'colSource': '来源',

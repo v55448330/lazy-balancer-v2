@@ -347,3 +347,15 @@ test('叫法统一｜安全域词条不再出现旧叫法：ACL 缩写、地址�
     assert.doesNotMatch(enViews, re, `en/views.ts 安全域子树不得出现“${label}”`)
   }
 })
+
+test('叫法统一｜规则集页签名：防护规则 / 地址列表（裁定 2026-12-28，取代「CRS 规则」「IP 名单」）', () => {
+  // 页签是入口名，必须是新叫法；技术事实（OWASP CRS 规则库 / 规则文件 / 规则组）不在本约定范围。
+  for (const [locale, crs, lists] of [
+    ['zh-CN', '防护规则', '地址列表'],
+    ['en', 'Protection Rules', 'Address Lists'],
+  ] as const) {
+    const t = (key: string): string => { const v = i18n.global.t(key, {}, { locale }); return v }
+    assert.equal(t('common.app.views.secRules.rulesTab.tabCrs'), crs, `${locale} 防护规则页签名`)
+    assert.equal(t('common.app.views.secRules.ipTab.tabIpLists'), lists, `${locale} 地址列表页签名`)
+  }
+})

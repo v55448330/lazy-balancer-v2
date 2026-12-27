@@ -1143,7 +1143,7 @@ export default {
       'loadFailRetry': 'Load failed, please retry',
       'searchPlaceholder': 'Search rule files or categories',
       'categoryFilter': 'Filter by type',
-      'tabCrs': 'CRS Rules',
+      'tabCrs': 'Protection Rules',
     },
     'updateDialogs': {
       'colSource': 'Source',
