@@ -348,6 +348,44 @@ export const scenarioConfigSummaryParts = (key: string, params: Record<string, u
 export const scenarioConfigSummary = (key: string, params: Record<string, unknown> | undefined, level: ScenarioSummaryLevel | undefined): string =>
   scenarioConfigSummaryParts(key, params, level).join(' · ')
 
+// ---- 变更概要单源（DS-SN-3 三轮 2026-12-28「全部执行」）----
+// 待应用条 tooltip 与预览弹框共用同一份「改了什么」行；与卡片摘要同出词汇层，
+// 杜绝三处口径漂移。
+export const scenarioChangeLines = (intent: SecurityScenarioIntent, baseline: SecurityScenarioIntent): string[] => {
+  const lines: string[] = []
+  const keys = new Set<string>([
+    ...Object.keys(intent.enabled ?? {}),
+    ...Object.keys(baseline.enabled ?? {}),
+    ...Object.keys(intent.mode_overrides ?? {}),
+    ...Object.keys(baseline.mode_overrides ?? {}),
+    ...Object.keys(intent.level_overrides ?? {}),
+    ...Object.keys(baseline.level_overrides ?? {}),
+    ...Object.keys(intent.params ?? {}),
+    ...Object.keys(baseline.params ?? {}),
+  ])
+  for (const key of keys) {
+    const parts: string[] = []
+    const enabledNow = intent.enabled?.[key]
+    const enabledBase = baseline.enabled?.[key]
+    if (enabledNow !== undefined && enabledNow !== enabledBase) {
+      parts.push(scenarioWord(`app.security.scenarios.settings.change.enabled.${enabledNow ? 'on' : 'off'}`, enabledNow ? 'on' : 'off'))
+    }
+    const modeNow = intent.mode_overrides?.[key]
+    const modeBase = baseline.mode_overrides?.[key]
+    if (modeNow !== undefined && modeNow !== modeBase) {
+      parts.push(`${scenarioWord(`${NS}.page.modeLabel`, 'mode')} ${scenarioModeLabel(modeNow)}`)
+    }
+    const levelNow = intent.level_overrides?.[key]
+    const levelBase = baseline.level_overrides?.[key]
+    if (levelNow !== undefined && levelNow !== levelBase) parts.push(strengthLevelLabel(levelNow))
+    if (JSON.stringify(intent.params?.[key] ?? null) !== JSON.stringify(baseline.params?.[key] ?? null)) {
+      parts.push(scenarioWord(`${NS}.settings.change.params`, 'params'))
+    }
+    if (parts.length > 0) lines.push(`${scenarioNameLabel(key)}：${parts.join('、')}`)
+  }
+  return lines
+}
+
 // ---- 场景关联规则（DS-SN-10）----
 //
 // 场景是主线，规则挂在场景下面。存储语义是「只记关掉的」：attack_types 记仍启用的

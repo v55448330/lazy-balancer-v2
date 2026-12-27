@@ -21,7 +21,10 @@
     <!-- 未应用提示条（DS-SN-3）：页头下方、随滚动保持可见。变更项数 + 预览并应用 + 放弃；
          只改本地意图的变更才出现。 -->
     <div v-if="changeCount > 0" class="scenario-apply-bar">
-      <span class="scenario-apply-bar-text">{{ t('app.security.scenarios.bar.text', { n: changeCount }) }}</span>
+      <el-tooltip :disabled="changeLines.length === 0" :show-after="200" placement="bottom-start">
+        <template #content><span style="white-space: pre-line;">{{ changeLines.join('\n') }}</span></template>
+        <span class="scenario-apply-bar-text">{{ t('app.security.scenarios.bar.text', { n: changeCount }) }}</span>
+      </el-tooltip>
       <el-tooltip :disabled="!isReadOnly" :show-after="200" :content="readOnlyMessage">
         <div class="scenario-apply-bar-actions">
           <el-button size="default" :disabled="applying" @click="discardChanges">{{ t('app.security.scenarios.bar.discard') }}</el-button>
@@ -94,7 +97,7 @@
       :license-pro="proActive"
       @save="(params, level) => applySettings(params, level)"
     />
-    <ScenarioApplyDialog v-model:visible="applyVisible" :mode="applyMode" :result="applyResult ?? emptyApplyResult" :sites="view?.sites ?? []" @confirm="confirmApply" />
+    <ScenarioApplyDialog v-model:visible="applyVisible" :mode="applyMode" :result="applyResult ?? emptyApplyResult" :summary="changeLines" :sites="view?.sites ?? []" @confirm="confirmApply" />
 
     <!-- 生效站点弹框（DS-SN-12 修订）：整体复用站点表——scope/规模/参与防护/站点级配置保持。 -->
     <el-dialog v-model="sitesDialogVisible" class="dlg-form scenario-sites-dialog" width="min(1180px, 94vw)" :close-on-click-modal="false">
@@ -158,6 +161,7 @@ import {
   cloneIntent,
   emptyScenarioIntent,
   scenarioChangeCount,
+  scenarioChangeLines,
   scenarioConfigSummary,
   scenarioEffectiveMode,
   scenarioTabLabel,
@@ -211,6 +215,8 @@ const applyResult = ref<SecurityScenarioApplyResult | null>(null)
 const emptyApplyResult: SecurityScenarioApplyResult = { dry_run: false, applied: false, reloaded: false, actions: [], notices: [] }
 
 const changeCount = computed(() => (baseline.value === null ? 0 : scenarioChangeCount(intent.value, baseline.value)))
+// 变更概要（单源）：待应用条 tooltip 与预览弹框共用。
+const changeLines = computed(() => (baseline.value === null ? [] : scenarioChangeLines(intent.value, baseline.value)))
 
 watch(changeCount, (count) => {
   setScenarioDirty(count > 0)

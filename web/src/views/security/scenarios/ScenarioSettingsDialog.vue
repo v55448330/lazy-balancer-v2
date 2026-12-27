@@ -4,45 +4,61 @@
       <DialogHeader :icon="Setting" :title="t('app.security.scenarios.settings.dialogTitle', { name: name })" tone="primary" />
     </template>
 
-    <!-- 只按目录 settings 渲染业务参数（DS-SN-5）；强度阈值不出现在这里。
-         一个弹框一个 el-form，左标签自适应（DS-FORM/DS-FM）。 -->
+    <!-- 分步弹框（DS-SN-5 三轮 2026-12-28「全部执行」）：左步骤导航 + 右内容；
+         一个弹框仍只有一个 el-form（DS-FORM），步骤只是可见性分组；档位参数常驻左栏底部。 -->
+    <div class="scenario-settings-body">
+      <aside class="scenario-settings-nav" :aria-label="t('app.security.scenarios.settings.step.nav')">
+        <el-button
+          v-for="stepItem in visibleSteps"
+          :key="stepItem.key"
+          size="small"
+          link
+          class="scenario-settings-nav-item"
+          :class="{ 'is-active': activeStep === stepItem.key }"
+          @click="activeStep = stepItem.key"
+        >
+          {{ t(stepItem.labelKey) }}
+        </el-button>
+        <div v-if="hasLevel && levelParamRows.length > 0" class="scenario-settings-nav-params">
+          <div class="scenario-settings-nav-params-title">{{ t('app.security.scenarios.settings.levelParam.sectionTitle') }}</div>
+          <div v-for="row in levelParamRows" :key="row.labelKey" class="level-param-row">
+            <span class="level-param-label">{{ t(row.labelKey) }}</span>
+            <span class="level-param-value">{{ row.text }}</span>
+          </div>
+        </div>
+      </aside>
+      <div class="scenario-settings-main">
     <el-form label-position="left" label-width="auto" :disabled="proLocked">
       <FormNote hint-layout="below" v-if="proLocked" :text="t('app.security.scenarios.settings.note.proRequired')" />
-      <!-- 强度档位（契约 2026-12-28）：档位驱动模板缺省；响应安全头改档即套模板，其它场景改档改服务端阈值。 -->
+      <!-- 档位步（DS-SN-4）：档位驱动模板缺省；档位取值已在左栏常驻。 -->
+      <div v-show="activeStep === 'level'">
       <el-form-item v-if="hasLevel" :label="t('app.security.scenarios.settings.label.level')">
         <el-radio-group :model-value="draftLevel" @update:model-value="onLevelChange">
           <el-radio-button v-for="levelKey in SCENARIO_STRENGTH_LEVELS" :key="levelKey" :value="levelKey">{{ strengthLevelLabel(levelKey) }}</el-radio-button>
         </el-radio-group>
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.level')" />
       </el-form-item>
-      <!-- 档位参数（只读）：当前档实际改变的配置，改档即刷新。 -->
-      <template v-if="hasLevel && levelParamRows.length > 0">
-        <DialogSectionHeader :title="t('app.security.scenarios.settings.levelParam.sectionTitle')" />
-        <div v-for="row in levelParamRows" :key="row.labelKey" class="level-param-row">
-          <span class="level-param-label">{{ t(row.labelKey) }}</span>
-          <span class="level-param-value">{{ row.text }}</span>
-        </div>
-      </template>
+      </div>
       <!-- 攻击类型（按组选规则）已由场景规则弹框接管（DS-SN-10），这里不再重复入口。 -->
 
-      <el-form-item v-if="has('protected_extensions')" :label="t('app.security.scenarios.settings.label.protected_extensions')">
+      <el-form-item v-if="has('protected_extensions')" v-show="activeStep === 'scope'" :label="t('app.security.scenarios.settings.label.protected_extensions')">
         <el-select v-model="draft.protected_extensions" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.extensions')" style="width: 100%" />
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.protected_extensions')" />
       </el-form-item>
 
-      <el-form-item v-if="has('allowed_origins')" :label="t('app.security.scenarios.settings.label.allowed_origins')">
+      <el-form-item v-if="has('allowed_origins')" v-show="activeStep === 'scope'" :label="t('app.security.scenarios.settings.label.allowed_origins')">
         <el-select v-model="draft.allowed_origins" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.origins')" style="width: 100%" />
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.allowed_origins')" />
       </el-form-item>
 
-      <el-form-item v-if="has('methods')" :label="t('app.security.scenarios.settings.label.methods')">
+      <el-form-item v-if="has('methods')" v-show="activeStep === 'scope'" :label="t('app.security.scenarios.settings.label.methods')">
         <el-select v-model="draft.methods" multiple :placeholder="t('app.security.scenarios.settings.ph.methods')" style="width: 100%">
           <el-option v-for="method in SCENARIO_HTTP_METHODS" :key="method" :value="method" :label="method" />
         </el-select>
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.methods')" />
       </el-form-item>
 
-      <el-form-item v-if="has('trigger_action')" :label="t('app.security.scenarios.settings.label.trigger_action')">
+      <el-form-item v-if="has('trigger_action')" v-show="activeStep === 'action'" :label="t('app.security.scenarios.settings.label.trigger_action')">
         <el-select v-model="draft.trigger_action" style="width: var(--form-control-w-short)">
           <el-option v-for="action in SCENARIO_ACTIONS" :key="action" :value="action" :label="actionLabel(action)" />
         </el-select>
@@ -50,7 +66,7 @@
       </el-form-item>
 
       <!-- 人机验证方式（契约 2026-12-28）：challenge 的子参数，与安全策略页同枚举。 -->
-      <el-form-item v-if="has('human_verify_type') && draft.trigger_action === 'challenge'" :label="t('app.security.scenarios.settings.label.human_verify_type')">
+      <el-form-item v-if="has('human_verify_type') && draft.trigger_action === 'challenge'" v-show="activeStep === 'action'" :label="t('app.security.scenarios.settings.label.human_verify_type')">
         <el-radio-group v-model="draft.human_verify_type">
           <el-radio value="slider">{{ t('app.security.policies.human.typeSlider') }}</el-radio>
           <el-radio value="js">{{ t('app.security.policies.human.typeJs') }}</el-radio>
@@ -59,7 +75,7 @@
       </el-form-item>
 
       <!-- 拦截页（契约 2026-12-28）：0 = 继承默认，说明带当前默认页名；数据来自拦截页目录，打开时加载。 -->
-      <el-form-item v-if="has('block_page')" :label="t('app.security.scenarios.settings.label.block_page')">
+      <el-form-item v-if="has('block_page')" v-show="activeStep === 'action'" :label="t('app.security.scenarios.settings.label.block_page')">
         <el-select v-model="draft.block_page" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.block_page')">
           <el-option :value="0" :label="t('app.security.scenarios.settings.inheritBlockPage')" />
           <el-option v-for="page in blockPageOptions" :key="page.id" :value="page.id" :label="page.name" />
@@ -69,7 +85,7 @@
 
       <!-- 条目表（DS-FM-3；弹性列=路径前缀，其余按内容固定宽，DS-TB-24/31）：
            独立分区整宽渲染——960 档下六列合计超出左标签列内容宽，塞进表单项会出现横向滚动条。 -->
-      <template v-if="has('entries')">
+      <div v-if="has('entries')" v-show="activeStep === 'scope'">
         <DialogSectionHeader :title="t('app.security.scenarios.settings.label.entries')" />
         <el-table class="ds-table scenario-entries-table" :data="draft.entries" stripe>
           <el-table-column :label="t('app.security.scenarios.settings.entry.prefix')" min-width="200">
@@ -118,48 +134,48 @@
         </el-table>
         <FormNote block :text="t('app.security.scenarios.settings.note.entries')" />
         <el-button size="small" :disabled="draft.entries.length >= SCENARIO_ENTRY_LIMIT" @click="addEntry">{{ t('app.security.scenarios.settings.entry.add') }}</el-button>
-      </template>
+      </div>
 
-      <el-form-item v-if="has('login_paths')" :label="t('app.security.scenarios.settings.label.login_paths')">
+      <el-form-item v-if="has('login_paths')" v-show="activeStep === 'scope'" :label="t('app.security.scenarios.settings.label.login_paths')">
         <el-select v-model="draft.login_paths" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.paths')" style="width: 100%" />
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.login_paths')" />
       </el-form-item>
 
       <!-- 路径豁免（契约 2026-12-28，CC）：命中前缀的请求不计入 CC 统计；形态同登录路径。 -->
-      <el-form-item v-if="has('exempt_paths')" :label="t('app.security.scenarios.settings.label.exempt_paths')">
+      <el-form-item v-if="has('exempt_paths')" v-show="activeStep === 'scope'" :label="t('app.security.scenarios.settings.label.exempt_paths')">
         <el-select v-model="draft.exempt_paths" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.paths')" style="width: 100%" />
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.exempt_paths')" />
       </el-form-item>
 
-      <el-form-item v-if="has('status_codes')" :label="t('app.security.scenarios.settings.label.status_codes')">
+      <el-form-item v-if="has('status_codes')" v-show="activeStep === 'scope'" :label="t('app.security.scenarios.settings.label.status_codes')">
         <el-select v-model="draft.status_codes" multiple filterable allow-create default-first-option style="width: 100%">
           <el-option v-for="codeOption in SCENARIO_STATUS_CODE_OPTIONS" :key="codeOption" :value="codeOption" :label="String(codeOption)" />
         </el-select>
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.status_codes')" />
       </el-form-item>
 
-      <el-form-item v-if="has('window_sec')" :label="t('app.security.scenarios.settings.label.window_sec')">
+      <el-form-item v-if="has('window_sec')" v-show="activeStep === 'params'" :label="t('app.security.scenarios.settings.label.window_sec')">
         <el-input-number v-model="draft.window_sec" :min="1" :max="86400" :value-on-clear="600" controls-position="right" style="width: var(--form-control-w-short)" />
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.window_sec')" />
       </el-form-item>
 
-      <el-form-item v-if="has('max_requests')" :label="t('app.security.scenarios.settings.label.max_requests')">
+      <el-form-item v-if="has('max_requests')" v-show="activeStep === 'params'" :label="t('app.security.scenarios.settings.label.max_requests')">
         <el-input-number v-model="draft.max_requests" :min="1" :max="100000" :value-on-clear="60" controls-position="right" style="width: var(--form-control-w-short)" />
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.max_requests')" />
       </el-form-item>
 
-      <el-form-item v-if="has('max_active')" :label="t('app.security.scenarios.settings.label.max_active')">
+      <el-form-item v-if="has('max_active')" v-show="activeStep === 'params'" :label="t('app.security.scenarios.settings.label.max_active')">
         <el-input-number v-model="draft.max_active" :min="1" :max="1000000" :value-on-clear="500" controls-position="right" style="width: var(--form-control-w-short)" />
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.max_active')" />
       </el-form-item>
 
-      <el-form-item v-if="has('capacity')" :label="t('app.security.scenarios.settings.label.capacity')">
+      <el-form-item v-if="has('capacity')" v-show="activeStep === 'params'" :label="t('app.security.scenarios.settings.label.capacity')">
         <el-input-number v-model="draft.capacity" :min="1" :max="10000000" :value-on-clear="5000" controls-position="right" style="width: var(--form-control-w-short)" />
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.capacity')" />
       </el-form-item>
 
       <!-- 地域模式：拦截所选（其他放行）/ 仅允许所选（其他拦截）下拉（DS-SN-14 修订）。放在地区之前——它决定地区清单的含义。 -->
-      <el-form-item v-if="has('regions')" :label="t('app.security.scenarios.settings.label.geo_mode')">
+      <el-form-item v-if="has('regions')" v-show="activeStep === 'scope'" :label="t('app.security.scenarios.settings.label.geo_mode')">
         <el-select v-model="draft.geo_mode" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.geo_mode')">
           <el-option value="deny" :label="t('app.security.policies.geo.modeDeny')" />
           <el-option value="allow" :label="t('app.security.policies.geo.modeAllow')" />
@@ -167,14 +183,14 @@
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.geo_mode')" />
       </el-form-item>
 
-      <el-form-item v-if="has('regions')" :label="t('app.security.scenarios.settings.label.regions')">
+      <el-form-item v-if="has('regions')" v-show="activeStep === 'scope'" :label="t('app.security.scenarios.settings.label.regions')">
         <el-select v-model="draft.regions" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.regions')" style="width: 100%" />
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.regions')" />
       </el-form-item>
 
       <!-- 爬虫豁免（契约 2026-12-28）：已验证搜索引擎/AI 爬虫跳过地域拦截；引擎清单与安全策略页 GeoIP 豁免同源；
            空选 = 全部引擎（后端口径）。 -->
-      <el-form-item v-if="has('crawler_exempt')" :label="t('app.security.scenarios.settings.label.crawler_exempt')">
+      <el-form-item v-if="has('crawler_exempt')" v-show="activeStep === 'scope'" :label="t('app.security.scenarios.settings.label.crawler_exempt')">
         <el-switch v-model="draft.crawler_exempt" />
         <el-select
           v-if="draft.crawler_exempt"
@@ -189,20 +205,20 @@
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.crawler_exempt')" />
       </el-form-item>
 
-      <el-form-item v-if="has('allowed_addresses')" :label="t('app.security.scenarios.settings.label.allowed_addresses')">
+      <el-form-item v-if="has('allowed_addresses')" v-show="activeStep === 'scope'" :label="t('app.security.scenarios.settings.label.allowed_addresses')">
         <el-select v-model="draft.allowed_addresses" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.addresses')" style="width: 100%" />
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.allowed_addresses')" />
       </el-form-item>
 
       <!-- 信任地址（DS-SN-18）：引用名单多选（过滤系统名单与内置信任名单本身）。 -->
-      <el-form-item v-if="has('trust_list_refs')" :label="t('app.security.scenarios.settings.label.trust_list_refs')">
+      <el-form-item v-if="has('trust_list_refs')" v-show="activeStep === 'scope'" :label="t('app.security.scenarios.settings.label.trust_list_refs')">
         <el-select v-model="draft.trust_list_refs" multiple filterable :placeholder="t('app.security.scenarios.settings.ph.trust_list_refs')" style="width: 100%">
           <el-option v-for="list in trustRefOptions" :key="list.id" :value="list.id" :label="list.name" />
         </el-select>
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.trust_list_refs')" />
       </el-form-item>
       <!-- 响应安全头（DS-SN-16 修订）：基础三项与 HSTS 随强度档位（见上方档位参数），只保留 CSP 自定义。 -->
-      <template v-if="has('csp')">
+      <div v-if="has('csp')" v-show="activeStep === 'params'">
         <DialogSectionHeader :title="t('app.security.policies.responseHeaders.stepContent')" />
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.headersFollowLevel')" />
         <ResponseSecurityCSP
@@ -212,11 +228,11 @@
           v-model:response_headers_csp_config="draft.csp_config"
           @update:response_headers_csp_mode="onCSPModeChange"
         />
-      </template>
+      </div>
     </el-form>
 
     <!-- 内置信任名单条目（DS-SN-18）：立即生效的名单编辑（走既有名单条目接口），不属于意图参数、不走「确定」。 -->
-    <template v-if="has('trust_list_refs')">
+    <div v-if="has('trust_list_refs')" v-show="activeStep === 'scope'">
       <DialogSectionHeader :title="t('app.security.scenarios.settings.trust.sectionTitle')" />
       <el-table class="ds-table scenario-trust-table" :data="trustEntries" stripe :empty-text="t('app.security.scenarios.settings.trust.empty')">
         <el-table-column prop="value" :label="t('app.security.scenarios.settings.trust.colAddress')" min-width="200" />
@@ -233,7 +249,9 @@
         <el-button size="small" :loading="trustSaving" :disabled="trustListId === 0" @click="addTrustEntry">{{ t('app.security.scenarios.settings.trust.add') }}</el-button>
       </div>
       <FormNote block :text="t('app.security.scenarios.settings.trust.note')" />
-    </template>
+    </div>
+      </div>
+    </div>
 
     <template #footer>
       <el-button size="default" @click="emit('update:visible', false)">{{ t('app.security.scenarios.common.cancel') }}</el-button>
@@ -247,6 +265,7 @@
 // 对象写回 intent.params[key]。无值字段用空值并在控件下方说明缺省语义。
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { hasOwn } from '@/utils/hasOwn'
 import { Setting } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
@@ -393,6 +412,40 @@ const levelParamRows = computed(() => {
   return item ? scenarioLevelParamRows(props.entry.key, item) : []
 })
 
+// 分步（DS-SN-5 三轮 2026-12-28「全部执行」）：键→步骤映射；场景没有的步骤不进导航。
+const SETTING_STEP_KEYS: Record<string, 'action' | 'scope' | 'params'> = {
+  trigger_action: 'action',
+  human_verify_type: 'action',
+  block_page: 'action',
+  protected_extensions: 'scope',
+  allowed_origins: 'scope',
+  methods: 'scope',
+  entries: 'scope',
+  login_paths: 'scope',
+  exempt_paths: 'scope',
+  status_codes: 'scope',
+  regions: 'scope',
+  crawler_exempt: 'scope',
+  trust_list_refs: 'scope',
+  allowed_addresses: 'scope',
+  window_sec: 'params',
+  max_requests: 'params',
+  max_active: 'params',
+  capacity: 'params',
+  csp: 'params',
+}
+const activeStep = ref('level')
+// 展示词表查表过 hasOwn（库键守卫）；场景没有的步骤不进导航。
+const stepOf = (key: string): 'action' | 'scope' | 'params' | undefined => (hasOwn(SETTING_STEP_KEYS, key) ? SETTING_STEP_KEYS[key] : undefined)
+const visibleSteps = computed(() => {
+  const steps: { key: string; labelKey: string }[] = []
+  if (hasLevel.value) steps.push({ key: 'level', labelKey: 'app.security.scenarios.settings.step.level' })
+  if (props.entry.settings.some((key) => stepOf(key) === 'action')) steps.push({ key: 'action', labelKey: 'app.security.scenarios.settings.step.action' })
+  if (props.entry.settings.some((key) => stepOf(key) === 'scope')) steps.push({ key: 'scope', labelKey: 'app.security.scenarios.settings.step.scope' })
+  if (props.entry.settings.some((key) => stepOf(key) === 'params')) steps.push({ key: 'params', labelKey: 'app.security.scenarios.settings.step.params' })
+  return steps
+})
+
 const blockPages = ref<BlockPageOption[]>([])
 const defaultBlockPageName = computed(() => blockPages.value.find((page) => page.is_default)?.name ?? '—')
 
@@ -514,6 +567,7 @@ watch(
     draft.trigger_action = typeof params.trigger_action === 'string' && params.trigger_action !== '' ? params.trigger_action : (props.entry.key === 'cc' ? 'challenge' : 'reject')
     draft.human_verify_type = params.human_verify_type === 'js' ? 'js' : 'slider'
     draftLevel.value = props.level
+    activeStep.value = visibleSteps.value[0]?.key ?? 'level'
     draft.entries = asEntries(params.entries)
     draft.login_paths = asStringList(params.login_paths)
     draft.status_codes = asNumberList(params.status_codes)
@@ -626,4 +680,52 @@ const confirmSettings = (): void => {
 .scenario-entry-action { width: 96px; }
 .scenario-entries-table { width: 100%; }
 .scenario-entries-table :deep(.el-input-number--small) { width: 96px; }
+/* 分步弹框（DS-SN-5 三轮）：左导航 148px + 右内容；窄屏导航转顶部横排。 */
+.scenario-settings-body { display: flex; gap: var(--sp-16, 16px); min-height: 0; }
+.scenario-settings-nav {
+  width: 148px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4, 4px);
+  border-right: 1px solid var(--border-subtle);
+  padding-right: var(--sp-8, 8px);
+}
+.scenario-settings-nav-item {
+  width: 100%;
+  justify-content: flex-start;
+  margin: 0;
+  padding: 6px var(--sp-8, 8px);
+  font-size: var(--fs-body);
+  color: var(--text-regular, var(--text-secondary));
+}
+.scenario-settings-nav-item:hover { background: var(--surface-hover); }
+.scenario-settings-nav-item.is-active {
+  background: var(--surface-note);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.scenario-settings-nav-params {
+  margin-top: auto;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--sp-8, 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.scenario-settings-nav-params-title { font-size: var(--fs-note); color: var(--text-muted); }
+.scenario-settings-main { flex: 1; min-width: 0; }
+@media (max-width: 768px) {
+  .scenario-settings-body { flex-direction: column; }
+  .scenario-settings-nav {
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+    padding-right: 0;
+    padding-bottom: var(--sp-8, 8px);
+  }
+  .scenario-settings-nav-params { margin-top: 0; border-top: none; }
+}
 </style>

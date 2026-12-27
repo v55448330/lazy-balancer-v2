@@ -1,37 +1,38 @@
 <template>
-  <el-card class="ds-card scenario-card" shadow="always">
-    <div class="scenario-card-head">
+  <el-card class="ds-card scenario-card">
+    <!-- 一行式紧凑卡（DS-SN-2 三轮裁定 2026-12-28「全部执行」）：头行 = 开关 + 名 +
+         说明提示 + 档位 + 状态标签 + ⋯菜单；次行 = 模式段 + 配置摘要（含规则摘要）。
+         动作（站点/设置/规则/恢复标准）收进 ⋯ 菜单；说明收进 tooltip。 -->
+    <div class="scenario-card-row scenario-card-head">
       <!-- 主开关只改本地意图（DS-SN-3：拨动不直接生效）；只读节点禁用。 -->
       <el-switch :model-value="enabled" :disabled="busy || !canWrite" :aria-label="name" @update:model-value="onToggle" />
       <span class="scenario-card-name">{{ name }}</span>
-      <!-- 状态标签只读后端按绑定事实推导的 scenarios[]（DS-SN-2/3）；
-           已自定义（warning）叠加在启用态标签上。 -->
+      <el-tooltip :content="desc" :disabled="desc === ''" :show-after="200" placement="top">
+        <el-icon class="scenario-card-info" aria-hidden="true"><InfoFilled /></el-icon>
+      </el-tooltip>
+      <!-- 档位徽标（DS-SN-4）：档位选择在各场景设置弹框；卡上只显示生效档。 -->
+      <span v-if="showLevel" class="scenario-card-level">{{ strengthLevelLabel(level) }}</span>
       <span class="scenario-card-tags">
+        <!-- 状态标签只读后端按绑定事实推导的 scenarios[]（DS-SN-2/3）；
+             已自定义（warning）叠加在启用态标签上。 -->
         <StatusTag :tone="boolTone(state?.enabled)" disable-transitions>{{ state?.enabled ? t('app.security.scenarios.card.statusEnabled') : t('app.security.scenarios.card.statusDisabled') }}</StatusTag>
-        <!-- 已自定义（warning）叠加：托管策略被自定义 或 params 与默认模板不同（契约 params_customized）。 -->
         <StatusTag v-if="state?.customized || paramsCustomized" tone="warning" disable-transitions>{{ t('app.security.scenarios.card.statusCustomized') }}</StatusTag>
       </span>
+      <el-dropdown trigger="click" @command="onMenuCommand">
+        <el-button size="small" link class="scenario-card-more" :aria-label="t('app.security.scenarios.card.menu')" :disabled="busy">
+          <el-icon><MoreFilled /></el-icon>
+        </el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="sites">{{ t('app.security.scenarios.card.sites') }}</el-dropdown-item>
+            <el-dropdown-item v-if="entry.settings.length > 0" command="settings">{{ t('app.security.scenarios.card.settings') }}</el-dropdown-item>
+            <el-dropdown-item v-if="hasRulesEntry" command="rules" :disabled="rulesDisabled">{{ t('app.security.scenarios.rules.entry') }}</el-dropdown-item>
+            <el-dropdown-item v-if="state?.customized" command="reset" divided>{{ t('app.security.scenarios.card.restoreStandard') }}</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
     </div>
-    <p class="scenario-card-desc">{{ desc }}</p>
-    <!-- 配置摘要行（DS-SN-2 修订）：词汇层纯函数从 params+强度档生成；无段不渲染。 -->
-    <p v-if="configSummary !== ''" class="scenario-card-config-summary">{{ configSummary }}</p>
-    <!-- 规则摘要行（DS-SN-10）：仅使用内置规则库的场景；数字由页面按当前选择实时计算。 -->
-    <div v-if="SCENARIO_RULE_LIBRARY_SCENARIOS.includes(entry.key)" class="scenario-card-rules-summary">
-      <span class="scenario-card-rules-text">{{ t('app.security.scenarios.rules.summary', { groups: ruleSummary.groups, rules: ruleSummary.rules }) }}</span>
-      <el-button size="small" link type="primary" :disabled="busy" @click="emit('open-rules')">{{ t('app.security.scenarios.rules.entry') }}</el-button>
-    </div>
-    <!-- 虚拟补丁（DS-SN-15）：管理全部已安装的规则库。摘要「规则 N 条」按已安装库实时计算；
-         没有安装任何库（社区版）时显示「需要专业版」、入口禁用，开关照常可拨动但不产生动作。 -->
-    <div v-else-if="entry.key === SCENARIO_RULE_PACK_SCENARIO" class="scenario-card-rules-summary" :class="{ 'is-required': rulePackRequired }">
-      <span class="scenario-card-rules-text">
-        {{ rulePackRequired ? t('app.security.scenarios.rulePacks.requiresPro') : t('app.security.scenarios.rulePacks.summary', { enabled: rulePackSummary?.enabled ?? 0, total: rulePackSummary?.total ?? 0 }) }}
-      </span>
-      <el-button size="small" link type="primary" :disabled="busy || rulePackRequired" @click="emit('open-rules')">{{ t('app.security.scenarios.rules.entry') }}</el-button>
-    </div>
-    <!-- 档位行：模式两段选择独占一行（1920 卡栅格下与底行元素互不挤压；1920 实测缺陷）。 -->
-    <div class="scenario-card-mode-row">
-      <!-- 档位标签（契约 2026-12-28）：档位选择在各场景设置弹框；卡上只显示生效档。 -->
-      <span v-if="showLevel" class="scenario-card-level">{{ strengthLevelLabel(level) }}</span>
+    <div class="scenario-card-row scenario-card-detail">
       <el-radio-group
         :model-value="mode"
         size="small"
@@ -41,31 +42,18 @@
       >
         <el-radio-button v-for="modeOption in SCENARIO_MODES" :key="modeOption" :value="modeOption">{{ scenarioModeLabel(modeOption) }}</el-radio-button>
       </el-radio-group>
-    </div>
-    <div class="scenario-card-foot">
-      <div class="scenario-card-foot-actions">
-        <!-- 「站点」按钮打开该场景的绑定弹框（DS-SN-17）。 -->
-        <el-button size="small" :disabled="busy || !canWrite" @click="emit('open-sites')">
-          {{ t('app.security.scenarios.card.sites') }}
-        </el-button>
-        <!-- 「设置」只在该场景有设置项时出现（DS-SN-2：不渲染占位按钮）。 -->
-        <el-button v-if="entry.settings.length > 0" size="small" :disabled="busy || !canWrite" @click="emit('open-settings')">
-          {{ t('app.security.scenarios.card.settings') }}
-        </el-button>
-        <!-- 「恢复标准」是按钮，仅在该场景已自定义时出现（DS-SN-2）。 -->
-        <el-button v-if="state?.customized" size="small" :disabled="busy || !canWrite" @click="emit('reset')">
-          {{ t('app.security.scenarios.card.restoreStandard') }}
-        </el-button>
-      </div>
+      <!-- 配置摘要 + 规则摘要同源合并（DS-SN-2/10/15）；无内容不渲染。 -->
+      <span v-if="summaryText !== ''" class="scenario-card-summary">{{ summaryText }}</span>
     </div>
   </el-card>
 </template>
 
 <script setup lang="ts">
-// 场景卡（DS-SN-2）：开关 + 场景名 + 一句说明 + 状态标签 + 操作。卡上不出现
-// 阈值、规则条数等强度信息；所有动作只 emit 给页面（写 intent / 调恢复标准接口）。
+// 场景卡（DS-SN-2）：一行式紧凑卡。卡上不出现阈值数字；所有动作只 emit 给页面
+// （写 intent / 调恢复标准接口），入口收进 ⋯ 菜单。
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { InfoFilled, MoreFilled } from '@element-plus/icons-vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { boolTone } from '@/utils/statusTone'
 import { SCENARIO_LEVEL_SCENARIOS, SCENARIO_MODES, SCENARIO_RULE_LIBRARY_SCENARIOS, SCENARIO_RULE_PACK_SCENARIO, scenarioModeLabel, scenarioNameLabel, strengthLevelLabel } from './scenarioVocabulary.ts'
@@ -118,29 +106,80 @@ const onToggle = (on: string | number | boolean): void => {
 }
 
 const showLevel = computed(() => SCENARIO_LEVEL_SCENARIOS.includes(props.entry.key))
+
+const isRuleLibrary = computed(() => SCENARIO_RULE_LIBRARY_SCENARIOS.includes(props.entry.key))
+const isRulePacks = computed(() => props.entry.key === SCENARIO_RULE_PACK_SCENARIO)
+
+const hasRulesEntry = computed(() => isRuleLibrary.value || isRulePacks.value)
+const rulesDisabled = computed(() => isRulePacks.value && rulePackRequired.value)
+
+// 规则摘要短语（DS-SN-10/15）；与配置摘要合并为一行截断展示。
+const rulesText = computed(() => {
+  if (isRuleLibrary.value) return t('app.security.scenarios.rules.summary', { groups: props.ruleSummary.groups, rules: props.ruleSummary.rules })
+  if (isRulePacks.value) {
+    return rulePackRequired.value
+      ? t('app.security.scenarios.rulePacks.requiresPro')
+      : t('app.security.scenarios.rulePacks.summary', { enabled: props.rulePackSummary?.enabled ?? 0, total: props.rulePackSummary?.total ?? 0 })
+  }
+  return ''
+})
+
+const summaryText = computed(() => [props.configSummary, rulesText.value].filter((part) => part !== '').join(' · '))
+
+const onMenuCommand = (command: string): void => {
+  if (command === 'sites') emit('open-sites')
+  else if (command === 'settings') emit('open-settings')
+  else if (command === 'rules') emit('open-rules')
+  else if (command === 'reset') emit('reset')
+}
 </script>
 
 <style scoped>
-/* 卡内布局：头行（开关+名+状态）、说明、底部操作；同排卡片等高（DS-C-6）
-   由页面栅格 stretch + 本卡 height:100% + 操作行置底实现。 */
-.scenario-card { height: 100%; }
+/* 一行式紧凑卡：两行结构（头行 / 模式+摘要），卡高约为旧版一半（DS-SN-2 三轮）。
+   静默卡 + hover 提亮边框（DS-C：页面卡片基线）。 */
 .scenario-card :deep(.el-card__body) {
   display: flex;
   flex-direction: column;
   gap: var(--sp-8);
   height: 100%;
 }
-.scenario-card-head { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
-.scenario-card-name { font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); min-width: 0; }
+.scenario-card {
+  height: 100%;
+  transition: border-color 0.15s ease;
+}
+.scenario-card:hover {
+  border-color: var(--border-strong);
+}
+.scenario-card-row { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
+.scenario-card-name {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.scenario-card-info { color: var(--text-muted); flex: none; cursor: help; }
+.scenario-card-level {
+  font-size: var(--fs-note);
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+  padding: 0 var(--sp-4);
+  flex: none;
+}
 .scenario-card-tags { display: inline-flex; gap: var(--sp-4); margin-left: auto; flex: none; }
-.scenario-card-desc { margin: 0; font-size: var(--fs-body); line-height: var(--lh-snug); color: var(--text-secondary); }
-.scenario-card-config-summary { margin: 0; font-size: var(--fs-note); line-height: var(--lh-snug); color: var(--text-secondary); }
-.scenario-card-rules-summary { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
-.scenario-card-rules-text { font-size: var(--fs-note); color: var(--text-secondary); }
-/* 档位行：模式选择独占一行，不与底行元素争宽。 */
-.scenario-card-mode-row { display: flex; align-items: center; }
-/* 底部操作行：站点/设置/恢复标准靠右。 */
-.scenario-card-foot { margin-top: auto; display: flex; justify-content: flex-end; align-items: center; gap: var(--sp-8); }
-.scenario-card-foot-actions { display: flex; align-items: center; gap: var(--sp-8); }
-.scenario-card-level { font-size: var(--fs-body); color: var(--text-secondary); }
+.scenario-card-more { flex: none; }
+.scenario-card-detail { justify-content: flex-start; }
+.scenario-card-detail .el-radio-group { flex: none; }
+.scenario-card-summary {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-note);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+}
 </style>

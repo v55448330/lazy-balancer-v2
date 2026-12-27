@@ -680,6 +680,7 @@ export default {
     "tab": { "all": "全部场景", "protect": "网站防护", "traffic": "流量与封禁", "access": "访问控制" },
     "mode": { "blocking": "拦截", "detection": "仅观察" },
     "card": {
+     "menu": "更多操作",
      "statusEnabled": "已启用",
      "statusDisabled": "未启用",
      "statusCustomized": "已自定义",
@@ -792,9 +793,20 @@ export default {
       "human_verify_type": "challenge 动作发放的验证方式：滑块或 JS；拦截页缺省按验证方式自动匹配。",
       "trust_list_refs": "勾选的名单与内置信任名单一起参与信任直通；名单在 IP 名单页维护。",
       "allowed_addresses": "保护面板管理端口 8000，本机 127.0.0.1 不受限；填入允许访问的 IP 或 CIDR；留空 = 场景不生效。",
-      "headersFollowLevel": "基础安全头与 HSTS 由强度档位自动设置（当前档取值见上方档位参数）；此处仅配置 CSP。",
-      "proRequired": "虚拟补丁配置需要专业版授权，激活后可编辑。"
-     },
+     "headersFollowLevel": "基础安全头与 HSTS 由强度档位自动设置（当前档取值见上方档位参数）；此处仅配置 CSP。",
+     "proRequired": "虚拟补丁配置需要专业版授权，激活后可编辑。"
+    },
+    "step": {
+     "nav": "设置步骤",
+     "level": "档位",
+     "action": "处置",
+     "scope": "名单与路径",
+     "params": "参数"
+    },
+    "change": {
+     "enabled": { "on": "启用", "off": "停用" },
+     "params": "参数调整"
+    },
     "levelParam": {
      "sectionTitle": "档位参数",
      "wafThreshold": "WAF 异常阈值",
@@ -910,6 +922,7 @@ export default {
      "noChanges": "没有需要应用的变更",
      "confirmApply": "确认应用",
      "willExecute": "将执行（{n}）",
+     "changeSummary": "变更概要",
      "needsAttention": "需要注意（{n}）",
      "noActions": "没有配置变更",
      "reloadBanner": "已保存但未生效：配置重载失败，请检查节点状态后重试"

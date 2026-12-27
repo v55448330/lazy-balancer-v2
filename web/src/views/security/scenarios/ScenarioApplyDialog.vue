@@ -9,6 +9,13 @@
       <template #title>{{ t('app.security.scenarios.apply.reloadBanner') }}</template>
     </el-alert>
 
+    <!-- 变更概要（DS-SN-3 三轮单源）：与待应用条 tooltip 同一份行。 -->
+    <div v-if="mode === 'preview' && summary.length > 0" class="scenario-apply-summary">
+      <DialogSectionHeader :title="t('app.security.scenarios.apply.changeSummary')" />
+      <ul class="scenario-apply-summary-list">
+        <li v-for="line in summary" :key="line">{{ line }}</li>
+      </ul>
+    </div>
     <!-- 「将执行」：逐项 动作 + 对象 + 站点；结果态逐项标出 成功 / 未生效（同一清单组件）。 -->
     <DialogSectionHeader :title="t('app.security.scenarios.apply.willExecute', { n: result.actions.length })" />
     <div v-if="result.actions.length > 0" class="scenario-apply-list">
@@ -72,6 +79,8 @@ const props = defineProps<{
   visible: boolean
   mode: 'preview' | 'result'
   result: SecurityScenarioApplyResult
+  /** 变更概要行（单源词汇层；preview 顶部展示）。 */
+  summary: string[]
   sites: SecurityScenarioSite[]
 }>()
 
@@ -87,6 +96,8 @@ const siteName = (siteId: number): string => props.sites.find((site) => site.sit
 
 <style scoped>
 .scenario-apply-banner { margin-bottom: var(--sp-12); }
+.scenario-apply-summary { margin-bottom: var(--sp-12); }
+.scenario-apply-summary-list { margin: 0; padding-left: var(--sp-16, 16px); display: flex; flex-direction: column; gap: var(--sp-4); font-size: var(--fs-body); color: var(--text-secondary); }
 .scenario-apply-list { display: flex; flex-direction: column; gap: var(--sp-4); margin-bottom: var(--sp-12); }
 .scenario-apply-row { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
 .scenario-apply-op { flex: none; font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); }

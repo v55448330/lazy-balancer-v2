@@ -1,14 +1,16 @@
-// 场景卡守卫（DS-SN-2 + DS-SN-3 的卡片面）。
+// 场景卡守卫（DS-SN-2 + DS-SN-3 的卡片面；三轮紧凑卡 2026-12-28「全部执行」）。
 //
-// 条款 → 断言映射：
-//   DS-SN-2 卡形态五要素           → test 1（开关 + 场景名 + 一句说明 + 状态标签 + 操作）
+// 条款 → 断言映射（三轮一行式紧凑卡形态）：
+//   DS-SN-2 卡形态五要素           → test 1（开关 + 场景名 + 说明提示 + 档位 + 状态标签 + ⋯菜单；
+//                                     说明收 tooltip；无复选框）
 //   DS-SN-2 状态标签 DS-TG-8 族    → test 2（boolTone 动态色调；已自定义 warning 叠加）
-//   DS-SN-2 操作区                 → test 3（允许自定义 = 卡上复选框、每张卡恒在，
-//                                     无「更多」下拉；设置仅 settings 非空；
-//                                     恢复标准 = 按钮、仅已自定义时出现）
-//   DS-SN-2 卡上无强度信息         → test 4（无 site_count / rule_count / policy_ids）
-//   DS-SN-3 开关与放弃只改本地意图  → test 5（resetScenario 走恢复标准接口+重读；
-//                                     开关/允许自定义只写 intent；放弃不调写接口）
+//   DS-SN-2 模式两段选择           → test 3（生效档位 = 覆盖 ?? 全局；small；emit set-mode）
+//   DS-SN-2 摘要行 + ⋯ 菜单        → test 4（摘要=配置摘要+规则摘要合并截断；菜单项：
+//                                     站点恒在 / 设置仅 settings 非空 / 规则仅规则类 /
+//                                     恢复标准仅已自定义）
+//   DS-SN-2 卡上无强度信息         → test 5（无 site_count / rule_count / policy_ids）
+//   DS-SN-3 开关与恢复只改本地意图  → test 6（resetScenario 走恢复标准接口+重读；
+//                                     开关只写 intent；放弃不调写接口）
 //
 // 每条断言带判别自检：对缺少该约定的合成代码必须红。
 //
@@ -23,16 +25,18 @@ import { scenarioConfigSummary } from '../src/views/security/scenarios/scenarioV
 const CARD = 'src/views/security/scenarios/ScenarioCard.vue'
 const PAGE = 'src/views/security/SecurityScenarios.vue'
 
-test('DS-SN-2 卡形态五要素：开关、场景名、说明、状态标签、操作', () => {
+test('DS-SN-2 卡形态五要素：开关、场景名、说明提示、档位、状态标签、⋯菜单', () => {
   const card = code(CARD)
   assert.match(card, /<el-card class="ds-card scenario-card"/, '卡必须挂 ds-card 基线')
   assert.match(card, /<el-switch :model-value="enabled" :disabled="busy \|\| !canWrite"/)
   assert.match(card, /\{\{ name \}\}/, '场景名经 scenarioNameLabel 计算')
-  assert.match(card, /class="scenario-card-desc">\{\{ desc \}\}/, '一句说明')
+  // 说明收进 tooltip（三轮裁定）：图标 + desc 内容，缺词条时 tooltip 禁用。
+  assert.match(card, /<el-tooltip :content="desc" :disabled="desc === ''"/)
+  assert.match(card, /<span v-if="showLevel" class="scenario-card-level">\{\{ strengthLevelLabel\(level\) \}\}<\/span>/, '卡上显示生效强度档（选择在设置弹框，DS-SN-4）')
   assert.match(card, /<StatusTag :tone="boolTone\(state\?\.enabled\)"[\s\S]*?statusEnabled/)
-  assert.match(card, /<span v-if="showLevel" class="scenario-card-level">\{\{ strengthLevelLabel\(level\) \}\}<\/span>/, '卡上显示生效强度档（选择在设置弹框，契约 2026-12-28）')
   assert.doesNotMatch(card, /<el-checkbox/, '「允许自定义」复选框已退役：卡上不得再有复选框')
-  assert.match(card, /scenario-card-foot[\s\S]*?@click="emit\('open-settings'\)"/, '操作区含「设置」')
+  // ⋯ 菜单（三轮裁定）：动作收进下拉。
+  assert.match(card, /<el-dropdown trigger="click" @command="onMenuCommand">/, '动作收进 ⋯ 菜单')
   // 判别自检：没有状态标签的合成卡必须被同一判据判红
   const noStatus = card.replace(/<StatusTag :tone="boolTone[\s\S]*?<\/StatusTag>/, '')
   assert.doesNotMatch(noStatus, /<StatusTag :tone="boolTone\(state\?\.enabled\)"/)
@@ -56,7 +60,7 @@ test('DS-SN-2 状态三态：已启用/未启用随绑定事实，已自定义 w
 
 test('DS-SN-2 卡片模式两段选择：生效档位 = 覆盖 ?? 全局，small 两段，改动 emit 给页面写覆盖', () => {
   const card = code(CARD)
-  assert.match(card, /<el-radio-group\s*\n?\s*:model-value="mode"\s*\n?\s*size="small"/, '模式两段选择挂在卡片动作区（small）')
+  assert.match(card, /<el-radio-group\s*\n?\s*:model-value="mode"\s*\n?\s*size="small"/, '模式两段选择挂在卡片次行（small）')
   assert.match(card, /<el-radio-button v-for="modeOption in SCENARIO_MODES" :key="modeOption" :value="modeOption">\{\{ scenarioModeLabel\(modeOption\) \}\}<\/el-radio-button>/)
   assert.match(card, /@update:model-value="emit\('set-mode', String\(\$event\)\)"/)
   // 判别自检：模式控件换成写死拦截的合成代码必须被同一判据判红
@@ -64,10 +68,24 @@ test('DS-SN-2 卡片模式两段选择：生效档位 = 覆盖 ?? 全局，small
   assert.doesNotMatch(inert, /:model-value="mode"/)
 })
 
-test('DS-SN-2 配置摘要行与「站点」按钮：摘要空串不渲染，站点按钮开绑定弹框', () => {
+test('DS-SN-2 摘要行与 ⋯ 菜单项：摘要合并截断；菜单项按场景与状态出现', () => {
   const card = code(CARD)
-  assert.match(card, /<p v-if="configSummary !== ''" class="scenario-card-config-summary">\{\{ configSummary \}\}<\/p>/)
-  assert.match(card, /<el-button size="small" :disabled="busy \|\| !canWrite" @click="emit\('open-sites'\)">\s*\n?\s*\{\{ t\('app\.security\.scenarios\.card\.sites'\) \}\}/)
+  // 摘要 = 配置摘要 + 规则摘要合并；空串不渲染；截断展示。
+  assert.match(card, /summaryText/, '摘要单源合并（配置摘要 + 规则摘要）')
+  assert.match(card, /v-if="summaryText !== ''" class="scenario-card-summary"/)
+  // 菜单项：站点恒在；设置仅 settings 非空；规则仅规则类且可用；恢复标准仅已自定义。
+  assert.match(card, /<el-dropdown-item command="sites">/)
+  assert.match(card, /<el-dropdown-item v-if="entry\.settings\.length > 0" command="settings">/)
+  assert.match(card, /<el-dropdown-item v-if="hasRulesEntry" command="rules" :disabled="rulesDisabled">/)
+  assert.match(card, /<el-dropdown-item v-if="state\?\.customized" command="reset" divided>/)
+  // 菜单命令映射到既有 emit（页面契约不变）。
+  const commandPairs: [string, string][] = [['sites', 'open-sites'], ['settings', 'open-settings'], ['rules', 'open-rules'], ['reset', 'reset']]
+  for (const [command, event] of commandPairs) {
+    assert.match(card, new RegExp(`command === '${command}'\\) emit\\('${event}'\\)`), `菜单命令 ${command} 映射 emit ${event}`)
+  }
+  // 判别自检：无条件渲染的设置菜单项（缺少 settings 空判）必须被同一判据判红
+  const unconditional = card.replace('v-if="entry.settings.length > 0" ', '')
+  assert.doesNotMatch(unconditional, /<el-dropdown-item v-if="entry\.settings\.length > 0"/)
   // 摘要函数是词汇层纯函数：params + 当前强度档 → 一行
   const summary = scenarioConfigSummary('cc', { trigger_action: 'reject', entries: [{}, {}] }, undefined)
   assert.equal(summary, `触发动作 拒绝 · 限速 2 条`)
@@ -81,17 +99,6 @@ test('DS-SN-2 配置摘要行与「站点」按钮：摘要空串不渲染，站
   assert.equal(scenarioConfigSummary('webAttack', {}, undefined), '')
   // 判别自检：摘要函数对未知动作码回落显示码本身（DS-SN-9 fail-visible）
   assert.match(scenarioConfigSummary('cc', { trigger_action: 'futureOp' }, undefined), /futureOp/)
-})
-
-test('DS-SN-2 操作区：站点/设置/恢复标准靠右，设置仅 settings 非空，恢复标准 = 按钮仅已自定义', () => {
-  const card = code(CARD)
-  assert.doesNotMatch(card, /<el-checkbox/, '「允许自定义」复选框已退役（裁定 2026-12-28）')
-  assert.doesNotMatch(card, /<el-dropdown/, '「更多」下拉已取消（DS-SN-2）')
-  assert.match(card, /<el-button v-if="entry\.settings\.length > 0" size="small"[^>]*@click="emit\('open-settings'\)"/, '设置仅 settings 非空时渲染')
-  assert.match(card, /<el-button v-if="state\?\.customized" size="small"[^>]*@click="emit\('reset'\)"/, '恢复标准 = 按钮，仅已自定义时出现')
-  // 判别自检：无条件渲染的设置按钮（缺少 settings 空判）必须被同一判据判红
-  const unconditional = card.replace('v-if="entry.settings.length > 0" ', '')
-  assert.doesNotMatch(unconditional, /<el-button v-if="entry\.settings\.length > 0"/)
 })
 
 test('DS-SN-2 卡上不出现阈值、规则条数等强度信息', () => {

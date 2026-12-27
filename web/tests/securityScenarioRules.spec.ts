@@ -40,18 +40,20 @@ const INDEX: readonly ScenarioRuleIndexEntry[] = [
   { id: '9011600', category: 'ruleset.init' },
 ]
 
-test('DS-SN-10 卡片摘要行：使用内置规则库的场景卡显示「规则 N 组 · N 条」与「规则」入口', () => {
+test('DS-SN-10 卡片摘要行（三轮紧凑卡）：规则摘要并入摘要行，「规则」入口在 ⋯ 菜单', () => {
   const card = code(CARD)
   const page = code(PAGE)
-  assert.match(card, /scenario-card-rules-summary/, '摘要行容器')
-  assert.match(card, /\{\{ t\('app\.security\.scenarios\.rules\.summary', \{ groups: ruleSummary\.groups, rules: ruleSummary\.rules \}\) \}\}/, '摘要行显示组数与条数')
+  // 规则摘要短语在卡内生成并与配置摘要合并（summaryText 单源）。
+  assert.match(card, /t\('app\.security\.scenarios\.rules\.summary', \{ groups: props\.ruleSummary\.groups, rules: props\.ruleSummary\.rules \}\)/, '摘要行显示组数与条数')
+  assert.match(card, /\[props\.configSummary, rulesText\.value\]/, '摘要行 = 配置摘要 + 规则摘要合并')
   // 数字由页面的纯函数按当前意图实时算出并传入卡片（规则索引是页面级单例），卡片不自己拼数字。
   assert.match(page, /scenarioRulesSummary\(/, '摘要数字经 scenarioRulesSummary 计算')
   assert.match(page, /:rule-summary="ruleSummaryOf\(entry\.key\)"/, '摘要经 prop 传给卡片')
-  // 入口只对规则库类场景渲染（按场景键判定，不按「有没有设置项」）
-  assert.match(card, /v-if="SCENARIO_RULE_LIBRARY_SCENARIOS\.includes\(entry\.key\)"/, '仅内置规则库场景有规则入口')
+  // 入口只对规则类场景渲染（菜单项 v-if=hasRulesEntry；按场景键判定，不按「有没有设置项」）
+  assert.match(card, /const isRuleLibrary = computed\(\(\) => SCENARIO_RULE_LIBRARY_SCENARIOS\.includes\(props\.entry\.key\)\)/, '规则类按场景键判定')
+  assert.match(card, /<el-dropdown-item v-if="hasRulesEntry" command="rules"/, '规则入口 = 菜单项，仅规则类场景')
   // 判别自检：去掉 v-if 的合成模板必须被同一判据判红
-  assert.doesNotMatch(card.replace(/ v-if="SCENARIO_RULE_LIBRARY_SCENARIOS\.includes\(entry\.key\)"[^\n]*?\n/, ''), /SCENARIO_RULE_LIBRARY_SCENARIOS\.includes\(entry\.key\)"[^>]*@click="emit\('open-rules'\)"/)
+  assert.doesNotMatch(card.replace(' v-if="hasRulesEntry" command="rules"', ' command="rules"'), /v-if="hasRulesEntry" command="rules"/)
 })
 
 test('DS-SN-10 场景规则弹框：规则组复选、规则清单单条排除、按规则 ID 排除', () => {

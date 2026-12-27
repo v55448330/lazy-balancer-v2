@@ -18,7 +18,7 @@ import assert from 'node:assert/strict'
 import { code } from './_helpers.ts'
 import { PAGE_IDS } from '../src/utils/pageIds.ts'
 import { i18n } from '../src/i18n/index.ts'
-import { SCENARIO_MODES, cloneIntent, emptyScenarioIntent, scenarioChangeCount, setScenarioModeOverride } from '../src/views/security/scenarios/scenarioVocabulary.ts'
+import { SCENARIO_MODES, cloneIntent, emptyScenarioIntent, scenarioChangeCount, scenarioChangeLines, setScenarioModeOverride } from '../src/views/security/scenarios/scenarioVocabulary.ts'
 
 const PAGE = 'src/views/security/SecurityScenarios.vue'
 const LAYOUT = 'src/components/layout/AppLayout.vue'
@@ -169,4 +169,20 @@ test('DS-SN-3 未保存守卫：侧栏切页统一确认、刷新/关闭拦截�
   const discardBody = page.slice(page.indexOf('const discardChanges'), page.indexOf('const handleBeforeUnload'))
   assert.match(discardBody, /await fetchData\(\)/)
   assert.doesNotMatch(discardBody, /applySecurityScenarios|resetSecurityScenario/)
+})
+
+test('DS-SN-3 三轮变更概要单源：待应用条 tooltip 与预览弹框共用 scenarioChangeLines', () => {
+  const page = code(PAGE)
+  assert.match(page, /scenarioChangeLines\(intent\.value, baseline\.value\)/)
+  assert.match(page, /:summary="changeLines"/, '预览弹框吃同一份变更行')
+  const dialog = code('src/views/security/scenarios/ScenarioApplyDialog.vue')
+  assert.match(dialog, /apply\.changeSummary/, '预览顶部变更概要段')
+  // 行为：开关变化与档位覆盖各出一行；无变化零行。
+  const base = emptyScenarioIntent()
+  const changed = cloneIntent(base)
+  changed.enabled['cc'] = true
+  changed.level_overrides['webAttack'] = 'strict'
+  const lines = scenarioChangeLines(changed, base)
+  assert.equal(lines.length, 2)
+  assert.deepEqual(scenarioChangeLines(base, base), [])
 })

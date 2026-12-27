@@ -680,6 +680,7 @@ export default {
     "tab": { "all": "All scenarios", "protect": "Website protection", "traffic": "Traffic & bans", "access": "Access control" },
     "mode": { "blocking": "Blocking", "detection": "Observe only" },
     "card": {
+     "menu": "More actions",
      "statusEnabled": "Enabled",
      "statusDisabled": "Disabled",
      "statusCustomized": "Customized",
@@ -792,9 +793,20 @@ export default {
       "human_verify_type": "Verification issued by the challenge action: slider or JS; the block page defaults to the matching built-in challenge page.",
       "trust_list_refs": "Selected lists join the built-in trust list for trusted pass-through; manage lists on the IP lists page.",
       "allowed_addresses": "Protects the admin panel on port 8000; localhost 127.0.0.1 is never blocked. IPs or CIDRs allowed to reach it; empty = scenario inactive.",
-      "headersFollowLevel": "Base headers and HSTS are set automatically by the strength level (see the level parameters above); only CSP is configured here.",
-      "proRequired": "Virtual patch settings require a Professional license; activate to edit."
-     },
+     "headersFollowLevel": "Base headers and HSTS are set automatically by the strength level (see the level parameters above); only CSP is configured here.",
+     "proRequired": "Virtual patch settings require a Professional license; activate to edit."
+    },
+    "step": {
+     "nav": "Settings steps",
+     "level": "Level",
+     "action": "Response",
+     "scope": "Lists & paths",
+     "params": "Parameters"
+    },
+    "change": {
+     "enabled": { "on": "Enable", "off": "Disable" },
+     "params": "parameters"
+    },
     "levelParam": {
      "sectionTitle": "Level parameters",
      "wafThreshold": "WAF anomaly threshold",
@@ -910,6 +922,7 @@ export default {
      "noChanges": "No changes to apply",
      "confirmApply": "Apply",
      "willExecute": "To execute ({n})",
+     "changeSummary": "Change summary",
      "needsAttention": "Needs attention ({n})",
      "noActions": "No configuration changes",
      "reloadBanner": "Saved but not effective: reloading failed; check the node status and retry"

@@ -56,7 +56,7 @@ test('DS-SN-5 字段按目录 settings 渲染：14 个契约键逐一 v-if 守�
     }
   }
   // 地域设置项是两个字段同生：模式（拦截所选 / 仅允许所选，下拉）+ 地区，共用 has('regions') 守卫。
-  assert.match(dialog, /<el-form-item v-if="has\('regions'\)" :label="t\('app\.security\.scenarios\.settings\.label\.geo_mode'\)">/, '地域模式字段与地区同生')
+  assert.match(dialog, /<el-form-item v-if="has\('regions'\)"[^>]*:label="t\('app\.security\.scenarios\.settings\.label\.geo_mode'\)">/, '地域模式字段与地区同生')
   assert.match(dialog, /<el-option value="deny" :label="t\('app\.security\.policies\.geo\.modeDeny'\)" \/>/, '模式下拉复用策略向导的地域词条（拦截所选区域）')
   assert.match(dialog, /<el-option value="allow" :label="t\('app\.security\.policies\.geo\.modeAllow'\)" \/>/, '模式下拉复用策略向导的地域词条（仅允许所选区域）')
   // 判别自检：无条件渲染的字段（两处 has 守卫都去掉）必须被同一判据判红
@@ -164,4 +164,15 @@ test('DS-SN-5/18 拦截页下拉与内置信任名单编辑器（契约 2026-12-
   const intentWrite = saveBody.replace('params.trust_list_refs = [...draft.trust_list_refs]', 'params.trust_list_refs = trustEntries.value.map((e) => e.value)')
   assert.match(intentWrite, /trustEntries\.value\.map/, '合成代码须真的替换了写入')
   assert.doesNotMatch(intentWrite, /trustListId\.value > 0 && \(params\.trust_list_refs = trustEntries/)
+})
+
+test('DS-SN-5 三轮分步：左导航 + 单 el-form + 按步可见；档位参数常驻导航栏', () => {
+  const dialog = code(DIALOG)
+  assert.match(dialog, /class="scenario-settings-nav"/, '左步骤导航')
+  assert.match(dialog, /v-for="stepItem in visibleSteps"/, '步骤按场景动态')
+  assert.equal((dialog.match(/<el-form /g) ?? []).length, 1, '分步不拆表单：仍是一个 el-form')
+  assert.match(dialog, /scenario-settings-nav-params/, '档位参数常驻导航栏底部')
+  assert.match(dialog, /const stepOf = \(key: string\)/, '键→步骤查表（过 hasOwn）')
+  // 判别自检：无导航的合成模板必须被同一判据判红
+  assert.doesNotMatch(dialog.replace('class="scenario-settings-nav"', ''), /class="scenario-settings-nav"/)
 })
