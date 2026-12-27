@@ -1,5 +1,11 @@
 package db
 
+import (
+	"log"
+
+	"lazy-balancer-v2/internal/models"
+)
+
 // 场景防护托管策略的中文名称常量（场景目录/模板层的策略行命名单源）。
 //
 // 与既有默认策略种子（db.go defaultPolicySeeds）对应的场景沿用种子原名：
@@ -16,8 +22,11 @@ const (
 	SecurityScenarioPolicyNameGeo                 = "地域拦截"
 	SecurityScenarioPolicyNameAdminProtect        = "管理后台保护"
 	SecurityScenarioPolicyNameTrustList           = "信任名单"
-	SecurityScenarioPolicyNameManualBlacklist     = "手动黑名单"
-	SecurityScenarioPolicyNameAutobanLinkage      = "自动封禁联动"
+	// DefaultTrustListSeedName 内置信任地址名单（默认目录种子同名；apply 只保证
+	// 存在、条目归用户编辑）。
+	DefaultTrustListSeedName                  = "信任名单地址列表"
+	SecurityScenarioPolicyNameManualBlacklist = "手动黑名单"
+	SecurityScenarioPolicyNameAutobanLinkage  = "自动封禁联动"
 
 	// SecurityScenarioPolicyNameCC 是 CC 家族四条策略的基础名；四条按规模
 	// 追加后缀区分（同一场景共用一条 CC 策略、按规模分四档）。
@@ -31,3 +40,20 @@ const (
 	// 前缀（防盗链与 CSRF 合并成同一条；模板按「前缀 + 空格 + 主域名」命名）。
 	SecurityScenarioPolicyNameSiteRulePrefix = "站点防护规则"
 )
+
+// migrateTrustSourcesOwnership 信任地址场景拆分的存量归属迁移（幂等，
+// 命中才写）：信任名单 stage0 行的 scenario_key 由 listLinkage 改归
+// trustSources。绑定与字段原样保留；托管哈希由应用层 moveLegacyTrustRow
+// 在下一次场景应用时按未自定义重算。
+func migrateTrustSourcesOwnership() error {
+	result, err := DB.Exec(`UPDATE security_policies SET scenario_key=? WHERE scenario_key=? AND name=? AND policy_type=?`,
+		models.SecurityScenarioTrustSources, models.SecurityScenarioListLinkage,
+		SecurityScenarioPolicyNameTrustList, "stage0")
+	if err != nil {
+		return err
+	}
+	if moved, _ := result.RowsAffected(); moved > 0 {
+		log.Printf("启动迁移：信任名单行归属迁移 %d 行（listLinkage→trustSources）", moved)
+	}
+	return nil
+}

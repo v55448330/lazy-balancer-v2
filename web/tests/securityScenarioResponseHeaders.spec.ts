@@ -160,7 +160,9 @@ test('DS-SN-16 ⑧：模板里的值必须落库——INSERT 与 UPDATE 都写�
     'response_headers_csp_mode', 'response_headers_csp_value', 'response_headers_csp_template', 'response_headers_csp_config',
   ]
   const insert = section(apply, 'INSERT INTO security_policies (', 'VALUES (')
-  const update = section(apply, 'UPDATE security_policies SET', 'WHERE id=?')
+  // UPDATE 锚定 updateScenarioPolicy 函数体：apply.go 里另有更早的托管行
+  // 局部 UPDATE（迁移/退役），首匹配会切错段——函数名锚点不受新增语句影响。
+  const update = section(apply, 'func updateScenarioPolicy(', '\n}\n')
   for (const column of columns) {
     assert.match(insert, new RegExp(`\\b${column}\\b`), `INSERT 缺少列 ${column}`)
     assert.match(update, new RegExp(`\\b${column}=`), `UPDATE 缺少列 ${column}`)

@@ -5,7 +5,7 @@
 // 源码可判定部分钉死；渲染后的几何（左缘/行数/截断/重叠/label/形态）由
 // `npm run check:layout` 的 D-1…D-6 组用真实 Chromium 复跑。
 //
-//   DD-1 弹框清单与弹框头：72 个 el-dialog；每个都有 DialogHeader；禁 `:title=` 裸标题。
+//   DD-1 弹框清单与弹框头：74 个 el-dialog；每个都有 DialogHeader；禁 `:title=` 裸标题。
 //   DD-2 说明容器归属：分区级提示条（info-note-bar）不得包在 el-form-item 字段壳里；
 //        字段内提示只允许显式 in-field 形态（form-item-note-bar）。
 //   DD-3 字段必有标签：弹框内每个 el-form-item 必须有 label / #label / aria-label。
@@ -92,13 +92,13 @@ const headerViolations = (blocks: DialogBlock[]): string[] => {
   return out
 }
 
-test('DD-1：72 个弹框全部使用 DialogHeader、无裸标题', () => {
+test('DD-1：74 个弹框全部使用 DialogHeader、无裸标题', () => {
   const blocks = dialogBlocks()
   // 规则库五个更新详情弹框收敛为一个共享组件（RuleLibUpdateDialog）后：71 − 5 + 1；关闭云服务确认弹框 +1；
   // 云备份并入备份与还原弹框（原云备份弹框 −1），两个隐私确认共用一个弹框（−1），云备份下载弹框 +1；
   // 默认策略弹框下线（DS-RH-12，入口由场景防护页取代）：67 − 1；
   // 场景防护页新增三个弹框（强度 / 场景设置 / 应用预览与结果）：66 + 3。
-  assert.equal(blocks.length, 72, `弹框清单变化（${blocks.length}）：新增/删除弹框须同步 DS 审计台账`)
+  assert.equal(blocks.length, 74, `弹框清单变化（${blocks.length}）：新增/删除弹框须同步 DS 审计台账`)
   assert.deepEqual(headerViolations(blocks), [])
   // R-1 变异：裸标题 / 缺头，必须判红。
   assert.ok(headerViolations([{ file: 'x', line: 1, text: `<el-dialog :title="t('a')"><div /></el-dialog>` }]).length >= 1)
@@ -169,7 +169,7 @@ const labelViolations = (blocks: DialogBlock[]): string[] => {
 
 test('DD-3：弹框内每个字段都有可见标签', () => {
   const blocks = dialogBlocks()
-  assert.ok(blocks.length === 72)
+  assert.ok(blocks.length === 74)
   assert.deepEqual(labelViolations(blocks), [])
   // R-1 变异：裸字段必须判红；#label 插槽放行。
   assert.equal(labelViolations([{ file: 'x', line: 1, text: '<el-form-item><el-input /></el-form-item>' }]).length, 1)

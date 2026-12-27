@@ -15,6 +15,9 @@ package services
 // 站点规则两键按各自内嵌规则所在行判定。
 
 import (
+	"bytes"
+	"encoding/json"
+
 	"lazy-balancer-v2/internal/models"
 )
 
@@ -61,11 +64,14 @@ type SecurityScenarioScaleItem struct {
 
 // SecurityScenarioStatus 场景状态条目（scenarios[]）。
 type SecurityScenarioStatus struct {
-	Key        string  `json:"key"`
-	Enabled    bool    `json:"enabled"`
-	Customized bool    `json:"customized"`
-	PolicyIDs  []int64 `json:"policy_ids"`
-	SiteCount  int     `json:"site_count"`
+	Key string `json:"key"`
+	// Enabled 绑定事实推导；ParamsCustomized 意图参数偏离目录默认（卡片
+	// 「自定义」标记的第二来源，另一来源是绑定行的托管哈希漂移 Customized）。
+	Enabled          bool    `json:"enabled"`
+	Customized       bool    `json:"customized"`
+	ParamsCustomized bool    `json:"params_customized"`
+	PolicyIDs        []int64 `json:"policy_ids"`
+	SiteCount        int     `json:"site_count"`
 }
 
 // SecurityScenarioSiteView 站点适配条目（sites[]）。scale_source ∈ auto/manual；
@@ -295,6 +301,24 @@ func scenarioFamilyEnabled(effective map[string]bool) bool {
 	return false
 }
 
+// scenarioParamsCustomized 意图参数是否偏离目录默认（紧凑 JSON 比较；缺键或
+// 与默认一致=false）。卡片「自定义」标记的第二来源。
+func scenarioParamsCustomized(intent models.SecurityScenarioIntent, key string) bool {
+	raw, ok := intent.Params[key]
+	if !ok || len(raw) == 0 {
+		return false
+	}
+	def, ok := SecurityScenarioDefaultParams(key)
+	if !ok {
+		return true
+	}
+	var bufRaw, bufDef bytes.Buffer
+	if json.Compact(&bufRaw, raw) != nil || json.Compact(&bufDef, def) != nil {
+		return true
+	}
+	return bufRaw.String() != bufDef.String()
+}
+
 // GetSecurityScenarioView 组装场景防护页视图（纯读）。函数名带 Get 前缀
 // （与既有读侧入口同款惯例）：SecurityScenarioView 是返回的视图
 // 结构体名，Go 不允许同名。
@@ -342,6 +366,7 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 			status.PolicyIDs = []int64{}
 		}
 		status.Customized = scenarioCustomizedFromFacts(state, key)
+		status.ParamsCustomized = scenarioParamsCustomized(intent, key)
 		for _, site := range inScope {
 			if state.scenarioBoundOnSite(*site, key) {
 				status.SiteCount++

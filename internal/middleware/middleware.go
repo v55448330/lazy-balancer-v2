@@ -803,6 +803,11 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 		return requestLogFormatter(param)
 	}), gin.Recovery())
 
+	// 面板管理端口守卫（后台保护场景）：最前置判定，允许地址之外的面板请求
+	// 403（回环恒放行；观察档只记放行）。判定输入从意图+托管名单推导，
+	// services.CurrentPanelGuardSnapshot 即读即新（无缓存）。
+	r.Use(panelGuardMiddleware())
+
 	// 全局安全响应头——面板页面与 API 响应恒施加
 	// nosniff+DENY（点击劫持/MIME 嗅探表面；认证走 Authorization 头无
 	// cookie 向量，此为纵深加固）。

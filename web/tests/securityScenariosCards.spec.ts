@@ -18,6 +18,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { code } from './_helpers.ts'
+import { scenarioConfigSummary } from '../src/views/security/scenarios/scenarioVocabulary.ts'
 
 const CARD = 'src/views/security/scenarios/ScenarioCard.vue'
 const PAGE = 'src/views/security/SecurityScenarios.vue'
@@ -36,12 +37,47 @@ test('DS-SN-2 卡形态五要素：开关、场景名、说明、状态标签、
   assert.doesNotMatch(noStatus, /<StatusTag :tone="boolTone\(state\?\.enabled\)"/)
 })
 
-test('DS-SN-2 状态三态：已启用/未启用随绑定事实，已自定义 warning 叠加', () => {
+test('DS-SN-2 状态三态：已启用/未启用随绑定事实，已自定义 warning 叠加（customized 或 params_customized）', () => {
   const card = code(CARD)
   assert.match(card, /\{\{ state\?\.enabled \? t\('app\.security\.scenarios\.card\.statusEnabled'\) : t\('app\.security\.scenarios\.card\.statusDisabled'\) \}\}/)
-  assert.match(card, /<StatusTag v-if="state\?\.customized" tone="warning"[\s\S]*?statusCustomized/)
+  assert.match(card, /<StatusTag v-if="state\?\.customized \|\| paramsCustomized" tone="warning"[\s\S]*?statusCustomized/)
+  // params_customized 是后端下发的状态字段（契约 2026-12-28），页面按字段直传
+  const page = code(PAGE)
+  assert.match(page, /:params-customized="stateOf\(entry\.key\)\?\.params_customized === true"/)
+  // 判别自检：只看策略自定义、忽略 params_customized 的合成模板必须被同一判据判红
+  const policyOnly = card.replace('state?.customized || paramsCustomized', 'state?.customized')
+  assert.doesNotMatch(policyOnly, /paramsCustomized" tone="warning"/)
   // 动态色调必须来自 statusTone 导出（boolTone），页面内不得写三元色调
   assert.doesNotMatch(card, /:tone="[^"]*\?[^"]*'(?:success|warning|info|danger|primary)'/)
+})
+
+test('DS-SN-2 卡片模式两段选择：生效档位 = 覆盖 ?? 全局，small 两段，改动 emit 给页面写覆盖', () => {
+  const card = code(CARD)
+  assert.match(card, /<el-radio-group\s*\n?\s*:model-value="mode"\s*\n?\s*size="small"/, '模式两段选择挂在卡片动作区（small）')
+  assert.match(card, /<el-radio-button v-for="modeOption in SCENARIO_MODES" :key="modeOption" :value="modeOption">\{\{ scenarioModeLabel\(modeOption\) \}\}<\/el-radio-button>/)
+  assert.match(card, /@update:model-value="emit\('set-mode', String\(\$event\)\)"/)
+  // 判别自检：模式控件换成写死拦截的合成代码必须被同一判据判红
+  const inert = card.replace(":model-value=\"mode\"", ':model-value="\'blocking\'"')
+  assert.doesNotMatch(inert, /:model-value="mode"/)
+})
+
+test('DS-SN-2 配置摘要行与「站点」按钮：摘要空串不渲染，站点按钮开绑定弹框', () => {
+  const card = code(CARD)
+  assert.match(card, /<p v-if="configSummary !== ''" class="scenario-card-config-summary">\{\{ configSummary \}\}<\/p>/)
+  assert.match(card, /<el-button size="small" :disabled="busy \|\| !canWrite" @click="emit\('open-sites'\)">\s*\n?\s*\{\{ t\('app\.security\.scenarios\.card\.sites'\) \}\}/)
+  // 摘要函数是词汇层纯函数：params + 当前强度档 → 一行
+  const summary = scenarioConfigSummary('cc', { trigger_action: 'reject', entries: [{}, {}] }, undefined)
+  assert.equal(summary, `触发动作 拒绝 · 限速 2 条`)
+  // 地域段：模式 + 地区数（DS-SN-14 摘要短文案）
+  const geoSummary = scenarioConfigSummary('geo', { geo_mode: 'allow', regions: ['a', 'b'] }, undefined)
+  assert.equal(geoSummary, '仅允许所选 · 地区 2 个')
+  // 强度段：autoban 档名；阈值只进摘要行
+  assert.equal(scenarioConfigSummary('autoban', {}, { autoban_enabled: true, autoban_profile: 'standard' }), '标准')
+  assert.equal(scenarioConfigSummary('loginProtect', {}, { login_failures: 5 }), '阈值 5 次')
+  // 没有可显示项 = 空串（卡片不渲染该行）
+  assert.equal(scenarioConfigSummary('webAttack', {}, undefined), '')
+  // 判别自检：摘要函数对未知动作码回落显示码本身（DS-SN-9 fail-visible）
+  assert.match(scenarioConfigSummary('cc', { trigger_action: 'futureOp' }, undefined), /futureOp/)
 })
 
 test('DS-SN-2 操作区：允许自定义 = 卡上复选框（恒在、无「更多」下拉），设置仅 settings 非空，恢复标准 = 按钮仅已自定义', () => {

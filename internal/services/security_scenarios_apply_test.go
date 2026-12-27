@@ -400,7 +400,7 @@ func TestSecurityScenarioApplyTCPSiteUnsupported(t *testing.T) {
 	for b := range scenarioBoundPolicyIDs(t, "lb_tcp") {
 		row := scenarioPolicyRowByID(t, b)
 		switch row.ScenarioKey {
-		case models.SecurityScenarioThreatIntel, models.SecurityScenarioListLinkage:
+		case models.SecurityScenarioThreatIntel, models.SecurityScenarioListLinkage, models.SecurityScenarioTrustSources:
 		default:
 			t.Fatalf("tcp site must not bind scenario %s", row.ScenarioKey)
 		}
@@ -743,28 +743,15 @@ func TestSecurityScenarioApplyFullFlow(t *testing.T) {
 	if !scenarioSiteRuleHasRule(siteRule, scenarioRuleNameHotlink) || !scenarioSiteRuleHasRule(siteRule, scenarioRuleNameCSRF) {
 		t.Fatalf("step2 site rule must contain both rules")
 	}
-	// 托管名单已建且 id 注入 adminProtect 策略。
+	// 后台保护=面板守卫：托管名单已建（守卫状态从名单推导），但不再产出
+	// 任何策略行（面板 8000 由 Go 直服，不经 Caddy 管线）。
 	var listID int64
 	var listEntries string
 	if err := db.DB.QueryRow(`SELECT id, entries FROM security_ip_lists WHERE scenario_key=?`, models.SecurityScenarioAdminProtect).Scan(&listID, &listEntries); err != nil {
 		t.Fatalf("step2 managed list: %v", err)
 	}
-	adminID := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioAdminProtect)[0]
-	adminRow := scenarioPolicyRowByID(t, adminID)
-	injected := false
-	for _, rule := range scenarioCustomRulesOf(adminRow) {
-		for _, cond := range rule.Conditions {
-			if cond.Target == "client_ip" {
-				for _, ref := range cond.IPListIDs {
-					if ref == listID {
-						injected = true
-					}
-				}
-			}
-		}
-	}
-	if !injected {
-		t.Fatalf("step2 managed list id must be injected into adminProtect conditions")
+	if rows := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioAdminProtect); len(rows) != 0 {
+		t.Fatalf("step2 adminProtect must not produce policy rows (panel guard), got %d", len(rows))
 	}
 	// autoban 已启用（标准档）。
 	var autobanEnabled int

@@ -29,6 +29,7 @@ func TestSaveLoadSecurityScenarioIntent_roundTrip(t *testing.T) {
 		Strength:          "strict",
 		StrengthOverrides: map[string]float64{"cc": 0.75},
 		Mode:              "detection",
+		ModeOverrides:     map[string]string{},
 		Scope:             &models.SecurityScenarioScope{All: false, Excluded: []string{"site-1", "site-2"}},
 		Enabled:           map[string]bool{"webAttack": true, "geo": false},
 		CustomizeAllowed:  map[string]bool{"geo": true},

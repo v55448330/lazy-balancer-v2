@@ -30,13 +30,16 @@ const SETTING_KEYS = [
   'trigger_action',
   'entries',
   'login_paths',
+  'exempt_paths',
   'status_codes',
   'window_sec',
   'max_requests',
   'max_active',
   'capacity',
   'regions',
-  'admin_paths',
+  'crawler_exempt',
+  'block_page',
+  'trust_list_refs',
   'allowed_addresses',
 ]
 
@@ -46,13 +49,27 @@ test('DS-SN-5 字段按目录 settings 渲染：14 个契约键逐一 v-if 守�
     assert.match(dialog, new RegExp(`v-if="has\\('${key}'\\)"`), `设置项 ${key} 必须按目录键 v-if 渲染`)
     assert.match(dialog, new RegExp(`:label="t\\('app\\.security\\.scenarios\\.settings\\.label\\.${key}'\\)"`), `设置项 ${key} 标签走词条`)
   }
-  // 地域设置项是两个字段同生：模式（拦截所选 / 仅允许所选）+ 地区，共用 has('regions') 守卫。
+  // 地域设置项是两个字段同生：模式（拦截所选 / 仅允许所选，下拉）+ 地区，共用 has('regions') 守卫。
   assert.match(dialog, /<el-form-item v-if="has\('regions'\)" :label="t\('app\.security\.scenarios\.settings\.label\.geo_mode'\)">/, '地域模式字段与地区同生')
-  assert.match(dialog, /<el-radio-button value="deny">\{\{ t\('app\.security\.policies\.geo\.modeDeny'\) \}\}/, '模式文案复用策略向导的地域词条（拦截所选区域）')
-  assert.match(dialog, /<el-radio-button value="allow">\{\{ t\('app\.security\.policies\.geo\.modeAllow'\) \}\}/, '模式文案复用策略向导的地域词条（仅允许所选区域）')
+  assert.match(dialog, /<el-option value="deny" :label="t\('app\.security\.policies\.geo\.modeDeny'\)" \/>/, '模式下拉复用策略向导的地域词条（拦截所选区域）')
+  assert.match(dialog, /<el-option value="allow" :label="t\('app\.security\.policies\.geo\.modeAllow'\)" \/>/, '模式下拉复用策略向导的地域词条（仅允许所选区域）')
   // 判别自检：无条件渲染的字段（两处 has 守卫都去掉）必须被同一判据判红
   const unguarded = dialog.replace(/v-if="has\('regions'\)" /g, '')
   assert.doesNotMatch(unguarded, /v-if="has\('regions'\)"/)
+  // 管理后台保护撤除「后台路径」（直接保护面板端口 8000，DS-SN-5 修订）
+  assert.doesNotMatch(dialog, /admin_paths/, '后台路径字段已移除')
+  // 爬虫引擎多选与开关同生，引擎清单与安全策略页 GeoIP 豁免同源（ID 逐一相等）
+  assert.match(dialog, /<el-switch v-model="draft\.crawler_exempt" \/>\s*\n?\s*<el-select\s*\n?\s*v-if="draft\.crawler_exempt"/, '引擎多选只在豁免开启时出现')
+  const policySource = code('src/views/security/SecurityPolicies.vue')
+  const policyEngineIds = [...policySource.matchAll(/const crawlerEngineOptions = \[[\s\S]*?\n\]/g)][0]![0]!
+    .matchAll(/id: '([a-z]+)'/g)
+  const policyEngineList = [...policyEngineIds].map((m) => m[1]!)
+  const vocab = code('src/views/security/scenarios/scenarioVocabulary.ts')
+  const scenarioEngineMatches = [...vocab.matchAll(/SCENARIO_CRAWLER_ENGINE_OPTIONS: readonly ScenarioCrawlerEngineOption\[\] = \[[\s\S]*?\n\]/g)][0]![0]!
+    .matchAll(/id: '([a-z]+)'/g)
+  const scenarioEngineIds = [...scenarioEngineMatches].map((m) => m[1]!)
+  assert.deepEqual(scenarioEngineIds, policyEngineList, '爬虫引擎注册表与安全策略页同源（geoipnames 镜像）')
+  assert.match(dialog, /v-for="engine in SCENARIO_CRAWLER_ENGINE_OPTIONS"[\s\S]*?:label="crawlerEngineOptionLabel\(engine\)"/)
 })
 
 test('DS-SN-5 只放业务参数：强度阈值不出现在设置弹框', () => {
@@ -64,7 +81,7 @@ test('DS-SN-5 表单形态：一个 el-form、左标签自适应、说明 FormNo
   const dialog = code(DIALOG)
   assert.equal((dialog.match(/<el-form /g) ?? []).length, 1, '一个弹框一个 el-form')
   assert.match(dialog, /<el-form label-position="left" label-width="auto">/)
-  // 每个字段的说明 = FormNote 强制控件下方（DS-NS），14 键全带；地域的模式字段多一条
+  // 每个字段的说明 = FormNote 强制控件下方（DS-NS），17 键全带；地域的模式字段多一条
   assert.equal((dialog.match(/<FormNote hint-layout="below"/g) ?? []).length, SETTING_KEYS.length + 1)
   // 判别自检：label-position=top 的合成表单必须被同一判据判红
   assert.doesNotMatch(dialog, /label-position="top"/)
@@ -76,7 +93,10 @@ test('DS-SN-5 确定只写该场景参数对象：按 settings 键收集并归�
   for (const key of SETTING_KEYS) {
     assert.match(saveBody, new RegExp(`key === '${key}'`), `保存必须消费目录键 ${key}`)
   }
-  // 归一化：路径前缀以 / 开头、条数与状态码限界（上限常量声明于脚本前部）
+  // 归一化：路径前缀以 / 开头（登录路径与 CC 路径豁免同口径）、条数与状态码限界（上限常量声明于脚本前部）
+  assert.match(saveBody, /key === 'exempt_paths'\) params\.exempt_paths = draft\.exempt_paths\.map\(\(item\) => item\.trim\(\)\)\.filter\(\(item\) => item\.startsWith\('\/'\)\)/)
+  assert.match(saveBody, /key === 'block_page'\) params\.block_page = draft\.block_page/)
+  assert.match(saveBody, /key === 'trust_list_refs'\) params\.trust_list_refs = \[\.\.\.draft\.trust_list_refs\]/)
   assert.match(saveBody, /startsWith\('\/'\)/)
   assert.match(saveBody, /code >= 400 && code <= 499/)
   assert.match(dialog, /const SCENARIO_ENTRY_LIMIT = 50/)
@@ -109,4 +129,26 @@ test('DS-SN-5 设置项标签 ≤6 汉字（DS-SN-9 文案面，运行期）', (
     const hanCount = (label.match(/\p{Script=Han}/gu) ?? []).length
     assert.ok(hanCount <= 6, `${key} 标签 ${label} 超过 6 个汉字`)
   }
+})
+
+test('DS-SN-5/18 拦截页下拉与内置信任名单编辑器（契约 2026-12-28）', () => {
+  const dialog = code(DIALOG)
+  // 拦截页：0 = 继承默认，说明带当前默认页名；数据来自 GET /security/block-pages
+  assert.match(dialog, /<el-option :value="0" :label="t\('app\.security\.scenarios\.settings\.inheritBlockPage'\)" \/>/)
+  assert.match(dialog, /v-for="page in blockPages"[\s\S]*?:label="page\.name"/)
+  assert.match(dialog, /const defaultBlockPageName = computed\(\(\) => blockPages\.value\.find\(\(page\) => page\.is_default\)\?\.name \?\? '—'\)/)
+  assert.match(dialog, /request\.get<APIResponse<BlockPageOption\[\]>>\('\/security\/block-pages', \{ silent: true \}\)/)
+  assert.equal(i18n.global.t('app.security.scenarios.settings.note.block_page', { name: '默认页' }).includes('{name}'), false, '说明词条必须消费 {name}')
+  // 内置信任名单按稳定码识别；引用选项过滤系统名单与内置信任名单本身
+  assert.match(dialog, /SCENARIO_TRUST_LIST_NAME_KEY/)
+  assert.match(dialog, /lists\.filter\(\(list\) => !list\.system && list\.name_key !== SCENARIO_TRUST_LIST_NAME_KEY\)/)
+  // 内置名单条目内联编辑器：走既有名单条目接口，立即生效（不走「确定」、不写意图）
+  assert.match(dialog, /request\.post\(`\/security\/ip-lists\/\$\{trustListId\.value\}\/ips`/)
+  assert.match(dialog, /request\.post\(`\/security\/ip-lists\/\$\{trustListId\.value\}\/remove-ip`/)
+  const saveBody = dialog.slice(dialog.indexOf('const confirmSettings'), dialog.indexOf('</script>'))
+  assert.doesNotMatch(saveBody, /trustEntries|trustListId/, '内置名单条目不进 confirmSettings 的意图参数')
+  // 判别自检：编辑器改走意图保存的合成代码必须被同一判据判红（confirmSettings 出现名单写入即红）
+  const intentWrite = saveBody.replace('params.trust_list_refs = [...draft.trust_list_refs]', 'params.trust_list_refs = trustEntries.value.map((e) => e.value)')
+  assert.match(intentWrite, /trustEntries\.value\.map/, '合成代码须真的替换了写入')
+  assert.doesNotMatch(intentWrite, /trustListId\.value > 0 && \(params\.trust_list_refs = trustEntries/)
 })

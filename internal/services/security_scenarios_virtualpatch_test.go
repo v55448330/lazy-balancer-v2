@@ -28,8 +28,9 @@ func TestSecurityScenarioCatalog_virtualPatchEntry(t *testing.T) {
 	if len(entry.Produces) != 1 || entry.Produces[0] != SecurityScenarioProduceRulePacks {
 		t.Fatalf("virtual patch produces exactly one rule-pack policy, got %v", entry.Produces)
 	}
-	if len(entry.Settings) != 0 {
-		t.Fatalf("all of the scenario's configuration is rule selection; it has no settings dialog items, got %v", entry.Settings)
+	// 拦截页引用是规则库行的唯一设置项（规则选择仍归规则弹框）。
+	if len(entry.Settings) != 1 || entry.Settings[0] != ScenarioSettingBlockPage {
+		t.Fatalf("virtual patch settings should be exactly [block_page], got %v", entry.Settings)
 	}
 	if entry.SharesPolicyWith != "" {
 		t.Fatalf("virtual patch has its own managed policy; it shares with nobody, got %q", entry.SharesPolicyWith)

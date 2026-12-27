@@ -6,10 +6,8 @@
         <div class="scenario-strength-entry">
           <span class="scenario-strength-current">{{ strengthEntryLabel }}</span>
           <el-button size="default" :disabled="loading" @click="strengthVisible = true">{{ t('app.security.scenarios.page.adjustStrength') }}</el-button>
-          <!-- 模式两段选择（DS-SN-1）：只改本地意图，进未应用提示条（DS-SN-3）。 -->
-          <el-radio-group v-model="intent.mode" class="scenario-mode-switch" :aria-label="t('app.security.scenarios.page.modeLabel')">
-            <el-radio-button v-for="mode in SCENARIO_MODES" :key="mode" :value="mode">{{ scenarioModeLabel(mode) }}</el-radio-button>
-          </el-radio-group>
+          <!-- 站点范围（DS-SN-1 修订）：站点适配页签撤除，弹框整体复用站点表（DS-SN-12）。 -->
+          <el-button size="default" :disabled="loading" @click="sitesDialogVisible = true">{{ t('app.security.scenarios.page.sitesScope') }}</el-button>
         </div>
       </template>
     </PageHeader>
@@ -36,44 +34,41 @@
       </el-tooltip>
     </div>
 
-    <!-- 四个页签（DS-SN-1）：前三个整段替换下方卡网格；第四个是站点适配，独占整屏（DS-SN-12）。 -->
+    <!-- 四个页签（DS-SN-1 修订）：全部场景 + 三个分类；站点适配不再占用页签（DS-SN-12）。 -->
     <el-tabs v-model="activeTab" class="scenario-tabs">
       <el-tab-pane v-for="tab in SCENARIO_TAB_IDS" :key="tab" :label="scenarioTabLabel(tab)" :name="tab" />
     </el-tabs>
 
-    <!-- :key 使切换页签时整段重建（不同页签的卡不共用实例，DS-SN-1）。
-         卡上的开关/设置/允许自定义只改本地意图（DS-SN-3）。 -->
-    <div v-if="activeTab === 'sites'" class="scenario-sites-pane">
-      <ScenarioSitesTable
-        :sites="view?.sites ?? []"
-        :excluded-keys="intent.scope?.excluded ?? []"
-        :site-intents="intent.sites"
-        :can-write="canWrite"
-        @scale="(site, scale) => setSiteScale(site.caddy_id, scale)"
-        @scale-auto="(site) => clearSiteScale(site.caddy_id)"
-        @scope="(site, on) => toggleSiteScope(site.caddy_id, on)"
-        @open-config="openSiteConfig"
-      />
-    </div>
-
-    <div v-else v-loading="loading" class="scenario-grid" :key="activeTab">
-      <ScenarioCard
-        v-for="entry in catalogForTab(activeTab)"
-        :key="entry.key"
-        :entry="entry"
-        :state="stateOf(entry.key)"
-        :enabled="intent.enabled[entry.key] === true"
-        :customize-allowed="intent.customize_allowed[entry.key] === true"
-        :busy="applying || resettingKey === entry.key"
-        :can-write="canWrite"
-        :rule-summary="ruleSummaryOf(entry.key)"
-        :rule-pack-summary="rulePackSummaryOf(entry.key)"
-        @toggle="(on) => setEnabled(entry.key, on)"
-        @open-settings="openSettings(entry)"
-        @open-rules="entry.key === SCENARIO_RULE_PACK_SCENARIO ? openRulePacks() : openRules(entry.key)"
-        @toggle-customize="toggleCustomize(entry.key)"
-        @reset="resetScenario(entry.key)"
-      />
+    <!-- :key 使切换页签时整段重建（不同页签的卡不共用实例，DS-SN-1）。「全部场景」按类型
+         分组并带分类子标题；卡上的开关/模式/设置/允许自定义只改本地意图（DS-SN-3）。 -->
+    <div v-loading="loading" class="scenario-groups" :key="activeTab">
+      <section v-for="group in groupsForTab" :key="group.tab" class="scenario-group">
+        <h3 v-if="activeTab === 'all'" class="scenario-group-title">{{ scenarioTabLabel(group.tab) }}</h3>
+        <div class="scenario-grid">
+          <ScenarioCard
+            v-for="entry in group.entries"
+            :key="entry.key"
+            :entry="entry"
+            :state="stateOf(entry.key)"
+            :enabled="intent.enabled[entry.key] === true"
+            :customize-allowed="intent.customize_allowed[entry.key] === true"
+            :busy="applying || resettingKey === entry.key"
+            :can-write="canWrite"
+            :rule-summary="ruleSummaryOf(entry.key)"
+            :rule-pack-summary="rulePackSummaryOf(entry.key)"
+            :mode="effectiveModeOf(entry.key)"
+            :params-customized="stateOf(entry.key)?.params_customized === true"
+            :config-summary="configSummaryOf(entry.key)"
+            @toggle="(on) => setEnabled(entry.key, on)"
+            @open-settings="openSettings(entry)"
+            @open-rules="entry.key === SCENARIO_RULE_PACK_SCENARIO ? openRulePacks() : openRules(entry.key)"
+            @toggle-customize="toggleCustomize(entry.key)"
+            @set-mode="(mode) => setScenarioMode(entry.key, mode)"
+            @open-sites="openBinding(entry.key)"
+            @reset="resetScenario(entry.key)"
+          />
+        </div>
+      </section>
     </div>
 
     <ScenarioSiteConfigDialog
@@ -97,6 +92,38 @@
     <ScenarioStrengthDialog v-model:visible="strengthVisible" :levels="view?.strength_levels ?? []" :level="intent.strength" :overrides="intent.strength_overrides" @save="applyStrength" />
     <ScenarioSettingsDialog v-model:visible="settingsVisible" v-if="settingsEntry" :entry="settingsEntry" :params="settingsParams" @save="applySettings" />
     <ScenarioApplyDialog v-model:visible="applyVisible" :mode="applyMode" :result="applyResult ?? emptyApplyResult" :sites="view?.sites ?? []" @confirm="confirmApply" />
+
+    <!-- 站点范围弹框（DS-SN-12 修订）：整体复用站点表——scope/规模/参与防护/站点级配置保持。 -->
+    <el-dialog v-model="sitesDialogVisible" class="dlg-form scenario-sites-dialog" width="min(1180px, 94vw)" :close-on-click-modal="false">
+      <template #header>
+        <DialogHeader :icon="Share" :title="t('app.security.scenarios.page.sitesScope')" tone="primary" />
+      </template>
+      <ScenarioSitesTable
+        :sites="view?.sites ?? []"
+        :excluded-keys="intent.scope?.excluded ?? []"
+        :site-intents="intent.sites"
+        :can-write="canWrite"
+        @scale="(site, scale) => setSiteScale(site.caddy_id, scale)"
+        @scale-auto="(site) => clearSiteScale(site.caddy_id)"
+        @scope="(site, on) => toggleSiteScope(site.caddy_id, on)"
+        @open-config="openSiteConfig"
+      />
+      <template #footer>
+        <el-button size="default" @click="sitesDialogVisible = false">{{ t('app.security.scenarios.common.close') }}</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 卡片绑定弹框（DS-SN-17）：每场景站点三态，只改本地意图（DS-SN-3）。 -->
+    <ScenarioSiteBindingDialog
+      v-model:visible="bindingVisible"
+      :scenario-key="bindingKey"
+      :sites="view?.sites ?? []"
+      :site-intents="intent.sites"
+      :global-enabled="intent.enabled"
+      :excluded-keys="intent.scope?.excluded ?? []"
+      :can-write="canWrite"
+      @override="applySiteBinding"
+    />
   </div>
 </template>
 
@@ -105,8 +132,9 @@
 // 改设置、调强度都只改本地意图；预览（dry_run=true）→ 确认（dry_run=false）。
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Lock } from '@element-plus/icons-vue'
+import { Lock, Share } from '@element-plus/icons-vue'
 import PageHeader from '@/components/common/PageHeader.vue'
+import DialogHeader from '@/components/DialogHeader.vue'
 import { toast } from '@/utils/feedback'
 import { useAuthStore } from '@/stores/auth'
 import {
@@ -120,22 +148,27 @@ import {
   type SecurityScenarioView,
 } from '@/api/securityScenarios'
 import {
-  SCENARIO_MODES,
+  SCENARIO_CARD_TAB_IDS,
   SCENARIO_TAB_IDS,
   SCENARIO_RULE_PACK_SCENARIO,
   scenarioRulePackSummary,
   cloneIntent,
   emptyScenarioIntent,
   scenarioChangeCount,
-  scenarioModeLabel,
+  scenarioConfigSummary,
+  scenarioEffectiveMode,
   scenarioTabLabel,
+  setScenarioModeOverride,
+  setScenarioSiteOverride,
   strengthLevelLabel,
   scenarioRulesSummary,
   type ScenarioRuleParams,
   type ScenarioSiteIntent,
+  type ScenarioSiteOverrideChoice,
 } from './scenarios/scenarioVocabulary.ts'
 import { isScenarioDirty, registerScenarioDiscard, setScenarioDirty } from '@/composables/useScenarioLeaveGuard'
 import ScenarioCard from './scenarios/ScenarioCard.vue'
+import ScenarioSiteBindingDialog from './scenarios/ScenarioSiteBindingDialog.vue'
 import ScenarioStrengthDialog from './scenarios/ScenarioStrengthDialog.vue'
 import ScenarioSettingsDialog from './scenarios/ScenarioSettingsDialog.vue'
 import ScenarioRulesDialog from './scenarios/ScenarioRulesDialog.vue'
@@ -204,7 +237,12 @@ const fetchData = async (): Promise<void> => {
   }
 }
 
-const catalogForTab = (tab: string): SecurityScenarioCatalogEntry[] => (view.value?.catalog ?? []).filter((entry) => entry.has_card && entry.tab === tab)
+// 「全部场景」按类型分组（子标题 = 页签词条），其余页签单组（DS-SN-1 修订）。
+const groupsForTab = computed<{ tab: string; entries: SecurityScenarioCatalogEntry[] }[]>(() => {
+  const catalog = (view.value?.catalog ?? []).filter((entry) => entry.has_card)
+  if (activeTab.value !== 'all') return [{ tab: activeTab.value, entries: catalog.filter((entry) => entry.tab === activeTab.value) }]
+  return SCENARIO_CARD_TAB_IDS.map((tab) => ({ tab, entries: catalog.filter((entry) => entry.tab === tab) }))
+})
 
 const stateOf = (key: string) => view.value?.scenarios.find((state) => state.key === key)
 
@@ -217,6 +255,19 @@ const strengthEntryLabel = computed(() => {
 const setEnabled = (key: string, on: boolean): void => {
   intent.value.enabled[key] = on
 }
+
+// 每场景档位（DS-SN-2 修订）：显示生效档位 = 覆盖 ?? 全局；改动写覆盖、进未应用提示条。
+const effectiveModeOf = (key: string): string => scenarioEffectiveMode(intent.value.mode, intent.value.mode_overrides, key)
+const setScenarioMode = (key: string, mode: string): void => {
+  intent.value.mode_overrides = setScenarioModeOverride(intent.value.mode_overrides, key, mode)
+}
+
+// 配置摘要（DS-SN-2 修订）：当前档叠上微调后交给词汇层纯函数。
+const currentLevel = computed(() => ({
+  ...((view.value?.strength_levels ?? []).find((level) => level.level === intent.value.strength) ?? {}),
+  ...intent.value.strength_overrides,
+}))
+const configSummaryOf = (key: string): string => scenarioConfigSummary(key, intent.value.params[key], currentLevel.value)
 
 const toggleCustomize = (key: string): void => {
   intent.value.customize_allowed[key] = intent.value.customize_allowed[key] !== true
@@ -277,6 +328,20 @@ const applyRules = (params: ScenarioRuleParams): void => {
 }
 
 
+// 卡片绑定弹框（DS-SN-17）：每场景站点三态，emit 逐行写 intent.sites（保留同条目的规模覆盖，
+// 两样都没有时删掉条目）。
+const bindingVisible = ref(false)
+const bindingKey = ref('')
+const openBinding = (key: string): void => {
+  bindingKey.value = key
+  bindingVisible.value = true
+}
+const applySiteBinding = (site: SecurityScenarioSite, choice: ScenarioSiteOverrideChoice): void => {
+  const next = setScenarioSiteOverride(intent.value.sites[site.caddy_id] ?? {}, bindingKey.value, choice)
+  if (next.enabled === undefined && next.scale === undefined) delete intent.value.sites[site.caddy_id]
+  else intent.value.sites[site.caddy_id] = next
+}
+
 // 站点级配置（DS-SN-13）：继承全局、可覆盖开关。弹框保存只写本地意图的该站点条目
 // （保留同条目里的规模覆盖），进未应用提示条（DS-SN-3）。
 const siteConfigVisible = ref(false)
@@ -300,6 +365,8 @@ const applySiteConfig = (siteIntent: ScenarioSiteIntent): void => {
   intent.value.sites[caddyId] = merged
 }
 
+// 站点范围弹框（DS-SN-12 修订）：页头按钮打开，表格的事件原样接到页面既有的意图写入函数。
+const sitesDialogVisible = ref(false)
 // 恢复标准是服务端动作（DS-SN-2）：调用恢复标准接口并重新读取页面数据。
 const resetScenario = async (key: string): Promise<void> => {
   resettingKey.value = key
@@ -400,7 +467,9 @@ onUnmounted(() => {
 .scenario-strength-entry { display: flex; align-items: center; gap: var(--sp-8); }
 .scenario-strength-current { font-size: var(--fs-body); color: var(--text-secondary); }
 .scenario-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: var(--page-gap); }
-.scenario-sites-pane { min-height: 0; }
+/* 全部场景页签的分组：分类子标题 + 组间距（DS-SN-1 修订）。 */
+.scenario-group + .scenario-group { margin-top: var(--sp-24); }
+.scenario-group-title { margin: 0 0 var(--sp-12); font-size: var(--fs-heading); font-weight: 600; line-height: var(--lh-snug); color: var(--text-primary); }
 /* 吸顶：滚动容器是 el-main，页头不固定，贴容器顶部即可（DS-SN-3）。 */
 .scenario-apply-bar {
   position: sticky;

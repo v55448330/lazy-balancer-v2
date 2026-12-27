@@ -486,20 +486,27 @@ func TestSecurityScenarioTemplatesAccess(t *testing.T) {
 		t.Fatalf("地区设置未生效: %s", geo[0].GeoIPCountries)
 	}
 
-	// 名单联动 = 三条（信任名单 stage0 / 手动黑名单 / 自动封禁联动）。
+	// 名单联动 = 两行（手动黑名单 / 自动封禁联动）；信任名单 stage0 行归
+	// trustSources 场景独立产出。
 	links, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioListLinkage, defaultIntent())
-	if err != nil || len(links) != 3 {
-		t.Fatalf("listLinkage 应产出 3 条: %v", err)
+	if err != nil || len(links) != 2 {
+		t.Fatalf("listLinkage 应产出 2 条: %v", err)
 	}
-	if links[0].Name != db.SecurityScenarioPolicyNameTrustList || links[0].PolicyType != models.PolicyTypeStage0 ||
-		links[0].IPWhitelistRefs != marshalStrings([]string{"trust"}) {
-		t.Fatalf("信任名单策略形态不符: %+v", links[0])
+	if links[0].Name != db.SecurityScenarioPolicyNameManualBlacklist || links[0].IPACLListRefs != marshalStrings([]string{"manual_blacklist"}) {
+		t.Fatalf("手动黑名单策略形态不符: %+v", links[0])
 	}
-	if links[1].Name != db.SecurityScenarioPolicyNameManualBlacklist || links[1].IPACLListRefs != marshalStrings([]string{"manual_blacklist"}) {
-		t.Fatalf("手动黑名单策略形态不符: %+v", links[1])
+	if links[1].Name != db.SecurityScenarioPolicyNameAutobanLinkage || links[1].IPACLListRefs != marshalStrings([]string{db.SystemListRefKey(db.AutobanPresetListName)}) {
+		t.Fatalf("自动封禁联动策略形态不符: %+v", links[1])
 	}
-	if links[2].Name != db.SecurityScenarioPolicyNameAutobanLinkage || links[2].IPACLListRefs != marshalStrings([]string{db.SystemListRefKey(db.AutobanPresetListName)}) {
-		t.Fatalf("自动封禁联动策略形态不符: %+v", links[2])
+
+	// 信任地址 = 一条 stage0 信任行；引用=用户引用（内置名单 id 应用层前置注入）。
+	trust, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioTrustSources, defaultIntent())
+	if err != nil || len(trust) != 1 {
+		t.Fatalf("trustSources 应产出 1 条: %v", err)
+	}
+	if trust[0].Name != db.SecurityScenarioPolicyNameTrustList || trust[0].PolicyType != models.PolicyTypeStage0 ||
+		trust[0].IPWhitelistRefs != marshalInts([]int64{}) {
+		t.Fatalf("信任名单策略形态不符: %+v", trust[0])
 	}
 }
 
@@ -519,43 +526,22 @@ func TestSecurityScenarioTemplatesAdminProtect(t *testing.T) {
 	if err != nil {
 		t.Fatalf("adminProtect 模板失败: %v", err)
 	}
-	if len(policies) != 1 || policies[0].Mode != "custom_only" {
-		t.Fatalf("adminProtect 策略形态不符: %+v", policies)
+	// 后台保护=面板守卫：有地址也零策略行（面板 8000 由 Go 直服，不经 Caddy 管线；
+	// 守卫状态由应用层从意图+托管名单推导）。
+	if len(policies) != 0 {
+		t.Fatalf("adminProtect 应零策略（面板守卫），得到 %d", len(policies))
 	}
-	if policies[0].Name != db.SecurityScenarioPolicyNameAdminProtect {
-		t.Fatalf("名称=%q", policies[0].Name)
-	}
-	rules := parseEmbeddedRules(t, policies[0].CustomRules)
-	if len(rules) != 2 {
-		t.Fatalf("每个后台路径一条规则: %d", len(rules))
-	}
-	for i, rule := range rules {
-		if rule.ConditionLogic != "and" || rule.Action != "block" || len(rule.Conditions) != 2 {
-			t.Fatalf("规则 %d 形态不符: %+v", i, rule)
-		}
-		uri, ip := rule.Conditions[0], rule.Conditions[1]
-		if uri.Target != "uri" || uri.Operator != "starts_with" {
-			t.Fatalf("规则 %d 路径条件不符: %+v", i, uri)
-		}
-		if ip.Target != "client_ip" || ip.Operator != "not_in" {
-			t.Fatalf("规则 %d 来源条件应取反（不在名单内）: %+v", i, ip)
-		}
-		// 内联地址可直接通过解析（与发射侧同一解析器）。
-		if _, err := customRuleParseInlineIPs(ip.Pattern); err != nil {
-			t.Fatalf("规则 %d 内联地址非法: %v", i, err)
-		}
-	}
-	if rules[0].Conditions[0].Pattern != "/admin" || rules[1].Conditions[0].Pattern != "/manage" {
-		t.Fatalf("后台路径条件不符: %+v / %+v", rules[0].Conditions[0], rules[1].Conditions[0])
-	}
-	if msg := conditionsEmissionIssue(rules[0].Conditions); msg != "" {
-		t.Fatalf("adminProtect 规则未过发射校验: %s", msg)
-	}
-	// 非法路径/地址应报错。
+	// 旧 admin_paths 形态参数不再消费：路径缺 / 前缀也不报错（键整体忽略）。
 	bad := defaultIntent()
 	bad.Params[models.SecurityScenarioAdminProtect] = json.RawMessage(`{"admin_paths":["admin"],"allowed_addresses":["10.0.0.1"]}`)
-	if _, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioAdminProtect, bad); err == nil {
-		t.Fatalf("不以 / 开头的管理路径应报错")
+	if _, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioAdminProtect, bad); err != nil {
+		t.Fatalf("admin_paths 已退役，不应报错: %v", err)
+	}
+	// 非法地址仍报错。
+	bad2 := defaultIntent()
+	bad2.Params[models.SecurityScenarioAdminProtect] = json.RawMessage(`{"allowed_addresses":["not-an-ip"]}`)
+	if _, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioAdminProtect, bad2); err == nil {
+		t.Fatalf("非法地址应报错")
 	}
 	bad.Params[models.SecurityScenarioAdminProtect] = json.RawMessage(`{"admin_paths":["/admin"],"allowed_addresses":["not-an-ip"]}`)
 	if _, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioAdminProtect, bad); err == nil {
@@ -971,6 +957,11 @@ func decodePathRules(t *testing.T, raw json.RawMessage) []scenarioPathRule {
 		t.Fatalf("路径规则解析失败: %v (%s)", err, raw)
 	}
 	return rules
+}
+
+func marshalInts(items []int64) string {
+	raw, _ := json.Marshal(items)
+	return string(raw)
 }
 
 func marshalStrings(items []string) string {

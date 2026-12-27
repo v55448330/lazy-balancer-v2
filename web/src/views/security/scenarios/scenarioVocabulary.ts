@@ -28,8 +28,11 @@ export const scenarioNameLabel = (key: string): string => scenarioWord(`app.secu
 /** 页签名（tab 稳定键 protect/traffic/access）。 */
 export const scenarioTabLabel = (tab: string): string => scenarioWord(`${NS}.tab.${tab}`, tab)
 
-/** 场景页三页签顺序（目录按 tab 分组渲染）。 */
-export const SCENARIO_TAB_IDS: readonly string[] = ['protect', 'traffic', 'access', 'sites']
+/** 场景页四页签顺序：全部场景 + 三个分类（目录按 tab 分组渲染，DS-SN-1 修订）。 */
+export const SCENARIO_TAB_IDS: readonly string[] = ['all', 'protect', 'traffic', 'access']
+
+/** 「全部场景」页签里卡片的分组顺序（子标题 = 页签词条）。 */
+export const SCENARIO_CARD_TAB_IDS: readonly string[] = ['protect', 'traffic', 'access']
 
 /** 强度档名（relaxed/lenient/standard/strict/tightest）。 */
 export const strengthLevelLabel = (level: string): string => scenarioWord(`${NS}.strength.levelNames.${level}`, level)
@@ -52,6 +55,49 @@ export const SCENARIO_MODES: readonly string[] = ['blocking', 'detection']
 
 /** 模式名（blocking=拦截 / detection=仅观察）。 */
 export const scenarioModeLabel = (mode: string): string => scenarioWord(`${NS}.mode.${mode}`, mode)
+
+/** 场景生效档位 = 每场景覆盖 ?? 全局模式（DS-SN-2 修订）。 */
+export const scenarioEffectiveMode = (mode: string, overrides: Record<string, string> | undefined, key: string): string =>
+  overrides?.[key] ?? mode
+
+/** 写某场景的档位覆盖；返回新对象（不改入参）。 */
+export const setScenarioModeOverride = (overrides: Record<string, string> | undefined, key: string, mode: string): Record<string, string> => ({
+  ...(overrides ?? {}),
+  [key]: mode,
+})
+
+/** 内置信任名单稳定码（defaultPresetIPListKey 产出；DS-SN-18：引用名单多选要排除它自己）。 */
+export const SCENARIO_TRUST_LIST_NAME_KEY = 'default_preset.trustList'
+
+/** 爬虫豁免引擎注册表（geoipnames 单源镜像，与安全策略页 GeoIP 豁免同源；ID 稳定——后端白名单校验）。
+ * nameKey 走策略页既有词条；name 为拉丁字面量（无中文，不需要词条）。 */
+export interface ScenarioCrawlerEngineOption {
+  id: string
+  nameKey?: string
+  name?: string
+}
+
+export const SCENARIO_CRAWLER_ENGINE_OPTIONS: readonly ScenarioCrawlerEngineOption[] = [
+  { id: 'googlebot', name: 'Google' },
+  { id: 'bingbot', name: 'Bing' },
+  { id: 'baiduspider', nameKey: 'app.security.policies.crawler.baidu' },
+  { id: 'sogouspider', nameKey: 'app.security.policies.crawler.sogou' },
+  { id: 'so360spider', name: '360' },
+  { id: 'yisouspider', nameKey: 'app.security.policies.crawler.yisou' },
+  { id: 'petalbot', nameKey: 'app.security.policies.crawler.petal' },
+  { id: 'duckduckbot', name: 'DuckDuckGo' },
+  { id: 'yandexbot', name: 'Yandex' },
+  { id: 'gptbot', nameKey: 'app.security.policies.crawler.gpt' },
+  { id: 'deepseekbot', nameKey: 'app.security.policies.crawler.deepseek' },
+  { id: 'claudebot', name: 'Anthropic Claude' },
+  { id: 'perplexitybot', name: 'Perplexity' },
+  { id: 'kimisearchbot', nameKey: 'app.security.policies.crawler.kimi' },
+  { id: 'bytespider', nameKey: 'app.security.policies.crawler.bytespider' },
+]
+
+/** 引擎选项显示名（词条优先，拉丁字面量兜底；未知 ID 回落显示 ID）。 */
+export const crawlerEngineOptionLabel = (option: ScenarioCrawlerEngineOption): string =>
+  option.nameKey !== undefined ? scenarioWord(option.nameKey, option.id) : (option.name ?? option.id)
 
 /** 应用动作码 → 词条。 */
 export const scenarioActionLabel = (op: string): string => scenarioWord(`${NS}.actions.${op}`, op)
@@ -177,6 +223,7 @@ export const scenarioChangeCount = (intent: SecurityScenarioIntent, baseline: Se
   if (!sameRecordJson(intent.strength_overrides, baseline.strength_overrides)) count++
   if (intent.mode !== baseline.mode) count++
   if (!sameRecordJson(intent.scope, baseline.scope)) count++
+  count += keyedDiffCount(intent.mode_overrides ?? {}, baseline.mode_overrides ?? {}, (a, b) => a === b)
   count += keyedDiffCount(intent.enabled ?? {}, baseline.enabled ?? {}, (a, b) => a === b)
   count += keyedDiffCount(intent.customize_allowed ?? {}, baseline.customize_allowed ?? {}, (a, b) => a === b)
   count += keyedDiffCount(intent.params ?? {}, baseline.params ?? {}, sameRecordJson)
@@ -186,6 +233,72 @@ export const scenarioChangeCount = (intent: SecurityScenarioIntent, baseline: Se
 
 /** 意图深拷贝（本地可编辑副本的建立与放弃恢复共用）。 */
 export const cloneIntent = (intent: SecurityScenarioIntent): SecurityScenarioIntent => JSON.parse(JSON.stringify(intent)) as SecurityScenarioIntent
+
+// ---- 卡片配置摘要（DS-SN-2 修订）----
+//
+// 词汇层纯函数：从场景 params 与当前强度档生成一行「标签 值」段（「 · 」连接）。
+// 阈值只以摘要形式出现在这一行；没有可显示项返回空串（卡片不渲染该行）。
+
+export interface ScenarioSummaryLevel {
+  autoban_enabled?: boolean
+  autoban_profile?: string
+  waf_anomaly_threshold?: number
+  login_failures?: number
+}
+
+const summaryText = (key: string, params?: Record<string, unknown>): string => tSafe(`${NS}.summary.${key}`, params ?? {})
+
+/** 摘要段计算（导出便于逐段钉测；段序 = 通用参数段 → 地域段 → 强度段）。 */
+export const scenarioConfigSummaryParts = (key: string, params: Record<string, unknown> | undefined, level: ScenarioSummaryLevel | undefined): string[] => {
+  const p = params ?? {}
+  const parts: string[] = []
+  const countOf = (name: string): number => (Array.isArray(p[name]) ? p[name].length : 0)
+  const action = p.trigger_action
+  if (typeof action === 'string' && action !== '') parts.push(`${summaryText('triggerAction')} ${scenarioWord(`${NS}.settings.action.${action}`, action)}`)
+  const entries = countOf('entries')
+  if (entries > 0) parts.push(summaryText('rateEntries', { n: entries }))
+  const windowSec = p.window_sec
+  const maxRequests = p.max_requests
+  if (typeof windowSec === 'number' && typeof maxRequests === 'number') parts.push(summaryText('rateWindow', { window: windowSec, count: maxRequests }))
+  const loginPaths = countOf('login_paths')
+  if (loginPaths > 0) parts.push(summaryText('paths', { n: loginPaths }))
+  const exemptPaths = countOf('exempt_paths')
+  if (exemptPaths > 0) parts.push(summaryText('exemptPaths', { n: exemptPaths }))
+  const codes = countOf('status_codes')
+  if (codes > 0) parts.push(summaryText('codes', { n: codes }))
+  const extensions = countOf('protected_extensions')
+  if (extensions > 0) parts.push(summaryText('types', { n: extensions }))
+  const origins = countOf('allowed_origins')
+  if (origins > 0) parts.push(summaryText('origins', { n: origins }))
+  const methods = countOf('methods')
+  if (methods > 0) parts.push(summaryText('methods', { n: methods }))
+  if (p.crawler_exempt === true) {
+    const engines = countOf('crawler_engines')
+    parts.push(engines === 0 ? summaryText('crawlerAll') : summaryText('crawlerEngines', { n: engines }))
+  }
+  const refs = countOf('trust_list_refs')
+  if (refs > 0) parts.push(summaryText('refs', { n: refs }))
+  const quota = p.max_active
+  if (typeof quota === 'number') parts.push(summaryText('quota', { n: quota }))
+  const queue = p.capacity
+  if (typeof queue === 'number') parts.push(summaryText('queue', { n: queue }))
+  // 地域段：模式 + 地区数（DS-SN-14 摘要短文案，控件词条在设置弹框）。
+  const regions = countOf('regions')
+  if (regions > 0 || p.geo_mode === 'allow' || p.geo_mode === 'deny') {
+    const modeText = p.geo_mode === 'allow' ? summaryText('geoAllow') : summaryText('geoDeny')
+    const seg = regions > 0 ? `${modeText} · ${summaryText('regions', { n: regions })}` : modeText
+    parts.push(seg)
+  }
+  // 强度段：只取与该场景直接对应的阈值（来自当前档，DS-SN-2 修订）。
+  if (key === 'webAttack' && typeof level?.waf_anomaly_threshold === 'number') parts.push(summaryText('threshold', { v: level.waf_anomaly_threshold }))
+  if (key === 'loginProtect' && typeof level?.login_failures === 'number') parts.push(summaryText('thresholdTimes', { v: level.login_failures }))
+  if (key === 'autoban') parts.push(autobanProfileLabel(level?.autoban_enabled === true, String(level?.autoban_profile ?? '')))
+  return parts
+}
+
+/** 卡片摘要整行（无段 = 空串，卡片不渲染）。 */
+export const scenarioConfigSummary = (key: string, params: Record<string, unknown> | undefined, level: ScenarioSummaryLevel | undefined): string =>
+  scenarioConfigSummaryParts(key, params, level).join(' · ')
 
 // ---- 场景关联规则（DS-SN-10）----
 //
@@ -352,6 +465,7 @@ export const SCENARIO_CATALOG_PROPS: readonly { key: string; has_card: boolean; 
   { key: 'autoban', has_card: true, supports_tcp: true },
   { key: 'threatIntel', has_card: true, supports_tcp: true },
   { key: 'geo', has_card: true, supports_tcp: true },
+  { key: 'trustSources', has_card: true, supports_tcp: true },
   { key: 'adminProtect', has_card: true, supports_tcp: false },
   { key: 'virtualPatch', has_card: true, supports_tcp: false },
 ]
@@ -378,6 +492,7 @@ export const emptyScenarioIntent = (): SecurityScenarioIntent => ({
   strength: 'standard',
   strength_overrides: {},
   mode: 'blocking',
+  mode_overrides: {},
   scope: { all: true, excluded: [] },
   enabled: {},
   customize_allowed: {},

@@ -112,6 +112,7 @@ const NON_PAGE_VIEWS: Record<string, true> = {
   'src/views/security/scenarios/ScenarioSettingsDialog.vue': true,
   'src/views/security/scenarios/ScenarioApplyDialog.vue': true,
   'src/views/security/scenarios/ScenarioSitesTable.vue': true,
+  'src/views/security/scenarios/ScenarioSiteBindingDialog.vue': true,
 }
 
 /**

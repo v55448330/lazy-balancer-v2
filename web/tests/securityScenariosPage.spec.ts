@@ -57,26 +57,42 @@ test('DS-SN-1 注册点五处：页面键、App.vue 分发、侧栏菜单、导�
   assert.equal(enTitle, 'Scenario protection')
 })
 
-test('DS-SN-1 页面骨架：页头强度入口、四页签、卡网格整段替换、站点适配独占一页、页头下方吸顶的未应用提示条', () => {
+test('DS-SN-1 页面骨架：页头强度入口与站点范围按钮、四页签（全部场景按类型分组）、卡网格整段替换、页头下方吸顶的未应用提示条', () => {
   const page = code(PAGE)
   // 根容器与页头（DS-P 家族由 dsPageSkeleton 钉，这里只钉场景页特有形态）
   assert.match(page, /<div class="page">/)
   assert.match(page, /<PageHeader :title="t\('app\.security\.scenarios\.page\.title'\)"/)
-  // 强度入口：当前档名 + 调整按钮
+  // 强度入口：当前档名 + 调整按钮 +「站点范围」按钮（站点适配页签撤除，DS-SN-12 修订）
   assert.match(page, /\{\{ strengthEntryLabel \}\}/)
   assert.match(page, /@click="strengthVisible = true"/)
-  // 四个页签：v-for 走 SCENARIO_TAB_IDS 单源；第四个是站点适配
+  assert.match(page, /@click="sitesDialogVisible = true">\{\{ t\('app\.security\.scenarios\.page\.sitesScope'\) \}\}<\/el-button>/)
+  // 四个页签：v-for 走 SCENARIO_TAB_IDS 单源（全部场景 + 三个分类，站点适配不再占用页签）
   assert.match(page, /<el-tab-pane v-for="tab in SCENARIO_TAB_IDS"[^>]*:label="scenarioTabLabel\(tab\)" :name="tab" \/>/)
   const vocab = code('src/views/security/scenarios/scenarioVocabulary.ts')
-  assert.match(vocab, /export const SCENARIO_TAB_IDS: readonly string\[\] = \['protect', 'traffic', 'access', 'sites'\]/, '页签单源含站点适配')
-  // 站点适配页签独占整屏：站点表在页签容器里，卡网格与它互斥（DS-SN-12）
-  const sitesBlock = page.slice(page.indexOf('<div v-if="activeTab === \'sites\'"'), page.indexOf('<ScenarioSiteConfigDialog'))
-  assert.ok(sitesBlock.length > 0 && sitesBlock.includes('<ScenarioSitesTable'), '站点表在站点适配页签容器内')
-  assert.match(page, /<div v-else v-loading="loading" class="scenario-grid" :key="activeTab">/, '卡网格只在其余页签渲染')
+  assert.match(vocab, /export const SCENARIO_TAB_IDS: readonly string\[\] = \['all', 'protect', 'traffic', 'access'\]/, '页签单源 = 全部场景 + 三分类')
+  assert.match(vocab, /export const SCENARIO_CARD_TAB_IDS: readonly string\[\] = \['protect', 'traffic', 'access'\]/, '全部分组的卡片顺序单源')
+  // 全部场景按类型分组、带分类子标题；其余页签单组无子标题（DS-SN-1 修订）
+  assert.match(page, /<div v-loading="loading" class="scenario-groups" :key="activeTab">/)
+  assert.match(page, /<h3 v-if="activeTab === 'all'" class="scenario-group-title">\{\{ scenarioTabLabel\(group\.tab\) \}\}<\/h3>/)
+  // 分组数据单源：全部 = 三个分类各一组；其余页签 = 该分类一组
+  const groupsBody = page.slice(page.indexOf('const groupsForTab'), page.indexOf('const stateOf'))
+  assert.match(groupsBody, /if \(activeTab\.value !== 'all'\) return \[\{ tab: activeTab\.value, entries: catalog\.filter\(\(entry\) => entry\.tab === activeTab\.value\) \}\]/)
+  assert.match(groupsBody, /SCENARIO_CARD_TAB_IDS\.map\(\(tab\) => \(\{ tab, entries: catalog\.filter\(\(entry\) => entry\.tab === tab\) \}\)\)/)
+  // 判别自检：去掉子标题条件的合成模板必须被同一判据判红
+  const unconditionalTitle = page.replace("v-if=\"activeTab === 'all'\" class=\"scenario-group-title\"", 'class="scenario-group-title"')
+  assert.doesNotMatch(unconditionalTitle, /<h3 v-if="activeTab === 'all'" class="scenario-group-title">/)
   // 卡网格 :key="activeTab"：切换页签整段重建，不同页签的卡不共用实例
-  assert.match(page, /class="scenario-grid" :key="activeTab"/)
+  assert.match(page, /class="scenario-groups" :key="activeTab"/)
   // 判别自检：去掉 :key 的合成模板必须被同一判据判红
-  assert.doesNotMatch(page.replace(':key="activeTab"', ''), /class="scenario-grid" :key="activeTab"/)
+  assert.doesNotMatch(page.replace(':key="activeTab"', ''), /class="scenario-groups" :key="activeTab"/)
+  // 站点范围弹框：整体复用站点表，事件原样接到页面既有的意图写入函数（DS-SN-12 修订）
+  const sitesDialog = page.slice(page.indexOf('scenario-sites-dialog'), page.indexOf('<ScenarioSiteBindingDialog'))
+  assert.ok(sitesDialog.includes('<ScenarioSitesTable'), '站点表整体复用在弹框内')
+  assert.match(sitesDialog, /@scale="\(site, scale\) => setSiteScale\(site\.caddy_id, scale\)"/)
+  assert.match(sitesDialog, /@open-config="openSiteConfig"/)
+  // 判别自检：站点表不在弹框里的合成模板必须被同一判据判红
+  const noTable = sitesDialog.replace(/<ScenarioSitesTable[\s\S]*?\/>/, '')
+  assert.ok(!noTable.includes('<ScenarioSitesTable'), '合成模板须真的移除了站点表')
   // 未应用提示条在页头下方、页签之前（DS-SN-3），并吸顶保持可见——
   // 站点多时滚到底才看得见会漏掉。
   // 顺序判据：提示条 < 页签 < 卡网格（三者在模板中的出现位置）。
@@ -88,8 +104,8 @@ test('DS-SN-1 页面骨架：页头强度入口、四页签、卡网格整段替
   }
   assert.ok(barBeforeTabs(page), '提示条须在页头下方、页签之前')
   // 判别自检：把提示条挪到卡网格之后的合成模板必须被同一判据判红
-  const barBlock = page.slice(page.indexOf('<div v-if="changeCount > 0" class="scenario-apply-bar">'), page.indexOf('<!-- 三个页签'))
-  const movedBar = page.replace(barBlock, '').replace('    <ScenarioSitesTable', barBlock + '    <ScenarioSitesTable')
+  const barBlock = page.slice(page.indexOf('<div v-if="changeCount > 0" class="scenario-apply-bar">'), page.indexOf('<!-- 四个页签'))
+  const movedBar = page.replace(barBlock, '').replace('    <el-tabs', barBlock + '    <el-tabs')
   assert.ok(movedBar !== page, '合成模板须真的移动了提示条')
   assert.equal(barBeforeTabs(movedBar), false)
   // 吸顶：滚动容器是 el-main 且页头不固定，贴容器顶部 top:0；层级取层级令牌。
@@ -102,22 +118,30 @@ test('DS-SN-1 页面骨架：页头强度入口、四页签、卡网格整段替
   assert.match(page, /t\('app\.security\.scenarios\.bar\.discard'\)/)
 })
 
-test('DS-SN-1 模式两段选择：页头拦截/仅观察，写 intent.mode 且计未应用变更', () => {
+test('DS-SN-2 模式档位移到卡片：页头不再有全局两段选择，卡片按场景写 mode_overrides 且计未应用变更', () => {
   const page = code(PAGE)
-  assert.match(page, /<el-radio-group v-model="intent\.mode" class="scenario-mode-switch" :aria-label="t\('app\.security\.scenarios\.page\.modeLabel'\)">/)
-  assert.match(page, /<el-radio-button v-for="mode in SCENARIO_MODES" :key="mode" :value="mode">\{\{ scenarioModeLabel\(mode\) \}\}<\/el-radio-button>/)
+  // 页头不再渲染全局模式两段选择（2026-12-28 用户裁定：档位移到各场景卡片）
+  assert.doesNotMatch(page, /scenario-mode-switch|v-model="intent\.mode"/)
+  // 卡片拿到生效档位（覆盖 ?? 全局）与写回事件
+  assert.match(page, /:mode="effectiveModeOf\(entry\.key\)"/)
+  assert.match(page, /@set-mode="\(mode\) => setScenarioMode\(entry\.key, mode\)"/)
+  const setModeBody = page.slice(page.indexOf('const setScenarioMode'), page.indexOf('// 配置摘要'))
+  assert.match(setModeBody, /intent\.value\.mode_overrides = setScenarioModeOverride\(intent\.value\.mode_overrides, key, mode\)/)
+  // 生效档位 = 覆盖 ?? 全局（词汇层单源）
+  const vocab = code('src/views/security/scenarios/scenarioVocabulary.ts')
+  assert.match(vocab, /export const scenarioEffectiveMode = \(mode: string, overrides: Record<string, string> \| undefined, key: string\): string =>\s*\n\s*overrides\?\.\[key\] \?\? mode/)
   // 取值以后端枚举为准：blocking + 既有 detection，不新增取值
   assert.deepEqual(SCENARIO_MODES, ['blocking', 'detection'])
   assert.equal(i18n.global.t('app.security.scenarios.mode.blocking'), '拦截')
   assert.equal(i18n.global.t('app.security.scenarios.mode.detection'), '仅观察')
-  // 模式改动计入未应用项（DS-SN-3）
+  // 档位覆盖改动计入未应用项（DS-SN-3）
   const baseline = emptyScenarioIntent()
   const changed = cloneIntent(baseline)
-  changed.mode = 'detection'
+  changed.mode_overrides['webAttack'] = 'detection'
   assert.equal(scenarioChangeCount(changed, baseline), 1)
-  // 判别自检：缺 v-model（只展示不写意图）的合成控件必须被同一判据判红
-  const inert = page.replace('v-model="intent.mode"', 'v-model="modeView"')
-  assert.doesNotMatch(inert, /v-model="intent\.mode"/)
+  // 判别自检：写覆盖的接线被换成写全局的合成代码必须被同一判据判红
+  const inert = page.replace('intent.value.mode_overrides = setScenarioModeOverride(intent.value.mode_overrides, key, mode)', 'intent.value.mode = mode')
+  assert.doesNotMatch(inert, /intent\.value\.mode_overrides = setScenarioModeOverride/)
 })
 
 test('DS-SN-3 未保存守卫：侧栏切页统一确认、刷新/关闭拦截、放弃只重读', () => {

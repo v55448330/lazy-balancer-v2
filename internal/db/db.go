@@ -2567,6 +2567,13 @@ func runMigrations() error {
 		return fmt.Errorf("failed to backfill default policy markers: %w", err)
 	}
 
+	// 信任地址场景拆分（trustSources 自名单联动独立）：存量信任名单 stage0 行
+	// 的 scenario_key 由 listLinkage 改归 trustSources（幂等；命中才写）。
+	// 绑定与字段原样保留；托管哈希由应用层 moveLegacyTrustRow 按未自定义重算。
+	if err := migrateTrustSourcesOwnership(); err != nil {
+		return fmt.Errorf("failed to migrate trust sources ownership: %w", err)
+	}
+
 	// 同一恢复通道对 users/api_keys/path_rules/cert_jobs 的
 	// created_at 也做 epoch 归一，回填未跟上——修复前已恢复的存量 NULL
 	// 行持续毒化裸 time.Time 消费端（users→登录 Scan 失败 500 永久锁死/用户
@@ -7406,7 +7413,7 @@ var defaultIPListSeeds = []DefaultCatalogList{
 var defaultPolicySeeds = []defaultPolicySeed{
 	{
 		name: "信任名单", content: "名单内 IP 直通上游，跳过全部安全阶段", desc: "[默认规则] 引用“信任名单地址列表”，名单内 IP 跳过全部安全阶段；地址可经安全事件页 IP 快捷弹框快速添加/移除",
-		ptype: "stage0", mode: "off", scenarioKey: models.SecurityScenarioListLinkage,
+		ptype: "stage0", mode: "off", scenarioKey: models.SecurityScenarioTrustSources,
 		ipWLEnabled: 1, ipWLRefKeys: []string{"trust"},
 	},
 	{

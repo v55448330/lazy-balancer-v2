@@ -36,6 +36,7 @@ const (
 	SecurityScenarioAdminProtect    = "adminProtect"
 	SecurityScenarioVirtualPatch    = "virtualPatch"
 	SecurityScenarioResponseHeaders = "responseHeaders"
+	SecurityScenarioTrustSources    = "trustSources"
 )
 
 // 页签键（目录卡片分组；名单联动无卡片、页签空）。
@@ -81,14 +82,17 @@ type SecurityScenarioScope struct {
 // 键携带自由 JSON（场景参数与站点规模的手动指定），形状归目录/应用层，
 // 本层原样存取不解释。
 type SecurityScenarioIntent struct {
-	Strength          string                     `json:"strength"`
-	StrengthOverrides map[string]float64         `json:"strength_overrides"`
-	Mode              string                     `json:"mode"`
-	Scope             *SecurityScenarioScope     `json:"scope"`
-	Enabled           map[string]bool            `json:"enabled"`
-	CustomizeAllowed  map[string]bool            `json:"customize_allowed"`
-	Params            map[string]json.RawMessage `json:"params"`
-	Sites             map[string]json.RawMessage `json:"sites"`
+	Strength          string             `json:"strength"`
+	StrengthOverrides map[string]float64 `json:"strength_overrides"`
+	Mode              string             `json:"mode"`
+	// ModeOverrides 每场景处置模式覆盖（场景键 → blocking|detection）：缺键
+	// 继承全局 Mode。卡片级档位（拦截/仅观察）的存储形态；空 map=全部继承。
+	ModeOverrides    map[string]string          `json:"mode_overrides"`
+	Scope            *SecurityScenarioScope     `json:"scope"`
+	Enabled          map[string]bool            `json:"enabled"`
+	CustomizeAllowed map[string]bool            `json:"customize_allowed"`
+	Params           map[string]json.RawMessage `json:"params"`
+	Sites            map[string]json.RawMessage `json:"sites"`
 }
 
 // DefaultSecurityScenarioIntent 零值语义：标准强度、拦截模式、全站范围；
@@ -98,6 +102,7 @@ func DefaultSecurityScenarioIntent() SecurityScenarioIntent {
 		Strength:          SecurityScenarioStrengthStandard,
 		StrengthOverrides: map[string]float64{},
 		Mode:              SecurityScenarioModeBlocking,
+		ModeOverrides:     map[string]string{},
 		Scope:             &SecurityScenarioScope{All: true, Excluded: []string{}},
 		Enabled:           map[string]bool{},
 		CustomizeAllowed:  map[string]bool{},
@@ -117,6 +122,9 @@ func (intent SecurityScenarioIntent) Normalized() SecurityScenarioIntent {
 	}
 	if intent.StrengthOverrides == nil {
 		intent.StrengthOverrides = map[string]float64{}
+	}
+	if intent.ModeOverrides == nil {
+		intent.ModeOverrides = map[string]string{}
 	}
 	if intent.Scope == nil {
 		intent.Scope = &SecurityScenarioScope{All: true, Excluded: []string{}}

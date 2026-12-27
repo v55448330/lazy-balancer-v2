@@ -1837,5 +1837,8 @@
   "mcp.binaryExportUnsupported": "Config backups are lbbak binary archives (tar.gz); the MCP channel does not support binary downloads—download via the admin panel or REST /config/export",
   "mcp.generatedPasswordNotice": "\n(This password was system-generated: %s; deliver it to the user immediately)",
   "mcp.requestUncertain": "Internal API request timed out or the connection was interrupted: %s (the operation may have taken effect on the server; verify state with a query tool before retrying)",
-  "mcp.requestUncertainPassword": "\n(This candidate password was system-generated: %s; the password reset may have taken effect—if not, keep using the old password)"
+  "mcp.requestUncertainPassword": "\n(This candidate password was system-generated: %s; the password reset may have taken effect—if not, keep using the old password)",
+  "security.scenarioBlockPageInvalid": "Block page #%v does not exist or has been deleted",
+  "security.scenarioGeoEnginesInvalid": "Unknown crawler engine %q: engine identifiers follow the built-in registry",
+  "security.panelGuardBlocked": "Client address is not on the admin panel allow list"
 }

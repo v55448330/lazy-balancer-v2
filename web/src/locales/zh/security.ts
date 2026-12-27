@@ -673,10 +673,11 @@ export default {
      "desc": "按场景部署站点安全防护：开关、强度与站点规模统一调整，预览确认后一次性应用",
      "adjustStrength": "调整",
      "modeLabel": "模式",
+     "sitesScope": "站点范围",
      "loadFailed": "场景数据读取失败"
     },
     "common": { "cancel": "取消", "confirm": "确定", "close": "关闭", "retry": "重试" },
-    "tab": { "protect": "网站防护", "traffic": "流量与封禁", "access": "访问控制", "sites": "站点适配" },
+    "tab": { "all": "全部场景", "protect": "网站防护", "traffic": "流量与封禁", "access": "访问控制" },
     "mode": { "blocking": "拦截", "detection": "仅观察" },
     "card": {
      "statusEnabled": "已启用",
@@ -685,7 +686,8 @@ export default {
      "settings": "设置",
      "allowCustomize": "允许自定义",
      "restoreStandard": "恢复标准",
-     "restoreDone": "已恢复标准配置"
+     "restoreDone": "已恢复标准配置",
+     "sites": "站点"
     },
     "desc": {
      "webAttack": "覆盖 SQL 注入、XSS、命令执行等常见 Web 攻击，灵敏度随强度档位调整",
@@ -701,7 +703,8 @@ export default {
      "waitingRoom": "流量超过名额时让新访客排队进入，保护站点不被压垮",
      "threatIntel": "拦截威胁情报库与恶意地址名单中的来源（含名单联动）",
      "geo": "按省、市或国家放行或拦截来源",
-     "adminProtect": "限制管理后台路径仅允许指定地址访问",
+     "trustSources": "内置信任名单与引用名单中的地址直通放行，不参与防护拦截",
+     "adminProtect": "保护面板管理端口 8000，仅允许名单内地址访问；本机 127.0.0.1 不受限",
      "virtualPatch": "管理全部 Lazy 规则库：商业 WAF 规则与虚拟补丁，默认全开，可逐条或整库关闭",
      "falsePositive": "豁免两类常见的误报规则，减少正常请求被拦",
      "autoban": "按阈值自动封禁异常来源，细调在安全事件页"
@@ -778,9 +781,14 @@ export default {
       "capacity": "队列上限",
       "regions": "地区",
       "geo_mode": "地域模式",
-      "admin_paths": "后台路径",
+      "crawler_exempt": "爬虫豁免",
+      "crawler_engines": "豁免引擎",
+      "exempt_paths": "路径豁免",
+      "block_page": "拦截页",
+      "trust_list_refs": "引用名单",
       "allowed_addresses": "允许地址"
      },
+     "inheritBlockPage": "继承默认",
      "note": {
       "attack_types": "不勾选 = 启用全部攻击类型检测；勾选后只检测所选类型。",
       "protected_extensions": "留空 = 保护常见静态资源类型（图片、视频、压缩包等）。",
@@ -796,8 +804,19 @@ export default {
       "capacity": "排队等待的最大人数，超出直接拒绝。",
       "regions": "填入省名、国名或“海外”（= 全部海外）。",
       "geo_mode": "拦截所选 = 名单内地区拦截、其余放行；仅允许所选 = 名单外一律拦截。仅允许所选时地区不能留空。",
-      "admin_paths": "留空 = 保护默认后台路径 /admin。",
-      "allowed_addresses": "填入允许访问后台的 IP 或 CIDR；留空 = 场景不生效。"
+      "crawler_exempt": "开启后已验证的搜索引擎与 AI 爬虫跳过地域拦截；不勾选引擎 = 全部豁免。",
+      "exempt_paths": "命中前缀的请求不计入 CC 统计；以 / 开头，回车添加。",
+      "block_page": "命中拦截时展示所选页面；继承默认 = 使用当前默认拦截页：{name}。",
+      "trust_list_refs": "勾选的名单与内置信任名单一起参与信任直通；名单在 IP 名单页维护。",
+      "allowed_addresses": "保护面板管理端口 8000，本机 127.0.0.1 不受限；填入允许访问的 IP 或 CIDR；留空 = 场景不生效。"
+     },
+     "trust": {
+      "sectionTitle": "信任名单地址",
+      "colAddress": "地址",
+      "entryPh": "输入 IP/CIDR 后回车或点添加",
+      "add": "添加",
+      "empty": "暂无地址",
+      "note": "内置名单条目保存后立即生效；条目也可在 IP 名单页维护。"
      },
      "entry": {
       "prefix": "路径前缀",
@@ -819,8 +838,38 @@ export default {
       "codes": "如 404，回车添加",
       "paths": "以 / 开头，回车添加",
       "addresses": "如 203.0.113.0/24，回车添加",
-      "regions": "如 广东，回车添加"
+      "regions": "如 广东，回车添加",
+      "crawler_engines": "选择引擎，不选 = 全部",
+      "trust_list_refs": "选择要引用的名单"
      }
+    },
+    "summary": {
+     "triggerAction": "触发动作",
+     "rateEntries": "限速 {n} 条",
+     "rateWindow": "限速 {window}秒/{count}次",
+     "paths": "路径 {n} 条",
+     "exemptPaths": "路径豁免 {n} 条",
+     "codes": "状态码 {n} 个",
+     "types": "类型 {n} 种",
+     "origins": "来源 {n} 个",
+     "methods": "方法 {n} 个",
+     "crawlerAll": "爬虫豁免 · 全部引擎",
+     "crawlerEngines": "爬虫豁免 · {n} 引擎",
+     "refs": "引用名单 {n} 个",
+     "quota": "名额 {n}",
+     "queue": "队列 {n}",
+     "regions": "地区 {n} 个",
+     "geoDeny": "拦截所选",
+     "geoAllow": "仅允许所选",
+     "threshold": "阈值 {v}",
+     "thresholdTimes": "阈值 {v} 次"
+    },
+    "binding": {
+     "dialogTitle": "{name}的站点绑定",
+     "dialogSubtitle": "跟随全局 = 用页面上该场景的开关；开启/关闭只对这个站点生效",
+     "colState": "生效",
+     "stateExcluded": "未参与",
+     "stateUnsupported": "不支持"
     },
     "sites": {
      "colActions": "操作",
@@ -1664,6 +1713,7 @@ export default {
       "autoban": "自动封禁",
       "threatIntel": "威胁情报拦截",
       "geo": "地域访问限制",
+      "trustSources": "信任地址",
       "adminProtect": "管理后台保护",
       "listLinkage": "名单联动",
       "virtualPatch": "虚拟补丁"

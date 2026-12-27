@@ -28,7 +28,9 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"lazy-balancer-v2/internal/db"
@@ -345,6 +347,12 @@ func scenarioRowOwner(key, name, policyType string) string {
 	if key == models.SecurityScenarioDataLeak && name == db.SecurityScenarioPolicyNameDataLeakHeaders && policyType == models.PolicyTypeResponseHeaders {
 		return models.SecurityScenarioResponseHeaders
 	}
+	// 信任名单 stage0 行曾是「名单联动」名下的产出，拆出独立场景后存量行
+	// 按（名单联动 + 信任名单 + stage0）认领给 trustSources；事务内由
+	// moveLegacyTrustRow 落库（与响应安全头拆分同款）。
+	if key == models.SecurityScenarioListLinkage && name == db.SecurityScenarioPolicyNameTrustList && policyType == models.PolicyTypeStage0 {
+		return models.SecurityScenarioTrustSources
+	}
 	return key
 }
 
@@ -381,6 +389,9 @@ var scenarioObserveNotEnforcedKeys = []string{
 	models.SecurityScenarioThreatIntel, models.SecurityScenarioGeo,
 	models.SecurityScenarioListLinkage,
 }
+
+// defaultTrustListCategory 内置信任名单的类别（与默认目录种子同值）。
+const defaultTrustListCategory = "内网"
 
 // scenarioFamilyKeys CC 家族成员（与 cc 共用四条规模策略；cc 本身不在内）。
 var scenarioFamilyKeys = []string{
@@ -662,6 +673,19 @@ func normalizeScenarioIntent(input models.SecurityScenarioIntent) (models.Securi
 		}
 		intent.Sites[caddyID], _ = json.Marshal(scenarioSiteParams{Scale: params.Scale, Enabled: params.Enabled})
 	}
+	// 每场景档位覆盖：键必须在目录内，值只认 blocking|detection（未知键剔除
+	// ——继承语义；非法值显式报错）。
+	cleanedOverrides := make(map[string]string, len(intent.ModeOverrides))
+	for key, value := range intent.ModeOverrides {
+		if !catalogKeys[key] {
+			continue
+		}
+		if value != models.SecurityScenarioModeBlocking && value != scenarioModeDetection {
+			return intent, &ValidationError{Key: "security.scenarioModeInvalid", Args: []any{value}}
+		}
+		cleanedOverrides[key] = value
+	}
+	intent.ModeOverrides = cleanedOverrides
 	if intent.Scope != nil {
 		cleaned := make([]string, 0, len(intent.Scope.Excluded))
 		seen := map[string]bool{}
@@ -694,6 +718,7 @@ type scenarioPlanPolicyWrite struct {
 	policy      models.SecurityPolicy // 模板字段（含 Name；不含 id/enabled/审计列）
 	managedHash string
 	listInject  bool                   // adminProtect：执行期注入托管名单 id 后重算哈希
+	trustInject bool                   // trustSources：执行期前置内置信任名单 id 后重算哈希
 	row         *models.SecurityPolicy // 匹配到的既有行（nil=新建）
 }
 
@@ -720,11 +745,14 @@ type scenarioPlan struct {
 	policyWrites []*scenarioPlanPolicyWrite
 	bindingOps   []*scenarioPlanBindingOp
 	ipList       *scenarioPlanIPList
-	autoban      *AutobanConfig
-	autobanPrev  *AutobanConfig
-	saveIntent   *models.SecurityScenarioIntent
-	conflicts    []SecurityScenarioNotice
-	actions      []SecurityScenarioAction
+	// trustListNeeded trustSources 写入计划存在时为真：执行期保证内置名单存在
+	//（新建行 refs 注入需要 id）。
+	trustListNeeded bool
+	autoban         *AutobanConfig
+	autobanPrev     *AutobanConfig
+	saveIntent      *models.SecurityScenarioIntent
+	conflicts       []SecurityScenarioNotice
+	actions         []SecurityScenarioAction
 	// 计划期辅助：新建行引用表（name→write）与绑定去重键。
 	writeByName map[string]*scenarioPlanPolicyWrite // scenarioKey+"\x00"+name
 	bindKeys    map[string]bool
@@ -1004,6 +1032,134 @@ func scenarioTemplateForEnabled(key string, intent models.SecurityScenarioIntent
 	}
 }
 
+// planTrustList 内置信任名单（「信任名单地址列表」）解析/创建计划：名单本体
+// 用户可直接编辑（快捷弹框/名单页/场景卡片），apply 只保证存在、绝不改写条目。
+// 返回既有 id；不存在返回 0（执行期创建）。
+func (p *scenarioPlan) planTrustList() (int64, error) {
+	var existingID int64
+	err := db.DB.QueryRow(`SELECT id FROM security_ip_lists WHERE name=? ORDER BY id ASC LIMIT 1`, db.DefaultTrustListSeedName).Scan(&existingID)
+	switch {
+	case err == sql.ErrNoRows:
+		return 0, nil
+	case err != nil:
+		return 0, fmt.Errorf("读取内置信任名单: %w", err)
+	}
+	return existingID, nil
+}
+
+// injectTrustListID 把内置信任名单 id 前置进信任行的白名单引用（用户引用
+// 顺序保持其后、去重；数字 id 数组——字符串 refs 是已修缺陷），返回新 refs JSON。
+func injectTrustListID(p *models.SecurityPolicy, listID int64) (json.RawMessage, error) {
+	var refs []int64
+	if strings.TrimSpace(p.IPWhitelistRefs) != "" {
+		if err := json.Unmarshal([]byte(p.IPWhitelistRefs), &refs); err != nil {
+			refs = []int64{}
+		}
+	}
+	dedup := make([]int64, 0, len(refs)+1)
+	for _, id := range refs {
+		if id != listID {
+			dedup = append(dedup, id)
+		}
+	}
+	return json.Marshal(append([]int64{listID}, dedup...))
+}
+
+// planTrustSourcesWrite 信任地址行的写入计划（既有 id 注入时模板已含 refs）。
+func (p *scenarioPlan) planTrustSourcesWrite(scenarioKey string, template models.SecurityPolicy, state *scenarioCurrentState, trustID int64) {
+	matched := matchScenarioRows([]models.SecurityPolicy{template}, state.rowsByScenario(scenarioKey))
+	row := matched[0]
+	write := &scenarioPlanPolicyWrite{scenarioKey: scenarioKey, policy: template, row: row, trustInject: trustID == 0}
+	switch {
+	case row == nil:
+		write.op = ScenarioActionCreatePolicy
+	case !row.Enabled:
+		p.notice(ScenarioNoticePolicyDisabled, scenarioKey, 0, int64(row.ID), row.Name)
+		return
+	case row.ManagedHash == "":
+		write.op = ScenarioActionRetemplatePolicy
+	default:
+		write.op = ScenarioActionUpdatePolicy
+	}
+	if row != nil {
+		write.id = int64(row.ID)
+		if SecurityScenarioIsCustomized(scenarioKey, *row) {
+			p.notice(ScenarioNoticeCustomizedOverwrite, scenarioKey, 0, int64(row.ID), row.Name)
+		}
+		if trustID != 0 && !scenarioPolicyChanged(scenarioKey, &template, row) {
+			return // 幂等：行已与模板一致
+		}
+	}
+	write.managedHash = SecurityScenarioManagedHash(scenarioKey, template)
+	p.addWrite(write)
+}
+
+// moveLegacyTrustRow 存量归属迁移的执行侧兜底：scenario_row_owner 已在装载
+// 期认领（listLinkage→trustSources），这里把数据库里仍标 listLinkage 的信任行
+// 改归属并重算未自定义行的托管哈希（幂等）。
+func moveLegacyTrustRow(tx *sql.Tx) error {
+	result, err := tx.Exec(`UPDATE security_policies SET scenario_key=? WHERE scenario_key=? AND name=? AND policy_type=?`,
+		models.SecurityScenarioTrustSources, models.SecurityScenarioListLinkage,
+		db.SecurityScenarioPolicyNameTrustList, models.PolicyTypeStage0)
+	if err != nil {
+		return fmt.Errorf("move legacy trust row: %w", err)
+	}
+	moved, err := result.RowsAffected()
+	if err != nil || moved == 0 {
+		return err
+	}
+	rows, err := tx.Query(`SELECT `+scenarioPolicyRowColumns+` FROM security_policies WHERE scenario_key=? AND name=?`,
+		models.SecurityScenarioTrustSources, db.SecurityScenarioPolicyNameTrustList)
+	if err != nil {
+		return fmt.Errorf("reload moved trust rows: %w", err)
+	}
+	defer rows.Close()
+	type rehash struct {
+		id   int64
+		hash string
+		refs string
+	}
+	var pending []rehash
+	for rows.Next() {
+		row, err := scanScenarioManagedRow(rows)
+		if err != nil {
+			return fmt.Errorf("scan moved trust row: %w", err)
+		}
+		if row.ManagedHash == "" || SecurityScenarioIsCustomized(models.SecurityScenarioTrustSources, *row) {
+			continue
+		}
+		var refs []int64
+		_ = json.Unmarshal([]byte(row.IPWhitelistRefs), &refs)
+		encoded, _ := json.Marshal(refs)
+		pending = append(pending, rehash{id: int64(row.ID), hash: SecurityScenarioManagedHash(models.SecurityScenarioTrustSources, *row), refs: string(encoded)})
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, item := range pending {
+		if _, err := tx.Exec(`UPDATE security_policies SET managed_hash=?, ip_whitelist_refs=? WHERE id=?`,
+			item.hash, item.refs, item.id); err != nil {
+			return fmt.Errorf("rehash moved trust row #%d: %w", item.id, err)
+		}
+	}
+	return nil
+}
+
+// retireLegacyAdminProtectRows 后台保护改面板守卫后的存量退役：旧 stage3
+// 托管行（路径规则形态）停用并解除全部绑定，行保留（审计可溯）。
+func retireLegacyAdminProtectRows(tx *sql.Tx) error {
+	if _, err := tx.Exec(`DELETE FROM security_policy_bindings WHERE policy_id IN (
+		SELECT id FROM security_policies WHERE scenario_key=? AND policy_type=?)`,
+		models.SecurityScenarioAdminProtect, models.PolicyTypeStage3); err != nil {
+		return fmt.Errorf("unbind legacy adminProtect rows: %w", err)
+	}
+	if _, err := tx.Exec(`UPDATE security_policies SET enabled=0 WHERE scenario_key=? AND policy_type=?`,
+		models.SecurityScenarioAdminProtect, models.PolicyTypeStage3); err != nil {
+		return fmt.Errorf("disable legacy adminProtect rows: %w", err)
+	}
+	return nil
+}
+
 // planAdminProtectIPList 管理后台允许地址的托管名单计划：scenario_key 定位
 // 既有行，条目取意图 allowed_addresses（IP 形态复用模板同款解析校验）。返回
 // 最终名单 id（新建行执行期回填，返回 0）。
@@ -1151,28 +1307,58 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		templatesByKey[entry.Key] = templates
 	}
 
-	// 管理后台允许地址：托管名单先行（既有 id 可注入模板；新建行执行期回填）。
-	if list, ok := templatesByKey[models.SecurityScenarioAdminProtect]; ok && len(list) > 0 {
-		listID, err := plan.planAdminProtectIPList(intent)
+	// 管理后台允许地址：托管名单先行（守卫状态从名单条目推导；面板守卫无策略行，
+	// 模板恒空——这里只同步名单）。场景未启用时不同步（关=守卫关，条目原样保留）。
+	if effective[models.SecurityScenarioAdminProtect] {
+		if _, err := plan.planAdminProtectIPList(intent); err != nil {
+			return nil, err
+		}
+	}
+
+	// 拦截页设置项：引用的拦截页必须存在（模板层不读库，存在性在计划期校验）。
+	for _, entry := range securityScenarioCatalog {
+		if !effective[entry.Key] && !slices.Contains(entry.Settings, ScenarioSettingBlockPage) {
+			continue
+		}
+		page, set, err := scenarioBlockPageParam(intent, entry.Key)
 		if err != nil {
 			return nil, err
 		}
-		if listID != 0 {
-			raw, err := injectAdminProtectListID(&list[0], listID)
+		if !set {
+			continue
+		}
+		var known int
+		if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_block_pages WHERE id=?`, page).Scan(&known); err != nil {
+			return nil, fmt.Errorf("读取拦截页 #%d: %w", page, err)
+		}
+		if known == 0 {
+			return nil, &ValidationError{Key: "security.scenarioBlockPageInvalid", Args: []any{page}}
+		}
+	}
+
+	// 信任地址：内置信任名单 id 先行（既有行直接注入模板；新建行执行期回填）。
+	if list, ok := templatesByKey[models.SecurityScenarioTrustSources]; ok && len(list) > 0 {
+		trustID, err := plan.planTrustList()
+		if err != nil {
+			return nil, err
+		}
+		if trustID != 0 {
+			raw, err := injectTrustListID(&list[0], trustID)
 			if err != nil {
 				return nil, err
 			}
-			list[0].CustomRules = raw
+			list[0].IPWhitelistRefs = string(raw)
 		}
-		// adminProtect 写入计划（名单新建时 listInject=true，执行期注入）。
-		plan.planAdminProtectWrite(models.SecurityScenarioAdminProtect, list[0], state, listID)
+		plan.planTrustSourcesWrite(models.SecurityScenarioTrustSources, list[0], state, trustID)
+		plan.trustListNeeded = trustID == 0
 	}
 
 	// 全局策略行写入计划（站点规则按站点另行处理；家族成员已并入 cc 模板）。
 	for _, entry := range securityScenarioCatalog {
 		key := entry.Key
 		templates := templatesByKey[key]
-		if len(templates) == 0 || key == models.SecurityScenarioAdminProtect {
+		// adminProtect（面板守卫无行）与 trustSources（显式写入计划，含名单 id 注入）单独处理。
+		if len(templates) == 0 || key == models.SecurityScenarioAdminProtect || key == models.SecurityScenarioTrustSources {
 			continue
 		}
 		if key == models.SecurityScenarioCC {
@@ -1340,22 +1526,6 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 					}
 					plan.queueBinding(op)
 				}
-			case key == models.SecurityScenarioAdminProtect:
-				write, row := plan.adminProtectRef(state)
-				if write == nil && row == nil {
-					continue
-				}
-				if write != nil || !state.scenarioBoundOnSite(*site, key) {
-					op := &scenarioPlanBindingOp{op: ScenarioActionBind, scenario: key, siteID: site.ID, caddyID: site.CaddyID}
-					if row != nil {
-						op.policyID = int64(row.ID)
-						op.name = row.Name
-					} else {
-						op.write = write
-						op.name = write.policy.Name
-					}
-					plan.queueBinding(op)
-				}
 			default:
 				// 绑定目标 = 既有启用行 ∪ 本次新建行（行不在现状里，经计划
 				// 引用执行期回填 id）。
@@ -1453,7 +1623,7 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 	// ⑤ 自动封禁：启用写模板（观察模式用演练态）；关闭不动现有配置。
 	if effective[models.SecurityScenarioAutoban] {
 		cfg := SecurityScenarioAutobanTemplate(strength)
-		cfg.DryRun = intent.Mode != models.SecurityScenarioModeBlocking
+		cfg.DryRun = scenarioObservationModeFor(intent, models.SecurityScenarioAutoban)
 		if scenarioAutobanConfigChanged(state.autoban, cfg) {
 			prev := state.autoban
 			plan.autobanPrev = &prev
@@ -1463,13 +1633,11 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		plan.notice(ScenarioNoticeAutobanUntouched, models.SecurityScenarioAutoban, 0, 0, "")
 	}
 
-	// 观察模式：无只记录形态的场景不下发拦截配置（模板已按观察形态产出），
-	// 逐场景给出 observe_mode_not_enforced 提示。
-	if intent.Mode == scenarioModeDetection {
-		for _, key := range scenarioObserveNotEnforcedKeys {
-			if effective[key] {
-				plan.notice(ScenarioNoticeObserveNotEnforced, key, 0, 0, "")
-			}
+	// 观察档：无只记录形态的场景不下发拦截配置（模板已按各自生效档产出），
+	// 逐场景给出 observe_mode_not_enforced 提示（每场景档位覆盖后按生效档判）。
+	for _, key := range scenarioObserveNotEnforcedKeys {
+		if effective[key] && scenarioObservationModeFor(intent, key) {
+			plan.notice(ScenarioNoticeObserveNotEnforced, key, 0, 0, "")
 		}
 	}
 
@@ -1806,6 +1974,12 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 	if err := moveLegacyResponseHeadersRow(tx); err != nil {
 		return err
 	}
+	if err := moveLegacyTrustRow(tx); err != nil {
+		return err
+	}
+	if err := retireLegacyAdminProtectRows(tx); err != nil {
+		return err
+	}
 	// 托管名单先行（adminProtect 模板注入需要 id）。
 	listID := int64(0)
 	if plan.ipList != nil {
@@ -1826,6 +2000,26 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 			return fmt.Errorf("更新托管名单: %w", err)
 		}
 	}
+	// 内置信任名单（trustSources 新建行注入在写入前完成）。
+	trustListID := int64(0)
+	if plan.trustListNeeded {
+		row := db.DB.QueryRow(`SELECT id FROM security_ip_lists WHERE name=? ORDER BY id ASC LIMIT 1`, db.DefaultTrustListSeedName)
+		if err := row.Scan(&trustListID); err != nil {
+			if !errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("读取内置信任名单: %w", err)
+			}
+			res, err := tx.Exec(`INSERT INTO security_ip_lists (name, description, category, entries, created_by, created_at, updated_by, updated_at)
+				VALUES (?, '', ?, '[]', ?, datetime('now'), ?, datetime('now'))`,
+				db.DefaultTrustListSeedName, defaultTrustListCategory, updatedBy, updatedBy)
+			if err != nil {
+				return fmt.Errorf("创建内置信任名单: %w", err)
+			}
+			trustListID, err = res.LastInsertId()
+			if err != nil {
+				return fmt.Errorf("读取内置信任名单 id: %w", err)
+			}
+		}
+	}
 	// 策略行（adminProtect 新建名单注入在写入前完成）。
 	for _, w := range plan.policyWrites {
 		if w.listInject {
@@ -1834,6 +2028,14 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 				return err
 			}
 			w.policy.CustomRules = raw
+			w.managedHash = SecurityScenarioManagedHash(w.scenarioKey, w.policy)
+		}
+		if w.trustInject {
+			raw, err := injectTrustListID(&w.policy, trustListID)
+			if err != nil {
+				return err
+			}
+			w.policy.IPWhitelistRefs = string(raw)
 			w.managedHash = SecurityScenarioManagedHash(w.scenarioKey, w.policy)
 		}
 		switch w.op {
@@ -1961,6 +2163,7 @@ func ApplySecurityScenarios(input models.SecurityScenarioIntent, dryRun bool, up
 	CaddyOpLock.Unlock()
 	result.Applied = true
 	finishScenarioApply(plan, result)
+	InvalidatePanelGuardCache()
 	return result, nil
 }
 
@@ -2079,6 +2282,7 @@ func ResetSecurityScenario(key string, updatedBy int64) (*SecurityScenarioApplyR
 	CaddyOpLock.Unlock()
 	result.Applied = true
 	finishScenarioApply(plan, result)
+	InvalidatePanelGuardCache()
 	return result, nil
 }
 

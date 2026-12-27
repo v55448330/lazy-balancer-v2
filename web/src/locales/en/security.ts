@@ -673,10 +673,11 @@ export default {
      "desc": "Deploy site protection per scenario: toggles, strength and site scales in one place, applied after preview",
      "adjustStrength": "Adjust",
      "modeLabel": "Mode",
+     "sitesScope": "Site scope",
      "loadFailed": "Failed to load scenario data"
     },
     "common": { "cancel": "Cancel", "confirm": "OK", "close": "Close", "retry": "Retry" },
-    "tab": { "protect": "Website protection", "traffic": "Traffic & bans", "access": "Access control", "sites": "Site coverage" },
+    "tab": { "all": "All scenarios", "protect": "Website protection", "traffic": "Traffic & bans", "access": "Access control" },
     "mode": { "blocking": "Blocking", "detection": "Observe only" },
     "card": {
      "statusEnabled": "Enabled",
@@ -685,7 +686,8 @@ export default {
      "settings": "Settings",
      "allowCustomize": "Allow customization",
      "restoreStandard": "Restore standard",
-     "restoreDone": "Restored to standard configuration"
+     "restoreDone": "Restored to standard configuration",
+     "sites": "Sites"
     },
     "desc": {
      "webAttack": "Covers SQL injection, XSS, command execution and other common web attacks; sensitivity follows the strength level",
@@ -701,7 +703,8 @@ export default {
      "waitingRoom": "Queues new visitors above the admission quota to keep the site responsive",
       "threatIntel": "Blocks sources flagged by threat intel and managed block entries (includes list linkage)",
      "geo": "Allows or blocks visitors by province, city or country",
-     "adminProtect": "Restricts admin panel paths to allowed addresses",
+     "trustSources": "Addresses in the built-in trust list and referenced lists pass through without being blocked",
+     "adminProtect": "Protects the admin panel on port 8000; only allowed addresses get access and localhost 127.0.0.1 is never blocked",
      "virtualPatch": "Manages every Lazy rule library: commercial WAF rules and virtual patches, all on by default, each rule or library can be switched off",
      "falsePositive": "Exempts two common false-positive rule groups so legitimate requests are less likely to be blocked",
      "autoban": "Auto-bans abnormal sources at thresholds; fine-tune it on the security events page"
@@ -778,9 +781,14 @@ export default {
       "capacity": "Queue size",
       "regions": "Regions",
       "geo_mode": "Geo mode",
-      "admin_paths": "Admin paths",
+      "crawler_exempt": "Crawler exempt",
+      "crawler_engines": "Exempt engines",
+      "exempt_paths": "Exempt paths",
+      "block_page": "Block page",
+      "trust_list_refs": "Referenced lists",
       "allowed_addresses": "Allowed IPs"
      },
+     "inheritBlockPage": "Inherit default",
      "note": {
       "attack_types": "Nothing selected = all attack types enabled; selected types only.",
       "protected_extensions": "Empty = protect common static asset types (images, videos, archives).",
@@ -796,8 +804,19 @@ export default {
       "capacity": "Maximum queued visitors; beyond it new visitors are rejected.",
       "regions": "Province, country or Overseas (= all overseas).",
       "geo_mode": "Block selected blocks the listed regions and allows the rest; Allow selected blocks everything outside the list. The list cannot be empty in Allow selected mode.",
-      "admin_paths": "Empty = protect the default admin path /admin.",
-      "allowed_addresses": "IPs or CIDRs allowed to reach the admin panel; empty = scenario inactive."
+      "crawler_exempt": "Verified search engine and AI crawlers skip geo blocking while enabled; no engine selected = all engines exempt.",
+      "exempt_paths": "Requests matching these prefixes are not counted by CC; start with /, press Enter to add.",
+      "block_page": "Show the chosen page when a request is blocked; inherit default = use the current default block page ({name}).",
+      "trust_list_refs": "Selected lists join the built-in trust list for trusted pass-through; manage lists on the IP lists page.",
+      "allowed_addresses": "Protects the admin panel on port 8000; localhost 127.0.0.1 is never blocked. IPs or CIDRs allowed to reach it; empty = scenario inactive."
+     },
+     "trust": {
+      "sectionTitle": "Trust list addresses",
+      "colAddress": "Address",
+      "entryPh": "Type an IP/CIDR and press Enter",
+      "add": "Add",
+      "empty": "No addresses",
+      "note": "Built-in list entries take effect immediately once saved; they can also be managed on the IP lists page."
      },
      "entry": {
       "prefix": "Path prefixes",
@@ -819,8 +838,38 @@ export default {
       "codes": "e.g. 404, press Enter",
       "paths": "Start with /, press Enter",
       "addresses": "e.g. 203.0.113.0/24, press Enter",
-      "regions": "e.g. Guangdong, press Enter"
+      "regions": "e.g. Guangdong, press Enter",
+      "crawler_engines": "Select engines; none = all",
+      "trust_list_refs": "Select lists to reference"
      }
+    },
+    "summary": {
+     "triggerAction": "Action",
+     "rateEntries": "{n} rate rules",
+     "rateWindow": "Rate {window}s/{count}",
+     "paths": "{n} paths",
+     "exemptPaths": "{n} exempt paths",
+     "codes": "{n} status codes",
+     "types": "{n} types",
+     "origins": "{n} origins",
+     "methods": "{n} methods",
+     "crawlerAll": "Crawler exempt · all engines",
+     "crawlerEngines": "Crawler exempt · {n} engines",
+     "refs": "{n} referenced lists",
+     "quota": "Quota {n}",
+     "queue": "Queue {n}",
+     "regions": "{n} regions",
+     "geoDeny": "Block selected",
+     "geoAllow": "Allow selected only",
+     "threshold": "Threshold {v}",
+     "thresholdTimes": "Threshold {v}"
+    },
+    "binding": {
+     "dialogTitle": "Site binding of {name}",
+     "dialogSubtitle": "Follow global = use the scenario switch on the page; On/Off applies to this site only",
+     "colState": "State",
+     "stateExcluded": "Not included",
+     "stateUnsupported": "Unsupported"
     },
     "sites": {
      "colActions": "Actions",
@@ -1664,6 +1713,7 @@ export default {
       "autoban": "Auto ban",
       "threatIntel": "Threat intel blocking",
       "geo": "Geo restrictions",
+      "trustSources": "Trusted addresses",
       "adminProtect": "Admin panel protection",
       "listLinkage": "List linkage",
       "virtualPatch": "Virtual patch"

@@ -25,6 +25,7 @@ const (
 	SecurityScenarioProduceAccessControl   = "access_control"   // 访问控制策略（ACL/GeoIP/名单联动）
 	SecurityScenarioProduceCRSExclusions   = "crs_exclusions"   // 写进 WAF 策略的 CRS 规则排除
 	SecurityScenarioProduceRulePacks       = "rule_packs"       // 只带规则库选择的策略（不加载内置规则库）
+	SecurityScenarioProducePanelGuard      = "panel_guard"      // 面板管理端口守卫（非策略行，先例=autoban）
 )
 
 // 设置项键（场景设置弹框的稳定码；参数 JSON 形状见 SecurityScenarioDefaultParams）。
@@ -48,6 +49,12 @@ const (
 	ScenarioSettingXFrameOptions       = "x_frame_options"        // responseHeaders：X-Frame-Options
 	ScenarioSettingHSTS                = "hsts"                   // responseHeaders：HSTS（开关/有效期/含子域）
 	ScenarioSettingCSP                 = "csp"                    // responseHeaders：CSP（模式/模板/值/配置）
+	ScenarioSettingBlockPage           = "block_page"             // 通用：拦截页引用（缺省=场景默认页）
+	ScenarioSettingTrustListRefs       = "trust_list_refs"        // trustSources：内置信任名单之外的引用名单
+	ScenarioSettingGeoMode             = "mode"                   // geo：拦截所选（deny）/仅允许所选（allow）
+	ScenarioSettingCrawlerExempt       = "crawler_exempt"         // geo：搜索引擎爬虫豁免
+	ScenarioSettingCrawlerEngines      = "crawler_engines"        // geo：豁免引擎清单（空=全部）
+	ScenarioSettingExemptPaths         = "exempt_paths"           // cc：人机验证路径豁免
 )
 
 // SecurityScenarioCatalogEntry 目录条目：一个场景的稳定事实。
@@ -79,14 +86,14 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 	// webAttack 没有设置弹框项：它的全部可配置项是规则选择（按组 / 按条），归场景
 	// 规则弹框；intent.params.webAttack.attack_types 仍由模板消费。
 	{Key: models.SecurityScenarioWebAttack, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
-		Produces: []string{SecurityScenarioProduceWAF}},
+		Produces: []string{SecurityScenarioProduceWAF}, Settings: []string{ScenarioSettingBlockPage}},
 	{Key: models.SecurityScenarioDataLeak, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
-		Produces: []string{SecurityScenarioProduceWAFResponse}},
+		Produces: []string{SecurityScenarioProduceWAFResponse}, Settings: []string{ScenarioSettingBlockPage}},
 	{Key: models.SecurityScenarioResponseHeaders, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
 		Produces: []string{SecurityScenarioProduceResponseHeaders},
 		Settings: []string{ScenarioSettingXContentTypeOptions, ScenarioSettingReferrerPolicy, ScenarioSettingXFrameOptions, ScenarioSettingHSTS, ScenarioSettingCSP}},
 	{Key: models.SecurityScenarioSensitiveFiles, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
-		Produces: []string{SecurityScenarioProduceCustomRules}},
+		Produces: []string{SecurityScenarioProduceCustomRules}, Settings: []string{ScenarioSettingBlockPage}},
 	{Key: models.SecurityScenarioHotlink, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceSiteRules},
 		Settings: []string{ScenarioSettingProtectedExtensions, ScenarioSettingAllowedOrigins}},
@@ -95,7 +102,8 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 	{Key: models.SecurityScenarioFalsePositive, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
 		Produces: []string{SecurityScenarioProduceCRSExclusions}},
 	{Key: models.SecurityScenarioCC, Tab: models.SecurityScenarioTabTraffic, DefaultOn: true, HasCard: true,
-		Produces: []string{SecurityScenarioProduceCC}, Settings: []string{ScenarioSettingTriggerAction}},
+		Produces: []string{SecurityScenarioProduceCC},
+		Settings: []string{ScenarioSettingTriggerAction, ScenarioSettingExemptPaths, ScenarioSettingBlockPage}},
 	{Key: models.SecurityScenarioPathRateLimit, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceCC}, Settings: []string{ScenarioSettingEntries},
 		SharesPolicyWith: models.SecurityScenarioCC},
@@ -113,17 +121,21 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 	{Key: models.SecurityScenarioAutoban, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceAutoban}, SupportsTCP: true},
 	{Key: models.SecurityScenarioThreatIntel, Tab: models.SecurityScenarioTabAccess, DefaultOn: true, HasCard: true,
-		Produces: []string{SecurityScenarioProduceAccessControl}, SupportsTCP: true},
+		Produces: []string{SecurityScenarioProduceAccessControl}, Settings: []string{ScenarioSettingBlockPage}, SupportsTCP: true},
 	{Key: models.SecurityScenarioGeo, Tab: models.SecurityScenarioTabAccess, DefaultOn: false, HasCard: true,
-		Produces: []string{SecurityScenarioProduceAccessControl}, Settings: []string{ScenarioSettingRegions}, SupportsTCP: true},
+		Produces:    []string{SecurityScenarioProduceAccessControl},
+		Settings:    []string{ScenarioSettingRegions, ScenarioSettingGeoMode, ScenarioSettingCrawlerExempt, ScenarioSettingCrawlerEngines, ScenarioSettingBlockPage},
+		SupportsTCP: true},
 	{Key: models.SecurityScenarioAdminProtect, Tab: models.SecurityScenarioTabAccess, DefaultOn: false, HasCard: true,
-		Produces: []string{SecurityScenarioProduceCustomRules},
-		Settings: []string{ScenarioSettingAdminPaths, ScenarioSettingAllowedAddresses}},
+		Produces: []string{SecurityScenarioProducePanelGuard},
+		Settings: []string{ScenarioSettingAllowedAddresses}},
+	{Key: models.SecurityScenarioTrustSources, Tab: models.SecurityScenarioTabAccess, DefaultOn: true, HasCard: true,
+		Produces: []string{SecurityScenarioProduceAccessControl}, Settings: []string{ScenarioSettingTrustListRefs}, SupportsTCP: true},
 	// virtualPatch：管理全部已安装的 Lazy 规则库（商业 WAF 规则集与虚拟补丁库）。
 	// 没有设置弹框项：全部可配置项是规则选择（整库开关 + 单条排除），归场景
 	// 规则弹框。社区版未安装任何库时产零策略。
 	{Key: models.SecurityScenarioVirtualPatch, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
-		Produces: []string{SecurityScenarioProduceRulePacks}},
+		Produces: []string{SecurityScenarioProduceRulePacks}, Settings: []string{ScenarioSettingBlockPage}},
 	{Key: models.SecurityScenarioListLinkage, DefaultOn: true, HasCard: false,
 		Produces: []string{SecurityScenarioProduceAccessControl}, SupportsTCP: true},
 }
@@ -198,8 +210,6 @@ func SecurityScenarioDefaultParams(scenarioKey string) (json.RawMessage, bool) {
 		}), true
 	case models.SecurityScenarioCSRF:
 		return marshal(map[string]any{"methods": []string{"POST", "PUT", "PATCH", "DELETE"}}), true
-	case models.SecurityScenarioCC:
-		return marshal(map[string]any{"trigger_action": "challenge"}), true
 	case models.SecurityScenarioPathRateLimit:
 		return marshal(map[string]any{"entries": []any{}}), true
 	case models.SecurityScenarioLoginProtect:
@@ -214,7 +224,16 @@ func SecurityScenarioDefaultParams(scenarioKey string) (json.RawMessage, bool) {
 		// 名额/容量按规模档×强度在模板层计算，无需用户参数默认。
 		return json.RawMessage("{}"), true
 	case models.SecurityScenarioGeo:
-		return marshal(map[string]any{"regions": []string{scenarioGeoDefaultRegion}}), true
+		return marshal(map[string]any{
+			"regions":         []string{scenarioGeoDefaultRegion},
+			"mode":            "deny",
+			"crawler_exempt":  false,
+			"crawler_engines": []string{},
+		}), true
+	case models.SecurityScenarioCC:
+		return marshal(map[string]any{"trigger_action": "challenge", "exempt_paths": []string{}}), true
+	case models.SecurityScenarioTrustSources:
+		return marshal(map[string]any{"trust_list_refs": []int64{}}), true
 	case models.SecurityScenarioResponseHeaders:
 		return marshal(map[string]any{
 			"x_content_type_options": models.SecurityHeadersNosniff,
@@ -224,10 +243,7 @@ func SecurityScenarioDefaultParams(scenarioKey string) (json.RawMessage, bool) {
 			"csp":                    map[string]any{"mode": models.SecurityHeadersOff, "template": models.ResponseHeadersCSPTemplateCustom, "value": "", "config": "{}"},
 		}), true
 	case models.SecurityScenarioAdminProtect:
-		return marshal(map[string]any{
-			"admin_paths":       []string{"/admin"},
-			"allowed_addresses": []string{},
-		}), true
+		return marshal(map[string]any{"allowed_addresses": []string{}}), true
 	}
 	return nil, false
 }

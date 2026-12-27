@@ -21,6 +21,7 @@ func TestSecurityScenarioCatalogKeys(t *testing.T) {
 		models.SecurityScenarioThreatIntel, models.SecurityScenarioGeo,
 		models.SecurityScenarioAdminProtect, models.SecurityScenarioListLinkage,
 		models.SecurityScenarioVirtualPatch, models.SecurityScenarioResponseHeaders,
+		models.SecurityScenarioTrustSources,
 	}
 	// 条数从键清单派生，不写死数字：再加场景时只改这一份清单。
 	if len(entries) != len(keys) {
@@ -48,6 +49,7 @@ func TestSecurityScenarioCatalogEntryFacts(t *testing.T) {
 		SecurityScenarioProduceSiteRules: true, SecurityScenarioProduceCC: true,
 		SecurityScenarioProduceAutoban: true, SecurityScenarioProduceAccessControl: true,
 		SecurityScenarioProduceCRSExclusions: true, SecurityScenarioProduceRulePacks: true,
+		SecurityScenarioProducePanelGuard: true,
 	}
 	for _, e := range SecurityScenarioCatalog() {
 		for _, p := range e.Produces {
@@ -79,24 +81,25 @@ func TestSecurityScenarioCatalogEntryFacts(t *testing.T) {
 		shares   string
 		tcp      bool
 	}{
-		{models.SecurityScenarioWebAttack, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceWAF}, nil, "", false},
-		{models.SecurityScenarioDataLeak, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceWAFResponse}, nil, "", false},
+		{models.SecurityScenarioWebAttack, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceWAF}, []string{"block_page"}, "", false},
+		{models.SecurityScenarioDataLeak, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceWAFResponse}, []string{"block_page"}, "", false},
 		{models.SecurityScenarioResponseHeaders, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceResponseHeaders}, []string{"x_content_type_options", "referrer_policy", "x_frame_options", "hsts", "csp"}, "", false},
-		{models.SecurityScenarioSensitiveFiles, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceCustomRules}, nil, "", false},
+		{models.SecurityScenarioSensitiveFiles, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceCustomRules}, []string{"block_page"}, "", false},
 		{models.SecurityScenarioHotlink, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceSiteRules}, []string{"protected_extensions", "allowed_origins"}, "", false},
 		{models.SecurityScenarioCSRF, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceSiteRules}, []string{"methods"}, "", false},
 		{models.SecurityScenarioFalsePositive, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceCRSExclusions}, nil, "", false},
-		{models.SecurityScenarioCC, models.SecurityScenarioTabTraffic, true, true, []string{SecurityScenarioProduceCC}, []string{"trigger_action"}, "", false},
+		{models.SecurityScenarioCC, models.SecurityScenarioTabTraffic, true, true, []string{SecurityScenarioProduceCC}, []string{"trigger_action", "exempt_paths", "block_page"}, "", false},
 		{models.SecurityScenarioPathRateLimit, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceCC}, []string{"entries"}, models.SecurityScenarioCC, false},
 		{models.SecurityScenarioLoginProtect, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceCC}, []string{"login_paths"}, models.SecurityScenarioCC, false},
 		{models.SecurityScenarioErrorRateLimit, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceCC}, []string{"status_codes", "window_sec", "max_requests"}, models.SecurityScenarioCC, false},
 		{models.SecurityScenarioWaitingRoom, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceCC}, []string{"max_active", "capacity"}, models.SecurityScenarioCC, false},
 		{models.SecurityScenarioAutoban, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceAutoban}, nil, "", true},
-		{models.SecurityScenarioThreatIntel, models.SecurityScenarioTabAccess, true, true, []string{SecurityScenarioProduceAccessControl}, nil, "", true},
-		{models.SecurityScenarioGeo, models.SecurityScenarioTabAccess, false, true, []string{SecurityScenarioProduceAccessControl}, []string{"regions"}, "", true},
-		{models.SecurityScenarioAdminProtect, models.SecurityScenarioTabAccess, false, true, []string{SecurityScenarioProduceCustomRules}, []string{"admin_paths", "allowed_addresses"}, "", false},
+		{models.SecurityScenarioThreatIntel, models.SecurityScenarioTabAccess, true, true, []string{SecurityScenarioProduceAccessControl}, []string{"block_page"}, "", true},
+		{models.SecurityScenarioGeo, models.SecurityScenarioTabAccess, false, true, []string{SecurityScenarioProduceAccessControl}, []string{"regions", "mode", "crawler_exempt", "crawler_engines", "block_page"}, "", true},
+		{models.SecurityScenarioAdminProtect, models.SecurityScenarioTabAccess, false, true, []string{SecurityScenarioProducePanelGuard}, []string{"allowed_addresses"}, "", false},
+		{models.SecurityScenarioTrustSources, models.SecurityScenarioTabAccess, true, true, []string{SecurityScenarioProduceAccessControl}, []string{"trust_list_refs"}, "", true},
 		{models.SecurityScenarioListLinkage, "", true, false, []string{SecurityScenarioProduceAccessControl}, nil, "", true},
-		{models.SecurityScenarioVirtualPatch, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceRulePacks}, nil, "", false},
+		{models.SecurityScenarioVirtualPatch, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceRulePacks}, []string{"block_page"}, "", false},
 	}
 	for _, tc := range cases {
 		e, ok := SecurityScenarioCatalogByKey(tc.key)

@@ -141,7 +141,7 @@ func TestBackfillDefaultPolicyScenarioKeys(t *testing.T) {
 	reopenDatabaseForTest(t, dir)
 
 	want := map[string]string{
-		"信任名单":     "listLinkage",
+		"信任名单":     "trustSources",
 		"威胁情报拦截":   "threatIntel",
 		"手动黑名单":    "listLinkage",
 		"自动封禁联动":   "listLinkage",
@@ -205,7 +205,7 @@ func TestDefaultPolicyScenarioKeyMapping(t *testing.T) {
 		name string
 		want string
 	}{
-		{"信任名单", "listLinkage"},
+		{"信任名单", "trustSources"},
 		{"手动黑名单", "listLinkage"},
 		{"自动封禁联动", "listLinkage"},
 		{"威胁情报拦截", "threatIntel"},

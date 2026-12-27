@@ -33,6 +33,15 @@
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.trigger_action')" />
       </el-form-item>
 
+      <!-- 拦截页（契约 2026-12-28）：0 = 继承默认，说明带当前默认页名；数据来自拦截页目录，打开时加载。 -->
+      <el-form-item v-if="has('block_page')" :label="t('app.security.scenarios.settings.label.block_page')">
+        <el-select v-model="draft.block_page" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.block_page')">
+          <el-option :value="0" :label="t('app.security.scenarios.settings.inheritBlockPage')" />
+          <el-option v-for="page in blockPages" :key="page.id" :value="page.id" :label="page.name" />
+        </el-select>
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.block_page', { name: defaultBlockPageName })" />
+      </el-form-item>
+
       <!-- 条目表（DS-FM-3 内嵌表格标签顶对齐；弹性列=路径前缀，其余按内容固定宽，
            DS-TB-24/31）：行内控件 small，不改变行高（DS-TB-14）。 -->
       <el-form-item v-if="has('entries')" :label="t('app.security.scenarios.settings.label.entries')">
@@ -90,6 +99,12 @@
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.login_paths')" />
       </el-form-item>
 
+      <!-- 路径豁免（契约 2026-12-28，CC）：命中前缀的请求不计入 CC 统计；形态同登录路径。 -->
+      <el-form-item v-if="has('exempt_paths')" :label="t('app.security.scenarios.settings.label.exempt_paths')">
+        <el-select v-model="draft.exempt_paths" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.paths')" style="width: 100%" />
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.exempt_paths')" />
+      </el-form-item>
+
       <el-form-item v-if="has('status_codes')" :label="t('app.security.scenarios.settings.label.status_codes')">
         <el-select v-model="draft.status_codes" multiple filterable allow-create default-first-option style="width: 100%">
           <el-option v-for="codeOption in SCENARIO_STATUS_CODE_OPTIONS" :key="codeOption" :value="codeOption" :label="String(codeOption)" />
@@ -117,12 +132,12 @@
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.capacity')" />
       </el-form-item>
 
-      <!-- 地域模式：拦截所选（其他放行）/ 仅允许所选（其他拦截）。放在地区之前——它决定地区清单的含义。 -->
+      <!-- 地域模式：拦截所选（其他放行）/ 仅允许所选（其他拦截）下拉（DS-SN-14 修订）。放在地区之前——它决定地区清单的含义。 -->
       <el-form-item v-if="has('regions')" :label="t('app.security.scenarios.settings.label.geo_mode')">
-        <el-radio-group v-model="draft.geo_mode" :aria-label="t('app.security.scenarios.settings.label.geo_mode')">
-          <el-radio-button value="deny">{{ t('app.security.policies.geo.modeDeny') }}</el-radio-button>
-          <el-radio-button value="allow">{{ t('app.security.policies.geo.modeAllow') }}</el-radio-button>
-        </el-radio-group>
+        <el-select v-model="draft.geo_mode" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.geo_mode')">
+          <el-option value="deny" :label="t('app.security.policies.geo.modeDeny')" />
+          <el-option value="allow" :label="t('app.security.policies.geo.modeAllow')" />
+        </el-select>
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.geo_mode')" />
       </el-form-item>
 
@@ -131,14 +146,34 @@
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.regions')" />
       </el-form-item>
 
-      <el-form-item v-if="has('admin_paths')" :label="t('app.security.scenarios.settings.label.admin_paths')">
-        <el-select v-model="draft.admin_paths" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.paths')" style="width: 100%" />
-        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.admin_paths')" />
+      <!-- 爬虫豁免（契约 2026-12-28）：已验证搜索引擎/AI 爬虫跳过地域拦截；引擎清单与安全策略页 GeoIP 豁免同源；
+           空选 = 全部引擎（后端口径）。 -->
+      <el-form-item v-if="has('crawler_exempt')" :label="t('app.security.scenarios.settings.label.crawler_exempt')">
+        <el-switch v-model="draft.crawler_exempt" />
+        <el-select
+          v-if="draft.crawler_exempt"
+          v-model="draft.crawler_engines"
+          multiple
+          class="scenario-crawler-engines"
+          :placeholder="t('app.security.scenarios.settings.ph.crawler_engines')"
+          :aria-label="t('app.security.scenarios.settings.label.crawler_engines')"
+        >
+          <el-option v-for="engine in SCENARIO_CRAWLER_ENGINE_OPTIONS" :key="engine.id" :value="engine.id" :label="crawlerEngineOptionLabel(engine)" />
+        </el-select>
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.crawler_exempt')" />
       </el-form-item>
 
       <el-form-item v-if="has('allowed_addresses')" :label="t('app.security.scenarios.settings.label.allowed_addresses')">
         <el-select v-model="draft.allowed_addresses" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.addresses')" style="width: 100%" />
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.allowed_addresses')" />
+      </el-form-item>
+
+      <!-- 信任地址（DS-SN-18）：引用名单多选（过滤系统名单与内置信任名单本身）。 -->
+      <el-form-item v-if="has('trust_list_refs')" :label="t('app.security.scenarios.settings.label.trust_list_refs')">
+        <el-select v-model="draft.trust_list_refs" multiple filterable :placeholder="t('app.security.scenarios.settings.ph.trust_list_refs')" style="width: 100%">
+          <el-option v-for="list in trustRefOptions" :key="list.id" :value="list.id" :label="list.name" />
+        </el-select>
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.trust_list_refs')" />
       </el-form-item>
       <!-- 响应安全头（DS-SN-16）：默认只开零风险三项；HSTS 与 CSP 由用户显式打开。控件形态与词条
            全部复用策略向导（app.security.policies.responseHeaders.*），CSP 挂同一个组件。 -->
@@ -191,6 +226,26 @@
       </template>
     </el-form>
 
+    <!-- 内置信任名单条目（DS-SN-18）：立即生效的名单编辑（走既有名单条目接口），不属于意图参数、不走「确定」。 -->
+    <template v-if="has('trust_list_refs')">
+      <DialogSectionHeader :title="t('app.security.scenarios.settings.trust.sectionTitle')" />
+      <el-table class="ds-table scenario-trust-table" :data="trustEntries" stripe :empty-text="t('app.security.scenarios.settings.trust.empty')">
+        <el-table-column prop="value" :label="t('app.security.scenarios.settings.trust.colAddress')" min-width="200" />
+        <el-table-column :label="t('app.security.scenarios.settings.entry.colActions')" width="80">
+          <template #default="{ row }">
+            <div class="row-actions">
+              <el-button size="small" link type="danger" :disabled="trustSaving" @click="removeTrustEntry((row as TrustListEntry).value)">{{ t('app.security.scenarios.settings.entry.remove') }}</el-button>
+            </div>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div class="scenario-trust-add">
+        <el-input v-model="newTrustEntry" style="width: 320px" clearable :placeholder="t('app.security.scenarios.settings.trust.entryPh')" :aria-label="t('app.security.scenarios.settings.trust.entryPh')" @keyup.enter="addTrustEntry" />
+        <el-button size="small" :loading="trustSaving" :disabled="trustListId === 0" @click="addTrustEntry">{{ t('app.security.scenarios.settings.trust.add') }}</el-button>
+      </div>
+      <FormNote block :text="t('app.security.scenarios.settings.trust.note')" />
+    </template>
+
     <template #footer>
       <el-button size="default" @click="emit('update:visible', false)">{{ t('app.security.scenarios.common.cancel') }}</el-button>
       <el-button size="default" type="primary" @click="confirmSettings">{{ t('app.security.scenarios.common.confirm') }}</el-button>
@@ -201,22 +256,34 @@
 <script setup lang="ts">
 // 场景设置弹框（DS-SN-5）：编辑在本地草稿上进行，「确定」才把该场景的参数
 // 对象写回 intent.params[key]。无值字段用空值并在控件下方说明缺省语义。
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Setting } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
 import ResponseSecurityCSP from '@/components/security/ResponseSecurityCSP.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
+import { request } from '@/utils/api'
+import type { APIResponse } from '@/types'
 import { buildResponseSecurityCSPValue, defaultResponseSecurityCSPConfig, serializeResponseSecurityCSPConfig, type ResponseSecurityCSPMode, type ResponseSecurityCSPTemplate } from '@/utils/responseSecurityCSP'
 import {
   SCENARIO_ACTIONS,
+  SCENARIO_CRAWLER_ENGINE_OPTIONS,
+  SCENARIO_TRUST_LIST_NAME_KEY,
   SCENARIO_HTTP_METHODS,
   SCENARIO_STATUS_CODE_OPTIONS,
+  crawlerEngineOptionLabel,
   scenarioNameLabel,
   scenarioWord,
 } from './scenarioVocabulary.ts'
 import type { SecurityScenarioCatalogEntry } from '@/api/securityScenarios'
+
+/** 拦截页目录条目（GET /security/block-pages；只需 id/名称/默认标记）。 */
+interface BlockPageOption { id: number; name: string; is_default: boolean }
+/** 名单引用选项（GET /security/ip-lists 的展示面）。 */
+interface TrustListOption { id: number; name: string; system?: boolean; name_key?: string }
+/** 名单条目（GET /security/ip-lists/:id 的 entries）。 */
+interface TrustListEntry { value: string; remark?: string }
 
 interface ScenarioEntryDraft {
   path_prefixes: string[]
@@ -242,7 +309,11 @@ interface ScenarioSettingsDraft {
   capacity: number
   regions: string[]
   geo_mode: 'deny' | 'allow'
-  admin_paths: string[]
+  crawler_exempt: boolean
+  crawler_engines: string[]
+  exempt_paths: string[]
+  block_page: number
+  trust_list_refs: number[]
   allowed_addresses: string[]
   x_content_type_options: string
   referrer_policy: string
@@ -291,7 +362,11 @@ const draft = reactive<ScenarioSettingsDraft>({
   capacity: 5000,
   regions: [],
   geo_mode: 'deny',
-  admin_paths: [],
+  crawler_exempt: false,
+  crawler_engines: [],
+  exempt_paths: [],
+  block_page: 0,
+  trust_list_refs: [],
   allowed_addresses: [],
   x_content_type_options: 'nosniff',
   referrer_policy: 'strict-origin-when-cross-origin',
@@ -306,6 +381,72 @@ const draft = reactive<ScenarioSettingsDraft>({
 })
 
 const has = (key: string): boolean => props.entry.settings.includes(key)
+
+const blockPages = ref<BlockPageOption[]>([])
+const defaultBlockPageName = computed(() => blockPages.value.find((page) => page.is_default)?.name ?? '—')
+
+const trustRefOptions = ref<TrustListOption[]>([])
+const trustListId = ref(0)
+const trustEntries = ref<TrustListEntry[]>([])
+const newTrustEntry = ref('')
+const trustSaving = ref(false)
+
+const loadBlockPages = async (): Promise<void> => {
+  try {
+    const res = await request.get<APIResponse<BlockPageOption[]>>('/security/block-pages', { silent: true })
+    blockPages.value = res.data ?? []
+  } catch {
+    blockPages.value = []
+  }
+}
+
+const loadTrustEntries = async (listId: number): Promise<void> => {
+  const res = await request.get<APIResponse<{ entries?: TrustListEntry[] }>>(`/security/ip-lists/${listId}`, { silent: true })
+  trustEntries.value = res.data?.entries ?? []
+}
+
+const loadTrustLists = async (): Promise<void> => {
+  try {
+    const res = await request.get<APIResponse<TrustListOption[]>>('/security/ip-lists', { silent: true })
+    const lists = res.data ?? []
+    // 引用选项 = 非系统名单且不是内置信任名单本身（DS-SN-18）。
+    trustRefOptions.value = lists.filter((list) => !list.system && list.name_key !== SCENARIO_TRUST_LIST_NAME_KEY)
+    const trust = lists.find((list) => list.name_key === SCENARIO_TRUST_LIST_NAME_KEY)
+    trustListId.value = trust?.id ?? 0
+    if (trustListId.value > 0) await loadTrustEntries(trustListId.value)
+  } catch {
+    trustRefOptions.value = []
+  }
+}
+
+// 内置名单条目立即生效（DS-SN-18）：直接走既有名单条目接口，成功后重读条目。
+const addTrustEntry = async (): Promise<void> => {
+  const value = newTrustEntry.value.trim()
+  if (value === '' || trustListId.value === 0 || trustSaving.value) return
+  trustSaving.value = true
+  try {
+    await request.post(`/security/ip-lists/${trustListId.value}/ips`, { value })
+    newTrustEntry.value = ''
+    await loadTrustEntries(trustListId.value)
+  } catch {
+    // 拦截器已按服务端稳定键顶部提示
+  } finally {
+    trustSaving.value = false
+  }
+}
+
+const removeTrustEntry = async (value: string): Promise<void> => {
+  if (trustListId.value === 0 || trustSaving.value) return
+  trustSaving.value = true
+  try {
+    await request.post(`/security/ip-lists/${trustListId.value}/remove-ip`, { value })
+    await loadTrustEntries(trustListId.value)
+  } catch {
+    // 拦截器已按服务端稳定键顶部提示
+  } finally {
+    trustSaving.value = false
+  }
+}
 
 const actionLabel = (action: string): string => scenarioWord(`app.security.scenarios.settings.action.${action}`, action)
 
@@ -355,8 +496,17 @@ watch(
     draft.capacity = asNumber(params.capacity, 5000)
     draft.regions = asStringList(params.regions)
     draft.geo_mode = params.geo_mode === 'allow' ? 'allow' : 'deny'
-    draft.admin_paths = asStringList(params.admin_paths)
+    draft.crawler_exempt = params.crawler_exempt === true
+    draft.crawler_engines = asStringList(params.crawler_engines)
+    draft.exempt_paths = asStringList(params.exempt_paths)
+    draft.block_page = typeof params.block_page === 'number' && Number.isInteger(params.block_page) && params.block_page >= 0 ? params.block_page : 0
+    draft.trust_list_refs = Array.isArray(params.trust_list_refs)
+      ? params.trust_list_refs.map((item) => (typeof item === 'number' ? item : Number(item))).filter((item) => Number.isInteger(item) && item > 0)
+      : []
     draft.allowed_addresses = asStringList(params.allowed_addresses)
+    // 弹框数据源：拦截页目录与名单目录按需加载（打开时一次，失败静默退化）。
+    if (props.entry.settings.includes('block_page')) void loadBlockPages()
+    if (props.entry.settings.includes('trust_list_refs')) void loadTrustLists()
     const hsts = (params.hsts ?? {}) as Record<string, unknown>
     const csp = (params.csp ?? {}) as Record<string, unknown>
     draft.x_content_type_options = typeof params.x_content_type_options === 'string' ? params.x_content_type_options : 'nosniff'
@@ -418,7 +568,11 @@ const confirmSettings = (): void => {
       params.regions = draft.regions.map((item) => item.trim()).filter((item) => item !== '')
       params.geo_mode = draft.geo_mode
     }
-    else if (key === 'admin_paths') params.admin_paths = draft.admin_paths.map((item) => item.trim()).filter((item) => item.startsWith('/'))
+    else if (key === 'block_page') params.block_page = draft.block_page
+    else if (key === 'crawler_exempt') params.crawler_exempt = draft.crawler_exempt
+    else if (key === 'crawler_engines') params.crawler_engines = [...draft.crawler_engines]
+    else if (key === 'exempt_paths') params.exempt_paths = draft.exempt_paths.map((item) => item.trim()).filter((item) => item.startsWith('/'))
+    else if (key === 'trust_list_refs') params.trust_list_refs = [...draft.trust_list_refs]
     else if (key === 'allowed_addresses') params.allowed_addresses = draft.allowed_addresses.map((item) => item.trim()).filter((item) => item !== '')
     else if (key === 'x_content_type_options') params.x_content_type_options = draft.x_content_type_options
     else if (key === 'referrer_policy') params.referrer_policy = draft.referrer_policy
@@ -436,6 +590,11 @@ const confirmSettings = (): void => {
 </script>
 
 <style scoped>
+/* 爬虫引擎多选与开关同行（DS-IN 同行控件间距）。 */
+.scenario-crawler-engines { width: var(--form-control-w-mid); margin-left: var(--sp-12); }
+/* 内置信任名单条目编辑：表格 + 添加行（DS-SN-18）。 */
+.scenario-trust-table { width: 100%; }
+.scenario-trust-add { display: flex; align-items: center; gap: var(--sp-8); margin-top: var(--sp-8); }
 /* 条目表行内多值标签壳：32px 行内不撑破表格行高（DS-TB-14）。 */
 .scenario-entry-tags { width: 100%; }
 .scenario-entry-action { width: 96px; }

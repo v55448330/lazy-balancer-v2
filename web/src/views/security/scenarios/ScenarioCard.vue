@@ -8,10 +8,13 @@
            已自定义（warning）叠加在启用态标签上。 -->
       <span class="scenario-card-tags">
         <StatusTag :tone="boolTone(state?.enabled)" disable-transitions>{{ state?.enabled ? t('app.security.scenarios.card.statusEnabled') : t('app.security.scenarios.card.statusDisabled') }}</StatusTag>
-        <StatusTag v-if="state?.customized" tone="warning" disable-transitions>{{ t('app.security.scenarios.card.statusCustomized') }}</StatusTag>
+        <!-- 已自定义（warning）叠加：托管策略被自定义 或 params 与默认模板不同（契约 params_customized）。 -->
+        <StatusTag v-if="state?.customized || paramsCustomized" tone="warning" disable-transitions>{{ t('app.security.scenarios.card.statusCustomized') }}</StatusTag>
       </span>
     </div>
     <p class="scenario-card-desc">{{ desc }}</p>
+    <!-- 配置摘要行（DS-SN-2 修订）：词汇层纯函数从 params+强度档生成；无段不渲染。 -->
+    <p v-if="configSummary !== ''" class="scenario-card-config-summary">{{ configSummary }}</p>
     <!-- 规则摘要行（DS-SN-10）：仅使用内置规则库的场景；数字由页面按当前选择实时计算。 -->
     <div v-if="SCENARIO_RULE_LIBRARY_SCENARIOS.includes(entry.key)" class="scenario-card-rules-summary">
       <span class="scenario-card-rules-text">{{ t('app.security.scenarios.rules.summary', { groups: ruleSummary.groups, rules: ruleSummary.rules }) }}</span>
@@ -31,6 +34,20 @@
         {{ t('app.security.scenarios.card.allowCustomize') }}
       </el-checkbox>
       <div class="scenario-card-foot-actions">
+        <!-- 模式两段选择（DS-SN-2 修订）：写该场景的档位覆盖，显示生效档位 = 覆盖 ?? 全局。 -->
+        <el-radio-group
+          :model-value="mode"
+          size="small"
+          :disabled="busy || !canWrite"
+          :aria-label="t('app.security.scenarios.page.modeLabel')"
+          @update:model-value="emit('set-mode', String($event))"
+        >
+          <el-radio-button v-for="modeOption in SCENARIO_MODES" :key="modeOption" :value="modeOption">{{ scenarioModeLabel(modeOption) }}</el-radio-button>
+        </el-radio-group>
+        <!-- 「站点」按钮打开该场景的绑定弹框（DS-SN-17）。 -->
+        <el-button size="small" :disabled="busy || !canWrite" @click="emit('open-sites')">
+          {{ t('app.security.scenarios.card.sites') }}
+        </el-button>
         <!-- 「设置」只在该场景有设置项时出现（DS-SN-2：不渲染占位按钮）。 -->
         <el-button v-if="entry.settings.length > 0" size="small" :disabled="busy || !canWrite" @click="emit('open-settings')">
           {{ t('app.security.scenarios.card.settings') }}
@@ -51,7 +68,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { boolTone } from '@/utils/statusTone'
-import { SCENARIO_RULE_LIBRARY_SCENARIOS, SCENARIO_RULE_PACK_SCENARIO, scenarioNameLabel } from './scenarioVocabulary.ts'
+import { SCENARIO_MODES, SCENARIO_RULE_LIBRARY_SCENARIOS, SCENARIO_RULE_PACK_SCENARIO, scenarioModeLabel, scenarioNameLabel } from './scenarioVocabulary.ts'
 import type { SecurityScenarioCatalogEntry, SecurityScenarioState } from '@/api/securityScenarios'
 
 const props = defineProps<{
@@ -65,6 +82,12 @@ const props = defineProps<{
   ruleSummary: { groups: number; rules: number }
   /** 规则库摘要（DS-SN-15）：{总数, 启用数}；null = 没有安装任何规则库（社区版，显示需要专业版）。 */
   rulePackSummary?: { total: number; enabled: number } | null
+  /** 生效档位 = 覆盖 ?? 全局（DS-SN-2 修订）。 */
+  mode: string
+  /** params 与默认模板不同（契约 params_customized，与 customized 一起点亮「自定义」）。 */
+  paramsCustomized: boolean
+  /** 配置摘要整行（词汇层纯函数产出）；空串不渲染该行。 */
+  configSummary: string
 }>()
 
 const rulePackRequired = computed(() => props.rulePackSummary === null || props.rulePackSummary === undefined)
@@ -74,6 +97,8 @@ const emit = defineEmits<{
   'open-settings': []
   'open-rules': []
   'toggle-customize': []
+  'set-mode': [mode: string]
+  'open-sites': []
   reset: []
 }>()
 
@@ -107,6 +132,7 @@ const onToggle = (on: string | number | boolean): void => {
 .scenario-card-name { font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); min-width: 0; }
 .scenario-card-tags { display: inline-flex; gap: var(--sp-4); margin-left: auto; flex: none; }
 .scenario-card-desc { margin: 0; font-size: var(--fs-body); line-height: var(--lh-snug); color: var(--text-secondary); }
+.scenario-card-config-summary { margin: 0; font-size: var(--fs-note); line-height: var(--lh-snug); color: var(--text-secondary); }
 .scenario-card-rules-summary { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
 .scenario-card-rules-text { font-size: var(--fs-note); color: var(--text-secondary); }
 /* 底部操作行：「允许自定义」复选框靠左，按钮靠右。 */

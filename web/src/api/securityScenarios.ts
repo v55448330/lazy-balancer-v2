@@ -31,6 +31,8 @@ export interface SecurityScenarioIntent {
   strength: string
   strength_overrides: Record<string, number>
   mode: string
+  /** 每场景档位覆盖：场景键 → blocking|detection；缺键 = 继承全局 mode（契约 2026-12-28）。 */
+  mode_overrides: Record<string, string>
   scope: SecurityScenarioScope
   enabled: Record<string, boolean>
   customize_allowed: Record<string, boolean>
@@ -60,6 +62,8 @@ export interface SecurityScenarioState {
   key: string
   enabled: boolean
   customized: boolean
+  /** params 与默认模板不同（契约 2026-12-28；与 customized 一起点亮「自定义」标签）。 */
+  params_customized: boolean
   policy_ids: number[]
   site_count: number
 }
