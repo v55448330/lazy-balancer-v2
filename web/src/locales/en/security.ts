@@ -784,7 +784,7 @@ export default {
       "exempt_paths": "Exempt paths",
       "block_page": "Block page",
       "allowed_addresses": "Allowed IPs",
-      "level": "Each level gives recommended values for the level parameters below. Switching levels resets those parameters to that level's recommendations; business choices such as lists, regions and paths are kept.",
+      "level": "Strength level",
       "mode": "Response",
       "human_verify_type": "Verification type"
      },
@@ -834,7 +834,7 @@ export default {
       "block_page_incompatible": "The selected block page lacks the component required by the current action; choose another page or inherit the default.",
      "block_page_cc": "The page must match the action (challenge/queue need a page with the matching widget); inherit default = pick the built-in challenge page by action and verification type.",
       "block_page_path_rate": "Block page used by entry actions; challenge/queue entries need a page with the matching widget; inherit default = pick the built-in page by action.",
-      "level": "The level sets this scenario's default parameters (see the level parameters below); switching the level swaps the whole set, and overridable parameters can be adjusted on the Parameters tab.",
+      "level": "Recommended values come from the selected level. Switching levels resets the parameters below to that level's recommendations and keeps business choices such as lists, regions and paths.",
       "mode": "Blocking: matched requests are stopped; observe only: logged but not stopped. Same as the global mode means the global setting applies.",
       "human_verify_type": "Verification issued by the challenge action: slider or JS; the block page defaults to the matching built-in challenge page.",
       "allowed_addresses": "Protects the admin panel on port 8000; localhost 127.0.0.1 is never blocked. IPs or CIDRs allowed to reach it; empty = scenario inactive.",
