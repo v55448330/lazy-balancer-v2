@@ -304,7 +304,7 @@ test('9 block_response_mode：非 stage2 场景三按钮统一词条，auto 默�
 
   const keysSection = section(dialog, 'const BLOCK_RESPONSE_SCENARIO_KEYS', '\n]')
   const keys = [...keysSection.matchAll(/'([A-Za-z]+)'/g)].map((m) => m[1]!)
-  assert.deepEqual(keys.slice().sort(), ['adminProtect', 'csrf', 'dataLeak', 'geo', 'hotlink', 'sensitiveFiles', 'threatIntel', 'virtualPatch', 'webAttack'].sort())
+  assert.deepEqual(keys.slice().sort(), ['csrf', 'dataLeak', 'geo', 'hotlink', 'sensitiveFiles', 'threatIntel', 'virtualPatch', 'webAttack'].sort())
   for (const stage2 of ['cc', 'pathRateLimit', 'loginProtect', 'errorRateLimit']) {
     assert.ok(!keys.includes(stage2), `stage2 场景 ${stage2} 不显示拦截响应三按钮`)
   }
@@ -376,4 +376,57 @@ test('8b buildGeoRegionOptions 分支补全：无 opts / 缺 t / 缺 cities / �
   assert.equal(enFallback[1]!.label, '测试省', 't 返回裸键回落原名')
   // 判别自检：给同样的断言输入篡改后结果确实不同（证明上方断言非恒真）
   assert.notEqual(enFallback[0]!.label, enFallback[1]!.label)
+})
+
+test('收口A：管理后台保护（无 HTTP 策略行）不显示拦截响应分区，TLS 标签列宽同步主表单变量', () => {
+  const dialog = code(DIALOG)
+  const m = dialog.match(/const BLOCK_RESPONSE_SCENARIO_KEYS[^=]*=\s*\[([\s\S]*?)\]/)
+  assert.ok(m, 'BLOCK_RESPONSE_SCENARIO_KEYS 数组存在')
+  assert.ok(!m![1].includes("'adminProtect'"), 'adminProtect 是面板端口守卫、无 HTTP 策略行，不得显示 block_response_mode 控件')
+  // 判别自检：把 adminProtect 塞回数组字符串必须被同一断言识别
+  assert.ok((m![1] + "'adminProtect'").includes("'adminProtect'"))
+  assert.match(dialog, /\.scenario-panel-tls :deep\(\.el-form-item__label\)[^}]*--scenario-label-col-w/, 'TLS 孤立 form-item 标签宽须跟主表单变量一致（修控件列偏左 26px）')
+  assert.ok(dialog.includes("setProperty('--scenario-label-col-w'"), '脚本实测主表单 label 宽度写入 --scenario-label-col-w')
+})
+
+test('收口B：等待室 max_active/capacity 最小值为 1（禁 0 误导说明），新说明以单位「个」开头', async () => {
+  const dialog = code(DIALOG)
+  for (const k of ['max_active', 'capacity']) {
+    const m = dialog.match(new RegExp(`<el-form-item[^>]*label\\.${k}'[\\s\\S]*?</el-form-item>`))
+    assert.ok(m, `${k} form-item 存在`)
+    assert.ok(m![0].includes(':min="1"'), `${k} el-input-number :min 必须为 1（后端拒绝 0）`)
+    assert.ok(!m![0].includes(':min="0"'), `${k} 不得保留 :min="0"`)
+  }
+  const { default: zh } = await import('../src/locales/zh/security.ts')
+  const { default: en } = await import('../src/locales/en/security.ts')
+  const get = (o: any, path: string) => path.split('.').reduce((acc, key) => acc?.[key], o)
+  for (const key of ['max_active_unit', 'capacity_unit']) {
+    const zk = get(zh, `app.security.scenarios.settings.note.${key}`)
+    const ek = get(en, `app.security.scenarios.settings.note.${key}`)
+    assert.ok(typeof zk === 'string' && zk.startsWith('个') && !zk.includes('0 表示跟随规模档'), `中文说明 ${key} 须单位开头且不再误导 0 跟档: ${zk}`)
+    assert.ok(typeof ek === 'string' && ek.length > 3, `英文说明 ${key} 缺失`)
+  }
+})
+
+test('收口C：地域地区改级联专属短说明且控件不满宽（使说明能行内右置）', async () => {
+  const dialog = code(DIALOG)
+  const m = dialog.match(/<el-form-item[^>]*label\.regions'\)"[^>]*>[\s\S]*?<\/el-form-item>/)
+  assert.ok(m, 'regions 字段存在')
+  assert.ok(!m![0].includes('policies.geo.regionTip'), '不再引用策略页「与 CIDR 同时生效/只选省份」旧说明')
+  assert.ok(m![0].includes('settings.note.regions_cascader'), '使用场景级联专属说明')
+  assert.ok(!m![0].includes('width: 100%'), '级联控件不用 100% 满宽（满宽必触发 FormNote 下置），改宽度令牌')
+  const { default: zh } = await import('../src/locales/zh/security.ts')
+  const zk = (zh as any).app.security.scenarios.settings.note.regions_cascader
+  assert.ok(typeof zk === 'string' && zk.includes('海外') && !zk.includes('CIDR'), `级联说明含海外多选语义且不提 CIDR: ${zk}`)
+})
+
+test('收口D：拦截响应三按钮字段用简短行内说明，不直接拼超长 bp.responseTip', async () => {
+  const dialog = code(DIALOG)
+  const m = dialog.match(/<el-form-item v-if="showBlockResponseMode"[\s\S]*?<\/el-form-item>/)
+  assert.ok(m, 'showBlockResponseMode 字段存在')
+  assert.ok(m![0].includes('settings.note.block_response_mode_short'), '拦截响应字段说明用简短专属词条')
+  assert.ok(!m![0].includes('bp.responseTip'), '不在字段下方直接拼超长 bp.responseTip（超宽必下置）')
+  const { default: zh } = await import('../src/locales/zh/security.ts')
+  const zk = (zh as any).app.security.scenarios.settings.note.block_response_mode_short
+  assert.ok(typeof zk === 'string' && zk.length <= 30 && zk.length >= 8, `短说明长度需在 8–30 字符便于行内单行: ${zk}`)
 })

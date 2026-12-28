@@ -4,7 +4,7 @@
       <DialogHeader :icon="Setting" :title="t('app.security.scenarios.settings.dialogTitle', { name: name })" tone="primary" />
     </template>
 
-    <div class="scenario-settings-scroll">
+    <div ref="settingsScrollRef" class="scenario-settings-scroll">
     <el-form label-position="left" label-width="auto">
       <!-- 分区 1：档位与处置（强度档位 + 处置模式 + 触发动作 + 跟档可编辑参数） -->
       <div v-if="hasLevelSection" class="scenario-form-section">
@@ -13,7 +13,7 @@
           <el-radio-group :model-value="draftLevel" @update:model-value="onLevelChange">
             <el-radio-button v-for="levelKey in SCENARIO_STRENGTH_LEVELS" :key="levelKey" :value="levelKey">{{ strengthLevelLabel(levelKey) }}</el-radio-button>
           </el-radio-group>
-          <FormNote :text="t('app.security.scenarios.settings.note.level')" />
+          <FormNote :text="levelNoteWithThresholdDefaults" />
         </el-form-item>
         <el-form-item v-if="props.entry.has_mode" :label="t('app.security.scenarios.settings.label.mode')">
           <el-radio-group v-model="draftMode">
@@ -52,7 +52,7 @@
         </el-form-item>
 
         <el-form-item v-if="levelParamKeys.includes('status_codes')" :label="t('app.security.scenarios.settings.label.status_codes')">
-          <el-select v-model="levelDraft.status_codes" multiple filterable style="width: 100%">
+          <el-select v-model="levelDraft.status_codes" multiple filterable style="width: var(--form-control-w-mid)">
             <el-option v-for="codeOption in SCENARIO_STATUS_CODE_OPTIONS" :key="codeOption" :value="codeOption" :label="String(codeOption)" />
           </el-select>
           <FormNote :text="t('app.security.scenarios.settings.note.status_codes')" />
@@ -67,12 +67,12 @@
         </el-form-item>
 
         <el-form-item v-if="levelParamKeys.includes('max_active')" :label="t('app.security.scenarios.settings.label.max_active')">
-          <el-input-number v-model="levelDraft.max_active" :min="0" :max="1000000" :value-on-clear="0" controls-position="right" style="width: var(--form-control-w-short)" />
-          <FormNote :text="t('app.security.scenarios.settings.note.waiting_room_override')" />
+          <el-input-number v-model="levelDraft.max_active" :min="1" :max="1000000" :value-on-clear="1" controls-position="right" style="width: var(--form-control-w-short)" />
+          <FormNote :text="t('app.security.scenarios.settings.note.max_active_unit')" />
         </el-form-item>
         <el-form-item v-if="levelParamKeys.includes('capacity')" :label="t('app.security.scenarios.settings.label.capacity')">
-          <el-input-number v-model="levelDraft.capacity" :min="0" :max="10000000" :value-on-clear="0" controls-position="right" style="width: var(--form-control-w-short)" />
-          <FormNote :text="t('app.security.scenarios.settings.note.waiting_room_override')" />
+          <el-input-number v-model="levelDraft.capacity" :min="1" :max="10000000" :value-on-clear="1" controls-position="right" style="width: var(--form-control-w-short)" />
+          <FormNote :text="t('app.security.scenarios.settings.note.capacity_unit')" />
         </el-form-item>
 
         <el-form-item v-if="levelParamKeys.includes('autoban_threshold')" :label="t('app.security.scenarios.settings.label.autoban_threshold')">
@@ -206,8 +206,8 @@
           <FormNote :text="t('app.security.scenarios.settings.note.geo_mode')" />
         </el-form-item>
         <el-form-item v-if="has('regions')" :label="t('app.security.scenarios.settings.label.regions')">
-          <el-cascader v-model="draft.regions" :options="regionOptions" :props="{ multiple: true, checkStrictly: true, emitPath: false }" filterable clearable :placeholder="t('app.security.policies.geo.regionPlaceholder')" style="width: 100%" />
-          <FormNote :text="t('app.security.policies.geo.regionTip')" />
+          <el-cascader v-model="draft.regions" :options="regionOptions" :props="{ multiple: true, checkStrictly: true, emitPath: false }" filterable clearable :placeholder="t('app.security.policies.geo.regionPlaceholder')" style="width: var(--form-control-w-mid)" />
+          <FormNote :text="t('app.security.scenarios.settings.note.regions_cascader')" />
           <FormNote v-if="regionsLoadFailed" block scope="field" tone="error">
             <p>{{ t('app.security.policies.geo.loadFailed') }} <el-button size="small" link type="primary" @click="loadRegions">{{ t('app.security.scenarios.common.retry') }}</el-button></p>
           </FormNote>
@@ -353,7 +353,7 @@
             <el-radio-button value="html">{{ t('app.security.policies.bp.responseHtml') }}</el-radio-button>
             <el-radio-button value="json">{{ t('app.security.policies.bp.responseJson') }}</el-radio-button>
           </el-radio-group>
-          <FormNote :text="t('app.security.policies.bp.responseTip')" />
+          <FormNote :text="t('app.security.scenarios.settings.note.block_response_mode_short')" />
         </el-form-item>
         <el-form-item v-if="has('block_page')" :label="t('app.security.scenarios.settings.label.block_page')">
           <el-select v-model="draft.block_page" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.block_page')">
@@ -398,7 +398,7 @@
 <script setup lang="ts">
 // 场景设置弹框（单页分区 2026-12-28）：本地草稿编辑，「确定」只写回 intent.params[key]
 // 并提交档位与处置覆盖；固定名单条目编辑器走名单 API 立即生效，不进 params。
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { hasOwn } from '@/utils/hasOwn'
 import { defaultPresetLabel } from '@/utils/defaultPresets'
@@ -489,7 +489,7 @@ const SCENARIO_PREFIX_LIMIT = 8
 
 /** 「拦截响应」三按钮适用的非 stage2 拦截类场景（stage2 四场景由处置动作决定形态，不显示）。 */
 const BLOCK_RESPONSE_SCENARIO_KEYS: readonly string[] = [
-  'webAttack', 'dataLeak', 'sensitiveFiles', 'hotlink', 'csrf', 'geo', 'threatIntel', 'virtualPatch', 'adminProtect',
+  'webAttack', 'dataLeak', 'sensitiveFiles', 'hotlink', 'csrf', 'geo', 'threatIntel', 'virtualPatch',
 ]
 
 /** 异常评分阈值枚举（后端 1/3/5/10/15/20）。 */
@@ -561,6 +561,14 @@ const { t, locale } = useI18n()
 const mfaScopeVisible = ref(false)
 const mfaScopeJoin = (arr: string[]): string => arr.join(locale.value === 'en' ? ', ' : '、')
 const panelTlsRef = ref<InstanceType<typeof PanelTlsSettings> | null>(null)
+const settingsScrollRef = ref<HTMLElement | null>(null)
+const syncLabelColWidth = (): void => {
+  const box = settingsScrollRef.value
+  if (!box) return
+  const firstLabel = box.querySelector('form.el-form > .el-form-item .el-form-item__label, form.el-form .el-form-item__label') as HTMLElement | null
+  const w = firstLabel?.getBoundingClientRect().width ?? 0
+  if (w > 0) box.style.setProperty('--scenario-label-col-w', `${w}px`)
+}
 const trustEditorRef = ref<InstanceType<typeof ScenarioIpListEditor> | null>(null)
 const blacklistEditorRef = ref<InstanceType<typeof ScenarioIpListEditor> | null>(null)
 const trustListId = ref(0)
@@ -661,7 +669,10 @@ const onLevelChange = (value: string | number | boolean | undefined): void => {
   for (const k of levelParamKeys.value) levelDraft[k] = Array.isArray(defs[k]) ? [...(defs[k] as unknown[])] : defs[k]
 }
 const anomalyLevelDefaultsNote = computed(() => props.levels.map((l) => `${strengthLevelLabel(l.level)} ${l.waf_anomaly_threshold}`).join(' · '))
-const anomalyThresholdNote = computed(() => `${t('app.security.scenarios.settings.note.anomaly_threshold_brief')} ${t('app.security.scenarios.settings.note.anomalyLevelDefaults', { values: anomalyLevelDefaultsNote.value })}`)
+const anomalyThresholdNote = computed(() => t('app.security.scenarios.settings.note.anomaly_threshold_brief'))
+const levelNoteWithThresholdDefaults = computed(() => (props.entry.key === 'webAttack' || props.entry.key === 'dataLeak')
+  ? `${t('app.security.scenarios.settings.note.level')} ${t('app.security.scenarios.settings.note.anomalyLevelDefaults', { values: anomalyLevelDefaultsNote.value })}`
+  : t('app.security.scenarios.settings.note.level'))
 
 // 地区级联数据（策略页同源接口 + buildGeoRegionOptions）。
 const regionTree = ref<GeoRegionTree>({ provinces: [], cities: {}, countries: [], country_names_cn: {} })
@@ -919,12 +930,27 @@ const confirmSettings = async (): Promise<void> => {
   emit('save', params, draftLevel.value || props.level, draftMode.value)
   emit('update:visible', false)
 }
+onMounted(() => {
+  syncLabelColWidth()
+  setTimeout(syncLabelColWidth, 120)
+  setTimeout(syncLabelColWidth, 400)
+  window.addEventListener('resize', syncLabelColWidth)
+})
+watch(() => [props.visible, props.entry.key, locale.value], () => {
+  void nextTick(() => {
+    syncLabelColWidth()
+    setTimeout(syncLabelColWidth, 120)
+  })
+})
+
+onBeforeUnmount(() => { window.removeEventListener('resize', syncLabelColWidth) })
 </script>
 
 <style scoped>
 .scenario-settings-scroll { max-height: 72vh; overflow-y: auto; overflow-x: hidden; }
 .scenario-form-section { min-width: 0; }
 .scenario-form-section + .scenario-form-section { margin-top: var(--sp-16); }
+.scenario-panel-tls :deep(.el-form-item__label) { width: var(--scenario-label-col-w, auto) !important; }
 .scenario-panel-tls { margin-top: var(--sp-16); }
 .scenario-inline-link { margin-left: var(--sp-8); }
 .scenario-blockpage-fail { width: 100%; }

@@ -66,9 +66,9 @@ test('DS-SN-10 场景规则弹框：规则组复选、规则清单单条排除�
   assert.match(dialog, /scenario-rules-rule-msg" :title="rule\.fullLabel">\{\{ rule\.label \}\}/, '规则清单显示规则说明')
   // 单条排除：取消勾选 = 加入排除清单
   assert.match(dialog, /:model-value="!work\.excluded_rule_ids\.includes\(rule\.id\)"[\s\S]*?@change="setRuleExcluded\(rule\.id, \$event !== true\)"/, '取消勾选即排除该条')
-  // 按规则 ID 排除：与场景设置同款的多选下拉（回车添加，标签关闭即移除）；写入经纯函数过滤
-  assert.match(dialog, /<el-select[\s\S]*?v-model="excludedModel"[\s\S]*?multiple[\s\S]*?allow-create/, '按规则 ID 排除的多选下拉')
-  assert.match(dialog, /addScenarioExcludedRuleIds\(\[\], ids\)/, '下拉写入经 addScenarioExcludedRuleIds 过滤（拒收初始化规则、去重）')
+  // 按规则 ID 排除：唯一搜索框按 ID 检索 + 取消勾选该条排除（取消勾选经 setRuleExcluded 走纯函数过滤）
+  assert.doesNotMatch(dialog, /excludedModel/, '不再保留独立重复排除下拉（统一由唯一搜索框 + 取消勾选完成）')
+  assert.match(dialog, /setRuleExcluded[\s\S]{0,200}addScenarioExcludedRuleIds/, '排除写入经 addScenarioExcludedRuleIds 过滤（拒收初始化规则、去重）')
   assert.doesNotMatch(dialog, /<el-tag\b/, '不直用标签（DS-TG：标签唯一实现）')
   // 初始化规则不可排除：输入 901 开头的 ID 不进清单（后端硬拒）
   assert.match(dialog, /isInitRuleId/, '初始化规则过滤')

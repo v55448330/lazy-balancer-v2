@@ -4,26 +4,6 @@
       <DialogHeader :icon="List" :title="t('app.security.scenarios.rules.dialogTitle', { name: scenarioNameLabel(scenarioKey) })" tone="primary" />
     </template>
 
-    <!-- 按规则 ID 排除：与场景设置里「回车添加、逐个移除」的多选下拉同款形态（输入规则 ID 回车加入，
-         标签上的关闭即移除）；初始化规则不可排除（addScenarioExcludedRuleIds 拒收）。 -->
-    <el-form label-position="left" label-width="auto" @submit.prevent>
-      <el-form-item :label="t('app.security.scenarios.rules.excludeById')">
-        <el-select
-          v-model="excludedModel"
-          class="scenario-rules-exclude-select"
-          style="width: 100%"
-          multiple
-          filterable
-          allow-create
-          default-first-option
-          :reserve-keyword="false"
-          :placeholder="t('app.security.scenarios.rules.phExcludeById')"
-        >
-          <el-option v-for="rule in excludableOptions" :key="rule.id" :value="rule.id" :label="`${rule.id} — ${rule.label}`" />
-        </el-select>
-        <FormNote hint-layout="below" :text="t('app.security.scenarios.rules.noteExcludeById')" />
-      </el-form-item>
-    </el-form>
 
     <!-- 左：规则组清单（复选启停 + 点击行选中查看组）。右：当前选中组的规则（搜索时跨启用组匹配），每条可单独排除。 -->
     <div class="scenario-rules-body">
@@ -55,7 +35,7 @@
           <span>{{ rightColumnTitle }}</span>
           <StatusTag v-if="selectedGroupDisabled && searchQuery.trim() === ''" tone="info" disable-transitions>{{ t('app.security.scenarios.rules.groupDisabledHint') }}</StatusTag>
         </div>
-        <el-input v-model="searchQuery" size="small" clearable :placeholder="t('app.security.scenarios.rules.searchPh')" :aria-label="t('app.security.scenarios.rules.searchPh')" class="scenario-rules-search" />
+        <el-input v-model="searchQuery" size="small" clearable :placeholder="t('app.security.scenarios.rules.searchOrExcludePh')" :aria-label="t('app.security.scenarios.rules.searchOrExcludePh')" class="scenario-rules-search" />
         <div class="scenario-rules-list-scroll">
           <div v-if="loading" v-loading="true" class="scenario-rules-list-state"></div>
           <div v-else-if="displayedRules.length === 0" class="scenario-rules-list-state">{{ searchQuery.trim() !== '' ? t('app.security.scenarios.rules.noSearchResult') : t('app.security.scenarios.rules.empty') }}</div>
@@ -95,6 +75,7 @@ import FormNote from '@/components/common/FormNote.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { crsCategoryLabel } from '@/utils/crsCategories.ts'
 import { isInitRuleId } from '@/utils/crsGroups.ts'
+import { cleanCrsRuleMsg } from '@/utils/crsRuleMsg.ts'
 import { issueCrsIndexSession, useCrsRuleIndex } from '@/composables/useCrsRuleIndex.ts'
 import {
   SCENARIO_ATTACK_TYPE_CODES,
@@ -131,17 +112,22 @@ const work = ref<RuleWork>({ attack_types: [], excluded_rule_ids: [], excluded_c
 const searchQuery = ref('')
 const selectedGroupCode = ref('')
 
+// 只展示有真实描述（msg）的检测规则：CRS 每个文件头部的 Paranoia Level 跳过控制规则（如 911011）无 msg，
+// 不作为可单独排除的检测规则平铺（避免整列显示成分类同名）。
+const hasRuleMsg = (id: string): boolean => cleanCrsRuleMsg(directory.byId.value.get(id)?.msg ?? '') !== ''
+const listableRules = (code: string) => index.value.filter((rule) => rule.category === code && !isInitRuleId(rule.id) && hasRuleMsg(rule.id))
+
 // 只展示请求方向评估组里的规则；初始化规则（901xxx）后端硬拒排除，不出现在清单里。
 const groups = computed(() =>
   SCENARIO_ATTACK_TYPE_CODES.map((code) => {
-    const rules = index.value.filter((rule) => rule.category === code && !isInitRuleId(rule.id))
+    const rules = listableRules(code)
     const enabled = work.value.attack_types.length === 0 || work.value.attack_types.includes(code)
     return { code, rules, enabled }
   }).filter((group) => group.rules.length > 0),
 )
 const extraGroups = computed(() =>
   scenarioExtraCategoryCodes(index.value.map((r) => r.category)).map((code) => {
-    const rules = index.value.filter((rule) => rule.category === code && !isInitRuleId(rule.id))
+    const rules = listableRules(code)
     return { code, rules, enabled: !work.value.excluded_categories.includes(code), isNew: true }
   }).filter((group) => group.rules.length > 0),
 )
@@ -169,16 +155,6 @@ const rightColumnTitle = computed(() => {
 })
 
 const loading = directory.loading
-// 排除下拉的候选：全部可评估规则（含已被整组关掉的组里的规则——按 ID 排除不依赖组是否启用）。
-const excludableOptions = computed(() => index.value.filter((rule) => !isInitRuleId(rule.id)))
-// 下拉双向绑定：写入时经 addScenarioExcludedRuleIds 过滤（拒收初始化规则、去重）。
-const excludedModel = computed<string[]>({
-  get: () => work.value.excluded_rule_ids,
-  set: (ids: string[]) => {
-    work.value.excluded_rule_ids = addScenarioExcludedRuleIds([], ids)
-  },
-})
-
 watch(
   () => props.visible,
   (open) => {

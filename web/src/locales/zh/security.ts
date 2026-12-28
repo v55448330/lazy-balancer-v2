@@ -737,7 +737,8 @@ export default {
      "noteDefaultAll": "默认全部选中。关掉一组或排除单条后，其余规则与规则库升级新增的规则仍然生效。",
      "groupDisabledHint": "该组当前未启用",
      "searchResultTitle": "搜索结果（{n}）",
-     "noSearchResult": "没有匹配的规则"
+     "noSearchResult": "没有匹配的规则",
+     "searchOrExcludePh": "搜索规则 ID 或描述（取消勾选即排除）"
     },
     "rulePacks": {
      "dialogTitle": "{name}的规则",
@@ -873,7 +874,11 @@ export default {
       "cc_window_sec_unit": "秒，CC 统计时间窗口。",
       "cc_4xx_ratio_unit": "%，4xx 占比阈值；默认按各规模档取值，0 表示不按 4xx 比例触发。",
       "cc_ua_threshold_unit": "个，窗口内不同 UA 数阈值。",
-      "blacklistShared": "与 IP 快捷处置加黑入口共用同一黑名单；增删立即生效，无需点应用。"
+      "blacklistShared": "与 IP 快捷处置加黑入口共用同一黑名单；增删立即生效，无需点应用。",
+      "max_active_unit": "个，同时排队名额上限（最小 1，推荐值随档位）",
+      "capacity_unit": "个，队列容量上限（最小 1，推荐值随档位）",
+      "regions_cascader": "按省、省/市或海外国家多选，选父级含全部下级",
+      "block_response_mode_short": "按请求类型自动选择，或固定返回 HTML / JSON"
     },
     "step": {
      "nav": "设置页签",

@@ -158,3 +158,15 @@ test('/tmp/i18n-fe2.json 词条清单：键前缀合规、zh/en 参数一致、�
     assert.deepEqual(paramsOf(pair.zh), paramsOf(pair.en), `${key} 双语参数须一致`)
   }
 })
+
+test('收口E：规则弹框只有唯一搜索输入框（取消勾选即按 ID 排除），无 msg 的 PL 控制跳过规则不混入列表', async () => {
+  const fs = await import('node:fs')
+  const d = fs.readFileSync('src/views/security/scenarios/ScenarioRulesDialog.vue', 'utf8')
+  assert.ok(!d.includes("excludeById") && !d.includes('excludedModel'), '独立「排除规则」多选下拉大行已删除（与搜索框功能重叠）')
+  assert.ok(!d.includes('<el-form-item'), '规则弹框主体不再放独立 el-form-item 表单行')
+  assert.ok(d.includes('rules.searchOrExcludePh'), '右栏唯一搜索框使用明确提示词条（搜索 ID/描述，取消勾选即排除）')
+  assert.ok(d.includes('byId') && d.includes('cleanCrsRuleMsg'), '通过索引 byId 的原始 msg 非空过滤无 msg 的 PL 跳过控制规则')
+  assert.ok(d.includes('addScenarioExcludedRuleIds') && d.includes('setRuleExcluded'), '取消勾选单条仍经 addScenarioExcludedRuleIds 写 excluded_rule_ids（保留按 ID 排除能力）')
+  // 判别自检：塞回顶部排除下拉则被判据识别
+  assert.ok((d + '<el-select v-model="excludedModel" />').includes('excludedModel'))
+})

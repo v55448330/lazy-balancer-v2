@@ -737,7 +737,8 @@ export default {
      "noteDefaultAll": "All rules are selected by default. After you turn off a group or exclude a rule, the rest keep working, including rules added by future rule set updates.",
      "groupDisabledHint": "This group is currently disabled",
      "searchResultTitle": "Search results ({n})",
-     "noSearchResult": "No matching rules"
+     "noSearchResult": "No matching rules",
+     "searchOrExcludePh": "Search rule ID or text (uncheck to exclude)"
     },
     "rulePacks": {
      "dialogTitle": "Rules of {name}",
@@ -873,7 +874,11 @@ export default {
             "cc_window_sec_unit": "Seconds; CC counting window.",
             "cc_4xx_ratio_unit": "Percent; 4xx ratio threshold. Defaults follow the scale tier; 0 disables ratio triggering.",
             "cc_ua_threshold_unit": "Distinct user agents within the window before triggering.",
-            "blacklistShared": "Shares the same blacklist as the IP quick-action dialog; changes take effect immediately."
+            "blacklistShared": "Shares the same blacklist as the IP quick-action dialog; changes take effect immediately.",
+            "max_active_unit": "Concurrent slots (min 1; recommended value follows tier)",
+            "capacity_unit": "Queue capacity (min 1; recommended value follows tier)",
+            "regions_cascader": "Select provinces, cities, or overseas countries; parents include children",
+            "block_response_mode_short": "Auto by request type, or fixed HTML / JSON"
     },
     "step": {
      "nav": "Settings tabs",
