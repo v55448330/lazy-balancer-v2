@@ -198,6 +198,7 @@ export interface SecurityScenarioSite {
   protected_count: number
   bound: Record<string, boolean>
   unsupported: string[]
+  enable_tls?: boolean
 }
 
 /** 提示/冲突：code 是稳定码（契约提示码清单），detail 是名称/域名等数据值。 */

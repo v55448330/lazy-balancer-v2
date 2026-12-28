@@ -267,6 +267,7 @@ type SecurityScenarioSiteView struct {
 	ProtectedCount    int             `json:"protected_count"`
 	Bound             map[string]bool `json:"bound"`
 	Unsupported       []string        `json:"unsupported"`
+	EnableTLS         bool            `json:"enable_tls"`
 }
 
 // SecurityScenarioView 场景防护页视图（GET /security/scenarios 的 data）。
@@ -781,8 +782,9 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 			SiteID: site.ID, CaddyID: site.CaddyID, Name: site.Name,
 			Protocol: site.Protocol, Domain: site.Domain,
 			Scale: scale, ScaleSource: source, RequestsPerSecond: rps,
-			Bound: map[string]bool{}, Unsupported: []string{},
+			Bound: map[string]bool{}, Unsupported: []string{}, EnableTLS: site.EnableTLS,
 		}
+		headersHSTS := scenarioResponseHeadersEnablesHSTS(intent)
 		for _, entry := range securityScenarioCatalog {
 			key := entry.Key
 			bound := state.scenarioBoundOnSite(site, key)
@@ -792,7 +794,7 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 			} else {
 				view.Bound[key] = false
 			}
-			if scenarioSiteIsTCP(&site) && !entry.SupportsTCP {
+			if (scenarioSiteIsTCP(&site) && !entry.SupportsTCP) || (key == models.SecurityScenarioResponseHeaders && !site.EnableTLS && headersHSTS) {
 				view.Unsupported = append(view.Unsupported, key)
 			}
 		}

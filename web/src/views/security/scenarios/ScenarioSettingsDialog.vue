@@ -176,25 +176,25 @@
           <FormNote :text="t('app.security.scenarios.settings.note.hide_server_tokens')" />
         </el-form-item>
         <el-form-item v-if="has('protected_extensions')" :label="t('app.security.scenarios.settings.label.protected_extensions')">
-          <el-select v-model="draft.protected_extensions" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.extensions')" style="width: 100%" />
+          <el-select v-model="draft.protected_extensions" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.extensions')" style="width: var(--form-control-w-mid)" />
           <FormNote :text="t('app.security.scenarios.settings.note.protected_extensions')" />
         </el-form-item>
         <el-form-item v-if="has('allowed_origins')" :label="t('app.security.scenarios.settings.label.allowed_origins')">
-          <el-select v-model="draft.allowed_origins" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.origins')" style="width: 100%" />
+          <el-select v-model="draft.allowed_origins" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.origins')" style="width: var(--form-control-w-mid)" />
           <FormNote :text="t('app.security.scenarios.settings.note.allowed_origins')" />
         </el-form-item>
         <el-form-item v-if="has('methods')" :label="t('app.security.scenarios.settings.label.methods')">
-          <el-select v-model="draft.methods" multiple :placeholder="t('app.security.scenarios.settings.ph.methods')" style="width: 100%">
+          <el-select v-model="draft.methods" multiple :placeholder="t('app.security.scenarios.settings.ph.methods')" style="width: var(--form-control-w-mid)">
             <el-option v-for="method in SCENARIO_HTTP_METHODS" :key="method" :value="method" :label="method" />
           </el-select>
           <FormNote :text="t('app.security.scenarios.settings.note.methods')" />
         </el-form-item>
         <el-form-item v-if="has('login_paths')" :label="t('app.security.scenarios.settings.label.login_paths')">
-          <el-select v-model="draft.login_paths" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.paths')" style="width: 100%" />
+          <el-select v-model="draft.login_paths" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.paths')" style="width: var(--form-control-w-mid)" />
           <FormNote :text="t('app.security.scenarios.settings.note.login_paths')" />
         </el-form-item>
         <el-form-item v-if="has('exempt_paths')" :label="t('app.security.scenarios.settings.label.exempt_paths')">
-          <el-select v-model="draft.exempt_paths" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.paths')" style="width: 100%" />
+          <el-select v-model="draft.exempt_paths" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.paths')" style="width: var(--form-control-w-mid)" />
           <FormNote :text="t('app.security.scenarios.settings.note.exempt_paths')" />
         </el-form-item>
 
@@ -247,10 +247,10 @@
         </el-form-item>
 
         <el-form-item v-if="has('allowed_addresses')" :label="t('app.security.scenarios.settings.label.allowed_addresses')">
-          <el-select v-model="draft.allowed_addresses" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.addresses')" style="width: 100%" />
+          <el-select v-model="draft.allowed_addresses" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.addresses')" style="width: var(--form-control-w-mid)" />
           <FormNote :text="t('app.security.scenarios.settings.note.allowed_addresses')" />
         </el-form-item>
-        <el-form-item v-if="has('mfa_write_guard')" :label="t('app.security.scenarios.settings.label.mfa_write_guard')">
+        <el-form-item v-if="has('mfa_write_guard')" class="scenario-mfa-item" :label="t('app.security.scenarios.settings.label.mfa_write_guard')">
           <el-switch v-model="draft.mfa_write_guard" />
           <FormNote :text="t('app.security.scenarios.settings.note.mfa_write_guard')" />
           <el-button size="small" link type="primary" class="scenario-inline-link" @click="mfaScopeVisible = true">{{ t('app.settings.basic.security.mfaScopeLink') }}</el-button>
@@ -265,13 +265,13 @@
           <FormNote :text="t('app.security.scenarios.settings.note.tp_strict')" />
         </el-form-item>
         <el-form-item v-if="has('tp_headers')" :label="t('app.security.scenarios.settings.label.tp_preset')">
-          <el-select v-model="proxyPresetLabel" clearable :placeholder="t('app.security.scenarios.settings.label.tp_preset')" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.tp_preset')" @change="onProxyCdnPreset">
+          <el-select v-model="proxyPresetLabel" clearable :placeholder="t('app.security.scenarios.settings.ph.tpPreset')" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.tp_preset')" @change="onProxyCdnPreset">
             <el-option v-for="preset in CDN_PRESETS" :key="preset.label" :value="preset.label" :label="preset.label" />
           </el-select>
           <FormNote :text="proxyPresetNoteText" />
         </el-form-item>
         <el-form-item v-if="has('tp_headers')" :label="t('app.security.scenarios.settings.label.tp_headers')">
-          <el-select v-model="draft.tp_headers" multiple filterable allow-create default-first-option style="width: 100%" placeholder="X-Forwarded-For">
+          <el-select v-model="draft.tp_headers" multiple filterable allow-create default-first-option style="width: var(--form-control-w-mid)" placeholder="X-Forwarded-For">
             <el-option v-for="h in TP_HEADER_OPTIONS" :key="h" :value="h" :label="h" />
           </el-select>
           <FormNote :text="t('app.security.scenarios.settings.note.tp_headers')" />
@@ -1016,6 +1016,7 @@ const confirmSettings = async (): Promise<void> => {
 .scenario-form-section { min-width: 0; }
 .scenario-form-section + .scenario-form-section { margin-top: var(--sp-16); }
 .scenario-inline-link { margin-left: var(--sp-8); }
+.scenario-mfa-item :deep(.form-hint-inline) { flex: 0 1 auto; white-space: nowrap; }
 .scenario-blockpage-fail { width: 100%; }
 .mfa-scope-list { display: flex; flex-direction: column; gap: var(--sp-8); margin-top: var(--sp-8); }
 .scenario-ti-list-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-8); width: 100%; font-size: var(--fs-body); margin-bottom: var(--sp-8); }

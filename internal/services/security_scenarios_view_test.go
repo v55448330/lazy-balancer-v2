@@ -472,12 +472,16 @@ func TestSecurityScenarioView_scaleSources(t *testing.T) {
 	}
 }
 
-// TestSecurityScenarioView_unsupportedSites TCP 站点列出全部不支持场景键
-// （目录 SupportsTCP=false 的全集）、HTTP 站点为空集。
+// TestSecurityScenarioView_unsupportedSites TCP 站点列出全部协议不支持场景键
+// （目录 SupportsTCP=false 的全集）、启用 TLS 的 HTTP 站点为空集（协议维度矩阵；
+// 无 TLS 站点遇 HSTS 开启时的不支持判定由 TestScenarioViewUnsupportedMatchesHTTPTLSSkipRules 覆盖）。
 func TestSecurityScenarioView_unsupportedSites(t *testing.T) {
 	setupIsolatedDB(t)
 	seedScenarioSite(t, 1, "lb-unsup-http", "http", "unsup.example.test")
 	seedScenarioSite(t, 2, "lb-unsup-tcp", "tcp", "unsup-tcp.example.test")
+	if _, err := db.DB.Exec(`UPDATE lb_rules SET enable_tls=1 WHERE caddy_id=?`, "lb-unsup-http"); err != nil {
+		t.Fatalf("enable tls on http fixture site: %v", err)
+	}
 
 	view, err := GetSecurityScenarioView()
 	if err != nil {

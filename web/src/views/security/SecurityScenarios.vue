@@ -60,6 +60,7 @@
             :config-summary="configSummaryOf(entry.key)"
             :action-summary="actionSummaryOf(entry.key)"
             :scope-summary="scopeSummaryOf(entry.key)"
+            :effective-count="effectiveSiteCountOf(entry.key)"
             :global-scope="isGlobalOnlyScenario(entry.key)"
             :queue-runtime="entry.key === 'waitingRoom' ? queueRuntime : null"
             :autoban-runtime="entry.key === 'autoban' ? autobanRuntime : null"
@@ -193,8 +194,7 @@ import {
   type ScenarioSiteIntent,
   type ScenarioSiteOverrideChoice,
   scenarioModeLabel,
-  scenarioWord,
-} from './scenarios/scenarioVocabulary'
+  scenarioWord, scenarioSiteOverrideState } from './scenarios/scenarioVocabulary'
 
 import { isScenarioDirty, registerScenarioDiscard, setScenarioDirty } from '@/composables/useScenarioLeaveGuard'
 import ScenarioCard from './scenarios/ScenarioCard.vue'
@@ -373,6 +373,16 @@ const actionSummaryOf = (key: string): string => {
     parts.push(`${t('app.security.scenarios.settings.label.block_page')} ${effectiveBlockPageName(key)}`)
   }
   return parts.join(' · ')
+}
+
+const effectiveSiteCountOf = (key: string): number => {
+  if (isGlobalOnlyScenario(key) || intent.value.enabled[key] !== true) return 0
+  const excl = intent.value.scope?.excluded ?? []
+  return (view.value?.sites ?? []).filter((s) => {
+    if (excl.includes(s.caddy_id) || (s.unsupported ?? []).includes(key)) return false
+    const choice = scenarioSiteOverrideState(intent.value.sites?.[s.caddy_id] ?? {}, key)
+    return choice === 'follow' || choice === 'on'
+  }).length
 }
 
 const scopeSummaryOf = (key: string): string => {

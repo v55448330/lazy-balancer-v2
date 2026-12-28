@@ -45,7 +45,7 @@
 
     <div class="scenario-card-actions">
       <span v-if="globalScope" class="scenario-card-global-label">{{ t('app.security.scenarios.card.globalEffective') }}</span>
-      <el-button v-else size="small" link type="primary" :disabled="busy" @click="emit('open-sites')">{{ t('app.security.scenarios.card.sitesWithCount', { n: state?.site_count ?? 0 }) }}</el-button>
+      <el-button v-else size="small" link type="primary" :disabled="busy" @click="emit('open-sites')">{{ t('app.security.scenarios.card.sitesWithCount', { n: effectiveCount ?? state?.site_count ?? 0 }) }}</el-button>
       <el-button size="small" link type="primary" :disabled="busy || !canWrite || proLocked" @click="emit('open-settings')">{{ t('app.security.scenarios.card.settings') }}</el-button>
       <el-button v-if="hasRulesEntry" size="small" link type="primary" :disabled="busy || rulesDisabled || proLocked" @click="emit('open-rules')">{{ t('app.security.scenarios.rules.entry') }}</el-button>
     </div>
@@ -88,6 +88,7 @@ const props = withDefaults(defineProps<{
   actionSummary?: string
   /** 非运行态场景的范围/状态摘要（如「生效 12 站」）。 */
   scopeSummary?: string
+  effectiveCount?: number
   /** 纯全局配置场景：操作行显示「全局生效」而不显示误导的「生效站点 0」。 */
   globalScope?: boolean
   queueRuntime?: { waiting: number; admitted?: number; rejected?: number; items?: Array<{ position: number; clientIp: string; site: string }> } | null

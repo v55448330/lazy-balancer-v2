@@ -1,6 +1,7 @@
 package services
 
 import (
+	"encoding/json"
 	"testing"
 
 	"lazy-balancer-v2/internal/db"
@@ -46,5 +47,55 @@ func TestEnsureThreatBlacklistListCreatesAndClaimsManualList(t *testing.T) {
 	}
 	if extraCount != 0 {
 		t.Fatalf("已废弃的额外地址名单不应再被新建，count=%d", extraCount)
+	}
+}
+
+func TestScenarioViewUnsupportedMatchesHTTPTLSSkipRules(t *testing.T) {
+	scenarioTestEnv(t)
+	seedScenarioSite(t, 901, "site-http-plain", "http", "plain.example.com")
+	seedScenarioSite(t, 902, "site-tcp", "tcp", "tcp.example.com")
+
+	hasUnsupported := func(key string) (bool, bool) {
+		v, err := GetSecurityScenarioView()
+		if err != nil {
+			t.Fatalf("view: %v", err)
+		}
+		for _, st := range v.Sites {
+			if st.CaddyID != "site-http-plain" {
+				continue
+			}
+			for _, u := range st.Unsupported {
+				if u == key {
+					return true, st.EnableTLS
+				}
+			}
+			return false, st.EnableTLS
+		}
+		t.Fatal("missing seeded http site in view")
+		return false, false
+	}
+
+	// HSTS 开（standard 档默认开 HSTS）：无 TLS 站点不能绑开 HSTS 的安全头策略，视图须标不支持且 enable_tls=false。
+	in := models.DefaultSecurityScenarioIntent()
+	in.Enabled[models.SecurityScenarioResponseHeaders] = true
+	if err := SaveSecurityScenarioIntent(in, 1); err != nil {
+		t.Fatal(err)
+	}
+	uns, enableTLS := hasUnsupported(models.SecurityScenarioResponseHeaders)
+	if enableTLS {
+		t.Fatal("seeded plain HTTP site must have enable_tls=false")
+	}
+	if !uns {
+		t.Fatal("开 HSTS 时无 TLS 站点必须与 apply 跳过绑定规则同源，出现在 sites[].unsupported 中")
+	}
+
+	// HSTS 关：无 TLS 站点仍可绑定并只下发非 HSTS 头，不应标为不支持。
+	in.Params[models.SecurityScenarioResponseHeaders], _ = json.Marshal(map[string]any{"hsts_enabled": false})
+	if err := SaveSecurityScenarioIntent(in, 1); err != nil {
+		t.Fatal(err)
+	}
+	uns, _ = hasUnsupported(models.SecurityScenarioResponseHeaders)
+	if uns {
+		t.Fatal("HSTS 关闭时无 TLS 站点可正常绑定非 HSTS 头，不得标不支持")
 	}
 }
