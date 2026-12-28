@@ -1705,7 +1705,7 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 	// global_config 五列；只在「意图与现状不同」时入计划（关闭 = 关受信代理，网段保留）。
 	{
 		want := TrustedProxyConfigForIntent(intent, state.trustedProxy)
-		if scenarioTrustedProxyChanged(state.trustedProxy, want) {
+		if scenarioTrustedProxyChanged(state.trustedProxy, want) || scenarioOwnedListEntriesCorrupt(db.DefaultTrustedProxyListSeedName) {
 			plan.trustedProxy = &want
 		}
 	}
@@ -2284,22 +2284,48 @@ func ensureScenarioOwnedList(tx *sql.Tx, name, category string, updatedBy int64,
 	return id, nil
 }
 
+// scenarioOwnedListEntriesCorrupt 场景拥有的名单条目是否渲染层不可解析（存量损坏）。
+// 与透传列健康度同口径：损坏也视为「有变化」，应用一次即自愈，而不是静默判无变化。
+func scenarioOwnedListEntriesCorrupt(name string) bool {
+	var raw string
+	err := db.DB.QueryRow(`SELECT COALESCE(entries,'') FROM security_ip_lists WHERE name=? ORDER BY id ASC LIMIT 1`, name).Scan(&raw)
+	if err != nil {
+		return false
+	}
+	if strings.TrimSpace(raw) == "" {
+		return false
+	}
+	var entries []models.IPListEntry
+	return json.Unmarshal([]byte(raw), &entries) != nil
+}
+
 // migrateInlineRangesIntoList 把存量内联网段并入名单（去重、保持既有条目在前），
 // 空清单时不写库。只增不删：用户已从名单移除的条目不会被旧内联残留复活——
 // 调用方在迁移后把内联置空，故本函数对同一清单至多跑一次。
 func migrateInlineRangesIntoList(tx *sql.Tx, listID int64, inline []string) error {
-	if len(inline) == 0 {
-		return nil
-	}
 	var raw string
 	if err := tx.QueryRow(`SELECT entries FROM security_ip_lists WHERE id=?`, listID).Scan(&raw); err != nil {
 		return fmt.Errorf("读取内置名单条目: %w", err)
 	}
 	// entries 列是 models.IPListEntry 对象数组（渲染层按它严格解析；写成纯字符串数组会让
-	// 整张名单解析失败、按「不存在」贡献零条目——实拍实录）。
+	// 整张名单解析失败、按「不存在」贡献零条目——实拍实录）。存量损坏时把能识别的
+	// 字符串条目救回对象形态（合法 IP/CIDR 保留，其余丢弃），使 apply 一次即自愈。
 	var existing []models.IPListEntry
+	corrupt := false
 	if raw != "" && json.Unmarshal([]byte(raw), &existing) != nil {
+		var salvage []string
+		corrupt = true
 		existing = nil
+		if json.Unmarshal([]byte(raw), &salvage) == nil {
+			for _, s := range salvage {
+				if isValidCIDROrIP(strings.TrimSpace(s)) {
+					existing = append(existing, models.IPListEntry{Value: strings.TrimSpace(s)})
+				}
+			}
+		}
+	}
+	if len(inline) == 0 && !corrupt {
+		return nil
 	}
 	seen := make(map[string]struct{}, len(existing)+len(inline))
 	for _, e := range existing {
@@ -2317,7 +2343,7 @@ func migrateInlineRangesIntoList(tx *sql.Tx, listID int64, inline []string) erro
 		seen[r] = struct{}{}
 		merged = append(merged, models.IPListEntry{Value: r})
 	}
-	if len(merged) == len(existing) {
+	if len(merged) == len(existing) && !corrupt {
 		return nil
 	}
 	out, _ := json.Marshal(merged)

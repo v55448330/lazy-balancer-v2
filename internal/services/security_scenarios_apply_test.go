@@ -1498,3 +1498,49 @@ func TestSecurityScenarioApplyTrustedProxy_managedListSameShapeAsTrustSources(t 
 		t.Fatalf("用户编辑的条目不得被应用改写，got %s", entries)
 	}
 }
+
+// 存量名单条目格式损坏（旧版本写成纯字符串数组）：内联已置空时迁移本不触发，
+// 但渲染层持续按「名单不存在」处理。apply 必须把能救的条目救回对象数组形态（自愈）。
+func TestSecurityScenarioApplyTrustedProxy_repairsCorruptManagedListEntries(t *testing.T) {
+	scenarioTestEnv(t)
+	// 真实形态（实拍实录）：先正常应用到位（名单建好、refs 指向它、内联空、开关 / 严格
+	// 都与意图一致），之后名单条目被腐坏。此时「开关 / 严格 / refs / 内联」全部一致——
+	// 变更判定若不看名单健康度就判「无变化」，自愈代码永远不跑。
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled[models.SecurityScenarioTrustedProxy] = true
+	intent.Params[models.SecurityScenarioTrustedProxy] = json.RawMessage(`{}`)
+	if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
+		t.Fatalf("apply setup: %v", err)
+	}
+	var lid int64
+	if err := db.DB.QueryRow(`SELECT id FROM security_ip_lists WHERE name=? ORDER BY id ASC LIMIT 1`, db.DefaultTrustedProxyListSeedName).Scan(&lid); err != nil {
+		t.Fatalf("setup list: %v", err)
+	}
+	if _, err := db.DB.Exec(`UPDATE security_ip_lists SET entries='["10.0.0.0/8","bad entry"]' WHERE id=?`, lid); err != nil {
+		t.Fatalf("corrupt: %v", err)
+	}
+	res, err := ApplySecurityScenarios(intent, false, 7)
+	if err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	found := false
+	for _, a := range res.Actions {
+		if a.Op == ScenarioActionSetTrustedProxy {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("名单条目损坏必须触发 set_trusted_proxy（自愈要可见，不能静默判无变化），actions=%+v", res.Actions)
+	}
+	var entries string
+	if err := db.DB.QueryRow(`SELECT entries FROM security_ip_lists WHERE id=?`, lid).Scan(&entries); err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	parsed, perr := parseIPListEntriesStrict(entries)
+	if perr != nil {
+		t.Fatalf("损坏条目必须被修回渲染层可解析的形态: %v (raw=%s)", perr, entries)
+	}
+	if len(parsed) != 1 || parsed[0].Value != "10.0.0.0/8" {
+		t.Fatalf("合法条目保留、非法条目丢弃，got %+v", parsed)
+	}
+}
