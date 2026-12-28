@@ -545,7 +545,7 @@ export const scenarioConfigSummaryParts = (key: string, params: Record<string, u
   if (key === 'waitingRoom' && quota === 0) parts.push(summaryText('scaleFollow'))
   else if (typeof quota === 'number') parts.push(summaryText('quota', { n: quota }))
   const queue = p.capacity
-  if (typeof queue === 'number') parts.push(summaryText('queue', { n: queue }))
+  if (!(key === 'waitingRoom' && quota === 0) && typeof queue === 'number') parts.push(summaryText('queue', { n: queue }))
   // 地域段：模式 + 地区数（DS-SN-14 摘要短文案，控件词条在设置弹框）。
   const regions = countOf('regions')
   if (regions > 0 || p.geo_mode === 'allow' || p.geo_mode === 'deny') {

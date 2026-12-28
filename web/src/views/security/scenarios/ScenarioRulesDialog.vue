@@ -44,7 +44,6 @@
       <div class="scenario-rules-list">
         <div class="scenario-rules-col-title">{{ t('app.security.scenarios.rules.rulesColumn') }}</div>
         <el-input v-model="searchQuery" size="small" clearable :placeholder="t('app.security.scenarios.rules.searchPh')" :aria-label="t('app.security.scenarios.rules.searchPh')" class="scenario-rules-search" />
-        <el-input v-model="searchQuery" size="small" clearable :placeholder="t('app.security.scenarios.rules.searchPh')" :aria-label="t('app.security.scenarios.rules.searchPh')" class="scenario-rules-search" />
         <div v-if="loading" v-loading="true" class="scenario-rules-list-state"></div>
         <div v-else-if="visibleRules.length === 0" class="scenario-rules-list-state">{{ t('app.security.scenarios.rules.empty') }}</div>
         <div v-else class="scenario-rules-list-scroll">
@@ -181,8 +180,8 @@ const confirmRules = (): void => {
 .scenario-rules-groups, .scenario-rules-list { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .scenario-rules-col-title { font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); padding-bottom: var(--sp-4); margin-bottom: var(--sp-4); border-bottom: 1px solid var(--border); }
 /* 两栏各自限高滚动：规则组 15 行与规则 397 条都不会把底部说明顶出弹框。 */
-.scenario-rules-groups { max-height: 420px; overflow-y: auto; }
-.scenario-rules-list-scroll { max-height: 420px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-2); }
+.scenario-rules-groups { max-height: 460px; overflow-y: auto; }
+.scenario-rules-list-scroll { max-height: 392px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-2); }
 .scenario-rules-group { height: var(--control-h); }
 .scenario-rules-group-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scenario-rules-group-count { color: var(--text-secondary); margin-left: var(--sp-8); font-variant-numeric: tabular-nums; }
@@ -195,8 +194,6 @@ const confirmRules = (): void => {
 /* 描述列撑满 ID 之后的余量（flex:1）；只给 label 设 flex 时本列会按内容收缩、右栏整片留白。 */
 .scenario-rules-rule-msg { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 auto; }
 .scenario-rules-list-state { min-height: 120px; }
-.scenario-rules-search { margin-bottom: var(--sp-4); }
-.scenario-rules-new-badge { flex: none; font-size: var(--fs-caption); color: var(--text-secondary); border: 1px solid var(--el-border-color-lighter); padding: 0 var(--sp-4); margin-left: var(--sp-4); }
 .scenario-rules-search { margin-bottom: var(--sp-4); }
 .scenario-rules-new-badge { flex: none; font-size: var(--fs-caption); color: var(--text-secondary); border: 1px solid var(--el-border-color-lighter); padding: 0 var(--sp-4); margin-left: var(--sp-4); }
 </style>
