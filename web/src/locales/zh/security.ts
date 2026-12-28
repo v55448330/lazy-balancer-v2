@@ -686,7 +686,18 @@ export default {
      "settings": "设置",
      "restoreStandard": "恢复标准",
      "restoreDone": "已恢复标准配置",
-     "sitesWithCount": "生效站点 {n}"
+     "sitesWithCount": "生效站点 {n}",
+     "queueWaiting": "当前排队 {n} 人",
+     "autobanSummary": "当前封禁 {active} · 今日封禁 {today}",
+     "queueDialogTitle": "排队队列",
+     "autobanDialogTitle": "当前封禁列表",
+     "colPosition": "位置",
+     "colClientIp": "客户端 IP",
+     "colSite": "站点",
+     "colIp": "IP",
+     "colNote": "说明",
+     "queueEmpty": "当前没有排队中的客户端",
+     "autobanEmpty": "当前没有被自动封禁的地址"
     },
     "desc": {
      "webAttack": "覆盖 SQL 注入、XSS、命令执行等常见 Web 攻击，灵敏度随强度档位调整",
@@ -723,7 +734,10 @@ export default {
      "groupsColumn": "规则组",
      "rulesColumn": "规则",
      "empty": "没有启用的规则组",
-     "noteDefaultAll": "默认全部选中。关掉一组或排除单条后，其余规则与规则库升级新增的规则仍然生效。"
+     "noteDefaultAll": "默认全部选中。关掉一组或排除单条后，其余规则与规则库升级新增的规则仍然生效。",
+     "groupDisabledHint": "该组当前未启用",
+     "searchResultTitle": "搜索结果（{n}）",
+     "noSearchResult": "没有匹配的规则"
     },
     "rulePacks": {
      "dialogTitle": "{name}的规则",
@@ -760,8 +774,6 @@ export default {
       "x_content_type_options": "防嗅探",
       "tp_strict": "严格模式",
       "list_refs": "引用名单",
-"custom_lists": "自定义名单",
-      "acl_mode": "名单之外",
       "block_response_mode": "拦截方式",
       "hide_server_tokens": "隐藏标识",
       "siteType": "站点类型",
@@ -786,7 +798,16 @@ export default {
       "allowed_addresses": "允许地址",
       "level": "强度档位",
       "mode": "处置方式",
-      "human_verify_type": "人机验证方式"
+      "human_verify_type": "人机验证方式",
+      "autoban_threshold": "封禁阈值",
+      "autoban_duration_minutes": "封禁时长",
+      "autoban_window_minutes": "封禁窗口",
+      "autoban_escalation": "累犯升级",
+      "cc_window_sec": "统计窗口",
+      "cc_4xx_ratio": "异常占比",
+      "cc_ua_threshold": "UA 阈值",
+      "fp_categories": "误报类别",
+      "sf_categories": "拦截类别"
      },
      "inheritBlockPage": "继承默认",
      "blockPageMissing": "需 {widget} 组件",
@@ -807,9 +828,7 @@ export default {
       "max_requests_follow": "留空跟随当前强度档的次数；填写后固定为该值，不再随档位变化。",
      "tp_strict": "只信任受信代理传来的 X-Forwarded-For，忽略其它来源的转发头。",
      "list_refs": "命中名单中的来源 IP 按当前名单规则处理；内置名单随规则库自动更新。",
-"custom_lists": "与上方威胁名单一并拦截，应用后生效。",
 "anomalyLevelDefaults": "各档推荐拦截阈值：{values}",
-     "acl_mode": "可改为仅放行名单内——改为白名单后名单外来源一律拒绝，请确保至少一个名单非空。",
      "block_response_mode": "拦截时按什么格式返回：自适应跟随请求类型，或固定 HTML / JSON。",
      "hide_server_tokens": "移除 Server / X-Powered-By 响应头，不暴露服务器软件；这是全局设置，对所有站点生效。",
      "fpNote": "勾选的类别不再拦截：对应的规则从 Web 攻击防护里排除。只在你确认这些流量是正常业务时勾选。",
@@ -839,7 +858,22 @@ export default {
       "human_verify_type": "challenge 动作发放的验证方式：滑块或 JS；拦截页缺省按验证方式自动匹配。",
       "allowed_addresses": "保护面板管理端口 8000，本机 127.0.0.1 不受限；填入允许访问的 IP 或 CIDR；留空 = 场景不生效。",
      "headersScope": "X-Content-Type-Options、Referrer-Policy、X-Frame-Options 三项固定开启；此处配置内容安全策略（CSP）。",
-     "autoban_override": "留空跟随当前强度档位；填写后固定为该值，不再随档位变化。"
+     "autoban_override": "留空跟随当前强度档位；填写后固定为该值，不再随档位变化。",
+      "anomaly_threshold_brief": "异常评分达到该值即拦截，数值越低越严格。",
+      "cc_multiplier_unit": "倍，作用于各规模基准速率；数值越小越灵敏。",
+      "login_failures_unit": "次，窗口内失败达到即拦截。",
+      "window_sec_unit": "秒，统计时间窗口。",
+      "max_requests_unit": "次，窗口内达到即限流。",
+      "waiting_room_override": "0 表示跟随规模档；填入数值后固定使用该名额。",
+      "autoban_threshold_unit": "次，触发阈值。",
+      "autoban_duration_minutes_unit": "分钟，封禁时长：可选 10 / 30 / 60 / 360 / 720 / 1440，0 为永久封禁。",
+      "autoban_window_minutes_unit": "分钟，统计窗口时长（1–60）。",
+      "autoban_escalation": "不升级按当前封禁时长执行；标准或激进升级让累犯封禁逐级加长。",
+      "hsts_max_age_days": "天，HSTS 有效期，仅对已启用 TLS 的站点下发。",
+      "cc_window_sec_unit": "秒，CC 统计时间窗口。",
+      "cc_4xx_ratio_unit": "%，4xx 占比阈值；默认按各规模档取值，0 表示不按 4xx 比例触发。",
+      "cc_ua_threshold_unit": "个，窗口内不同 UA 数阈值。",
+      "blacklistShared": "与 IP 快捷处置加黑入口共用同一黑名单；增删立即生效，无需点应用。"
     },
     "step": {
      "nav": "设置页签",
@@ -942,6 +976,14 @@ export default {
       "addresses": "如 203.0.113.0/24，回车添加",
       "regions": "如 广东，回车添加",
       "crawler_engines": "选择引擎，不选 = 全部",
+     },
+     "section": {
+       "biz": "防护选项",
+       "blacklist": "黑名单",
+       "blockResponsePage": "拦截响应与拦截页"
+     },
+     "listEditor": {
+       "note": "固定名单：场景创建不可删除；这里的增删与导入立即生效，无需点确定。"
      }
     },
     "summary": {
@@ -1053,7 +1095,13 @@ export default {
      "unsupportedCount": "{n} 个场景不适用",
      "needsAttention": "需要注意（{n}）",
      "noActions": "没有配置变更",
-     "reloadBanner": "已保存但未生效：配置重载失败，请检查节点状态后重试"
+     "reloadBanner": "已保存但未生效：配置重载失败，请检查节点状态后重试",
+     "siteRuleName": "站点防护规则",
+     "syncSummary": "另有 {n} 项托管状态同步（模板/历史对齐）",
+     "unsupportedSummary": "{m} 个场景不适用（{n} 个 TCP 站点）",
+     "moreSites": "等 {n} 个站点",
+     "policyCount": "策略改动 {n} 条",
+     "sitesLabel": "站点："
     },
     "actions": {
      "create_policy": "创建策略",

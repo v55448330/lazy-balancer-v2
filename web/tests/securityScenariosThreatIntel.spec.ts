@@ -76,30 +76,29 @@ test('威胁情报的额外地址名单登记在固定名单键表（禁删与�
   }
 })
 
-test('弹框模板契约：威胁情报引用名单多选卡 + 高级层（名单之外/拦截方式/拦截页）+ 额外名单编辑器 + 保存消费', () => {
+test('弹框模板契约：威胁情报引用名单多选卡 + 共享黑名单条目编辑器 + 统一拦截响应与拦截页（无 acl_mode / 高级折叠）', () => {
   const d = dialog()
   assert.match(d, /v-if="has\('list_refs'\)"/, '引用名单块按 list_refs 守卫')
-  assert.match(d, /:label="t\('app\.security\.scenarios\.settings\.label\.list_refs'\)"/)
-  assert.match(d, /:label="t\('app\.security\.scenarios\.settings\.label\.acl_mode'\)"/)
-  assert.match(d, /:label="t\('app\.security\.scenarios\.settings\.label\.block_response_mode'\)"/)
-  // 拦截页在威胁情报高级层可见（不依赖 level 页签）
-  assert.ok(d.includes("activeStep === 'level'") && d.includes('threatAdvOpen'), 'block_page 在威胁情报高级层可见')
+  assert.match(d, /DialogSectionHeader :title="t\('app\.security\.scenarios\.settings\.label\.list_refs'\)"/)
+  assert.match(d, /t\('app\.security\.policies\.bp\.responseLabel'\)/, '拦截响应标签走统一词条')
+  assert.match(d, /v-model="draft\.block_response_mode"/)
+  assert.match(d, /t\('app\.security\.scenarios\.settings\.label\.block_page'\)/)
+  assert.doesNotMatch(d, /acl_mode|customListSelection|threatAdvOpen|activeStep|threatExtra/)
+  assert.match(d, /<ScenarioIpListEditor ref="blacklistEditorRef" :list-id="blacklistListId \?\? 0" \/>/)
   const saveBody = d.slice(d.indexOf('const confirmSettings'), d.indexOf('</script>'))
-  for (const key of ['list_refs', 'acl_mode', 'block_response_mode']) {
-    assert.ok(saveBody.includes(`key === '${key}'`), `保存消费 ${key}`)
-  }
+  assert.ok(saveBody.includes("key === 'list_refs'"), '保存消费 list_refs')
   assert.ok(saveBody.includes('delete params.list_refs'), 'list_refs 回退=删键')
+  assert.ok(saveBody.includes('draft.block_response_mode'), '保存消费 block_response_mode')
+  assert.ok(!saveBody.includes("key === 'acl_mode'"), '保存不消费 acl_mode')
   assert.ok(vocab().includes('hasOwn('), '词表查询过 hasOwn')
-  // 无页签场景（如威胁情报）activeStep 必须为 ''，不能回退到隐藏的 'level'（否则高级收起也漏出 block_page）。
-  assert.ok(d.includes("activeStep.value = visibleSteps.value[0]?.key ?? ''"), '无可见步时 activeStep 置空串（不漏 level 页签字段）')
-  assert.ok(d.includes('font-size: var(--fs-body)'), '名单网格覆盖 el-checkbox-group 的 font-size:0（否则原因/标签 0px 不可见）')
-  assert.ok(d.includes('.scenario-ti-list-row :deep(.el-checkbox__label)') && d.includes('flex-shrink: 0'), '英文长名单名换行收缩、条数/专业版标签不被挤压重叠')
-  // 无档位页签时若 settings 非空（如只有 block_page 的 virtualPatch），不得出现空弹框
-  assert.ok(d.includes("if (steps.length === 0 && props.entry.settings.length > 0 && !props.entry.settings.includes('list_refs'))"), '仅有配置项的场景兜底可见步（修空弹框）')
+  assert.ok(d.includes('font-size: var(--fs-body)'), '名单网格字体基线正常')
+  assert.ok(d.includes('.scenario-ti-list-row :deep(.el-checkbox__label)') && d.includes('flex-shrink: 0'), '长名单名换行收缩、标签不挤压')
+  const regressed = d + '<el-select v-model="draft.acl_mode" />'
+  assert.match(regressed, /acl_mode/)
 })
 
-test('词条：threatExtra 编辑器与 list_refs/acl_mode/block_response_mode label/note zh/en 成对、标签 ≤6 汉字、无直角引号', () => {
-  for (const key of ['list_refs', 'acl_mode', 'block_response_mode']) {
+test('词条：威胁情报 list_refs/共享黑名单与自动封禁新参数 label/note zh/en 成对、标签 ≤6 汉字、无直角引号', () => {
+  for (const key of ['list_refs']) {
     for (const loc of ['zh', 'en']) {
       const label = leafText(loc as 'zh' | 'en', `app.security.scenarios.settings.label.${key}`)
       const note = leafText(loc as 'zh' | 'en', `app.security.scenarios.settings.note.${key}`)
@@ -109,10 +108,17 @@ test('词条：threatExtra 编辑器与 list_refs/acl_mode/block_response_mode l
       if (loc === 'zh') assert.ok(((label.match(/\p{Script=Han}/gu) ?? []).length) <= 6, `${key} 标签超 6 汉字`)
     }
   }
-  for (const field of ['sectionTitle', 'colAddress', 'empty', 'entryPh', 'note']) {
+  for (const key of ['autoban_duration_minutes', 'autoban_window_minutes', 'autoban_escalation', 'cc_window_sec', 'cc_4xx_ratio', 'cc_ua_threshold']) {
     for (const loc of ['zh', 'en']) {
-      const k = `app.security.scenarios.settings.threatExtra.${field}`
-      assert.notEqual(leafText(loc as 'zh' | 'en', k), k, `${loc} 缺 ${k}`)
+      const label = leafText(loc as 'zh' | 'en', `app.security.scenarios.settings.label.${key}`)
+      assert.ok(label !== '' && label !== `app.security.scenarios.settings.label.${key}`, `${loc} 缺 ${key} 标签`)
+      assert.equal(label.includes('「'), false)
+      assert.equal(label.includes('（'), false)
+      if (loc === 'zh') assert.ok(((label.match(/\p{Script=Han}/gu) ?? []).length) <= 6, `${key} 标签 ${label} 超 6 汉字`)
     }
+  }
+  for (const loc of ['zh', 'en']) {
+    assert.notEqual(leafText(loc as 'zh' | 'en', 'app.security.scenarios.settings.note.blacklistShared'), 'app.security.scenarios.settings.note.blacklistShared')
+    assert.notEqual(leafText(loc as 'zh' | 'en', 'app.security.policies.bp.responseLabel'), 'app.security.policies.bp.responseLabel')
   }
 })

@@ -686,7 +686,18 @@ export default {
      "settings": "Settings",
      "restoreStandard": "Restore standard",
      "restoreDone": "Restored to standard configuration",
-     "sitesWithCount": "Effective sites {n}"
+     "sitesWithCount": "Effective sites {n}",
+     "queueWaiting": "{n} waiting in queue",
+     "autobanSummary": "{active} active bans · {today} today",
+     "queueDialogTitle": "Queue details",
+     "autobanDialogTitle": "Active bans",
+     "colPosition": "Position",
+     "colClientIp": "Client IP",
+     "colSite": "Site",
+     "colIp": "IP",
+     "colNote": "Note",
+     "queueEmpty": "No clients are waiting in the queue",
+     "autobanEmpty": "No addresses are currently banned"
     },
     "desc": {
      "webAttack": "Covers SQL injection, XSS, command execution and other common web attacks; sensitivity follows the strength level",
@@ -723,7 +734,10 @@ export default {
      "groupsColumn": "Rule groups",
      "rulesColumn": "Rules",
      "empty": "No rule group is enabled",
-     "noteDefaultAll": "All rules are selected by default. After you turn off a group or exclude a rule, the rest keep working, including rules added by future rule set updates."
+     "noteDefaultAll": "All rules are selected by default. After you turn off a group or exclude a rule, the rest keep working, including rules added by future rule set updates.",
+     "groupDisabledHint": "This group is currently disabled",
+     "searchResultTitle": "Search results ({n})",
+     "noSearchResult": "No matching rules"
     },
     "rulePacks": {
      "dialogTitle": "Rules of {name}",
@@ -760,8 +774,6 @@ export default {
       "x_content_type_options": "MIME sniff",
       "tp_strict": "Strict mode",
       "list_refs": "Threat lists",
-"custom_lists": "Custom lists",
-      "acl_mode": "Outside lists",
       "block_response_mode": "Block response",
       "hide_server_tokens": "Hide server signature",
       "siteType": "Site type",
@@ -786,7 +798,16 @@ export default {
       "allowed_addresses": "Allowed IPs",
       "level": "Strength level",
       "mode": "Response",
-      "human_verify_type": "Verification type"
+      "human_verify_type": "Verification type",
+      "autoban_threshold": "Ban threshold",
+      "autoban_duration_minutes": "Ban duration",
+      "autoban_window_minutes": "Counting window",
+      "autoban_escalation": "Repeat escalation",
+      "cc_window_sec": "Time window",
+      "cc_4xx_ratio": "4xx ratio",
+      "cc_ua_threshold": "UA threshold",
+      "fp_categories": "Exempt categories",
+      "sf_categories": "Blocked types"
      },
      "inheritBlockPage": "Inherit default",
      "blockPageMissing": "Requires {widget}",
@@ -807,9 +828,7 @@ export default {
       "max_requests_follow": "Leave empty to follow the current strength level; a value here is fixed and no longer follows the level.",
      "tp_strict": "Trust X-Forwarded-For only from trusted proxies; ignore forwarding headers from anywhere else.",
      "list_refs": "Sources in the selected lists follow the rule below; built-in lists update with the threat feed.",
-"custom_lists": "Blocked together with the libraries above after applying.",
 "anomalyLevelDefaults": "Recommended threshold by level: {values}",
-     "acl_mode": "Can switch to allow only listed sources — everything else is rejected, so make sure at least one list is non-empty.",
      "block_response_mode": "Format of the block response: follow the request type, or always return HTML or JSON.",
      "hide_server_tokens": "Remove Server / X-Powered-By response headers; this is a global setting and applies to all sites.",
      "fpNote": "Checked categories are no longer blocked: their rules are excluded from Web attack protection. Check only traffic you have confirmed is normal business.",
@@ -839,7 +858,22 @@ export default {
       "human_verify_type": "Verification issued by the challenge action: slider or JS; the block page defaults to the matching built-in challenge page.",
       "allowed_addresses": "Protects the admin panel on port 8000; localhost 127.0.0.1 is never blocked. IPs or CIDRs allowed to reach it; empty = scenario inactive.",
      "headersScope": "X-Content-Type-Options, Referrer-Policy and X-Frame-Options are always on; configure Content Security Policy (CSP) here.",
-     "autoban_override": "Leave empty to follow the current strength level; a value here is fixed and no longer follows the level."
+     "autoban_override": "Leave empty to follow the current strength level; a value here is fixed and no longer follows the level.",
+            "anomaly_threshold_brief": "Block when the anomaly score reaches this value; lower is stricter.",
+            "cc_multiplier_unit": "Multiplier applied to per-scale base rates; smaller values are more sensitive.",
+            "login_failures_unit": "Failed attempts within the window before blocking.",
+            "window_sec_unit": "Seconds; the counting time window.",
+            "max_requests_unit": "Requests within the window before rate limiting.",
+            "waiting_room_override": "0 follows the scale tier; a positive value fixes the quota.",
+            "autoban_threshold_unit": "Times; triggers the ban when reached.",
+            "autoban_duration_minutes_unit": "Minutes: choose 10 / 30 / 60 / 360 / 720 / 1440, or 0 for a permanent ban.",
+            "autoban_window_minutes_unit": "Minutes; counting window length (1-60).",
+            "autoban_escalation": "Off keeps the current duration; standard or aggressive lengthens repeat bans.",
+            "hsts_max_age_days": "Days; HSTS max-age, sent only to sites with TLS enabled.",
+            "cc_window_sec_unit": "Seconds; CC counting window.",
+            "cc_4xx_ratio_unit": "Percent; 4xx ratio threshold. Defaults follow the scale tier; 0 disables ratio triggering.",
+            "cc_ua_threshold_unit": "Distinct user agents within the window before triggering.",
+            "blacklistShared": "Shares the same blacklist as the IP quick-action dialog; changes take effect immediately."
     },
     "step": {
      "nav": "Settings tabs",
@@ -942,6 +976,14 @@ export default {
       "addresses": "e.g. 203.0.113.0/24, press Enter",
       "regions": "e.g. Guangdong, press Enter",
       "crawler_engines": "Select engines; none = all",
+     },
+     "section": {
+       "biz": "Protection options",
+       "blacklist": "Blacklist",
+       "blockResponsePage": "Block response & block page"
+     },
+     "listEditor": {
+       "note": "Fixed list created by the scenario and cannot be deleted; additions, removals and imports here take effect immediately without clicking Confirm."
      }
     },
     "summary": {
@@ -1053,7 +1095,13 @@ export default {
      "unsupportedCount": "{n} scenarios not applicable",
      "needsAttention": "Needs attention ({n})",
      "noActions": "No configuration changes",
-     "reloadBanner": "Saved but not effective: reloading failed; check the node status and retry"
+     "reloadBanner": "Saved but not effective: reloading failed; check the node status and retry",
+     "siteRuleName": "Site protection policy",
+     "syncSummary": "{n} more managed-state sync items (template/history alignment)",
+     "unsupportedSummary": "{m} scenarios not applicable ({n} TCP sites)",
+     "moreSites": "and {n} more sites",
+     "policyCount": "{n} policy changes",
+     "sitesLabel": "Sites:"
     },
     "actions": {
      "create_policy": "Create policy",

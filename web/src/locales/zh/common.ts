@@ -25,7 +25,7 @@ export default {
     responseJavaDisclosure: '响应 Java 泄露',
     responsePhpDisclosure: '响应 PHP 泄露',
     responseIisDisclosure: '响应 IIS 泄露',
-    webshell: 'Webshell',
+    webshell: 'Webshell 后门',
     responseRubyDisclosure: '响应 Ruby 泄露',
     responseBlockingEvaluation: '响应阻断评估',
     eventCorrelation: '事件关联',

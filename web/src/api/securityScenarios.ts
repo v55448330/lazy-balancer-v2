@@ -126,6 +126,8 @@ export interface SecurityScenarioState {
   trust_entry_count?: number
   /** 依赖全局现状的当前参数（如 dataLeak.hide_server_tokens、adminProtect 两个开关现状）。 */
   current_params?: Record<string, unknown>
+  /** 威胁情报共享黑名单名单 id（手动黑名单地址列表，与 IP 快捷处置加黑同源；仅 threatIntel 非零）。 */
+  blacklist_list_id?: number
 }
 
 export interface ScenarioThreatListOption {
@@ -214,6 +216,8 @@ export interface SecurityScenarioAction {
   policy_id: number
   site_id: number
   name: string
+  /** 本次意图直接变更（true）还是托管状态同步对齐（false）。 */
+  direct?: boolean
 }
 
 /** 应用结果：dry_run=true 只返回预览清单（DS-SN-6）。 */

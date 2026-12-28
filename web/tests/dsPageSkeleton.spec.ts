@@ -78,6 +78,8 @@ const UNCONSTRAINED_VIEWS: Record<string, true> = {
 const isTeleportedRoot = (tag: string): boolean => /(?:^el-)?(?:dialog|drawer)$/.test(tag) || /(?:dialog|drawer)$/i.test(tag)
 
 const NON_PAGE_VIEWS: Record<string, true> = {
+  // 场景设置弹框内嵌的固定名单条目编辑器子组件，不持独立页面根。
+  'src/views/security/scenarios/ScenarioIpListEditor.vue': true,
   // 规则库表格与更新弹框是 SecurityRules 卡片内的子组件，不另持页面根。
   'src/views/SecurityRuleSets.vue': true,
   // 任务监控是 Settings 页签的子页：`.page` 根由 Settings.vue 提供，自身只能是 .page-stack。

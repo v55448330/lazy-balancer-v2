@@ -9,22 +9,24 @@
       <template #title>{{ t('app.security.scenarios.apply.reloadBanner') }}</template>
     </el-alert>
 
-    <!-- 变更概要（DS-SN-3 三轮单源）：与待应用条 tooltip 同一份行。 -->
+    <!-- 1. 变更概要（DS-SN-3 三轮单源）：用户改动的直观人话行。 -->
     <div v-if="mode === 'preview' && summary.length > 0" class="scenario-apply-summary">
       <DialogSectionHeader :title="t('app.security.scenarios.apply.changeSummary')" />
       <ul class="scenario-apply-summary-list">
         <li v-for="line in summary" :key="line">{{ line }}</li>
       </ul>
     </div>
-    <!-- 「将执行」：逐项 动作 + 对象 + 站点；结果态逐项标出 成功 / 未生效（同一清单组件）。 -->
-    <DialogSectionHeader :title="t('app.security.scenarios.apply.willExecute', { n: result.actions.length })" />
-    <div v-if="result.actions.length > 0" class="scenario-apply-list">
-      <div v-for="(action, index) in result.actions" :key="`${action.op}-${index}`" class="scenario-apply-row">
+
+    <!-- 2. 本次变更：直接变更默认展开；托管状态同步默认折叠成一行，展开后限高滚动。 -->
+    <DialogSectionHeader :title="t('app.security.scenarios.apply.willExecute', { n: directActions.length })" />
+    <div v-if="directActions.length > 0" class="scenario-apply-list scenario-apply-list-scroll">
+      <div v-for="(action, index) in directActions" :key="`direct-${action.op}-${index}`" class="scenario-apply-row">
         <span class="scenario-apply-op">{{ scenarioActionLabel(action.op) }}</span>
         <span class="scenario-apply-meta">
-          <template v-if="action.scenario">{{ scenarioNameLabel(action.scenario) }}</template>
+          <template v-if="action.scenario">{{ actionScenarioLabel(action.scenario) }}</template>
           <template v-if="action.name"> · {{ action.name }}</template>
-          <template v-if="action.site_id > 0"> · {{ siteName(action.site_id) }}</template>
+          <template v-if="action.policy_id && action.policy_id > 0"> · #{{ action.policy_id }}</template>
+          <template v-if="action.site_id && action.site_id > 0"> · {{ siteName(action.site_id) }}</template>
         </span>
         <span v-if="mode === 'result'" class="scenario-apply-status">
           <StatusTag tone="success" disable-transitions>{{ t('app.security.scenarios.result.success') }}</StatusTag>
@@ -32,22 +34,54 @@
         </span>
       </div>
     </div>
-    <div v-else class="scenario-apply-empty">{{ t('app.security.scenarios.apply.noActions') }}</div>
+    <div v-else-if="syncActions.length === 0" class="scenario-apply-empty">{{ t('app.security.scenarios.apply.noActions') }}</div>
 
-    <!-- 「需要注意」：冲突与跳过项，逐项带原因（原因码 → 词条，DS-SN-9）。
-         结果态这些行标「跳过」（DS-TG-8：skipped → info）。 -->
-    <template v-if="result.notices.length > 0">
-      <DialogSectionHeader :title="t('app.security.scenarios.apply.needsAttention', { n: groupedNotices.length })" tone="warning" />
-      <div class="scenario-apply-list">
-        <div v-for="(notice, index) in groupedNotices" :key="`${notice.code}-${notice.site_id}-${index}`" class="scenario-apply-row">
-          <span class="scenario-apply-op">{{ notice.scenarios.length > 1 ? t('app.security.scenarios.apply.unsupportedCount', { n: notice.scenarios.length }) : scenarioNoticeLabel(notice.code) }}</span>
+    <div v-if="syncActions.length > 0" class="scenario-apply-sync">
+      <el-button size="small" link type="info" class="scenario-apply-sync-toggle" :aria-expanded="syncExpanded" @click="syncExpanded = !syncExpanded">
+        <span aria-hidden="true">{{ syncExpanded ? '▾' : '▸' }}</span> {{ t('app.security.scenarios.apply.syncSummary', { n: syncActions.length }) }}
+      </el-button>
+      <div v-if="syncExpanded" class="scenario-apply-list scenario-apply-list-scroll scenario-apply-sync-list">
+        <div v-for="(action, index) in syncActions" :key="`sync-${action.op}-${index}`" class="scenario-apply-row">
+          <span class="scenario-apply-op">{{ scenarioActionLabel(action.op) }}</span>
           <span class="scenario-apply-meta">
-            <template v-if="notice.scenarios.length > 1">{{ notice.scenarios.map((key) => scenarioNameLabel(key)).join(' / ') }}</template>
-            <template v-else-if="notice.scenario">{{ scenarioNameLabel(notice.scenario) }}</template>
-            <template v-if="notice.site_id > 0"> · {{ siteName(notice.site_id) }}</template>
-            <template v-if="notice.policy_id > 0"> · #{{ notice.policy_id }}</template>
-            <template v-if="notice.detail && notice.scenarios.length === 0"> · {{ notice.detail }}</template>
+            <template v-if="action.scenario">{{ actionScenarioLabel(action.scenario) }}</template>
+            <template v-if="action.name"> · {{ action.name }}</template>
+            <template v-if="action.policy_id && action.policy_id > 0"> · #{{ action.policy_id }}</template>
+            <template v-if="action.site_id && action.site_id > 0"> · {{ siteName(action.site_id) }}</template>
           </span>
+          <span v-if="mode === 'result'" class="scenario-apply-status">
+            <StatusTag tone="success" disable-transitions>{{ t('app.security.scenarios.result.success') }}</StatusTag>
+            <StatusTag v-if="!result.reloaded" tone="warning" disable-transitions>{{ t('app.security.scenarios.result.ineffective') }}</StatusTag>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. 需要注意：不适用合并为一行，覆盖提示按场景聚合，其余逐条。 -->
+    <template v-if="groupedNotices.length > 0">
+      <DialogSectionHeader :title="t('app.security.scenarios.apply.needsAttention', { n: groupedNotices.length })" tone="warning" />
+      <div class="scenario-apply-list scenario-apply-list-scroll">
+        <div v-for="(notice, index) in groupedNotices" :key="`${notice.code}-${notice.scenario}-${index}`" class="scenario-apply-row">
+          <template v-if="notice.kind === 'unsupported'">
+            <span class="scenario-apply-op">{{ t('app.security.scenarios.apply.unsupportedSummary', { m: notice.scenarios.length, n: notice.siteIds.length }) }}</span>
+            <span class="scenario-apply-meta">
+              {{ notice.scenarios.map((key) => actionScenarioLabel(key)).join(' / ') }}
+              <template v-if="notice.siteNames.length > 0"> · {{ siteListText(notice.siteNames) }}</template>
+            </span>
+          </template>
+          <template v-else-if="notice.kind === 'customized'">
+            <span class="scenario-apply-op">{{ scenarioNoticeLabel(notice.code) }}</span>
+            <span class="scenario-apply-meta">{{ scenarioNameLabel(notice.scenario) }}<template v-if="notice.scenario"> · </template>{{ customizedMeta(notice) }}</span>
+          </template>
+          <template v-else>
+            <span class="scenario-apply-op">{{ scenarioNoticeLabel(notice.code) }}</span>
+            <span class="scenario-apply-meta">
+              <template v-if="notice.scenario">{{ actionScenarioLabel(notice.scenario) }}</template>
+              <template v-if="notice.siteNames.length > 0"> · {{ t('app.security.scenarios.apply.sitesLabel') }} {{ siteListText(notice.siteNames) }}</template>
+              <template v-if="notice.policyIds.length > 0"> · #{{ notice.policyIds[0] }}</template>
+              <template v-if="notice.detail"> · {{ notice.detail }}</template>
+            </span>
+          </template>
           <span v-if="mode === 'result'" class="scenario-apply-status">
             <StatusTag tone="info" disable-transitions>{{ t('app.security.scenarios.result.skipped') }}</StatusTag>
           </span>
@@ -66,15 +100,16 @@
 </template>
 
 <script setup lang="ts">
-// 预览与结果共用同一清单（DS-SN-6）：preview 取自 dry_run=true 的返回，
-// result 取自确认后 dry_run=false 的返回。原因与动作都按稳定码映射词条。
-import { computed } from 'vue'
+// 预览与结果共用同一清单（DS-SN-6）。preview 层把「本次改动直接驱动的动作」与
+// 「托管状态同步（模板/历史对齐）」分层：同步项默认折叠但完整保留，确认仍提交全量应用。
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { DocumentChecked } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
-import { scenarioActionLabel, scenarioNameLabel, scenarioNoticeLabel, scenarioGroupNotices } from './scenarioVocabulary.ts'
+import { scenarioActionLabel, scenarioNameLabel, scenarioNoticeLabel } from './scenarioVocabulary.ts'
+import { groupPreviewNotices, partitionPreviewActions, type GroupedPreviewNotice } from './scenarioPreview.ts'
 import type { SecurityScenarioApplyResult, SecurityScenarioSite } from '@/api/securityScenarios'
 
 const props = defineProps<{
@@ -93,9 +128,29 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
+const syncExpanded = ref(false)
+watch(() => props.visible, (open) => {
+  if (open) syncExpanded.value = false
+})
+
 const siteName = (siteId: number): string => props.sites.find((site) => site.site_id === siteId)?.name ?? `#${siteId}`
-/** 「需要注意」行：unsupported_site 按站点聚合（一个 TCP 站点一行，带场景清单）。 */
-const groupedNotices = computed(() => scenarioGroupNotices(props.result.notices))
+const actionScenarioLabel = (key: string): string => key === 'siteRule' ? t('app.security.scenarios.apply.siteRuleName') : scenarioNameLabel(key)
+
+const directActions = computed(() => partitionPreviewActions(props.result.actions).direct)
+const syncActions = computed(() => partitionPreviewActions(props.result.actions).sync)
+const groupedNotices = computed(() => groupPreviewNotices(props.result.notices, { siteName }))
+
+const siteListText = (names: readonly string[]): string => {
+  const head = names.slice(0, 3).join('、')
+  return names.length > 3 ? `${head} · ${t('app.security.scenarios.apply.moreSites', { n: names.length - 3 })}` : head
+}
+
+const customizedMeta = (item: GroupedPreviewNotice): string => {
+  const ids = item.policyIds.length > 0 ? `（${item.policyIds.slice(0, 5).map((id) => `#${id}`).join(', ')}${item.policyIds.length > 5 ? '…' : ''}）` : ''
+  const policyPart = `${t('app.security.scenarios.apply.policyCount', { n: item.count })}${ids}`
+  const sitesPart = item.siteNames.length > 0 ? `${t('app.security.scenarios.apply.sitesLabel')} ${siteListText(item.siteNames)}` : ''
+  return [policyPart, sitesPart].filter((part) => part !== '').join(' · ')
+}
 </script>
 
 <style scoped>
@@ -103,9 +158,13 @@ const groupedNotices = computed(() => scenarioGroupNotices(props.result.notices)
 .scenario-apply-summary { margin-bottom: var(--sp-12); }
 .scenario-apply-summary-list { margin: 0; padding-left: var(--sp-16, 16px); display: flex; flex-direction: column; gap: var(--sp-4); font-size: var(--fs-body); color: var(--text-secondary); }
 .scenario-apply-list { display: flex; flex-direction: column; gap: var(--sp-4); margin-bottom: var(--sp-12); }
+.scenario-apply-list-scroll { max-height: 280px; overflow-y: auto; padding-right: var(--sp-4); }
+.scenario-apply-sync { margin-bottom: var(--sp-12); }
+.scenario-apply-sync-toggle { margin-left: 0; padding-left: 0; }
+.scenario-apply-sync-list { margin-top: var(--sp-8); margin-bottom: 0; }
 .scenario-apply-row { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
 .scenario-apply-op { flex: none; font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); }
-.scenario-apply-meta { min-width: 0; font-size: var(--fs-body); color: var(--text-secondary); }
+.scenario-apply-meta { min-width: 0; font-size: var(--fs-body); color: var(--text-secondary); overflow-wrap: anywhere; }
 .scenario-apply-status { margin-left: auto; display: inline-flex; gap: var(--sp-4); flex: none; }
 .scenario-apply-empty { margin-bottom: var(--sp-12); font-size: var(--fs-body); color: var(--text-secondary); }
 </style>

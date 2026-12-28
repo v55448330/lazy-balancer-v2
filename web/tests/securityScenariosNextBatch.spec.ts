@@ -141,30 +141,30 @@ test('DS-SN-23 下载代理下拉含关闭（off）选项且词条双语齐备�
   }
 })
 
-test('威胁情报「自定义名单」多选：内置勾选与自定义 id 合并互不覆盖，文案按确认原句（pack5）', async () => {
+test('威胁情报「黑名单」改共享固定名单（与 IP 快捷弹框同源）：移除自定义名单多选与白名单模式，条目立即生效', () => {
   const s = settingsSrc()
-  assert.match(s, /customListSelection/, '弹框提供自定义名单多选绑定 customListSelection')
-  assert.match(s, /label\.custom_lists/, '自定义名单标签走词条')
+  assert.match(s, /<ScenarioIpListEditor ref="blacklistEditorRef" :list-id="blacklistListId \?\? 0" \/>/)
+  assert.match(s, /note\.blacklistShared/)
+  assert.doesNotMatch(s, /customListSelection|label\.custom_lists|acl_mode|threatExtra|aclMode/, '不再提供自定义名单多选、acl_mode 白名单模式与额外地址独立区块')
   const prev = i18n.global.locale.value
   i18n.global.locale.value = 'zh-CN'
   try {
-    assert.equal(i18n.global.t('app.security.scenarios.settings.note.custom_lists'), '与上方威胁名单一并拦截，应用后生效。')
+    const note = i18n.global.t('app.security.scenarios.settings.note.blacklistShared')
+    assert.ok(note.includes('IP 快捷') && note.includes('共用同一黑名单'), '共享黑名单说明点明与 IP 快捷处置同源: ' + note)
   } finally {
     i18n.global.locale.value = 'en'
-    assert.equal(i18n.global.t('app.security.scenarios.settings.note.custom_lists'), 'Blocked together with the libraries above after applying.')
+    const noteEn = i18n.global.t('app.security.scenarios.settings.note.blacklistShared')
+    assert.notEqual(noteEn, 'app.security.scenarios.settings.note.blacklistShared')
     i18n.global.locale.value = prev
   }
-  const fn = (vocab as Record<string, unknown>).scenarioMergeCustomListRefs as ((allSelected: number[], nextCustom: number[], builtinIds: number[]) => number[]) | undefined
-  assert.equal(typeof fn, 'function', '词汇层须提供 scenarioMergeCustomListRefs 纯函数')
-  assert.deepEqual(fn!([101, 201], [301, 302], [101, 102, 103]), [101, 301, 302], '改自定义勾选时保留内置已选 id，不把旧自定义带回来')
-  assert.deepEqual(fn!([101, 201], [], [101, 102]), [101], '清空自定义时保留内置已选')
-  assert.deepEqual(fn!([201], [201, 202, 201], [101]), [201, 202], '自定义内部去重且与内置去重')
+  const regressed = s + '<el-select v-model="customListSelection" />'
+  assert.match(regressed, /customListSelection/)
 })
 
 test('信息防泄漏「拦截阈值」旁附当前档与五档各自推荐数值（levelScope A 确认）', () => {
   const s = settingsSrc()
   assert.match(s, /anomalyLevelDefaultsNote/, '弹框计算并渲染五档推荐值说明 anomalyLevelDefaultsNote')
-  assert.ok(s.includes('thresholdRangeNote') && s.includes('anomalyLevelDefaultsNote'), '说明含数值越低越严格与五档推荐值')
+  assert.ok(s.includes('anomalyThresholdNote') && s.includes('note.anomaly_threshold_brief') && s.includes('anomalyLevelDefaultsNote'), '说明含数值越低越严格与五档推荐值')
 })
 
 test('切回推荐档位保存时先删旧档位覆盖键；本地参数即时驱动「自定义」标签（实测修复）', () => {

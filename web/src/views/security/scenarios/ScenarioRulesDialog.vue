@@ -25,38 +25,52 @@
       </el-form-item>
     </el-form>
 
-    <!-- 左：规则组（复选，默认全选；关掉一组 = 该组全部规则不生效）。右：启用组的规则清单，每条可单独排除。 -->
+    <!-- 左：规则组清单（复选启停 + 点击行选中查看组）。右：当前选中组的规则（搜索时跨启用组匹配），每条可单独排除。 -->
     <div class="scenario-rules-body">
       <div class="scenario-rules-groups">
         <div class="scenario-rules-col-title">{{ t('app.security.scenarios.rules.groupsColumn') }}</div>
-        <el-checkbox
-          v-for="group in allGroups"
-          :key="group.code"
-          class="scenario-rules-group"
-          :model-value="group.enabled"
-          @change="setGroupEnabled(group.code, $event === true, group.isNew)"
-        >
-          <span class="scenario-rules-group-name">{{ crsCategoryLabel(group.code) }}</span>
-          <span v-if="group.isNew" class="scenario-rules-new-badge">{{ t('app.security.scenarios.rules.newBadge') }}</span>
-          <span class="scenario-rules-group-count">{{ group.rules.length }}</span>
-        </el-checkbox>
+        <div class="scenario-rules-groups-scroll">
+          <div
+            v-for="group in allGroups"
+            :key="group.code"
+            class="scenario-rules-group-row"
+            :class="{ 'is-active': selectedGroupCode === group.code }"
+            @click="selectedGroupCode = group.code"
+          >
+            <el-checkbox
+              class="scenario-rules-group"
+              :model-value="group.enabled"
+              @click.stop
+              @change="setGroupEnabled(group.code, $event === true, group.isNew)"
+            >
+              <span class="scenario-rules-group-name">{{ crsCategoryLabel(group.code) }}</span>
+              <StatusTag v-if="group.isNew" tone="primary" disable-transitions>{{ t('app.security.scenarios.rules.newBadge') }}</StatusTag>
+              <span class="scenario-rules-group-count">{{ group.rules.length }}</span>
+            </el-checkbox>
+          </div>
+        </div>
       </div>
       <div class="scenario-rules-list">
-        <div class="scenario-rules-col-title">{{ t('app.security.scenarios.rules.rulesColumn') }}</div>
+        <div class="scenario-rules-col-title scenario-rules-col-title-row">
+          <span>{{ rightColumnTitle }}</span>
+          <StatusTag v-if="selectedGroupDisabled && searchQuery.trim() === ''" tone="info" disable-transitions>{{ t('app.security.scenarios.rules.groupDisabledHint') }}</StatusTag>
+        </div>
         <el-input v-model="searchQuery" size="small" clearable :placeholder="t('app.security.scenarios.rules.searchPh')" :aria-label="t('app.security.scenarios.rules.searchPh')" class="scenario-rules-search" />
-        <div v-if="loading" v-loading="true" class="scenario-rules-list-state"></div>
-        <div v-else-if="visibleRules.length === 0" class="scenario-rules-list-state">{{ t('app.security.scenarios.rules.empty') }}</div>
-        <div v-else class="scenario-rules-list-scroll">
-          <el-checkbox
-            v-for="rule in visibleRules"
-            :key="rule.id"
-            class="scenario-rules-rule"
-            :model-value="!work.excluded_rule_ids.includes(rule.id)"
-            @change="setRuleExcluded(rule.id, $event !== true)"
-          >
-            <span class="scenario-rules-rule-id">{{ rule.id }}</span>
-            <span class="scenario-rules-rule-msg" :title="rule.fullLabel">{{ rule.label }}</span>
-          </el-checkbox>
+        <div class="scenario-rules-list-scroll">
+          <div v-if="loading" v-loading="true" class="scenario-rules-list-state"></div>
+          <div v-else-if="displayedRules.length === 0" class="scenario-rules-list-state">{{ searchQuery.trim() !== '' ? t('app.security.scenarios.rules.noSearchResult') : t('app.security.scenarios.rules.empty') }}</div>
+          <template v-else>
+            <el-checkbox
+              v-for="rule in displayedRules"
+              :key="rule.id"
+              class="scenario-rules-rule"
+              :model-value="!work.excluded_rule_ids.includes(rule.id)"
+              @change="setRuleExcluded(rule.id, $event !== true)"
+            >
+              <span class="scenario-rules-rule-id">{{ rule.id }}</span>
+              <span class="scenario-rules-rule-msg" :title="rule.fullLabel">{{ rule.label }}</span>
+            </el-checkbox>
+          </template>
         </div>
       </div>
     </div>
@@ -71,13 +85,14 @@
 
 <script setup lang="ts">
 // 场景规则弹框（DS-SN-10）：场景是主线，规则挂在场景下面。编辑在本地工作副本上进行，
-// 「确定」才 emit 给页面写意图（DS-SN-3：不调写接口）。存储只记「关掉的组」与
-// 「排除的规则 ID」——未出现在任何关闭清单里的组与规则自动视为选中。
+// 「确定」才 emit 给页面写意图（DS-SN-3：不调写接口）。存储只记「启用的组 / 新分类关闭清单」与
+// 「排除的规则 ID」——attack_types 为空表示全部启用（与后端同口径）。
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { List } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
 import { crsCategoryLabel } from '@/utils/crsCategories.ts'
 import { isInitRuleId } from '@/utils/crsGroups.ts'
 import { issueCrsIndexSession, useCrsRuleIndex } from '@/composables/useCrsRuleIndex.ts'
@@ -87,7 +102,6 @@ import {
   removeScenarioExcludedRuleId,
   scenarioNameLabel,
   scenarioExtraCategoryCodes,
-  scenarioFilterVisibleRules,
   type ScenarioRuleParams,
 } from './scenarioVocabulary.ts'
 
@@ -95,6 +109,10 @@ const props = defineProps<{
   visible: boolean
   scenarioKey: string
   params: ScenarioRuleParams
+  /** 当前生效档（调用方传入；推荐启用组集从 levelDefaults 读取）。 */
+  level?: string
+  /** 当前档推荐参数 map，含 attack_types 推荐分类码数组。 */
+  levelDefaults?: Record<string, unknown>
 }>()
 
 const emit = defineEmits<{
@@ -108,13 +126,12 @@ const directory = useCrsRuleIndex()
 const index = directory.options
 
 // 工作副本：attack_types 为空 = 全部启用（与后端同口径）；excluded_rule_ids = 单条排除。
-// 弹框内两键恒为数组（意图里它们可缺省），编辑函数不用再处理 undefined。
 type RuleWork = { attack_types: string[]; excluded_rule_ids: string[]; excluded_categories: string[] }
 const work = ref<RuleWork>({ attack_types: [], excluded_rule_ids: [], excluded_categories: [] })
 const searchQuery = ref('')
+const selectedGroupCode = ref('')
 
-// 只展示请求方向评估组里的规则；初始化规则（901xxx）后端硬拒排除，不出现在清单里
-// （与摘要计算 scenarioRuleSelection 同一口径）。
+// 只展示请求方向评估组里的规则；初始化规则（901xxx）后端硬拒排除，不出现在清单里。
 const groups = computed(() =>
   SCENARIO_ATTACK_TYPE_CODES.map((code) => {
     const rules = index.value.filter((rule) => rule.category === code && !isInitRuleId(rule.id))
@@ -129,7 +146,28 @@ const extraGroups = computed(() =>
   }).filter((group) => group.rules.length > 0),
 )
 const allGroups = computed(() => [...groups.value.map((g) => ({ ...g, isNew: false })), ...extraGroups.value])
-const visibleRules = computed(() => scenarioFilterVisibleRules(allGroups.value.filter((group) => group.enabled).flatMap((group) => group.rules), searchQuery.value))
+
+// 搜索非空 → 所有启用组内匹配 ID / 标题全文；搜索为空 → 只看选中组（组被关掉启停也照常显示）。
+const displayedRules = computed(() => {
+  const query = searchQuery.value.trim().toLowerCase()
+  if (query !== '') {
+    return allGroups.value
+      .filter((group) => group.enabled)
+      .flatMap((group) => group.rules)
+      .filter((rule) => rule.id.toLowerCase().includes(query) || rule.label.toLowerCase().includes(query) || rule.fullLabel.toLowerCase().includes(query))
+  }
+  return allGroups.value.find((group) => group.code === selectedGroupCode.value)?.rules ?? []
+})
+const selectedGroupDisabled = computed(() => {
+  const group = allGroups.value.find((item) => item.code === selectedGroupCode.value)
+  return group !== undefined && !group.enabled
+})
+const rightColumnTitle = computed(() => {
+  if (searchQuery.value.trim() !== '') return t('app.security.scenarios.rules.searchResultTitle', { n: displayedRules.value.length })
+  const group = allGroups.value.find((item) => item.code === selectedGroupCode.value)
+  return group ? `${crsCategoryLabel(group.code)} · ${group.rules.length}` : t('app.security.scenarios.rules.rulesColumn')
+})
+
 const loading = directory.loading
 // 排除下拉的候选：全部可评估规则（含已被整组关掉的组里的规则——按 ID 排除不依赖组是否启用）。
 const excludableOptions = computed(() => index.value.filter((rule) => !isInitRuleId(rule.id)))
@@ -145,12 +183,25 @@ watch(
   () => props.visible,
   (open) => {
     if (!open) return
-    work.value = { attack_types: [...(props.params.attack_types ?? [])], excluded_rule_ids: [...(props.params.excluded_rule_ids ?? [])], excluded_categories: [...(props.params.excluded_categories ?? [])] } satisfies RuleWork
+    const savedTypes = props.params.attack_types
+    const recommendedTypes = props.levelDefaults?.attack_types
+    const initialTypes = Array.isArray(savedTypes) && savedTypes.length > 0
+      ? [...savedTypes]
+      : Array.isArray(recommendedTypes) && recommendedTypes.length > 0 && recommendedTypes.every((code): code is string => typeof code === 'string')
+        ? [...recommendedTypes]
+        : [...SCENARIO_ATTACK_TYPE_CODES]
+    work.value = { attack_types: initialTypes, excluded_rule_ids: [...(props.params.excluded_rule_ids ?? [])], excluded_categories: [...(props.params.excluded_categories ?? [])] } satisfies RuleWork
     searchQuery.value = ''
+    selectedGroupCode.value = allGroups.value[0]?.code ?? ''
     void directory.ensureForDialog(issueCrsIndexSession())
   },
   { immediate: true },
 )
+
+// 索引异步到位后，确保选中组仍指向真实存在的第一个组。
+watch(allGroups, (list) => {
+  if (!list.some((group) => group.code === selectedGroupCode.value)) selectedGroupCode.value = list[0]?.code ?? ''
+})
 
 const setGroupEnabled = (code: string, on: boolean, isExtra = false): void => {
   if (isExtra) {
@@ -177,23 +228,23 @@ const confirmRules = (): void => {
 
 <style scoped>
 .scenario-rules-body { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: var(--sp-16); margin-top: var(--sp-8); align-items: start; }
-.scenario-rules-groups, .scenario-rules-list { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.scenario-rules-groups, .scenario-rules-list { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; height: 460px; }
 .scenario-rules-col-title { font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); padding-bottom: var(--sp-4); margin-bottom: var(--sp-4); border-bottom: 1px solid var(--border); }
-/* 两栏各自限高滚动：规则组 15 行与规则 397 条都不会把底部说明顶出弹框。 */
-.scenario-rules-groups { max-height: 460px; overflow-y: auto; }
-.scenario-rules-list-scroll { max-height: 392px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-2); }
-.scenario-rules-group { height: var(--control-h); }
+.scenario-rules-col-title-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); }
+.scenario-rules-groups-scroll, .scenario-rules-list-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.scenario-rules-list-scroll { display: flex; flex-direction: column; gap: var(--sp-2); }
+.scenario-rules-group-row { display: flex; align-items: center; padding: var(--sp-6) var(--sp-8); min-height: var(--control-h); cursor: pointer; border-radius: 0; }
+.scenario-rules-group-row:hover { background: var(--surface-hover); }
+.scenario-rules-group-row.is-active { background: var(--el-color-primary-light-9, var(--surface-hover)); }
+.scenario-rules-group { width: 100%; min-height: var(--control-h); height: auto; margin-right: 0; }
+.scenario-rules-group :deep(.el-checkbox__label) { display: flex; flex: 1; min-width: 0; align-items: center; gap: var(--sp-4); }
 .scenario-rules-group-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scenario-rules-group-count { color: var(--text-secondary); margin-left: var(--sp-8); font-variant-numeric: tabular-nums; }
-/* 规则行撑满右栏：复选框标签占满整行，ID 定宽、说明占余量并可截断（全文经 title 悬浮）。 */
-/* 规则行：去掉 .el-checkbox 默认的 margin-right（给多选并排留的 30px；纵向列表里
- * 每行多出这一段就是右栏横向滚动条的来源，2026-12-28 实测 scrollWidth−clientWidth=30）。 */
+/* 规则行：去掉 .el-checkbox 默认的 margin-right（纵向列表每行多出 30px 会产生横向滚动条）。 */
 .scenario-rules-rule { width: 100%; min-height: var(--control-h); height: auto; margin-right: 0; }
 .scenario-rules-rule :deep(.el-checkbox__label) { display: flex; flex: 1; min-width: 0; align-items: baseline; gap: var(--sp-8); white-space: normal; }
 .scenario-rules-rule-id { color: var(--text-primary); min-width: 64px; font-variant-numeric: tabular-nums; flex: none; }
-/* 描述列撑满 ID 之后的余量（flex:1）；只给 label 设 flex 时本列会按内容收缩、右栏整片留白。 */
 .scenario-rules-rule-msg { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 auto; }
 .scenario-rules-list-state { min-height: 120px; }
-.scenario-rules-search { margin-bottom: var(--sp-4); }
-.scenario-rules-new-badge { flex: none; font-size: var(--fs-caption); color: var(--text-secondary); border: 1px solid var(--el-border-color-lighter); padding: 0 var(--sp-4); margin-left: var(--sp-4); }
+.scenario-rules-search { margin-bottom: var(--sp-4); flex: none; }
 </style>

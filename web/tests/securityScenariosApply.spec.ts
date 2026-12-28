@@ -52,29 +52,33 @@ test('DS-SN-6 先预览后确认：dry_run=true 取清单，确认后 dry_run=fa
   assert.match(watchBody, /void fetchData\(\)/)
 })
 
-test('DS-SN-6 清单两段：将执行（动作+对象+站点）/ 需要注意（原因码）', () => {
+test('DS-SN-6 清单三段分层：变更概要 / 本次直接变更（托管同步折叠） / 需要注意（合并聚合）', () => {
   const dialog = code(DIALOG)
   const page = code(PAGE)
-  // 同一组件双模式：页面传 :mode="applyMode"，组件内按 mode 切换两段与页脚
   assert.match(page, /:mode="applyMode"/, '预览与结果共用同一清单组件')
   assert.match(dialog, /v-if="mode === 'result' && !result\.reloaded"/)
   assert.match(dialog, /:title="mode === 'preview' \? t\('app\.security\.scenarios\.apply\.previewTitle'\) : t\('app\.security\.scenarios\.apply\.resultTitle'\)"/)
-  assert.match(dialog, /<DialogSectionHeader :title="t\('app\.security\.scenarios\.apply\.willExecute', \{ n: result\.actions\.length \}\)" \/>/)
-  assert.match(dialog, /<DialogSectionHeader :title="t\('app\.security\.scenarios\.apply\.needsAttention', \{ n: groupedNotices\.length \}\)" tone="warning" \/>/)
+  // 本次直接变更计数取 directActions（非全量 result.actions.length）
+  assert.match(dialog, /<DialogSectionHeader :title="t\('app\.security\.scenarios\.apply\.willExecute', \{ n: directActions\.length \}\)" \/>/)
+  assert.match(dialog, /partitionPreviewActions\(props\.result\.actions\)/)
+  // 托管状态同步默认折叠为一行汇总，点击展开
+  assert.match(dialog, /const syncExpanded = ref\(false\)/)
+  assert.match(dialog, /app\.security\.scenarios\.apply\.syncSummary', \{ n: syncActions\.length \}/)
+  assert.match(dialog, /v-if="syncExpanded"/)
   // 动作行：动作码词条 + 场景名 + 对象名 + 站点名
   assert.match(dialog, /\{\{ scenarioActionLabel\(action\.op\) \}\}/)
-  assert.match(dialog, /\{\{ scenarioNameLabel\(action\.scenario\) \}\}/)
+  assert.match(dialog, /actionScenarioLabel\(action\.scenario\)/)
   assert.match(dialog, /\{\{ siteName\(action\.site_id\) \}\}/)
-  // 原因行：原因码词条（未知码回落码本身）；unsupported_site 按站点聚合（2026-12-28 用户裁定：
-  // 一个 TCP 站点 × N 个 HTTP 场景收成一行「N 个场景不适用」+ 场景清单，不再 N 行）。
+  // 需要注意：经 groupPreviewNotices 聚合；TCP 不适用合并单行、覆盖提示按场景聚合
+  assert.match(dialog, /groupPreviewNotices\(props\.result\.notices/)
+  assert.match(dialog, /<DialogSectionHeader :title="t\('app\.security\.scenarios\.apply\.needsAttention', \{ n: groupedNotices\.length \}\)" tone="warning" \/>/)
+  assert.match(dialog, /notice\.kind === 'unsupported'/)
+  assert.match(dialog, /apply\.unsupportedSummary', \{ m: notice\.scenarios\.length, n: notice\.siteIds\.length \}/)
   assert.match(dialog, /scenarioNoticeLabel\(notice\.code\)/)
-  assert.match(dialog, /const groupedNotices = computed\(\(\) => scenarioGroupNotices\(props\.result\.notices\)\)/, 'notice 行必须经聚合')
-  assert.match(dialog, /v-for="\(notice, index\) in groupedNotices"/)
-  assert.match(dialog, /unsupportedCount/, '聚合行显示场景数')
-  // 判别自检：直出原因码（不走词条）的合成实现必须被同一判据判红。
-  assert.doesNotMatch(dialog.replace(/scenarioNoticeLabel\(notice\.code\)/, '{{ notice.code }}'), /scenarioNoticeLabel\(notice\.code\)/)
-  // 判别自检：直出动作码（不走词条）的合成实现必须被同一判据判红
-  const rawOp = dialog.replace(/\{\{ scenarioActionLabel\(action\.op\) \}\}/, '{{ action.op }}')
+  assert.match(dialog, /apply\.siteRuleName/)
+  // 判别自检：直出动作码 / 直出原因码的合成实现必须被同一判据判红。
+  assert.doesNotMatch(dialog.replace(/scenarioNoticeLabel\(notice\.code\)/g, '{{ notice.code }}'), /scenarioNoticeLabel\(notice\.code\)/)
+  const rawOp = dialog.replace(/\{\{ scenarioActionLabel\(action\.op\) \}\}/g, '{{ action.op }}')
   assert.doesNotMatch(rawOp, /\{\{ scenarioActionLabel\(action\.op\) \}\}/)
 })
 

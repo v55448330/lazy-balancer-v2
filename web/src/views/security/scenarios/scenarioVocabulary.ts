@@ -327,12 +327,6 @@ export const SCENARIO_OWNED_LIST_NAME_KEYS: Record<string, string> = {
 }
 
 /** 场景条目编辑器词条前缀后缀（弹框内 `${settings}.${prefix}`）：信任地址 / 受信代理 / 威胁情报额外地址。 */
-export const SCENARIO_OWNED_EDITOR_WORD_PREFIX: Record<string, string> = {
-  trustSources: 'trust',
-  trustedProxy: 'trustedProxy',
-  threatIntel: 'threatExtra',
-}
-
 /** Lazy 名单不可用原因码（后端 ScenarioThreatListOption.reason）→ 既有原因词条键（与安全策略页同源）。 */
 export const SCENARIO_LAZY_REASON_KEYS: Record<string, string> = {
   unlicensed: 'app.security.policies.lazyAddressRefs.optionUnlicensed',
@@ -1048,18 +1042,6 @@ export const scenarioFilterVisibleRules = <T extends { id: string; label: string
 }
 
 /** 威胁情报自定义名单合并：保留当前已选的内置威胁名单 id，用 nextCustom 替换自定义部分（正整数去重）。 */
-export const scenarioMergeCustomListRefs = (allSelected: readonly number[], nextCustom: readonly number[], builtinIds: readonly number[]): number[] => {
-  const builtin = new Set(builtinIds)
-  const out: number[] = []
-  const seen = new Set<number>()
-  for (const id of allSelected) {
-    if (builtin.has(id) && !seen.has(id)) { seen.add(id); out.push(id) }
-  }
-  for (const id of nextCustom) {
-    if (Number.isInteger(id) && id > 0 && !builtin.has(id) && !seen.has(id)) { seen.add(id); out.push(id) }
-  }
-  return out
-}
 
 const localCanon = (v: unknown): string => {
   if (Array.isArray(v)) return `[${v.map(localCanon).join(',')}]`

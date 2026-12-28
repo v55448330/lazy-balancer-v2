@@ -58,6 +58,8 @@
             :mode="effectiveModeOf(entry.key)"
             :level="effectiveLevelOf(entry.key)"
             :config-summary="configSummaryOf(entry.key)"
+            :queue-runtime="entry.key === 'waitingRoom' ? queueRuntime : null"
+            :autoban-runtime="entry.key === 'autoban' ? autobanRuntime : null"
             @toggle="(on) => setEnabled(entry.key, on)"
             @open-settings="openSettings(entry)"
             @open-rules="entry.key === SCENARIO_RULE_PACK_SCENARIO ? openRulePacks() : openRules(entry.key)"
@@ -77,7 +79,14 @@
       @save-config="applySiteConfig"
     />
 
-    <ScenarioRulesDialog v-model:visible="rulesVisible" :scenario-key="rulesKey" :params="rulesParams" @save-rules="applyRules" />
+    <ScenarioRulesDialog
+      v-model:visible="rulesVisible"
+      :scenario-key="rulesKey"
+      :params="rulesParams"
+      :level="rulesKey ? effectiveLevelOf(rulesKey) : 'standard'"
+      :level-defaults="rulesKey ? (view?.level_defaults_by_level?.[rulesKey]?.[effectiveLevelOf(rulesKey)] ?? {}) : {}"
+      @save-rules="applyRules"
+    />
     <ScenarioRulePacksDialog
       v-model:visible="rulePacksVisible"
       :scenario-key="SCENARIO_RULE_PACK_SCENARIO"
@@ -97,6 +106,7 @@
       :headers-effective="settingsEntry ? (stateOf(settingsEntry.key)?.headers_effective ?? { hsts_enabled: false, hsts_max_age: 0, csp_mode: '', csp_template: '', frame_ancestors: '' }) : { hsts_enabled: false, hsts_max_age: 0, csp_mode: '', csp_template: '', frame_ancestors: '' }"
       :mode="settingsEntry ? effectiveModeOf(settingsEntry.key) : 'blocking'"
       :threat-lists="settingsEntry ? (stateOf(settingsEntry.key)?.threat_lists ?? []) : []"
+      :blacklist-list-id="settingsEntry ? (stateOf(settingsEntry.key)?.blacklist_list_id ?? 0) : 0"
       :level-defaults="settingsEntry ? (view?.level_defaults_by_level?.[settingsEntry.key] ?? {}) : {}"
       :hsts-options="view?.hsts_max_age_options ?? []"
       :current-params="settingsEntry ? (stateOf(settingsEntry.key)?.current_params ?? {}) : {}"
@@ -228,6 +238,7 @@ watch(changeCount, (count) => {
   setScenarioDirty(count > 0)
 })
 
+
 // 结果弹框关闭后重读：应用已落库，页面回到服务端真相（意图与状态都刷新）。
 watch(applyVisible, (open) => {
   if (open || applyMode.value !== 'result') return
@@ -243,6 +254,7 @@ const fetchData = async (): Promise<void> => {
     baseline.value = cloneIntent(data.intent)
     intent.value = cloneIntent(data.intent)
     loadError.value = false
+    void loadRuntimeCards()
   } catch {
     loadError.value = true
   } finally {
@@ -471,6 +483,89 @@ const discardChanges = async (): Promise<void> => {
   await fetchData()
 }
 
+// 场景卡实时运行状态（排队队列 / 自动封禁列表）：只读拉取现成接口，卡片自身不请求。
+const SCENARIO_RUNTIME_POLL_MS = 15000
+interface QueueRuntimeData { waiting: number; items: Array<{ position: number; clientIp: string; site: string }> }
+interface AutobanRuntimeData { active: number; today: number; items: Array<{ ip: string; note: string }> }
+const queueRuntime = ref<QueueRuntimeData | null>(null)
+const autobanRuntime = ref<AutobanRuntimeData | null>(null)
+let runtimeTimer: ReturnType<typeof setInterval> | null = null
+let runtimeLoading = false
+
+const loadRuntimeCards = async (): Promise<void> => {
+  if (runtimeLoading || !view.value) return
+  const wantQueue = stateOf('waitingRoom')?.enabled === true
+  const wantAutoban = stateOf('autoban')?.enabled === true
+  runtimeLoading = true
+  try {
+    const tasks: Promise<void>[] = []
+    if (wantQueue) {
+      tasks.push((async () => {
+        try {
+          const res = await request.get<APIResponse<{ queue?: { waiting?: number; items?: Array<Record<string, unknown>> } }>>('/security/human/live', { params: { scope: 'active' }, silent: true })
+          const q = res.data?.queue ?? {}
+          const rawItems = Array.isArray(q.items) ? q.items : []
+          queueRuntime.value = {
+            waiting: Number(q.waiting ?? rawItems.length) || 0,
+            items: rawItems.slice(0, 100).map((it, idx) => {
+              const cid = String(it.rule_id ?? '')
+              const site = view.value?.sites?.find((x) => x.caddy_id === cid)
+              return {
+                position: Number(it.position ?? idx + 1) || idx + 1,
+                clientIp: String(it.client_ip ?? ''),
+                site: site ? (site.domain || site.name) : cid,
+              }
+            }),
+          }
+        } catch {
+          queueRuntime.value = { waiting: 0, items: [] }
+        }
+      })())
+    } else {
+      queueRuntime.value = null
+    }
+    if (wantAutoban) {
+      tasks.push((async () => {
+        try {
+          const res = await request.get<APIResponse<{ list_entries?: number; banned_today?: number; list_id?: number }>>('/security/autoban/status', { silent: true })
+          const d = res.data ?? {}
+          let items: Array<{ ip: string; note: string }> = []
+          const listId = Number(d.list_id ?? 0)
+          if (listId > 0) {
+            try {
+              const lr = await request.get<APIResponse<{ entries?: Array<{ value?: string; remark?: string }> | string }>>(`/security/ip-lists/${listId}`, { silent: true })
+              const rawE = lr.data?.entries
+              const parsed = typeof rawE === 'string' ? JSON.parse(rawE) : (rawE ?? [])
+              if (Array.isArray(parsed)) {
+                items = parsed.slice(0, 100).map((e) => ({ ip: String(e?.value ?? ''), note: String(e?.remark ?? '') }))
+              }
+            } catch {
+              items = []
+            }
+          }
+          autobanRuntime.value = {
+            active: Number(d.list_entries ?? items.length) || 0,
+            today: Number(d.banned_today ?? 0) || 0,
+            items,
+          }
+        } catch {
+          autobanRuntime.value = { active: 0, today: 0, items: [] }
+        }
+      })())
+    } else {
+      autobanRuntime.value = null
+    }
+    await Promise.all(tasks)
+  } finally {
+    runtimeLoading = false
+  }
+}
+
+// 应用生效后刷新卡片运行状态（排队/封禁列表随真实启用态变化）
+watch(() => [stateOf('waitingRoom')?.enabled, stateOf('autoban')?.enabled], () => {
+  void loadRuntimeCards()
+})
+
 // 未保存守卫（DS-SN-3）：侧栏切页走 AppLayout 的统一确认；刷新/关闭走
 // beforeunload（全站非路由驱动，同 Settings.vue 口径）。
 const handleBeforeUnload = (event: BeforeUnloadEvent): void => {
@@ -484,11 +579,16 @@ onMounted(() => {
   registerScenarioDiscard(() => {
     void discardChanges()
   })
-  void fetchData()
+  void fetchData().then(() => loadRuntimeCards())
+  runtimeTimer = setInterval(() => { void loadRuntimeCards() }, SCENARIO_RUNTIME_POLL_MS)
   void ruleDirectory.ensureForDialog(issueCrsIndexSession())
 })
 
 onUnmounted(() => {
+  if (runtimeTimer !== null) {
+    clearInterval(runtimeTimer)
+    runtimeTimer = null
+  }
   window.removeEventListener('beforeunload', handleBeforeUnload)
   registerScenarioDiscard(null)
   setScenarioDirty(false)

@@ -200,14 +200,14 @@ test('管理后台保护（2026-12-28 真迁移裁定）：卡上不再放 panel
 })
 test('受信代理网段是场景拥有的固定名单条目（与信任地址同形）：弹框复用条目编辑器，不再有网段多选框', () => {
   const dialog = code('src/views/security/scenarios/ScenarioSettingsDialog.vue')
-  // 词汇层：受信代理的名单名键登记（与 trustSources 并列）。
   const vocab = code('src/views/security/scenarios/scenarioVocabulary.ts')
   assert.match(vocab, /trustedProxy: 'default_preset\.trustedProxyList'/, '受信代理名单名键（与后端预置身份清单同源）')
-  // 弹框：条目编辑器对受信代理可见（has('tp_ranges') 走 trust_entries 编辑器），旧网段多选框退役。
-  assert.match(dialog, /v-if="has\('trust_entries'\) \|\| has\('tp_ranges'\) \|\| has\('list_refs'\)"/, '条目编辑器对受信代理可见')
-  assert.doesNotMatch(dialog, /has\('tp_ranges'\)[\s\S]{0,200}v-model="draft\.tp_ranges" multiple/, '旧网段多选框退役')
-  // 判别自检：现状（只对 trust_entries 可见）必须红。
-  assert.doesNotMatch('<div v-if="has(\'trust_entries\')" v-show="activeStep === \'scope\'">', /has\('tp_ranges'\)/)
+  assert.match(dialog, /<div v-if="has\('tp_ranges'\)" class="scenario-form-section">[\s\S]*?<ScenarioIpListEditor[^>]*:list-id="trustListId"/, '条目编辑器对受信代理可见')
+  assert.match(dialog, /SCENARIO_OWNED_LIST_NAME_KEYS\[props\.entry\.key\]/, '名单 id 按当前场景预设身份键解析')
+  assert.doesNotMatch(dialog, /has\('tp_ranges'\)[\s\S]{0,400}v-model="draft\.tp_ranges" multiple/, '旧网段多选框退役')
+  // 判别自检：把受信代理分区的编辑器删掉后，同一断言必须判红
+  const withoutTp = dialog.replace(/<div v-if="has\('tp_ranges'\)" class="scenario-form-section">[\s\S]*?<\/div>\s*<\/div>/, '')
+  assert.doesNotMatch(withoutTp, /<div v-if="has\('tp_ranges'\)" class="scenario-form-section">[\s\S]*?<ScenarioIpListEditor[^>]*:list-id="trustListId"/)
 })
 
 test('受信代理卡片摘要不读意图 ranges（网段是名单条目，意图里没有）：与信任地址同形，只显示模式', () => {

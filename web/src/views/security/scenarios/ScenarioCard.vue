@@ -2,7 +2,7 @@
   <el-card class="ds-card scenario-card">
     <!-- 场景卡（DS-SN-2 四轮裁定 2026-12-28）：卡片 = 状态面板 + 入口，不承担表单职责。
          行1 开关 + 场景名（可换行不截断）+ 状态标签；行2 生效档位 · 处置模式（只读，改过显示自定义）；
-         行3 配置摘要（含规则摘要，最多两行）；行4 操作按钮常驻：生效站点 / 设置 / 规则 / 恢复标准。
+         行3 配置摘要（含规则摘要，最多两行）；行4 操作按钮常驻：生效站点 / 设置 / 规则。
          拦截/仅观察在设置弹框配置，卡上只显示。所有动作只 emit 给页面。 -->
     <div class="scenario-card-row scenario-card-head">
       <!-- 主开关只改本地意图（DS-SN-3：拨动不直接生效）；只读节点禁用。 -->
@@ -22,29 +22,63 @@
     <!-- 配置摘要 + 规则摘要同源合并（DS-SN-2/10/15）；无内容不渲染；最多两行。 -->
     <div v-if="summaryText !== ''" class="scenario-card-summary">{{ summaryText }}</div>
     <div v-if="proLocked" class="scenario-card-pro-hint">{{ t('app.security.scenarios.settings.proLockedNote') }}</div>
-    <!-- 操作行常驻：生效站点与设置恒在；规则仅规则类且可用；恢复标准仅已自定义。
-         需要专业版授权的场景（虚拟补丁）在无授权时开关、设置、规则一并禁用——不允许开启和设置。
-         判定看真实授权状态（proLocked），不看「有没有装规则库」：已授权未装库不锁。 -->
+    <!-- 运行状态区：数据由页面经 props 下发，卡片自身不发请求、不轮询。 -->
+    <div v-if="entry.key === 'waitingRoom' && queueRuntime" class="scenario-card-runtime">
+      <el-button size="small" link type="primary" @click="queueDialogVisible = true">{{ t('app.security.scenarios.card.queueWaiting', { n: queueRuntime.waiting }) }}</el-button>
+    </div>
+    <div v-else-if="entry.key === 'autoban' && autobanRuntime" class="scenario-card-runtime">
+      <el-button size="small" link type="primary" @click="autobanDialogVisible = true">{{ t('app.security.scenarios.card.autobanSummary', { active: autobanRuntime.active, today: autobanRuntime.today }) }}</el-button>
+    </div>
+    <!-- 操作行常驻：生效站点与设置恒在；规则仅规则类且可用。 -->
     <div class="scenario-card-actions">
       <el-button size="small" link type="primary" :disabled="busy" @click="emit('open-sites')">{{ t('app.security.scenarios.card.sitesWithCount', { n: state?.site_count ?? 0 }) }}</el-button>
       <el-button size="small" link type="primary" :disabled="busy || !canWrite || proLocked" @click="emit('open-settings')">{{ t('app.security.scenarios.card.settings') }}</el-button>
       <el-button v-if="hasRulesEntry" size="small" link type="primary" :disabled="busy || rulesDisabled || proLocked" @click="emit('open-rules')">{{ t('app.security.scenarios.rules.entry') }}</el-button>
     </div>
+
+    <!-- 只读运行明细弹框：不放进任何表单容器，内部零 el-form-item。 -->
+    <el-dialog v-model="queueDialogVisible" class="dlg-form scenario-runtime-dialog" width="min(720px, 94vw)" append-to-body>
+      <template #header>
+        <DialogHeader :icon="List" :title="t('app.security.scenarios.card.queueDialogTitle')" tone="primary" />
+      </template>
+      <el-table class="ds-table" :data="queueRuntime?.items ?? []" size="small" max-height="360" :empty-text="t('app.security.scenarios.card.queueEmpty')">
+        <el-table-column prop="position" :label="t('app.security.scenarios.card.colPosition')" width="112" class-name="is-num" />
+        <el-table-column prop="clientIp" :label="t('app.security.scenarios.card.colClientIp')" width="200" show-overflow-tooltip />
+        <el-table-column prop="site" :label="t('app.security.scenarios.card.colSite')" min-width="240" show-overflow-tooltip />
+      </el-table>
+      <template #footer>
+        <el-button size="default" @click="queueDialogVisible = false">{{ t('app.security.scenarios.common.close') }}</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="autobanDialogVisible" class="dlg-form scenario-runtime-dialog" width="min(720px, 94vw)" append-to-body>
+      <template #header>
+        <DialogHeader :icon="List" :title="t('app.security.scenarios.card.autobanDialogTitle')" tone="primary" />
+      </template>
+      <el-table class="ds-table" :data="autobanRuntime?.items ?? []" size="small" max-height="360" :empty-text="t('app.security.scenarios.card.autobanEmpty')">
+        <el-table-column prop="ip" :label="t('app.security.scenarios.card.colIp')" width="220" show-overflow-tooltip />
+        <el-table-column prop="note" :label="t('app.security.scenarios.card.colNote')" min-width="320" show-overflow-tooltip />
+      </el-table>
+      <template #footer>
+        <el-button size="default" @click="autobanDialogVisible = false">{{ t('app.security.scenarios.common.close') }}</el-button>
+      </template>
+    </el-dialog>
   </el-card>
 </template>
 
 <script setup lang="ts">
 // 场景卡（DS-SN-2）：状态面板 + 入口。卡上不出现阈值数字，不做模式切换；所有动作只 emit 给页面
-// （写 intent / 调恢复标准接口）。
-import { computed } from 'vue'
+// （写 intent / 打开设置或规则弹框）。运行明细由页面拉取后经 props 下发。
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { InfoFilled } from '@element-plus/icons-vue'
+import { InfoFilled, List } from '@element-plus/icons-vue'
+import DialogHeader from '@/components/DialogHeader.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { boolTone } from '@/utils/statusTone'
 import { SCENARIO_RULE_LIBRARY_SCENARIOS, SCENARIO_RULE_PACK_SCENARIO, scenarioModeLabel, scenarioNameLabel, scenarioNextCardTag, scenarioBlockPagePart } from './scenarioVocabulary.ts'
 import type { SecurityScenarioCatalogEntry, SecurityScenarioState } from '@/api/securityScenarios'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   entry: SecurityScenarioCatalogEntry
   state?: SecurityScenarioState
   enabled: boolean
@@ -62,8 +96,14 @@ const props = defineProps<{
   mode: string
   /** 配置摘要整行（词汇层纯函数产出）；空串不渲染该行。 */
   configSummary: string
-}>()
+  /** 排队等待室运行状态（仅排队等待室卡片下发）。 */
+  queueRuntime?: { waiting: number; items: Array<{ position: number; clientIp: string; site: string }> } | null
+  /** 自动封禁运行状态（仅自动封禁卡片下发）。 */
+  autobanRuntime?: { active: number; today: number; items: Array<{ ip: string; note: string }> } | null
+}>(), { queueRuntime: null, autobanRuntime: null })
 
+const queueDialogVisible = ref(false)
+const autobanDialogVisible = ref(false)
 
 const rulePackRequired = computed(() => props.rulePackSummary === null || props.rulePackSummary === undefined)
 
@@ -159,6 +199,8 @@ const summaryText = computed(() => [props.configSummary, rulesText.value, scenar
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+.scenario-card-runtime { display: flex; align-items: center; min-height: var(--control-h); }
+.scenario-card-runtime .el-button { margin-left: 0; padding-left: 0; font-variant-numeric: tabular-nums; }
 .scenario-card-actions {
   display: flex;
   flex-wrap: wrap;

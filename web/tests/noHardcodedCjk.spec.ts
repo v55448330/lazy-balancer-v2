@@ -85,6 +85,11 @@ const SYMBOL_EXEMPTIONS: ReadonlyArray<{ file: string; symbol: string; reason: s
     symbol: 'regionCascaderOptions',
     reason: '地域级联的提交值（value 用库值/中文地名与后端匹配，label 全部走词条）',
   },
+  {
+    file: 'src/utils/geoRegions.ts',
+    symbol: 'OVERSEAS_PROTOCOL_VALUE',
+    reason: '后端 GeoIP regions 协议哨兵值（勾选海外父节点提交的协议值，与策略页 regionCascaderOptions 同源），非界面文案',
+  },
 ]
 
 /**
