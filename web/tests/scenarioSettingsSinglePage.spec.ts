@@ -387,6 +387,8 @@ test('收口A：管理后台保护（无 HTTP 策略行）不显示拦截响应�
   assert.ok((m![1] + "'adminProtect'").includes("'adminProtect'"))
   assert.match(dialog, /\.scenario-panel-tls :deep\(\.el-form-item__label\)[^}]*--scenario-label-col-w/, 'TLS 孤立 form-item 标签宽须跟主表单变量一致（修控件列偏左 26px）')
   assert.ok(dialog.includes("setProperty('--scenario-label-col-w'"), '脚本实测主表单 label 宽度写入 --scenario-label-col-w')
+  assert.ok(dialog.includes('@opened="syncLabelColWidth"') || dialog.includes('@opened="syncLabelColWidth()"'), '弹框打开动画完成后（@opened）重测列宽，不依赖固定毫秒超时')
+  assert.ok(dialog.includes('Math.max') && dialog.includes('querySelectorAll') && dialog.includes('el-form-item__label'), '测量主表单全部 label 最大宽度作为统一标签列宽')
 })
 
 test('收口B：等待室 max_active/capacity 最小值为 1（禁 0 误导说明），新说明以单位「个」开头', async () => {

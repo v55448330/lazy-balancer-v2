@@ -1,5 +1,5 @@
 <template>
-  <el-dialog :model-value="visible" class="dlg-form scenario-settings-dialog" width="min(880px, 94vw)" :close-on-click-modal="false" @update:model-value="emit('update:visible', $event)">
+  <el-dialog :model-value="visible" class="dlg-form scenario-settings-dialog" width="min(880px, 94vw)" :close-on-click-modal="false" @update:model-value="emit('update:visible', $event)" @opened="syncLabelColWidth">
     <template #header>
       <DialogHeader :icon="Setting" :title="t('app.security.scenarios.settings.dialogTitle', { name: name })" tone="primary" />
     </template>
@@ -565,9 +565,20 @@ const settingsScrollRef = ref<HTMLElement | null>(null)
 const syncLabelColWidth = (): void => {
   const box = settingsScrollRef.value
   if (!box) return
-  const firstLabel = box.querySelector('form.el-form > .el-form-item .el-form-item__label, form.el-form .el-form-item__label') as HTMLElement | null
-  const w = firstLabel?.getBoundingClientRect().width ?? 0
-  if (w > 0) box.style.setProperty('--scenario-label-col-w', `${w}px`)
+  const labels = Array.from(box.querySelectorAll('form .el-form-item__label')) as HTMLElement[]
+  if (labels.length === 0) return
+  const maxW = Math.max(...labels.map((el) => el.getBoundingClientRect().width))
+  if (maxW > 0) box.style.setProperty('--scenario-label-col-w', `${maxW}px`)
+}
+
+let labelRo: ResizeObserver | null = null
+const observeMainLabels = (): void => {
+  labelRo?.disconnect()
+  const box = settingsScrollRef.value
+  if (!box || typeof ResizeObserver === 'undefined') return
+  labelRo = new ResizeObserver(() => syncLabelColWidth())
+  const form = box.querySelector('form')
+  if (form) labelRo.observe(form)
 }
 const trustEditorRef = ref<InstanceType<typeof ScenarioIpListEditor> | null>(null)
 const blacklistEditorRef = ref<InstanceType<typeof ScenarioIpListEditor> | null>(null)
@@ -931,6 +942,7 @@ const confirmSettings = async (): Promise<void> => {
   emit('update:visible', false)
 }
 onMounted(() => {
+  observeMainLabels()
   syncLabelColWidth()
   setTimeout(syncLabelColWidth, 120)
   setTimeout(syncLabelColWidth, 400)
@@ -938,12 +950,14 @@ onMounted(() => {
 })
 watch(() => [props.visible, props.entry.key, locale.value], () => {
   void nextTick(() => {
+    observeMainLabels()
     syncLabelColWidth()
     setTimeout(syncLabelColWidth, 120)
   })
 })
 
-onBeforeUnmount(() => { window.removeEventListener('resize', syncLabelColWidth) })
+onBeforeUnmount(() => { window.removeEventListener('resize', syncLabelColWidth)
+  labelRo?.disconnect() })
 </script>
 
 <style scoped>
