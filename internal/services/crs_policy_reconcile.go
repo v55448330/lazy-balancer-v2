@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/models"
 )
 
 // StaleCRSTargets 一条策略里已不在当前规则索引中的条目，分所选与排除两组。
@@ -92,5 +93,47 @@ func LogStaleCRSSelectionsAfterUpdate(index *CRSRuleIndex) {
 		}
 		WriteCRSUpdateLog("warn", "reconcile", fmt.Sprintf("策略「%s」引用的条目已不在当前规则库（该部分保护不再生效，排除的规则恢复拦截），请重新选择：%s",
 			r.name, strings.Join(parts, "；")))
+	}
+	logStaleScenarioIntentExclusions(index)
+}
+
+// logStaleScenarioIntentExclusions 对账的第二类引用方：场景意图。已启用场景的
+// 单条排除（excluded_rule_ids）里已不在当前规则索引的 ID 按场景写一行 WARN。
+// 场景以稳定键入日志（场景名是界面文案，归前端词条）；意图损坏或读取失败时静默——
+// 对账不得让更新失败。
+func logStaleScenarioIntentExclusions(index *CRSRuleIndex) {
+	intent, err := LoadSecurityScenarioIntent()
+	if err != nil {
+		return
+	}
+	for _, key := range []string{models.SecurityScenarioWebAttack} {
+		if !intent.Enabled[key] {
+			continue
+		}
+		raw, ok := intent.Params[key]
+		if !ok || len(raw) == 0 {
+			continue
+		}
+		var params struct {
+			ExcludedRuleIDs []string `json:"excluded_rule_ids"`
+		}
+		if json.Unmarshal(raw, &params) != nil {
+			continue
+		}
+		seen := map[string]bool{}
+		var stale []string
+		for _, id := range params.ExcludedRuleIDs {
+			id = strings.TrimSpace(id)
+			if id == "" || seen[id] || !crsTargetMissing(id, index) {
+				continue
+			}
+			seen[id] = true
+			stale = append(stale, id)
+		}
+		if len(stale) == 0 {
+			continue
+		}
+		WriteCRSUpdateLog("warn", "reconcile", fmt.Sprintf("场景 %s 排除的规则已不在当前规则库（这些规则恢复拦截），请重新选择：%s",
+			key, strings.Join(stale, "、")))
 	}
 }

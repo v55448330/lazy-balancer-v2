@@ -84,6 +84,10 @@ type SecurityScenarioStrength struct {
 	LoginFailures int
 	// WaitingRoomMultiplier 乘在规模基准等待室名额上的倍率。
 	WaitingRoomMultiplier float64
+	// ErrorRateCodes 4xx 异常限流按档位监控的状态码集合（宽松只看 404 探测，严格扩展
+	// 到更多 4xx）；ErrorRateCount 10 秒窗口内的次数阈值。
+	ErrorRateCodes []int
+	ErrorRateCount int
 }
 
 // scenarioStrengthLevels 五档参数表（计划第 7 节初值）。
@@ -92,30 +96,35 @@ var scenarioStrengthLevels = map[string]SecurityScenarioStrength{
 		Level: models.SecurityScenarioStrengthRelaxed, WAFAnomalyThreshold: 15,
 		RequestGroups: SecurityScenarioRequestGroupsInjectionRCE,
 		CCMultiplier:  2, LoginFailures: 20, WaitingRoomMultiplier: 2,
+		ErrorRateCodes: []int{404}, ErrorRateCount: 120,
 	},
 	models.SecurityScenarioStrengthLenient: {
 		Level: models.SecurityScenarioStrengthLenient, WAFAnomalyThreshold: 10,
 		RequestGroups:  SecurityScenarioRequestGroupsPlusProtocol,
 		AutobanEnabled: true, AutobanProfile: SecurityScenarioAutobanProfileConservative,
 		CCMultiplier: 1.5, LoginFailures: 15, WaitingRoomMultiplier: 1.5,
+		ErrorRateCodes: []int{403, 404}, ErrorRateCount: 90,
 	},
 	models.SecurityScenarioStrengthStandard: {
 		Level: models.SecurityScenarioStrengthStandard, WAFAnomalyThreshold: 5,
 		RequestGroups:  SecurityScenarioRequestGroupsAll,
 		AutobanEnabled: true, AutobanProfile: SecurityScenarioAutobanProfileStandard,
 		CCMultiplier: 1, LoginFailures: 10, WaitingRoomMultiplier: 1,
+		ErrorRateCodes: []int{401, 403, 404, 429}, ErrorRateCount: 60,
 	},
 	models.SecurityScenarioStrengthStrict: {
 		Level: models.SecurityScenarioStrengthStrict, WAFAnomalyThreshold: 3,
 		RequestGroups:  SecurityScenarioRequestGroupsAll,
 		AutobanEnabled: true, AutobanProfile: SecurityScenarioAutobanProfileStrict,
 		CCMultiplier: 0.75, LoginFailures: 8, WaitingRoomMultiplier: 0.75,
+		ErrorRateCodes: []int{400, 401, 403, 404, 405, 429}, ErrorRateCount: 45,
 	},
 	models.SecurityScenarioStrengthTightest: {
 		Level: models.SecurityScenarioStrengthTightest, WAFAnomalyThreshold: 1,
 		RequestGroups:  SecurityScenarioRequestGroupsAll,
 		AutobanEnabled: true, AutobanProfile: SecurityScenarioAutobanProfileEnhanced,
 		CCMultiplier: 0.5, LoginFailures: 5, WaitingRoomMultiplier: 0.5,
+		ErrorRateCodes: []int{400, 401, 403, 404, 405, 406, 410, 415, 422, 429}, ErrorRateCount: 30,
 	},
 }
 

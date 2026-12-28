@@ -17,7 +17,11 @@ package services
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
 
+	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
 )
 
@@ -37,6 +41,14 @@ type SecurityScenarioCatalogItem struct {
 	HasStrength      bool `json:"has_strength"`
 	HasMode          bool `json:"has_mode"`
 	HasTriggerAction bool `json:"has_trigger_action"`
+	// DefaultParams 该场景的默认参数（= SecurityScenarioDefaultParams）：前端设置
+	// 弹框的兜底值只能从这里取，不得自己写数字（单一事实源）。无默认登记为 {}。
+	DefaultParams json.RawMessage `json:"default_params"`
+	// FalsePositiveCategories 误报类别目录（仅 falsePositive 非空）：类别键 / 默认勾选 /
+	// 对应规则 ID；前端按类别键取词条，不维护映射。
+	FalsePositiveCategories []SecurityScenarioFalsePositiveCategory `json:"false_positive_categories"`
+	// SensitiveFileCategories 敏感文件类别目录（仅 sensitiveFiles 非空）：类别键 + 命中样例。
+	SensitiveFileCategories []SecurityScenarioSensitiveFileCategory `json:"sensitive_file_categories"`
 }
 
 // SecurityScenarioStrengthItem 强度参数条目（strength 与 strength_levels 共用）。
@@ -55,10 +67,13 @@ type SecurityScenarioStrengthItem struct {
 	AutobanDuration   string `json:"autoban_duration"`
 	AutobanEscalation string `json:"autoban_escalation"`
 	AutobanCounting   string `json:"autoban_counting"`
+	// 4xx 异常限流：按档位监控的状态码集合与次数阈值（60 秒窗口）。
+	ErrorRateCodes []int `json:"error_rate_codes"`
+	ErrorRateCount int   `json:"error_rate_count"`
 }
 
 // SecurityScenarioScaleItem 规模档基准条目（单节点值；节点均摊由前端按需计算，
-// 生效值经 sites[].scale 对应的档位展示）。
+// 生效值见 scenarios[].scale_effective）。
 type SecurityScenarioScaleItem struct {
 	Key             string `json:"key"`
 	Window          int    `json:"window"`
@@ -71,6 +86,22 @@ type SecurityScenarioScaleItem struct {
 	MaxActive       int    `json:"max_active"`
 	QueueCapacity   int    `json:"queue_capacity"`
 	QueueTTLMinutes int    `json:"queue_ttl_minutes"`
+}
+
+// SecurityScenarioScaleEffective 规模档在某一强度档下的推荐值（与模板产物同口径：
+// CC 只缩放速率阈值；等待室只缩放名额；其余取规模基准原值）。挂在按场景生效档
+// 产出，前端只显示不重算。
+type SecurityScenarioScaleEffective struct {
+	Window          int  `json:"window"`
+	MinRequests     int  `json:"min_requests"`
+	RPSLimit        int  `json:"rps_limit"`
+	Ratio4xx        int  `json:"ratio_4xx"`
+	Count4xx        int  `json:"count_4xx"`
+	UAThreshold     int  `json:"ua_threshold"`
+	SessionAnomaly  bool `json:"session_anomaly"`
+	MaxActive       int  `json:"max_active"`
+	QueueCapacity   int  `json:"queue_capacity"`
+	QueueTTLMinutes int  `json:"queue_ttl_minutes"`
 }
 
 // SecurityScenarioStatus 场景状态条目（scenarios[]）。
@@ -87,6 +118,120 @@ type SecurityScenarioStatus struct {
 	SiteCount   int `json:"site_count"`
 	SiteTotal   int `json:"site_total"`
 	SiteInScope int `json:"site_in_scope"`
+	// ScaleEffective 该场景生效强度档下的四档规模推荐值（档位序；仅 CC 家族 /
+	// 等待室非空），供设置弹框「生效参数」行显示；键序与视图 scales[] 一致。
+	ScaleEffective []SecurityScenarioScaleEffective `json:"scale_effective"`
+	// HeadersEffective 响应安全头在「站点类型 × 生效档位」下的推荐值（与模板同源；
+	// 仅 responseHeaders 非零值），供设置弹框「生效参数」行显示。
+	HeadersEffective SecurityScenarioHeadersEffectiveJSON `json:"headers_effective"`
+	// BlockPage 该场景生效的拦截页与拦截方式（卡片摘要「拦截页 X · 自适应」）；
+	// 没有拦截行为的场景为零值。
+	BlockPage SecurityScenarioBlockPageEffective `json:"block_page"`
+	// PanelGuard 管理后台保护卡并入显示的「安全与访问」三项事实（只读，开关仍在基础
+	// 设置页）；仅 adminProtect 非零。
+	PanelGuard SecurityScenarioPanelGuardFacts `json:"panel_guard"`
+}
+
+// SecurityScenarioPanelGuardFacts 面板安全三项事实（并入显示用，不在此改）。
+type SecurityScenarioPanelGuardFacts struct {
+	MFAWriteGuard     bool `json:"mfa_write_guard"`
+	MFALockoutEnabled bool `json:"mfa_lockout_enabled"`
+	AdminTLSEnabled   bool `json:"admin_tls_enabled"`
+}
+
+// loadScenarioPanelGuard 读 global_config 的面板安全三列。
+func loadScenarioPanelGuard() (*SecurityScenarioPanelGuardFacts, error) {
+	var f SecurityScenarioPanelGuardFacts
+	err := db.DB.QueryRow(`SELECT COALESCE(mfa_write_guard,0), COALESCE(mfa_lockout_enabled,0), COALESCE(admin_tls_enabled,0) FROM global_config WHERE id=1`).
+		Scan(&f.MFAWriteGuard, &f.MFALockoutEnabled, &f.AdminTLSEnabled)
+	if err != nil {
+		return nil, err
+	}
+	return &f, nil
+}
+
+// SecurityScenarioBlockPageEffective 生效拦截页：显式 block_page 参数优先，否则该
+// 场景托管行的 BlockPageID，再否则内置默认页。ContentType 为内容类型短名（html /
+// json / 其它原样），ResponseMode = auto / html / json。
+type SecurityScenarioBlockPageEffective struct {
+	ID           int    `json:"id"`
+	Name         string `json:"name"`
+	ContentType  string `json:"content_type"`
+	ResponseMode string `json:"response_mode"`
+}
+
+// scenarioBlockPageEffectiveJSON 解析某场景的生效拦截页。pages 为拦截页目录
+// （id → 名 / 内容类型）；场景无拦截行为（目录无 block_page 设置项且托管行未设页）
+// 返回零值。
+func scenarioBlockPageEffectiveJSON(key string, intent models.SecurityScenarioIntent, state *scenarioCurrentState, pages map[int]blockPageBrief) SecurityScenarioBlockPageEffective {
+	entry, ok := SecurityScenarioCatalogByKey(key)
+	if !ok || !slices.Contains(entry.Settings, ScenarioSettingBlockPage) {
+		return SecurityScenarioBlockPageEffective{}
+	}
+	id := models.BlockPageDefaultID
+	for _, row := range state.rows {
+		if row.ScenarioKey == key && row.BlockPageID > 0 {
+			id = row.BlockPageID
+			break
+		}
+	}
+	if raw, ok := intent.Params[key]; ok && len(raw) > 0 {
+		var p struct {
+			BlockPage int `json:"block_page"`
+		}
+		if json.Unmarshal(raw, &p) == nil && p.BlockPage > 0 {
+			id = p.BlockPage
+		}
+	}
+	brief, ok := pages[id]
+	if !ok {
+		return SecurityScenarioBlockPageEffective{ID: id, ResponseMode: "auto"}
+	}
+	return SecurityScenarioBlockPageEffective{ID: id, Name: brief.name, ContentType: brief.contentType, ResponseMode: brief.responseMode}
+}
+
+type blockPageBrief struct {
+	name         string
+	contentType  string
+	responseMode string
+}
+
+// loadScenarioBlockPages 拦截页目录（id → 名 / 内容类型短名）。
+func loadScenarioBlockPages() (map[int]blockPageBrief, error) {
+	rows, err := db.DB.Query(`SELECT id, COALESCE(name,''), COALESCE(content_type,'') FROM security_block_pages`)
+	if err != nil {
+		return nil, fmt.Errorf("读取拦截页目录: %w", err)
+	}
+	defer rows.Close()
+	out := map[int]blockPageBrief{}
+	for rows.Next() {
+		var id int
+		var b blockPageBrief
+		if err := rows.Scan(&id, &b.name, &b.contentType); err != nil {
+			return nil, fmt.Errorf("扫描拦截页行: %w", err)
+		}
+		b.responseMode = "auto"
+		switch {
+		case strings.HasPrefix(b.contentType, "application/json"):
+			b.contentType = "json"
+		case strings.HasPrefix(b.contentType, "text/html"):
+			b.contentType = "html"
+		}
+		out[id] = b
+	}
+	return out, rows.Err()
+}
+
+// SecurityScenarioHeadersEffectiveJSON 视图投影（显式 hsts / csp 参数存在时，
+// 对应字段以参数为准——与模板产物一致）。
+type SecurityScenarioHeadersEffectiveJSON struct {
+	HSTSEnabled    bool   `json:"hsts_enabled"`
+	HSTSMaxAge     int    `json:"hsts_max_age"`
+	CSPMode        string `json:"csp_mode"`
+	CSPTemplate    string `json:"csp_template"`
+	FrameAncestors string `json:"frame_ancestors"`
+	// HideServerTokens 隐藏服务器标识（并入的全局项）：显式参数优先，否则全局列现状。
+	HideServerTokens bool `json:"hide_server_tokens"`
 }
 
 // SecurityScenarioSiteView 站点适配条目（sites[]）。scale_source ∈ auto/manual；
@@ -134,6 +279,8 @@ func scenarioStrengthItem(s SecurityScenarioStrength) SecurityScenarioStrengthIt
 		AutobanDuration:       ab.Duration,
 		AutobanEscalation:     ab.Escalation,
 		AutobanCounting:       ab.CountingMode,
+		ErrorRateCodes:        slices.Clone(s.ErrorRateCodes),
+		ErrorRateCount:        s.ErrorRateCount,
 	}
 }
 
@@ -172,10 +319,91 @@ func securityScenarioScaleItems() []SecurityScenarioScaleItem {
 	return out
 }
 
+// scenarioHeadersEffectiveJSON 响应安全头的推荐值投影；显式 hsts / csp 参数优先
+// （与模板同判），解析失败给零值（视图是纯读，错误由模板/应用路径报）。
+func scenarioHeadersEffectiveJSON(intent models.SecurityScenarioIntent) SecurityScenarioHeadersEffectiveJSON {
+	eff, err := ScenarioResponseHeadersEffective(intent)
+	if err != nil {
+		return SecurityScenarioHeadersEffectiveJSON{}
+	}
+	out := SecurityScenarioHeadersEffectiveJSON{
+		HSTSEnabled: eff.HSTSEnabled, HSTSMaxAge: eff.HSTSMaxAge, CSPMode: eff.CSPMode,
+		CSPTemplate: eff.CSPTemplate, FrameAncestors: eff.FrameAncestors,
+	}
+	var p struct {
+		HSTS *struct {
+			Enabled bool `json:"enabled"`
+			MaxAge  int  `json:"max_age"`
+		} `json:"hsts"`
+		CSP *struct {
+			Mode     string `json:"mode"`
+			Template string `json:"template"`
+		} `json:"csp"`
+	}
+	if raw, ok := intent.Params[models.SecurityScenarioResponseHeaders]; ok && len(raw) > 0 && json.Unmarshal(raw, &p) == nil {
+		if p.HSTS != nil {
+			out.HSTSEnabled, out.HSTSMaxAge = p.HSTS.Enabled, p.HSTS.MaxAge
+		}
+		if p.CSP != nil {
+			out.CSPMode, out.CSPTemplate = p.CSP.Mode, p.CSP.Template
+		}
+	}
+	// 隐藏服务器标识：显式参数优先；否则读全局列现状（读失败按假）。
+	if raw, ok := intent.Params[models.SecurityScenarioResponseHeaders]; ok && len(raw) > 0 {
+		var hp struct {
+			Hide *bool `json:"hide_server_tokens"`
+		}
+		if json.Unmarshal(raw, &hp) == nil && hp.Hide != nil {
+			out.HideServerTokens = *hp.Hide
+			return out
+		}
+	}
+	var cur bool
+	if db.DB.QueryRow(`SELECT COALESCE(server_tokens_hidden,0) FROM global_config WHERE id=1`).Scan(&cur) == nil {
+		out.HideServerTokens = cur
+	}
+	return out
+}
+
+// scenarioScaleEffectiveItems 某场景在其生效强度档下的四档推荐值（档位序）。
+// 只对消费规模档的场景产出（CC 家族 / 等待室），其余场景返回空切片。
+func scenarioScaleEffectiveItems(intent models.SecurityScenarioIntent, key string) []SecurityScenarioScaleEffective {
+	if key != models.SecurityScenarioCC && key != models.SecurityScenarioWaitingRoom {
+		return []SecurityScenarioScaleEffective{}
+	}
+	strength, err := SecurityScenarioStrengthFor(intent, key)
+	if err != nil {
+		return []SecurityScenarioScaleEffective{}
+	}
+	out := make([]SecurityScenarioScaleEffective, 0, len(scenarioScaleOrder))
+	for _, profile := range SecurityScenarioScaleProfiles() {
+		eff := SecurityScenarioScaleEffective{
+			Window: profile.Window, MinRequests: profile.MinRequests,
+			RPSLimit:        scenarioScaledThreshold(profile.RPSLimit, strength.CCMultiplier),
+			Ratio4xx:        profile.Ratio4xx,
+			Count4xx:        profile.Count4xx,
+			UAThreshold:     profile.UAThreshold,
+			SessionAnomaly:  profile.SessionAnomaly,
+			MaxActive:       profile.MaxActive,
+			QueueCapacity:   profile.QueueCapacity,
+			QueueTTLMinutes: profile.QueueTTLMinutes,
+		}
+		if wait, err := SecurityScenarioWaitingRoomBaseline(profile.Key, strength.WaitingRoomMultiplier); err == nil {
+			eff.MaxActive = wait.MaxActive
+		}
+		out = append(out, eff)
+	}
+	return out
+}
+
 // scenarioEnabledFromFacts 场景的「已启用」绑定事实（范围内站点聚合）。
 func scenarioEnabledFromFacts(state *scenarioCurrentState, inScope []*scenarioSite, key string) bool {
 	if key == models.SecurityScenarioAutoban {
 		return state.autoban.Enabled
+	}
+	// 全局配置型场景（受信代理）与自动封禁同形：事实来自全局开关，不看站点绑定。
+	if key == models.SecurityScenarioTrustedProxy {
+		return state.trustedProxy.Enabled
 	}
 	if key == models.SecurityScenarioFalsePositive {
 		return state.scenarioFalsePositiveActive()
@@ -191,7 +419,7 @@ func scenarioEnabledFromFacts(state *scenarioCurrentState, inScope []*scenarioSi
 // scenarioCustomizedFromFacts 场景的「已自定义」事实：拥有行中存在托管哈希
 // 不一致的行。站点规则两键按含对应内嵌规则的行判定；其余键按全部拥有行。
 func scenarioCustomizedFromFacts(state *scenarioCurrentState, key string) bool {
-	if key == models.SecurityScenarioAutoban || key == models.SecurityScenarioFalsePositive {
+	if key == models.SecurityScenarioAutoban || key == models.SecurityScenarioFalsePositive || key == models.SecurityScenarioTrustedProxy {
 		return false // 无独立策略行，无自定义判定
 	}
 	for _, owned := range scenarioOwnedRowKeys(key) {
@@ -359,6 +587,10 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 	for _, entry := range securityScenarioCatalog {
 		produces := append([]string{}, entry.Produces...)
 		settings := append([]string{}, entry.Settings...)
+		defParams, hasDef := SecurityScenarioDefaultParams(entry.Key)
+		if !hasDef || len(defParams) == 0 {
+			defParams = json.RawMessage("{}")
+		}
 		catalog = append(catalog, SecurityScenarioCatalogItem{
 			Key: entry.Key, Tab: entry.Tab, DefaultOn: entry.DefaultOn, HasCard: entry.HasCard,
 			Produces: produces, Settings: settings, SharesPolicyWith: entry.SharesPolicyWith,
@@ -366,7 +598,14 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 			HasStrength:      entry.HasStrength,
 			HasMode:          entry.HasMode,
 			HasTriggerAction: entry.HasTriggerAction,
+			DefaultParams:    defParams,
 		})
+		if entry.Key == models.SecurityScenarioFalsePositive {
+			catalog[len(catalog)-1].FalsePositiveCategories = SecurityScenarioFalsePositiveCategories()
+		}
+		if entry.Key == models.SecurityScenarioSensitiveFiles {
+			catalog[len(catalog)-1].SensitiveFileCategories = SecurityScenarioSensitiveFileCategories()
+		}
 	}
 
 	excluded := scopeExcludedSet(intent)
@@ -377,6 +616,14 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 		}
 	}
 
+	blockPages, blockPagesErr := loadScenarioBlockPages()
+	if blockPagesErr != nil {
+		return nil, blockPagesErr
+	}
+	panelGuard, panelGuardErr := loadScenarioPanelGuard()
+	if panelGuardErr != nil {
+		panelGuard = nil
+	}
 	scenarios := make([]SecurityScenarioStatus, 0, len(securityScenarioCatalog))
 	for _, entry := range securityScenarioCatalog {
 		key := entry.Key
@@ -391,6 +638,16 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 		}
 		status.Customized = scenarioCustomizedFromFacts(state, key)
 		status.ParamsCustomized = scenarioParamsCustomized(intent, key)
+		status.ScaleEffective = scenarioScaleEffectiveItems(intent, key)
+		if key == models.SecurityScenarioResponseHeaders {
+			status.HeadersEffective = scenarioHeadersEffectiveJSON(intent)
+		}
+		if blockPages != nil {
+			status.BlockPage = scenarioBlockPageEffectiveJSON(key, intent, state, blockPages)
+		}
+		if key == models.SecurityScenarioAdminProtect && panelGuard != nil {
+			status.PanelGuard = *panelGuard
+		}
 		status.SiteTotal = len(state.sites)
 		status.SiteInScope = len(inScope)
 		for _, site := range inScope {

@@ -198,3 +198,67 @@ func TestPolicySummary_staleFlagUsesUnifiedPredicate(t *testing.T) {
 		t.Fatal("策略列表不得再用只看选择的旧判定")
 	}
 }
+
+// Given 场景意图：Web 攻击防护已启用并单条排除，其中一个规则 ID 已不在当前规则索引
+// When CRS 更新成功后对账
+// Then 更新日志留一行 WARN，点名场景与失效的规则 ID（补查场景意图——策略之外的第二类引用方）。
+func TestLogStaleCRSSelectionsAfterUpdate_coversScenarioIntentExclusions(t *testing.T) {
+	newTaskLogDir(t)
+	newWireTestEngine(t)
+	scopedExclusionFixture(t)
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled[models.SecurityScenarioWebAttack] = true
+	intent.Params[models.SecurityScenarioWebAttack] = json.RawMessage(`{"excluded_rule_ids":["999999","920100"]}`)
+	if err := SaveSecurityScenarioIntent(intent, 7); err != nil {
+		t.Fatalf("save intent: %v", err)
+	}
+
+	LogStaleCRSSelectionsAfterUpdate(GetCRSRuleIndex())
+
+	data, err := os.ReadFile(taskengine.TaskLogPath("crs"))
+	if err != nil {
+		t.Fatalf("read crs update log: %v", err)
+	}
+	log := string(data)
+	for _, want := range []string{models.SecurityScenarioWebAttack, "999999"} {
+		if !strings.Contains(log, want) {
+			t.Fatalf("对账行缺 %q，log:\n%s", want, log)
+		}
+	}
+	if strings.Contains(log, "失效条目：920100") {
+		t.Fatalf("仍存在的条目不应被报为失效，log:\n%s", log)
+	}
+}
+
+// Given 场景未启用，或意图 JSON 损坏；或场景排除的规则全部仍存在
+// When 对账
+// Then 不写任何行——未启用的场景不构成「规则失效」；坏意图不得让对账 panic。
+func TestLogStaleCRSSelectionsAfterUpdate_silentForDisabledOrBrokenIntent(t *testing.T) {
+	newTaskLogDir(t)
+	newWireTestEngine(t)
+	scopedExclusionFixture(t)
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Params[models.SecurityScenarioWebAttack] = json.RawMessage(`{"excluded_rule_ids":["999999"]}`)
+	if err := SaveSecurityScenarioIntent(intent, 7); err != nil {
+		t.Fatalf("save intent: %v", err)
+	}
+	LogStaleCRSSelectionsAfterUpdate(GetCRSRuleIndex())
+	if data, _ := os.ReadFile(taskengine.TaskLogPath("crs")); strings.Contains(string(data), "999999") {
+		t.Fatalf("未启用的场景不应出现在对账行，log:\n%s", string(data))
+	}
+	// 畸形：意图 state 不是合法 JSON。
+	if _, err := db.DB.Exec(`UPDATE security_scenario_state SET state='{not json' WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	LogStaleCRSSelectionsAfterUpdate(GetCRSRuleIndex())
+	// 全部仍存在 → 零行。
+	intent.Params[models.SecurityScenarioWebAttack] = json.RawMessage(`{"excluded_rule_ids":["920100"]}`)
+	intent.Enabled[models.SecurityScenarioWebAttack] = true
+	if err := SaveSecurityScenarioIntent(intent, 7); err != nil {
+		t.Fatalf("save intent: %v", err)
+	}
+	LogStaleCRSSelectionsAfterUpdate(GetCRSRuleIndex())
+	if data, _ := os.ReadFile(taskengine.TaskLogPath("crs")); strings.Contains(string(data), "920100") {
+		t.Fatalf("仍存在的条目不应被报为失效，log:\n%s", string(data))
+	}
+}

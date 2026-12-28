@@ -43,6 +43,7 @@ const (
 	ScenarioNoticeSiteDomainChanged   = "site_domain_changed"
 	ScenarioNoticeLegacyOutdated      = "legacy_policy_outdated"
 	ScenarioNoticeUnsupportedSite     = "unsupported_site"
+	ScenarioNoticeSiteWithoutTLS      = "site_without_tls"
 	ScenarioNoticeCustomizedOverwrite = "customized_overwritten"
 	ScenarioNoticePolicyDisabled      = "policy_disabled"
 	ScenarioNoticeAutobanUntouched    = "autoban_untouched"
@@ -59,6 +60,8 @@ const (
 	ScenarioActionUnbind           = "unbind"
 	ScenarioActionUpsertIPList     = "upsert_ip_list"
 	ScenarioActionSetAutoban       = "set_autoban"
+	ScenarioActionSetTrustedProxy  = "set_trusted_proxy"
+	ScenarioActionSetServerTokens  = "set_server_tokens"
 	ScenarioActionSaveIntent       = "save_intent"
 )
 
@@ -163,6 +166,7 @@ type scenarioSite struct {
 	Protocol   string
 	Domain     string
 	AltDomains []string
+	EnableTLS  bool
 }
 
 // scenarioBindingRow 绑定行（JOIN 策略行取托管身份与类型，供单选位判定）。
@@ -183,6 +187,7 @@ type scenarioCurrentState struct {
 	requests           map[string]float64
 	nodes              int
 	autoban            AutobanConfig
+	trustedProxy       TrustedProxyConfig
 	intent             models.SecurityScenarioIntent
 	neverWrittenIntent bool
 }
@@ -199,7 +204,7 @@ func loadScenarioCurrentState() (*scenarioCurrentState, error) {
 	}
 	// lb_rules.id 是主键迁移前的历史列（新行恒 NULL，禁止新消费）：数值站点键取 rowid，
 	// 站点身份仍是 caddy_id。
-	siteRows, err := db.DB.Query(`SELECT rowid, caddy_id, name, COALESCE(protocol,''), COALESCE(domain,'') FROM lb_rules ORDER BY rowid ASC`)
+	siteRows, err := db.DB.Query(`SELECT rowid, caddy_id, name, COALESCE(protocol,''), COALESCE(domain,''), COALESCE(enable_tls,0) FROM lb_rules ORDER BY rowid ASC`)
 	if err != nil {
 		return nil, fmt.Errorf("读取站点清单: %w", err)
 	}
@@ -207,7 +212,7 @@ func loadScenarioCurrentState() (*scenarioCurrentState, error) {
 	for siteRows.Next() {
 		var site scenarioSite
 		var domains string
-		if err := siteRows.Scan(&site.ID, &site.CaddyID, &site.Name, &site.Protocol, &domains); err != nil {
+		if err := siteRows.Scan(&site.ID, &site.CaddyID, &site.Name, &site.Protocol, &domains, &site.EnableTLS); err != nil {
 			return nil, fmt.Errorf("扫描站点行: %w", err)
 		}
 		// domain 列为逗号分隔域名清单：首段=主域名，其余=别名。
@@ -269,6 +274,11 @@ func loadScenarioCurrentState() (*scenarioCurrentState, error) {
 		return nil, fmt.Errorf("读取自动封禁配置: %w", err)
 	}
 	state.autoban = cfg
+	tp, err := GetTrustedProxyConfig()
+	if err != nil {
+		return nil, fmt.Errorf("读取受信代理配置: %w", err)
+	}
+	state.trustedProxy = tp
 
 	intent, neverWritten, err := loadSecurityScenarioIntent()
 	if err != nil {
@@ -320,6 +330,8 @@ func (s *scenarioCurrentState) scenarioCurrentSwitch(key string) (on bool, has b
 		return s.autoban.Enabled, true
 	case models.SecurityScenarioFalsePositive:
 		return s.scenarioFalsePositiveActive(), true
+	case models.SecurityScenarioTrustedProxy:
+		return s.trustedProxy.Enabled, true
 	}
 	for i := range s.sites {
 		if s.scenarioBoundOnSite(s.sites[i], key) {
@@ -376,6 +388,27 @@ func (s *scenarioCurrentState) inScope(site scenarioSite, intent models.Security
 
 // scenarioSiteIsTCP 站点是否 TCP（L4）。
 func scenarioSiteIsTCP(site *scenarioSite) bool { return site.Protocol == "tcp" }
+
+// scenarioResponseHeadersEnablesHSTS 响应安全头在当前生效档位下是否开 HSTS
+// （标准及以上开；用户显式 hsts 参数时按参数）。绑定前用它判定无 TLS 站点是否跳过。
+func scenarioResponseHeadersEnablesHSTS(intent models.SecurityScenarioIntent) bool {
+	if raw, ok := intent.Params[models.SecurityScenarioResponseHeaders]; ok && len(raw) > 0 {
+		var p struct {
+			HSTS *struct {
+				Enabled bool `json:"enabled"`
+			} `json:"hsts"`
+		}
+		if json.Unmarshal(raw, &p) == nil && p.HSTS != nil {
+			return p.HSTS.Enabled
+		}
+	}
+	strength, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioResponseHeaders)
+	if err != nil {
+		return false
+	}
+	enabled, _, _ := scenarioResponseHeadersProfile(strength.Level)
+	return enabled
+}
 
 // ---- 场景事实推导（视图与应用共用） ----
 
@@ -776,9 +809,12 @@ type scenarioPlan struct {
 	trustListNeeded bool
 	autoban         *AutobanConfig
 	autobanPrev     *AutobanConfig
-	saveIntent      *models.SecurityScenarioIntent
-	conflicts       []SecurityScenarioNotice
-	actions         []SecurityScenarioAction
+	trustedProxy    *TrustedProxyConfig
+	// serverTokens 响应安全头并入的「隐藏服务器标识」：显式给出且与全局列不同时非 nil。
+	serverTokens *bool
+	saveIntent   *models.SecurityScenarioIntent
+	conflicts    []SecurityScenarioNotice
+	actions      []SecurityScenarioAction
 	// 计划期辅助：新建行引用表（name→write）与绑定去重键。
 	writeByName map[string]*scenarioPlanPolicyWrite // scenarioKey+"\x00"+name
 	bindKeys    map[string]bool
@@ -838,6 +874,12 @@ func (p *scenarioPlan) finalizeActions() {
 	if p.autoban != nil {
 		p.actions = append(p.actions, SecurityScenarioAction{Op: ScenarioActionSetAutoban, Scenario: models.SecurityScenarioAutoban})
 	}
+	if p.trustedProxy != nil {
+		p.actions = append(p.actions, SecurityScenarioAction{Op: ScenarioActionSetTrustedProxy, Scenario: models.SecurityScenarioTrustedProxy})
+	}
+	if p.serverTokens != nil {
+		p.actions = append(p.actions, SecurityScenarioAction{Op: ScenarioActionSetServerTokens, Scenario: models.SecurityScenarioResponseHeaders})
+	}
 	if p.saveIntent != nil {
 		p.actions = append(p.actions, SecurityScenarioAction{Op: ScenarioActionSaveIntent})
 	}
@@ -850,6 +892,7 @@ func (p *scenarioPlan) applyNotices() []SecurityScenarioNotice {
 	reportable := map[string]bool{
 		ScenarioNoticeSlotOccupied:        true,
 		ScenarioNoticeUnsupportedSite:     true,
+		ScenarioNoticeSiteWithoutTLS:      true,
 		ScenarioNoticePolicyDisabled:      true,
 		ScenarioNoticeCustomizedOverwrite: true,
 		ScenarioNoticeAutobanUntouched:    true,
@@ -1043,6 +1086,8 @@ func scenarioMergePathRules(base, extra json.RawMessage) (json.RawMessage, error
 // 独立策略行 → 空；adminProtect 地址为空 → 空=场景视为未启用）。
 func scenarioTemplateForEnabled(key string, intent models.SecurityScenarioIntent, strength SecurityScenarioStrength, effective map[string]bool) ([]models.SecurityPolicy, error) {
 	switch key {
+	case models.SecurityScenarioTrustedProxy:
+		return nil, ValidateTrustedProxyIntent(intent)
 	case models.SecurityScenarioAutoban, models.SecurityScenarioFalsePositive:
 		return nil, nil
 	case models.SecurityScenarioHotlink, models.SecurityScenarioCSRF:
@@ -1533,6 +1578,12 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 			if scenarioSiteIsTCP(site) && !entry.SupportsTCP {
 				continue // unsupported 提示已产出
 			}
+			if key == models.SecurityScenarioResponseHeaders && !site.EnableTLS && scenarioResponseHeadersEnablesHSTS(intent) {
+				// HSTS 只能绑 TLS 规则（绑定不变量，整份配置渲染门）：未启用 TLS
+				// 的站点不绑该场景并提示（存量绑定已在解绑循环收掉）。
+				plan.notice(ScenarioNoticeSiteWithoutTLS, key, site.ID, 0, site.Domain)
+				continue
+			}
 			switch {
 			case key == models.SecurityScenarioCC || scenarioOwnedRowKeys(key)[0] == models.SecurityScenarioCC:
 				// CC 家族：绑定站点规模档对应的那一条。单选位被自建策略
@@ -1631,7 +1682,9 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		}
 		for _, site := range inScope {
 			siteEffective := scenarioSiteEnabledFor(intent, site.CaddyID, effective)
-			if siteEffective[key] {
+			// 响应安全头存量绑定 + 开 HSTS：HSTS 关时绑到的无 TLS 站点落入下方的解绑循环
+			//（否则渲染层绑定不变量拒绝整份配置）；提示在绑定循环的跳过分支产出。
+			if siteEffective[key] && !(key == models.SecurityScenarioResponseHeaders && !site.EnableTLS && scenarioResponseHeadersEnablesHSTS(intent)) {
 				continue
 			}
 			if key == models.SecurityScenarioHotlink || key == models.SecurityScenarioCSRF {
@@ -1644,6 +1697,24 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 					continue
 				}
 				plan.queueBinding(&scenarioPlanBindingOp{op: ScenarioActionUnbind, scenario: key, policyID: b.PolicyID, siteID: site.ID, caddyID: site.CaddyID, name: b.Name})
+			}
+		}
+	}
+
+	// 受信代理（全局配置型，不产策略）：开关 + 参数（网段 / 严格模式）写
+	// global_config 五列；只在「意图与现状不同」时入计划（关闭 = 关受信代理，网段保留）。
+	{
+		want := TrustedProxyConfigForIntent(intent, state.trustedProxy)
+		if scenarioTrustedProxyChanged(state.trustedProxy, want) {
+			plan.trustedProxy = &want
+		}
+	}
+	// 响应安全头并入「隐藏服务器标识」：params.hide_server_tokens 显式给出且与全局列不同时入计划。
+	if effective[models.SecurityScenarioResponseHeaders] {
+		if want, ok := scenarioServerTokensParam(intent); ok {
+			var cur bool
+			if err := db.DB.QueryRow(`SELECT COALESCE(server_tokens_hidden,0) FROM global_config WHERE id=1`).Scan(&cur); err == nil && cur != want {
+				plan.serverTokens = &want
 			}
 		}
 	}
@@ -2142,6 +2213,32 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 		if _, err := tx.Exec(`UPDATE global_config SET autoban_enabled=?, autoban_threshold=?, autoban_window_minutes=?, autoban_duration=?, autoban_scope=?, autoban_dry_run=?, autoban_escalation=?, autoban_counting_mode=?, autoban_suspicion_multiplier=?, autoban_confirm_floor_ratio=? WHERE id=1`,
 			en, cfg.Threshold, cfg.WindowMinutes, cfg.Duration, cfg.Scope, dry, cfg.Escalation, cfg.CountingMode, cfg.SuspicionMultiplier, cfg.ConfirmFloorRatio); err != nil {
 			return fmt.Errorf("写入自动封禁配置: %w", err)
+		}
+	}
+	// 受信代理（global_config 五列；观察模式无演练态——开关即生效）。
+	if plan.trustedProxy != nil {
+		tp := *plan.trustedProxy
+		en, strict := 0, 0
+		if tp.Enabled {
+			en = 1
+		}
+		if tp.Strict {
+			strict = 1
+		}
+		ranges, _ := json.Marshal(tp.Ranges)
+		if _, err := tx.Exec(`UPDATE global_config SET trusted_proxy_enabled=?, trusted_proxy_ranges=?, trusted_proxy_range_refs=?, trusted_proxy_headers=?, trusted_proxy_strict=?, updated_at=datetime('now') WHERE id=1`,
+			en, string(ranges), tp.RangeRefsJSON, tp.HeadersJSON, strict); err != nil {
+			return fmt.Errorf("写入受信代理配置: %w", err)
+		}
+	}
+	// 隐藏服务器标识（global_config 一列；响应安全头场景并入）。
+	if plan.serverTokens != nil {
+		v := 0
+		if *plan.serverTokens {
+			v = 1
+		}
+		if _, err := tx.Exec(`UPDATE global_config SET server_tokens_hidden=?, updated_at=datetime('now') WHERE id=1`, v); err != nil {
+			return fmt.Errorf("写入隐藏服务器标识: %w", err)
 		}
 	}
 	// 意图（单行 upsert，与 SaveSecurityScenarioIntent 同语句）。

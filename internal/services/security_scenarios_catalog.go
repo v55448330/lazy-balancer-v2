@@ -21,44 +21,50 @@ const (
 	SecurityScenarioProduceCustomRules     = "custom_rules"     // 自定义规则策略（内嵌规则）
 	SecurityScenarioProduceSiteRules       = "site_rules"       // 每站点「站点规则」（防盗链+CSRF 合并）
 	SecurityScenarioProduceCC              = "cc"               // CC 策略（家族四档共用）
-	SecurityScenarioProduceAutoban         = "autoban"          // 全局自动封禁配置（非策略行）
-	SecurityScenarioProduceAccessControl   = "access_control"   // 访问控制策略（ACL/GeoIP/名单联动）
-	SecurityScenarioProduceCRSExclusions   = "crs_exclusions"   // 写进 WAF 策略的 CRS 规则排除
-	SecurityScenarioProduceRulePacks       = "rule_packs"       // 只带规则库选择的策略（不加载内置规则库）
-	SecurityScenarioProducePanelGuard      = "panel_guard"      // 面板管理端口守卫（非策略行，先例=autoban）
+	SecurityScenarioProduceAutoban         = "autoban"
+	SecurityScenarioProduceTrustedProxy    = "trusted_proxy"  // 全局自动封禁配置（非策略行）
+	SecurityScenarioProduceAccessControl   = "access_control" // 访问控制策略（ACL/GeoIP/名单联动）
+	SecurityScenarioProduceCRSExclusions   = "crs_exclusions" // 写进 WAF 策略的 CRS 规则排除
+	SecurityScenarioProduceRulePacks       = "rule_packs"     // 只带规则库选择的策略（不加载内置规则库）
+	SecurityScenarioProducePanelGuard      = "panel_guard"    // 面板管理端口守卫（非策略行，先例=autoban）
 )
 
 // 设置项键（场景设置弹框的稳定码；参数 JSON 形状见 SecurityScenarioDefaultParams）。
 const (
-	ScenarioSettingProtectedExtensions = "protected_extensions"   // hotlink：保护扩展名
-	ScenarioSettingAllowedOrigins      = "allowed_origins"        // hotlink/csrf：允许来源
-	ScenarioSettingMethods             = "methods"                // csrf：校验方法
-	ScenarioSettingTriggerAction       = "trigger_action"         // cc：触发动作
-	ScenarioSettingEntries             = "entries"                // pathRateLimit：条目表
-	ScenarioSettingLoginPaths          = "login_paths"            // loginProtect：登录路径
-	ScenarioSettingStatusCodes         = "status_codes"           // errorRateLimit：状态码
-	ScenarioSettingWindowSec           = "window_sec"             // errorRateLimit：窗口
-	ScenarioSettingMaxRequests         = "max_requests"           // errorRateLimit：次数
-	ScenarioSettingMaxActive           = "max_active"             // waitingRoom：站点进入名额
-	ScenarioSettingCapacity            = "capacity"               // waitingRoom：队列上限
-	ScenarioSettingRegions             = "regions"                // geo：地区
-	ScenarioSettingAdminPaths          = "admin_paths"            // adminProtect：后台路径
-	ScenarioSettingAllowedAddresses    = "allowed_addresses"      // adminProtect：允许地址
-	ScenarioSettingXContentTypeOptions = "x_content_type_options" // responseHeaders：X-Content-Type-Options
-	ScenarioSettingReferrerPolicy      = "referrer_policy"        // responseHeaders：Referrer-Policy
-	ScenarioSettingXFrameOptions       = "x_frame_options"        // responseHeaders：X-Frame-Options
-	ScenarioSettingHSTS                = "hsts"                   // responseHeaders：HSTS（开关/有效期/含子域）
-	ScenarioSettingCSP                 = "csp"                    // responseHeaders：CSP（模式/模板/值/配置）
-	ScenarioSettingBlockPage           = "block_page"             // 通用：拦截页引用（缺省=场景默认页）
-	ScenarioSettingTrustListRefs       = "trust_list_refs"        // trustSources：内置信任名单之外的引用名单（存量意图参数，模板仍读取；场景不再提供选择入口）
-	ScenarioSettingTrustEntries        = "trust_entries"          // trustSources：内置信任名单的条目编辑（增删 / 导入导出，直接编辑固定名单）
-	ScenarioSettingGeoMode             = "mode"                   // geo：拦截所选（deny）/仅允许所选（allow）
-	ScenarioSettingCrawlerExempt       = "crawler_exempt"         // geo：搜索引擎爬虫豁免
-	ScenarioSettingCrawlerEngines      = "crawler_engines"        // geo：豁免引擎清单（空=全部）
-	ScenarioSettingExemptPaths         = "exempt_paths"           // cc：人机验证路径豁免
-	ScenarioSettingHumanVerifyType     = "human_verify_type"      // cc：人机验证方式（slider/js；challenge 子参数）
-	ScenarioSettingAutobanThreshold    = "autoban_threshold"      // autoban：触发阈值（次/窗口），覆盖档位值
-	ScenarioSettingAutobanDuration     = "autoban_duration"       // autoban：封禁时长，覆盖档位值
+	ScenarioSettingProtectedExtensions     = "protected_extensions"   // hotlink：保护扩展名
+	ScenarioSettingAllowedOrigins          = "allowed_origins"        // hotlink/csrf：允许来源
+	ScenarioSettingMethods                 = "methods"                // csrf：校验方法
+	ScenarioSettingTriggerAction           = "trigger_action"         // cc：触发动作
+	ScenarioSettingEntries                 = "entries"                // pathRateLimit：条目表
+	ScenarioSettingLoginPaths              = "login_paths"            // loginProtect：登录路径
+	ScenarioSettingStatusCodes             = "status_codes"           // errorRateLimit：状态码
+	ScenarioSettingWindowSec               = "window_sec"             // errorRateLimit：窗口
+	ScenarioSettingMaxRequests             = "max_requests"           // errorRateLimit：次数
+	ScenarioSettingMaxActive               = "max_active"             // waitingRoom：站点进入名额
+	ScenarioSettingCapacity                = "capacity"               // waitingRoom：队列上限
+	ScenarioSettingRegions                 = "regions"                // geo：地区
+	ScenarioSettingAdminPaths              = "admin_paths"            // adminProtect：后台路径
+	ScenarioSettingAllowedAddresses        = "allowed_addresses"      // adminProtect：允许地址
+	ScenarioSettingXContentTypeOptions     = "x_content_type_options" // responseHeaders：X-Content-Type-Options
+	ScenarioSettingReferrerPolicy          = "referrer_policy"        // responseHeaders：Referrer-Policy
+	ScenarioSettingXFrameOptions           = "x_frame_options"        // responseHeaders：X-Frame-Options
+	ScenarioSettingHSTS                    = "hsts"                   // responseHeaders：HSTS（开关/有效期/含子域）
+	ScenarioSettingCSP                     = "csp"                    // responseHeaders：CSP（模式/模板/值/配置）
+	ScenarioSettingBlockPage               = "block_page"             // 通用：拦截页引用（缺省=场景默认页）
+	ScenarioSettingTrustListRefs           = "trust_list_refs"        // trustSources：内置信任名单之外的引用名单（存量意图参数，模板仍读取；场景不再提供选择入口）
+	ScenarioSettingTrustEntries            = "trust_entries"          // trustSources：内置信任名单的条目编辑（增删 / 导入导出，直接编辑固定名单）
+	ScenarioSettingGeoMode                 = "mode"                   // geo：拦截所选（deny）/仅允许所选（allow）
+	ScenarioSettingCrawlerExempt           = "crawler_exempt"         // geo：搜索引擎爬虫豁免
+	ScenarioSettingCrawlerEngines          = "crawler_engines"        // geo：豁免引擎清单（空=全部）
+	ScenarioSettingExemptPaths             = "exempt_paths"           // cc：人机验证路径豁免
+	ScenarioSettingHumanVerifyType         = "human_verify_type"      // cc：人机验证方式（slider/js；challenge 子参数）
+	ScenarioSettingAutobanThreshold        = "autoban_threshold"      // autoban：触发阈值（次/窗口），覆盖档位值
+	ScenarioSettingAutobanDuration         = "autoban_duration"       // autoban：封禁时长，覆盖档位值
+	ScenarioSettingSiteType                = "site_type"              // responseHeaders：站点类型（general / static / api）
+	ScenarioSettingFalsePositiveCategories = "fp_categories"          // falsePositive：误报类别清单（类别稳定码数组）
+	ScenarioSettingSensitiveCategories     = "sf_categories"          // sensitiveFiles：拦截类别清单（缺省全部）
+	ScenarioSettingTrustedProxyRanges      = "tp_ranges"              // trustedProxy：受信网段（内联 + 引用名单）
+	ScenarioSettingTrustedProxyStrict      = "tp_strict"              // trustedProxy：严格模式（只信任受信代理传来的 XFF）
 )
 
 // SecurityScenarioCatalogEntry 目录条目：一个场景的稳定事实。
@@ -110,18 +116,21 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 		Produces: []string{SecurityScenarioProduceWAFResponse}, Settings: []string{ScenarioSettingBlockPage},
 		HasStrength: true, HasMode: true},
 	{Key: models.SecurityScenarioResponseHeaders, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
-		Produces: []string{SecurityScenarioProduceResponseHeaders},
-		Settings: []string{ScenarioSettingCSP}},
+		Produces:    []string{SecurityScenarioProduceResponseHeaders},
+		Settings:    []string{ScenarioSettingSiteType, ScenarioSettingCSP},
+		HasStrength: true},
 	{Key: models.SecurityScenarioSensitiveFiles, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
-		Produces: []string{SecurityScenarioProduceCustomRules}, Settings: []string{ScenarioSettingBlockPage},
-		HasMode: true},
+		Produces: []string{SecurityScenarioProduceCustomRules},
+		Settings: []string{ScenarioSettingBlockPage, ScenarioSettingSensitiveCategories},
+		HasMode:  true},
 	{Key: models.SecurityScenarioHotlink, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceSiteRules},
 		Settings: []string{ScenarioSettingProtectedExtensions, ScenarioSettingAllowedOrigins}},
 	{Key: models.SecurityScenarioCSRF, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
-		Produces: []string{SecurityScenarioProduceSiteRules}, Settings: []string{ScenarioSettingMethods}},
+		Produces: []string{SecurityScenarioProduceSiteRules},
+		Settings: []string{ScenarioSettingMethods, ScenarioSettingAllowedOrigins}},
 	{Key: models.SecurityScenarioFalsePositive, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
-		Produces: []string{SecurityScenarioProduceCRSExclusions}},
+		Produces: []string{SecurityScenarioProduceCRSExclusions}, Settings: []string{ScenarioSettingFalsePositiveCategories}},
 	{Key: models.SecurityScenarioCC, Tab: models.SecurityScenarioTabTraffic, DefaultOn: true, HasCard: true,
 		Produces:    []string{SecurityScenarioProduceCC},
 		Settings:    []string{ScenarioSettingTriggerAction, ScenarioSettingHumanVerifyType, ScenarioSettingExemptPaths, ScenarioSettingBlockPage},
@@ -135,7 +144,7 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 	{Key: models.SecurityScenarioErrorRateLimit, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces:         []string{SecurityScenarioProduceCC},
 		Settings:         []string{ScenarioSettingStatusCodes, ScenarioSettingWindowSec, ScenarioSettingMaxRequests},
-		SharesPolicyWith: models.SecurityScenarioCC, HasTriggerAction: true},
+		SharesPolicyWith: models.SecurityScenarioCC, HasTriggerAction: true, HasStrength: true},
 	{Key: models.SecurityScenarioWaitingRoom, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces:         []string{SecurityScenarioProduceCC},
 		Settings:         []string{ScenarioSettingMaxActive, ScenarioSettingCapacity},
@@ -157,6 +166,9 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 	// 它的条目，不在场景里选引用名单（存量 trust_list_refs 参数模板仍读取、不丢）。
 	{Key: models.SecurityScenarioTrustSources, Tab: models.SecurityScenarioTabAccess, DefaultOn: true, HasCard: true,
 		Produces: []string{SecurityScenarioProduceAccessControl}, Settings: []string{ScenarioSettingTrustEntries}, SupportsTCP: true},
+	{Key: models.SecurityScenarioTrustedProxy, Tab: models.SecurityScenarioTabAccess, DefaultOn: false, HasCard: true,
+		Produces: []string{SecurityScenarioProduceTrustedProxy}, Settings: []string{ScenarioSettingTrustedProxyRanges, ScenarioSettingTrustedProxyStrict},
+		SupportsTCP: true},
 	// virtualPatch：管理全部已安装的 Lazy 规则库（商业 WAF 规则集与虚拟补丁库）。
 	// 没有设置弹框项：全部可配置项是规则选择（整库开关 + 单条排除），归场景
 	// 规则弹框。需要专业版授权：默认不推荐开启（新实例的推荐组合里不含它），
@@ -236,11 +248,20 @@ func SecurityScenarioDefaultParams(scenarioKey string) (json.RawMessage, bool) {
 			"allowed_origins":      []string{},
 		}), true
 	case models.SecurityScenarioCSRF:
-		return marshal(map[string]any{"methods": []string{"POST", "PUT", "PATCH", "DELETE"}}), true
+		return marshal(map[string]any{
+			"methods":         []string{"POST", "PUT", "PATCH", "DELETE"},
+			"allowed_origins": []string{},
+		}), true
 	case models.SecurityScenarioPathRateLimit:
 		return marshal(map[string]any{"entries": []any{}}), true
 	case models.SecurityScenarioLoginProtect:
 		return marshal(map[string]any{"login_paths": []string{"/login"}}), true
+	case models.SecurityScenarioFalsePositive:
+		return marshal(map[string]any{"categories": []string{"non_ascii_body", "sql_char_anomaly"}}), true
+	case models.SecurityScenarioTrustedProxy:
+		return marshal(map[string]any{"ranges": []string{}, "strict": false}), true
+	case models.SecurityScenarioSensitiveFiles:
+		return marshal(map[string]any{"categories": []string{"version_control", "env", "htpasswd", "key_dirs", "editor", "dump", "exposed_entry"}}), true
 	case models.SecurityScenarioErrorRateLimit:
 		return marshal(map[string]any{
 			"status_codes": []int{401, 403, 404, 429},

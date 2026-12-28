@@ -12,6 +12,7 @@ package services
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"lazy-balancer-v2/internal/db"
@@ -1028,6 +1029,10 @@ func TestSecurityScenarioApplyFullFlow(t *testing.T) {
 func TestSecurityScenarioApplyMovesLegacyResponseHeadersToItsOwnScenario(t *testing.T) {
 	scenarioTestEnv(t)
 	seedScenarioSite(t, 1, "lb_a", "https", "a.test")
+	// https 站点启用 TLS（enable_tls 列）；响应安全头标准档开 HSTS 只绑 TLS 规则。
+	if _, err := db.DB.Exec(`UPDATE lb_rules SET enable_tls=1 WHERE caddy_id='lb_a'`); err != nil {
+		t.Fatalf("enable tls: %v", err)
+	}
 	seedScenarioLegacyPolicy(t, 5, db.SecurityScenarioPolicyNameDataLeakHeaders, models.SecurityScenarioDataLeak, models.PolicyTypeResponseHeaders, true)
 	// 真实存量形态：三项已由旧模板写入，managed_hash 为空（旧默认策略）。
 	if _, err := db.DB.Exec(`UPDATE security_policies SET response_headers_x_content_type_options=?, response_headers_referrer_policy=?, response_headers_x_frame_options=? WHERE id=5`,
@@ -1073,6 +1078,9 @@ func TestSecurityScenarioApplyMovesLegacyResponseHeadersToItsOwnScenario(t *test
 func TestSecurityScenarioApplyMovesDisabledLegacyResponseHeadersWithoutTouchingFields(t *testing.T) {
 	scenarioTestEnv(t)
 	seedScenarioSite(t, 1, "lb_a", "https", "a.test")
+	if _, err := db.DB.Exec(`UPDATE lb_rules SET enable_tls=1 WHERE caddy_id='lb_a'`); err != nil {
+		t.Fatalf("enable tls: %v", err)
+	}
 	seedScenarioLegacyPolicy(t, 5, db.SecurityScenarioPolicyNameDataLeakHeaders, models.SecurityScenarioDataLeak, models.PolicyTypeResponseHeaders, false)
 	if _, err := db.DB.Exec(`UPDATE security_policies SET response_headers_x_frame_options='DENY' WHERE id=5`); err != nil {
 		t.Fatalf("seed customized disabled row: %v", err)
@@ -1143,5 +1151,272 @@ func TestSecurityScenarioApplyPersistsResponseHeaderValues(t *testing.T) {
 	}
 	if len(res2.Actions) != 0 {
 		t.Fatalf("second apply with params actions=%v, want empty", res2.Actions)
+	}
+}
+
+// 响应安全头在标准及以上档位开 HSTS，而 HSTS 只能绑 TLS 规则（绑定不变量）：
+// 未启用 TLS 的 HTTP 站点不绑该场景并给 site_without_tls 提示，启用 TLS 的站点
+// 照常绑定；宽松 / 偏宽档不开 HSTS，无 TLS 站点照常绑定（回归形状）。
+func TestSecurityScenarioApplyResponseHeadersSkipsSitesWithoutTLS(t *testing.T) {
+	scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_tls", "http", "tls.test")
+	seedScenarioSite(t, 2, "lb_plain", "http", "plain.test")
+	if _, err := db.DB.Exec(`UPDATE lb_rules SET enable_tls=1 WHERE caddy_id='lb_tls'`); err != nil {
+		t.Fatalf("enable tls: %v", err)
+	}
+	bindings := func(t *testing.T) map[string]bool {
+		t.Helper()
+		out := map[string]bool{}
+		for _, site := range []string{"lb_tls", "lb_plain"} {
+			for b := range scenarioBoundPolicyIDs(t, site) {
+				row := scenarioPolicyRowByID(t, b)
+				if row.ScenarioKey == models.SecurityScenarioResponseHeaders {
+					out[site] = true
+				}
+			}
+		}
+		return out
+	}
+	t.Run("标准档：无 TLS 站点不绑并提示", func(t *testing.T) {
+		intent := models.DefaultSecurityScenarioIntent()
+		intent.Enabled[models.SecurityScenarioResponseHeaders] = true
+		res, err := ApplySecurityScenarios(intent, false, 7)
+		if err != nil {
+			t.Fatalf("apply: %v", err)
+		}
+		got := bindings(t)
+		if !got["lb_tls"] {
+			t.Fatalf("TLS 站点必须绑定响应安全头")
+		}
+		if got["lb_plain"] {
+			t.Fatalf("无 TLS 站点不得绑定带 HSTS 的响应安全头")
+		}
+		if !scenarioHasNotice(res, ScenarioNoticeSiteWithoutTLS) {
+			t.Fatalf("site_without_tls notice expected")
+		}
+	})
+	t.Run("宽松档：不开 HSTS，无 TLS 站点照常绑定", func(t *testing.T) {
+		intent := models.DefaultSecurityScenarioIntent()
+		intent.Enabled[models.SecurityScenarioResponseHeaders] = true
+		intent.LevelOverrides = map[string]string{models.SecurityScenarioResponseHeaders: models.SecurityScenarioStrengthRelaxed}
+		if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
+			t.Fatalf("apply: %v", err)
+		}
+		got := bindings(t)
+		if !got["lb_tls"] || !got["lb_plain"] {
+			t.Fatalf("宽松档两个站点都必须绑定: %+v", got)
+		}
+	})
+}
+
+// 存量绑定 + 开 HSTS：响应安全头在 HSTS 关时绑到了无 TLS 站点，改到标准及以上档位
+// （开 HSTS）后必须把这些站点解绑并提示，否则渲染层绑定不变量（HSTS 必须绑 TLS 规则）
+// 拒绝整份配置。有 TLS 的站点与宽松档（不开 HSTS）不受影响（回归形状）。
+func TestSecurityScenarioApplyResponseHeadersUnbindsStaleSitesWithoutTLS(t *testing.T) {
+	scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_tls", "http", "tls.test")
+	seedScenarioSite(t, 2, "lb_plain", "http", "plain.test")
+	if _, err := db.DB.Exec(`UPDATE lb_rules SET enable_tls=1 WHERE caddy_id='lb_tls'`); err != nil {
+		t.Fatalf("enable tls: %v", err)
+	}
+	bound := func(t *testing.T) map[string]bool {
+		t.Helper()
+		out := map[string]bool{}
+		for _, site := range []string{"lb_tls", "lb_plain"} {
+			for b := range scenarioBoundPolicyIDs(t, site) {
+				if scenarioPolicyRowByID(t, b).ScenarioKey == models.SecurityScenarioResponseHeaders {
+					out[site] = true
+				}
+			}
+		}
+		return out
+	}
+	// 第 1 步：宽松档应用——两站点都绑（不开 HSTS）。
+	loose := models.DefaultSecurityScenarioIntent()
+	loose.Enabled[models.SecurityScenarioResponseHeaders] = true
+	loose.LevelOverrides = map[string]string{models.SecurityScenarioResponseHeaders: models.SecurityScenarioStrengthRelaxed}
+	if _, err := ApplySecurityScenarios(loose, false, 7); err != nil {
+		t.Fatalf("apply loose: %v", err)
+	}
+	if got := bound(t); !got["lb_tls"] || !got["lb_plain"] {
+		t.Fatalf("宽松档两站点都应绑定: %+v", got)
+	}
+	// 第 2 步：改到标准档（开 HSTS）——无 TLS 站点必须被解绑并提示，TLS 站点保留。
+	std := models.DefaultSecurityScenarioIntent()
+	std.Enabled[models.SecurityScenarioResponseHeaders] = true
+	res, err := ApplySecurityScenarios(std, false, 7)
+	if err != nil {
+		t.Fatalf("apply standard: %v", err)
+	}
+	got := bound(t)
+	if !got["lb_tls"] {
+		t.Fatalf("TLS 站点必须保留绑定: %+v", got)
+	}
+	if got["lb_plain"] {
+		t.Fatalf("开 HSTS 后无 TLS 站点必须被解绑（存量绑定），否则渲染层不变量拒绝整份配置: %+v", got)
+	}
+	if !scenarioHasNotice(res, ScenarioNoticeSiteWithoutTLS) {
+		t.Fatalf("site_without_tls notice expected")
+	}
+}
+
+// 受信代理场景（全局配置型，不产策略）：应用时写 caddy_config 的 5 列并触发重载；
+// 关闭场景 = 关受信代理；参数（网段 / 严格模式）落全局配置。事实「已启用」= trusted_proxy_enabled。
+func TestSecurityScenarioApplyTrustedProxyWritesGlobalConfig(t *testing.T) {
+	scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_a", "http", "a.test")
+	read := func() (enabled, strict bool, ranges string) {
+		if err := db.DB.QueryRow(`SELECT COALESCE(trusted_proxy_enabled,0), COALESCE(trusted_proxy_strict,0), COALESCE(trusted_proxy_ranges,'[]') FROM global_config WHERE id=1`).Scan(&enabled, &strict, &ranges); err != nil {
+			t.Fatalf("read global_config: %v", err)
+		}
+		return
+	}
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled[models.SecurityScenarioTrustedProxy] = true
+	intent.Params[models.SecurityScenarioTrustedProxy] = json.RawMessage(`{"ranges":["10.0.0.0/8","192.168.50.0/24"],"strict":true}`)
+	res, err := ApplySecurityScenarios(intent, false, 7)
+	if err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	en, strict, ranges := read()
+	if !en || !strict || !strings.Contains(ranges, "10.0.0.0/8") || !strings.Contains(ranges, "192.168.50.0/24") {
+		t.Fatalf("受信代理应启用并写入网段/严格: enabled=%v strict=%v ranges=%s", en, strict, ranges)
+	}
+	// 场景不管理的两列（range_refs / headers）必须原样透传，不得被写成空串——
+	// 渲染层解析空串会报「请求头配置解析失败」并按未启用处理（2026-12-28 实例实录）。
+	var refsJSON, headersJSON string
+	if err := db.DB.QueryRow(`SELECT COALESCE(trusted_proxy_range_refs,''), COALESCE(trusted_proxy_headers,'') FROM global_config WHERE id=1`).Scan(&refsJSON, &headersJSON); err != nil {
+		t.Fatalf("read refs/headers: %v", err)
+	}
+	if refsJSON != "[]" || headersJSON != "[]" {
+		t.Fatalf("range_refs / headers 必须保持建表默认 []: refs=%q headers=%q", refsJSON, headersJSON)
+	}
+	// 动作清单里有对应动作（不是静默写）。
+	found := false
+	for _, a := range res.Actions {
+		if strings.Contains(a.Op, "trusted_proxy") || a.Scenario == models.SecurityScenarioTrustedProxy {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("动作清单必须含受信代理写入: %+v", res.Actions)
+	}
+	// 关闭场景 = 关受信代理（网段保留，便于再开）。
+	intent.Enabled[models.SecurityScenarioTrustedProxy] = false
+	if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
+		t.Fatalf("apply off: %v", err)
+	}
+	if en, _, _ = read(); en {
+		t.Fatalf("关闭场景必须关受信代理")
+	}
+	// 目录：访问控制页签、有卡片、支持 TCP、默认关。
+	entry, ok := SecurityScenarioCatalogByKey(models.SecurityScenarioTrustedProxy)
+	if !ok || entry.Tab != models.SecurityScenarioTabAccess || !entry.HasCard || !entry.SupportsTCP || entry.DefaultOn {
+		t.Fatalf("受信代理目录条目: %+v", entry)
+	}
+}
+
+// 受信代理参数畸形（非法网段）在应用入口被拒，不落库。
+func TestSecurityScenarioApplyTrustedProxyRejectsBadRange(t *testing.T) {
+	scenarioTestEnv(t)
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled[models.SecurityScenarioTrustedProxy] = true
+	intent.Params[models.SecurityScenarioTrustedProxy] = json.RawMessage(`{"ranges":["not-a-cidr"],"strict":false}`)
+	if _, err := ApplySecurityScenarios(intent, false, 7); err == nil {
+		t.Fatal("非法网段必须被拒")
+	}
+	var enabled bool
+	_ = db.DB.QueryRow(`SELECT COALESCE(trusted_proxy_enabled,0) FROM global_config WHERE id=1`).Scan(&enabled)
+	if enabled {
+		t.Fatal("被拒的意图不得改全局配置")
+	}
+}
+
+// 存量脏数据自愈：global_config 的 range_refs / headers 被写坏成空串时，即使开关 / 网段 /
+// 严格都与意图一致，应用也必须重新写入（把两列修回 []），否则渲染层持续报解析失败。
+func TestSecurityScenarioApplyTrustedProxyRepairsCorruptPassthroughColumns(t *testing.T) {
+	scenarioTestEnv(t)
+	if _, err := db.DB.Exec(`UPDATE global_config SET trusted_proxy_enabled=1, trusted_proxy_ranges='["10.0.0.0/8"]', trusted_proxy_range_refs='', trusted_proxy_headers='', trusted_proxy_strict=1 WHERE id=1`); err != nil {
+		t.Fatalf("seed corrupt: %v", err)
+	}
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled[models.SecurityScenarioTrustedProxy] = true
+	intent.Params[models.SecurityScenarioTrustedProxy] = json.RawMessage(`{"ranges":["10.0.0.0/8"],"strict":true}`)
+	res, err := ApplySecurityScenarios(intent, false, 7)
+	if err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	var refsJSON, headersJSON string
+	if err := db.DB.QueryRow(`SELECT trusted_proxy_range_refs, trusted_proxy_headers FROM global_config WHERE id=1`).Scan(&refsJSON, &headersJSON); err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if refsJSON != "[]" || headersJSON != "[]" {
+		t.Fatalf("脏的两列必须被修回 []: refs=%q headers=%q", refsJSON, headersJSON)
+	}
+	found := false
+	for _, a := range res.Actions {
+		if a.Op == ScenarioActionSetTrustedProxy {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("修复写入必须出现在动作清单（可见而非静默）: %+v", res.Actions)
+	}
+}
+
+// 响应安全头并入「隐藏服务器标识」（原全局设置页响应头分区的开关）：场景参数
+// hide_server_tokens 显式给出时写 global_config.server_tokens_hidden；未给出不动全局列
+// （避免打开弹框点确定就翻转全局）。动作清单可见。
+func TestSecurityScenarioApplyResponseHeadersHideServerTokens(t *testing.T) {
+	scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_a", "https", "a.test")
+	if _, err := db.DB.Exec(`UPDATE lb_rules SET enable_tls=1 WHERE caddy_id='lb_a'`); err != nil {
+		t.Fatalf("tls: %v", err)
+	}
+	read := func() bool {
+		var v bool
+		if err := db.DB.QueryRow(`SELECT COALESCE(server_tokens_hidden,0) FROM global_config WHERE id=1`).Scan(&v); err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		return v
+	}
+	// 显式开 → 全局列置真 + 动作可见。
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled[models.SecurityScenarioResponseHeaders] = true
+	intent.Params[models.SecurityScenarioResponseHeaders] = json.RawMessage(`{"hide_server_tokens":true}`)
+	res, err := ApplySecurityScenarios(intent, false, 7)
+	if err != nil {
+		t.Fatalf("apply on: %v", err)
+	}
+	if !read() {
+		t.Fatal("显式开隐藏标识必须写全局列")
+	}
+	found := false
+	for _, a := range res.Actions {
+		if a.Op == ScenarioActionSetServerTokens {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("写全局列必须出现在动作清单: %+v", res.Actions)
+	}
+	// 显式关 → 置假。
+	intent.Params[models.SecurityScenarioResponseHeaders] = json.RawMessage(`{"hide_server_tokens":false}`)
+	if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
+		t.Fatalf("apply off: %v", err)
+	}
+	if read() {
+		t.Fatal("显式关必须置假")
+	}
+	// 回归：参数缺省不动全局列（先置真，再去掉参数应用，应仍为真）。
+	if _, err := db.DB.Exec(`UPDATE global_config SET server_tokens_hidden=1 WHERE id=1`); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	intent.Params[models.SecurityScenarioResponseHeaders] = json.RawMessage(`{}`)
+	if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
+		t.Fatalf("apply unset: %v", err)
+	}
+	if !read() {
+		t.Fatal("参数缺省不得动全局列")
 	}
 }

@@ -30,7 +30,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 
 	"lazy-balancer-v2/geoipnames"
@@ -517,6 +519,11 @@ func scenarioWebAttackTemplate(intent models.SecurityScenarioIntent, strength Se
 	} else if set {
 		p.BlockPageID = page
 	}
+	if intent.Enabled[models.SecurityScenarioFalsePositive] {
+		if err := scenarioFalsePositiveValidate(intent); err != nil {
+			return nil, err
+		}
+	}
 	attackExcluded, err := scenarioDisabledAttackTypeGroups(intent)
 	if err != nil {
 		return nil, err
@@ -531,10 +538,9 @@ func scenarioWebAttackTemplate(intent models.SecurityScenarioIntent, strength Se
 		scenarioRuleIDExclusions(excludedRuleIDs),
 	)
 	if intent.Enabled[models.SecurityScenarioFalsePositive] {
-		exclusions = append(exclusions,
-			CRSExcludedEntry{Target: "920273", Scope: "all", ListRefs: []int64{}},
-			CRSExcludedEntry{Target: "942431", Scope: "all", ListRefs: []int64{}},
-		)
+		for _, target := range scenarioFalsePositiveTargets(intent) {
+			exclusions = append(exclusions, CRSExcludedEntry{Target: target, Scope: "all", ListRefs: []int64{}})
+		}
 	}
 	if len(exclusions) > 0 {
 		raw, err := json.Marshal(exclusions)
@@ -579,50 +585,334 @@ type scenarioResponseHeadersParams struct {
 		Value    string `json:"value"`
 		Config   string `json:"config"`
 	} `json:"csp"`
+	SiteType string `json:"site_type"`
 }
 
-// scenarioResponseHeadersTemplate 响应安全头一条策略。默认只开零风险三项；HSTS 与 CSP 默认
-// 关闭，只按用户显式给出的参数生效。合法性全部交给策略模型的校验单源，这里不另写一套。
+// scenarioResponseHeadersSiteTypes 站点类型 → 内容安全策略模板键与该模板的默认策略串。
+// 策略串与前端向导对同一模板默认配置的展开结果逐字相同（general/static/api 三套；
+// custom 不在此表——用户进高级改细项后由前端向导生成并写入 csp.value）。
+var scenarioResponseHeadersSiteTypes = map[string]struct {
+	Template string
+	Value    string
+}{
+	"general": {models.ResponseHeadersCSPTemplateGeneral, "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self' wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"},
+	"static":  {models.ResponseHeadersCSPTemplateStatic, "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"},
+	"api":     {models.ResponseHeadersCSPTemplateAPI, "default-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"},
+}
+
+// scenarioResponseHeadersProfile 强度档 → HSTS 与 CSP 模式的推荐值。五档归三态：
+// 宽松/偏宽 = 基础（HSTS 与 CSP 都关）、标准 = 标准（HSTS 180 天 + CSP 仅报告）、
+// 偏严/严格 = 严格（HSTS 2 年 + CSP 强制）。HSTS 开启要求站点已启用 TLS，由策略
+// 校验单源把关。
+func scenarioResponseHeadersProfile(level string) (hstsEnabled bool, hstsMaxAge int, cspMode string) {
+	switch level {
+	case models.SecurityScenarioStrengthStandard:
+		return true, 15552000, models.SecurityHeadersCSPReportOnly
+	case models.SecurityScenarioStrengthStrict, models.SecurityScenarioStrengthTightest:
+		return true, 63072000, models.SecurityHeadersCSPEnforce
+	}
+	return false, 0, models.SecurityHeadersOff
+}
+
+// SecurityScenarioHeadersEffective 响应安全头在「站点类型 × 强度档」下的推荐值
+// （视图「生效参数」行与模板同源产出；前端只显示不重算）。显式参数优先于推荐值，
+// 所以这里给的是「无显式参数时」的值。
+type SecurityScenarioHeadersEffective struct {
+	HSTSEnabled    bool
+	HSTSMaxAge     int
+	CSPMode        string
+	CSPTemplate    string
+	CSPValue       string
+	FrameAncestors string
+}
+
+// ScenarioResponseHeadersEffective 站点类型 × 生效档位 → 推荐值。站点类型空取
+// general；非法站点类型返回错误（与模板同判）。
+func ScenarioResponseHeadersEffective(intent models.SecurityScenarioIntent) (SecurityScenarioHeadersEffective, error) {
+	var p scenarioResponseHeadersParams
+	if raw, ok := intent.Params[models.SecurityScenarioResponseHeaders]; ok && len(raw) > 0 {
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return SecurityScenarioHeadersEffective{}, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioResponseHeaders}}
+		}
+	}
+	site, okSite := scenarioResponseHeadersSiteTypes[p.SiteType]
+	if p.SiteType == "" {
+		site, okSite = scenarioResponseHeadersSiteTypes["general"], true
+	}
+	if !okSite {
+		return SecurityScenarioHeadersEffective{}, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"site_type"}}
+	}
+	strength, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioResponseHeaders)
+	if err != nil {
+		return SecurityScenarioHeadersEffective{}, err
+	}
+	hstsEnabled, hstsMaxAge, cspMode := scenarioResponseHeadersProfile(strength.Level)
+	out := SecurityScenarioHeadersEffective{HSTSEnabled: hstsEnabled, HSTSMaxAge: hstsMaxAge, CSPMode: cspMode, FrameAncestors: "same-origin"}
+	if cspMode != models.SecurityHeadersOff {
+		out.CSPTemplate = site.Template
+		out.CSPValue = site.Value
+		if p.SiteType == "api" {
+			out.FrameAncestors = "none"
+		}
+	}
+	return out, nil
+}
+
+// scenarioResponseHeadersTemplate 响应安全头一条策略。三个零风险头固定开启；HSTS 与
+// CSP 由「站点类型 × 强度档」给出推荐值（基础档不开 HSTS 与 CSP），用户显式写了
+// hsts / csp 参数时以参数为准。合法性全部交给策略模型的校验单源，这里不另写一套。
 func scenarioResponseHeadersTemplate(intent models.SecurityScenarioIntent) ([]models.SecurityPolicy, error) {
 	h := scenarioBasePolicy(db.SecurityScenarioPolicyNameDataLeakHeaders, models.PolicyTypeResponseHeaders)
-	// 默认只带三个零风险头；HSTS 与 CSP 不默认开启——HSTS 开不开取决于部署
-	// 形态（是否全站 HTTPS、是否带子域），CSP enforce 有断站风险，都由用户
-	// 显式配置。本场景不消费强度档位：加哪个头是开关集合，不是防护强度。
 	h.ResponseHeadersXContentTypeOptions = models.SecurityHeadersNosniff
 	h.ResponseHeadersReferrerPolicy = "strict-origin-when-cross-origin"
 	h.ResponseHeadersXFrameOptions = "SAMEORIGIN"
 	h.ResponseHeadersCSPMode = models.SecurityHeadersOff
 	h.ResponseHeadersCSPTemplate = models.ResponseHeadersCSPTemplateCustom
+	var p scenarioResponseHeadersParams
 	if raw, ok := intent.Params[models.SecurityScenarioResponseHeaders]; ok && len(raw) > 0 {
-		var p scenarioResponseHeadersParams
-		if err := json.Unmarshal(raw, &p); err != nil {
+		var err error
+		if err = json.Unmarshal(raw, &p); err != nil {
 			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioResponseHeaders}}
 		}
-		if p.XContentTypeOptions != "" {
-			h.ResponseHeadersXContentTypeOptions = p.XContentTypeOptions
-		}
-		if p.ReferrerPolicy != "" {
-			h.ResponseHeadersReferrerPolicy = p.ReferrerPolicy
-		}
-		if p.XFrameOptions != "" {
-			h.ResponseHeadersXFrameOptions = p.XFrameOptions
-		}
-		if p.HSTS != nil {
-			h.ResponseHeadersHSTSEnabled = p.HSTS.Enabled
-			h.ResponseHeadersHSTSMaxAge = p.HSTS.MaxAge
-			h.ResponseHeadersHSTSIncludeSubdomains = p.HSTS.IncludeSubdomains
-		}
-		if p.CSP != nil {
-			h.ResponseHeadersCSPMode = p.CSP.Mode
-			h.ResponseHeadersCSPTemplate = p.CSP.Template
-			h.ResponseHeadersCSPValue = p.CSP.Value
-			h.ResponseHeadersCSPConfig = p.CSP.Config
-		}
-		if verr := h.ResponseHeaderPolicyValues().Validate(); verr != nil {
-			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{verr.Field}}
-		}
+	}
+	// 推荐值：站点类型缺省 general；非法站点类型报错不回落。
+	site, okSite := scenarioResponseHeadersSiteTypes[p.SiteType]
+	if p.SiteType == "" {
+		site, okSite = scenarioResponseHeadersSiteTypes["general"], true
+	}
+	if !okSite {
+		return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"site_type"}}
+	}
+	strength, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioResponseHeaders)
+	if err != nil {
+		return nil, err
+	}
+	hstsEnabled, hstsMaxAge, cspMode := scenarioResponseHeadersProfile(strength.Level)
+	h.ResponseHeadersHSTSEnabled = hstsEnabled
+	h.ResponseHeadersHSTSMaxAge = hstsMaxAge
+	if cspMode != models.SecurityHeadersOff {
+		h.ResponseHeadersCSPMode = cspMode
+		h.ResponseHeadersCSPTemplate = site.Template
+		h.ResponseHeadersCSPValue = site.Value
+		h.ResponseHeadersCSPConfig = "{}"
+	}
+	if p.XContentTypeOptions != "" {
+		h.ResponseHeadersXContentTypeOptions = p.XContentTypeOptions
+	}
+	if p.ReferrerPolicy != "" {
+		h.ResponseHeadersReferrerPolicy = p.ReferrerPolicy
+	}
+	if p.XFrameOptions != "" {
+		h.ResponseHeadersXFrameOptions = p.XFrameOptions
+	}
+	if p.HSTS != nil {
+		h.ResponseHeadersHSTSEnabled = p.HSTS.Enabled
+		h.ResponseHeadersHSTSMaxAge = p.HSTS.MaxAge
+		h.ResponseHeadersHSTSIncludeSubdomains = p.HSTS.IncludeSubdomains
+	}
+	if p.CSP != nil {
+		h.ResponseHeadersCSPMode = p.CSP.Mode
+		h.ResponseHeadersCSPTemplate = p.CSP.Template
+		h.ResponseHeadersCSPValue = p.CSP.Value
+		h.ResponseHeadersCSPConfig = p.CSP.Config
+	}
+	if verr := h.ResponseHeaderPolicyValues().Validate(); verr != nil {
+		return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{verr.Field}}
 	}
 	return []models.SecurityPolicy{h}, nil
+}
+
+// scenarioFalsePositiveCategories 误报优化类别：按用户能理解的业务含义组织，每类对应
+// 一组 CRS 规则（高误报检测族；不含 949/959/980 计分出口——排除它们等于关 WAF）。
+// 类别键是稳定码，文案归前端词条；规则清单只在加载时查索引确认存在。
+var scenarioFalsePositiveCategories = []struct {
+	Key     string
+	Default bool
+	Targets []string
+}{
+	// 请求体含非 ASCII（中文 / emoji / 二进制内容的 POST 被拦）。
+	{Key: "non_ascii_body", Default: true, Targets: []string{"920273"}},
+	// 请求体特殊字符计数异常（提交代码 / JSON / 标点密集文本被当 SQL 注入）。
+	{Key: "sql_char_anomaly", Default: true, Targets: []string{"942431"}},
+	// 请求头严格字符集（Header 带非 ASCII，如中文 User-Agent）。
+	{Key: "strict_charset_headers", Targets: []string{"920274", "920275"}},
+	// 参数特殊字符更严档（参数里带代码片段）。
+	{Key: "char_anomaly_args_strict", Targets: []string{"942430", "942432"}},
+	// Cookie 特殊字符（Cookie 里带 JSON / base64）。
+	{Key: "char_anomaly_cookies", Targets: []string{"942420", "942421"}},
+	// 会话固定检测（跨域跳转带 session 参数的合法流程）。
+	{Key: "session_fixation", Targets: []string{"943110", "943120"}},
+}
+
+// SecurityScenarioFalsePositiveCategories 误报类别目录（类别键 + 默认勾选 + 规则数；
+// 规则 ID 原样给前端做说明，前端不维护映射）。
+type SecurityScenarioFalsePositiveCategory struct {
+	Key     string   `json:"key"`
+	Default bool     `json:"default"`
+	RuleIDs []string `json:"rule_ids"`
+}
+
+func SecurityScenarioFalsePositiveCategories() []SecurityScenarioFalsePositiveCategory {
+	out := make([]SecurityScenarioFalsePositiveCategory, 0, len(scenarioFalsePositiveCategories))
+	for _, c := range scenarioFalsePositiveCategories {
+		out = append(out, SecurityScenarioFalsePositiveCategory{Key: c.Key, Default: c.Default, RuleIDs: slices.Clone(c.Targets)})
+	}
+	return out
+}
+
+// scenarioFalsePositiveTargets 误报优化的排除规则 ID：params.falsePositive.categories
+// 给类别清单（非法类别报错）；缺省 = 全部默认类别。
+func scenarioFalsePositiveTargets(intent models.SecurityScenarioIntent) []string {
+	chosen := map[string]bool{}
+	for _, c := range scenarioFalsePositiveCategories {
+		if c.Default {
+			chosen[c.Key] = true
+		}
+	}
+	if raw, ok := intent.Params[models.SecurityScenarioFalsePositive]; ok && len(raw) > 0 {
+		var p struct {
+			Categories []string `json:"categories"`
+		}
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return nil
+		}
+		chosen = map[string]bool{}
+		for _, key := range p.Categories {
+			chosen[key] = true
+		}
+	}
+	var out []string
+	for _, c := range scenarioFalsePositiveCategories {
+		if chosen[c.Key] {
+			out = append(out, c.Targets...)
+		}
+	}
+	return out
+}
+
+// scenarioFalsePositiveValidate 类别清单校验（非法类别报错）；应用与预览入口共用。
+func scenarioFalsePositiveValidate(intent models.SecurityScenarioIntent) error {
+	raw, ok := intent.Params[models.SecurityScenarioFalsePositive]
+	if !ok || len(raw) == 0 {
+		return nil
+	}
+	var p struct {
+		Categories []string `json:"categories"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioFalsePositive}}
+	}
+	known := map[string]bool{}
+	for _, c := range scenarioFalsePositiveCategories {
+		known[c.Key] = true
+	}
+	for _, key := range p.Categories {
+		if !known[key] {
+			return &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"categories"}}
+		}
+	}
+	return nil
+}
+
+// TrustedProxyConfig 受信代理场景的全局配置视图（global_config 五列中场景管理的三列；
+// range_refs / headers 透传现状，场景不改它们）。
+type TrustedProxyConfig struct {
+	Enabled       bool
+	Strict        bool
+	Ranges        []string
+	RangeRefsJSON string
+	HeadersJSON   string
+}
+
+// GetTrustedProxyConfig 读 global_config 的受信代理五列。
+func GetTrustedProxyConfig() (TrustedProxyConfig, error) {
+	var enabled, strict bool
+	var rangesJSON, refsJSON, headersJSON string
+	err := db.DB.QueryRow(`SELECT COALESCE(trusted_proxy_enabled,0), COALESCE(trusted_proxy_strict,0), COALESCE(trusted_proxy_ranges,'[]'), COALESCE(trusted_proxy_range_refs,'[]'), COALESCE(trusted_proxy_headers,'[]') FROM global_config WHERE id=1`).
+		Scan(&enabled, &strict, &rangesJSON, &refsJSON, &headersJSON)
+	if err != nil {
+		return TrustedProxyConfig{}, err
+	}
+	var ranges []string
+	_ = json.Unmarshal([]byte(rangesJSON), &ranges)
+	return TrustedProxyConfig{Enabled: enabled, Strict: strict, Ranges: ranges, RangeRefsJSON: refsJSON, HeadersJSON: headersJSON}, nil
+}
+
+// TrustedProxyConfigForIntent 意图 → 受信代理配置：开关 = 场景开关；网段 = params.ranges
+// （内联 CIDR 清单，逐条校验）；严格 = params.strict。range_refs / headers 沿用现状。
+func TrustedProxyConfigForIntent(intent models.SecurityScenarioIntent, current TrustedProxyConfig) TrustedProxyConfig {
+	// range_refs / headers 场景不管理：从现状透传（写空串会让渲染层解析失败并按未启用处理）。
+	cfg := TrustedProxyConfig{Enabled: scenarioEffectiveEnabled(intent)[models.SecurityScenarioTrustedProxy], Ranges: []string{},
+		RangeRefsJSON: current.RangeRefsJSON, HeadersJSON: current.HeadersJSON}
+	if cfg.RangeRefsJSON == "" {
+		cfg.RangeRefsJSON = "[]"
+	}
+	if cfg.HeadersJSON == "" {
+		cfg.HeadersJSON = "[]"
+	}
+	if raw, ok := intent.Params[models.SecurityScenarioTrustedProxy]; ok && len(raw) > 0 {
+		var p struct {
+			Ranges []string `json:"ranges"`
+			Strict bool     `json:"strict"`
+		}
+		if json.Unmarshal(raw, &p) == nil {
+			cfg.Ranges = p.Ranges
+			cfg.Strict = p.Strict
+		}
+	}
+	return cfg
+}
+
+// ValidateTrustedProxyIntent 校验场景参数（网段必须是合法 CIDR / IP）。
+func ValidateTrustedProxyIntent(intent models.SecurityScenarioIntent) error {
+	cfg := TrustedProxyConfigForIntent(intent, TrustedProxyConfig{})
+	for _, r := range cfg.Ranges {
+		if !isValidCIDROrIP(r) {
+			return &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"ranges"}}
+		}
+	}
+	return nil
+}
+
+// scenarioTrustedProxyChanged 现状 vs 目标是否不同（开关 / 严格 / 网段集合 / 透传两列的
+// 健康度）。透传两列（range_refs / headers）为空串时视为「不同」——即使其余一致也要
+// 重写一次把脏数据修回 []，否则渲染层持续按未启用处理。
+func scenarioTrustedProxyChanged(cur, want TrustedProxyConfig) bool {
+	if cur.Enabled != want.Enabled || cur.Strict != want.Strict {
+		return true
+	}
+	if strings.TrimSpace(cur.RangeRefsJSON) == "" || strings.TrimSpace(cur.HeadersJSON) == "" {
+		return true
+	}
+	a := append([]string(nil), cur.Ranges...)
+	b := append([]string(nil), want.Ranges...)
+	slices.Sort(a)
+	slices.Sort(b)
+	return !slices.Equal(a, b)
+}
+
+// isValidCIDROrIP 网段 / 单 IP 合法性（netip）。
+func isValidCIDROrIP(s string) bool {
+	if _, err := netip.ParsePrefix(s); err == nil {
+		return true
+	}
+	_, err := netip.ParseAddr(s)
+	return err == nil
+}
+
+// scenarioServerTokensParam 响应安全头的「隐藏服务器标识」参数：显式给出才返回 ok。
+func scenarioServerTokensParam(intent models.SecurityScenarioIntent) (bool, bool) {
+	raw, ok := intent.Params[models.SecurityScenarioResponseHeaders]
+	if !ok || len(raw) == 0 {
+		return false, false
+	}
+	var p struct {
+		HideServerTokens *bool `json:"hide_server_tokens"`
+	}
+	if json.Unmarshal(raw, &p) != nil || p.HideServerTokens == nil {
+		return false, false
+	}
+	return *p.HideServerTokens, true
 }
 
 // scenarioSensitiveFileCategory 敏感文件清单分类（命中样例供测试逐类钉）。
@@ -639,20 +929,75 @@ var scenarioSensitiveFileCategory = []struct {
 	{"exposed_entry", `wp-config\.php(?:\?|$)|phpinfo\.php(?:\?|$)|(^|/)(?:server-status|actuator|WEB-INF|META-INF)(?:/|$)`},
 }
 
+// SecurityScenarioSensitiveFileCategories 敏感文件类别目录（类别键 + 名称键 + 命中样例），
+// 前端按键取词条并渲染复选；用户不面对正则。
+type SecurityScenarioSensitiveFileCategory struct {
+	Key     string   `json:"key"`
+	Samples []string `json:"samples"`
+}
+
+func SecurityScenarioSensitiveFileCategories() []SecurityScenarioSensitiveFileCategory {
+	out := make([]SecurityScenarioSensitiveFileCategory, 0, len(scenarioSensitiveFileCategory))
+	for _, c := range scenarioSensitiveFileCategory {
+		out = append(out, SecurityScenarioSensitiveFileCategory{Key: c.Category, Samples: sensitiveFileCategorySamples[c.Category]})
+	}
+	return out
+}
+
+// sensitiveFileCategorySamples 每类一个用户能看懂的命中样例（卡片 / 弹框说明用）。
+var sensitiveFileCategorySamples = map[string][]string{
+	"version_control": {"/.git/config"},
+	"env":             {"/.env"},
+	"htpasswd":        {"/.htpasswd"},
+	"key_dirs":        {"/.ssh/id_rsa"},
+	"editor":          {"/.idea/, .DS_Store"},
+	"dump":            {"/backup/db.sql"},
+	"exposed_entry":   {"/wp-config.php, /phpinfo.php"},
+}
+
 // scenarioSensitiveFilePattern 敏感文件拦截的 URI 正则（REQUEST_URI 含查询串，
 // 路径结尾锚用 (?:\?|$)；忽略大小写）。规则形状过 validateCustomRulePattern。
-func scenarioSensitiveFilePattern() string {
+// 类别来自 params.sensitiveFiles.categories（缺省 = 全部；非法类别 / 空清单报错）。
+func scenarioSensitiveFilePattern(intent models.SecurityScenarioIntent) (string, error) {
+	chosen := map[string]bool{}
+	for _, c := range scenarioSensitiveFileCategory {
+		chosen[c.Category] = true
+	}
+	if raw, ok := intent.Params[models.SecurityScenarioSensitiveFiles]; ok && len(raw) > 0 {
+		var p struct {
+			Categories []string `json:"categories"`
+		}
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioSensitiveFiles}}
+		}
+		if len(p.Categories) == 0 {
+			return "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"categories"}}
+		}
+		chosen = map[string]bool{}
+		for _, key := range p.Categories {
+			chosen[key] = true
+		}
+	}
 	parts := make([]string, 0, len(scenarioSensitiveFileCategory))
 	for _, item := range scenarioSensitiveFileCategory {
-		parts = append(parts, item.Pattern)
+		if chosen[item.Category] {
+			parts = append(parts, item.Pattern)
+			delete(chosen, item.Category)
+		}
 	}
-	return "(?i)(?:" + strings.Join(parts, "|") + ")"
+	if len(chosen) > 0 {
+		return "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"categories"}}
+	}
+	return "(?i)(?:" + strings.Join(parts, "|") + ")", nil
 }
 
 // scenarioSensitiveFilesTemplate 敏感文件防护：custom_only 策略内嵌一条拦截
 // 规则；观察模式改 detection 且排除全部 CRS 组（只留自定义规则检测）。
 func scenarioSensitiveFilesTemplate(intent models.SecurityScenarioIntent) ([]models.SecurityPolicy, error) {
-	pattern := scenarioSensitiveFilePattern()
+	pattern, err := scenarioSensitiveFilePattern(intent)
+	if err != nil {
+		return nil, err
+	}
 	if err := validateCustomRulePattern("regex", pattern); err != nil {
 		return nil, err
 	}
@@ -976,8 +1321,19 @@ func scenarioLoginProtectRules(strength SecurityScenarioStrength, intent models.
 // （窗口/次数/状态码为场景设置项）。
 func scenarioErrorRateLimitRules(intent models.SecurityScenarioIntent) ([]scenarioPathRule, error) {
 	const key = models.SecurityScenarioErrorRateLimit
-	statusCodes := []int{401, 403, 404, 429}
-	windowSec, maxRequests := 60, 60
+	// 档位决定监控的状态码集合与次数阈值；窗口固定 60 秒。
+	strength, err := SecurityScenarioStrengthFor(intent, key)
+	if err != nil {
+		return nil, err
+	}
+	statusCodes := slices.Clone(strength.ErrorRateCodes)
+	if len(statusCodes) == 0 {
+		statusCodes = []int{401, 403, 404, 429}
+	}
+	windowSec, maxRequests := 60, strength.ErrorRateCount
+	if maxRequests < 1 {
+		maxRequests = 60
+	}
 	raw, ok := intent.Params[key]
 	if ok && len(raw) > 0 {
 		var params struct {

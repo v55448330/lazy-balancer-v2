@@ -6,9 +6,11 @@ package services
 // 站点规则按内嵌规则）、规模的手动/自动来源、TCP 站点 unsupported 清单。
 
 import (
+	"bytes"
 	"encoding/json"
 	"reflect"
 	"sort"
+	"strconv"
 	"testing"
 
 	"lazy-balancer-v2/internal/db"
@@ -46,15 +48,19 @@ func assertKeySet(t *testing.T, where string, got map[string]struct{}, want []st
 
 // 契约键清单（一经发布不得改；与结构体 json 标签逐一对应）。
 var scenarioViewContractKeys = map[string][]string{
-	"catalog[]":         {"key", "tab", "default_on", "has_card", "produces", "settings", "shares_policy_with", "supports_tcp", "has_strength", "has_mode", "has_trigger_action"},
-	"intent":            {"strength", "strength_overrides", "mode", "mode_overrides", "level_overrides", "scope", "enabled", "customize_allowed", "params", "sites"},
-	"intent.scope":      {"all", "excluded"},
-	"strength":          {"level", "waf_anomaly_threshold", "request_groups", "autoban_enabled", "autoban_profile", "cc_multiplier", "login_failures", "waiting_room_multiplier", "autoban_threshold", "autoban_duration", "autoban_escalation", "autoban_counting"},
-	"strength_levels[]": {"level", "waf_anomaly_threshold", "request_groups", "autoban_enabled", "autoban_profile", "cc_multiplier", "login_failures", "waiting_room_multiplier", "autoban_threshold", "autoban_duration", "autoban_escalation", "autoban_counting"},
-	"scales[]":          {"key", "window", "min_requests", "rps_limit", "ratio_4xx", "count_4xx", "ua_threshold", "session_anomaly", "max_active", "queue_capacity", "queue_ttl_minutes"},
-	"scenarios[]":       {"key", "enabled", "customized", "params_customized", "policy_ids", "site_count", "site_total", "site_in_scope"},
-	"sites[]":           {"site_id", "caddy_id", "name", "protocol", "domain", "scale", "scale_source", "requests_per_second", "protected_count", "bound", "unsupported"},
-	"conflicts[]":       {"code", "scenario", "site_id", "policy_id", "detail"},
+	"catalog[]":                     {"key", "tab", "default_on", "has_card", "produces", "settings", "shares_policy_with", "supports_tcp", "has_strength", "has_mode", "has_trigger_action", "default_params", "false_positive_categories", "sensitive_file_categories"},
+	"intent":                        {"strength", "strength_overrides", "mode", "mode_overrides", "level_overrides", "scope", "enabled", "customize_allowed", "params", "sites"},
+	"intent.scope":                  {"all", "excluded"},
+	"strength":                      {"level", "waf_anomaly_threshold", "request_groups", "autoban_enabled", "autoban_profile", "cc_multiplier", "login_failures", "waiting_room_multiplier", "autoban_threshold", "autoban_duration", "autoban_escalation", "autoban_counting", "error_rate_codes", "error_rate_count"},
+	"strength_levels[]":             {"level", "waf_anomaly_threshold", "request_groups", "autoban_enabled", "autoban_profile", "cc_multiplier", "login_failures", "waiting_room_multiplier", "autoban_threshold", "autoban_duration", "autoban_escalation", "autoban_counting", "error_rate_codes", "error_rate_count"},
+	"scales[]":                      {"key", "window", "min_requests", "rps_limit", "ratio_4xx", "count_4xx", "ua_threshold", "session_anomaly", "max_active", "queue_capacity", "queue_ttl_minutes"},
+	"scenarios[]":                   {"key", "enabled", "customized", "params_customized", "policy_ids", "site_count", "site_total", "site_in_scope", "scale_effective", "headers_effective", "block_page", "panel_guard"},
+	"scenarios[].block_page":        {"id", "name", "content_type", "response_mode"},
+	"scenarios[].panel_guard":       {"mfa_write_guard", "mfa_lockout_enabled", "admin_tls_enabled"},
+	"scenarios[].scale_effective[]": {"window", "min_requests", "rps_limit", "ratio_4xx", "count_4xx", "ua_threshold", "session_anomaly", "max_active", "queue_capacity", "queue_ttl_minutes"},
+	"scenarios[].headers_effective": {"hsts_enabled", "hsts_max_age", "csp_mode", "csp_template", "frame_ancestors", "hide_server_tokens"},
+	"sites[]":                       {"site_id", "caddy_id", "name", "protocol", "domain", "scale", "scale_source", "requests_per_second", "protected_count", "bound", "unsupported"},
+	"conflicts[]":                   {"code", "scenario", "site_id", "policy_id", "detail"},
 }
 
 // TestSecurityScenarioView_jsonShapeMatchesContract 形状序列化：视图整树
@@ -221,6 +227,36 @@ func TestSecurityScenarioView_jsonShapeMatchesContract(t *testing.T) {
 	}
 	for i, item := range scenarios {
 		assertKeySet(t, "scenarios[]", jsonKeysOf(t, scenarioViewJSON(t, item)), scenarioViewContractKeys["scenarios[]"])
+		var seHolder struct {
+			ScaleEffective []json.RawMessage `json:"scale_effective"`
+		}
+		if err := json.Unmarshal(scenarioViewJSON(t, item), &seHolder); err != nil {
+			t.Fatalf("scenarios[%d].scale_effective: %v", i, err)
+		}
+		for _, eff := range seHolder.ScaleEffective {
+			assertKeySet(t, "scenarios[].scale_effective[]", jsonKeysOf(t, eff), scenarioViewContractKeys["scenarios[].scale_effective[]"])
+		}
+		var heHolder struct {
+			HeadersEffective json.RawMessage `json:"headers_effective"`
+		}
+		if err := json.Unmarshal(scenarioViewJSON(t, item), &heHolder); err != nil {
+			t.Fatalf("scenarios[%d].headers_effective: %v", i, err)
+		}
+		assertKeySet(t, "scenarios[].headers_effective", jsonKeysOf(t, heHolder.HeadersEffective), scenarioViewContractKeys["scenarios[].headers_effective"])
+		var bpHolder struct {
+			BlockPage json.RawMessage `json:"block_page"`
+		}
+		if err := json.Unmarshal(scenarioViewJSON(t, item), &bpHolder); err != nil {
+			t.Fatalf("scenarios[%d].block_page: %v", i, err)
+		}
+		assertKeySet(t, "scenarios[].block_page", jsonKeysOf(t, bpHolder.BlockPage), scenarioViewContractKeys["scenarios[].block_page"])
+		var pgHolder struct {
+			PanelGuard json.RawMessage `json:"panel_guard"`
+		}
+		if err := json.Unmarshal(scenarioViewJSON(t, item), &pgHolder); err != nil {
+			t.Fatalf("scenarios[%d].panel_guard: %v", i, err)
+		}
+		assertKeySet(t, "scenarios[].panel_guard", jsonKeysOf(t, pgHolder.PanelGuard), scenarioViewContractKeys["scenarios[].panel_guard"])
 		if string(item["policy_ids"]) != "[]" {
 			t.Fatalf("scenarios[%d].policy_ids=%s, want []（空集非 null）", i, item["policy_ids"])
 		}
@@ -515,5 +551,311 @@ func TestSecurityScenarioView_siteTotalsFollowScope(t *testing.T) {
 	status = scenarioViewStatus(view, models.SecurityScenarioWebAttack)
 	if status.SiteInScope != 0 || status.SiteCount != 0 {
 		t.Fatalf("全部排除后 in_scope/site_count 应为 0/0，得到 %d/%d", status.SiteInScope, status.SiteCount)
+	}
+}
+
+// 场景条目带「该场景生效强度档下的四档推荐值」：CC 的推荐值 = 规模基准 × 该
+// 场景生效档的倍率（场景档位覆盖优先于全局档），由后端与模板同一缩放函数产出，
+// 前端只显示不重算。只对 CC 家族 / 等待室产出，其余场景为空。
+func TestSecurityScenarioView_scaleEffectiveFollowsScenarioLevel(t *testing.T) {
+	scenarioTestEnv(t)
+	pick := func(level string) (cc, wr, other []SecurityScenarioScaleEffective) {
+		intent := models.DefaultSecurityScenarioIntent()
+		if level != "" {
+			intent.LevelOverrides[models.SecurityScenarioCC] = level
+		}
+		if err := SaveSecurityScenarioIntent(intent, 7); err != nil {
+			t.Fatalf("save intent: %v", err)
+		}
+		view, err := GetSecurityScenarioView()
+		if err != nil {
+			t.Fatalf("view: %v", err)
+		}
+		for _, sc := range view.Scenarios {
+			switch sc.Key {
+			case models.SecurityScenarioCC:
+				cc = sc.ScaleEffective
+			case models.SecurityScenarioWaitingRoom:
+				wr = sc.ScaleEffective
+			case models.SecurityScenarioWebAttack:
+				other = sc.ScaleEffective
+			}
+		}
+		return
+	}
+	at := func(items []SecurityScenarioScaleEffective, key string) SecurityScenarioScaleEffective {
+		for i, p := range scenarioScaleOrder {
+			if p == key {
+				return items[i]
+			}
+		}
+		t.Fatalf("scale %s missing", key)
+		return SecurityScenarioScaleEffective{}
+	}
+	// 全局档 = 标准（×1）：生效值 = 规模基准。
+	cc, wr, other := pick("")
+	if len(cc) != 4 || len(wr) != 4 {
+		t.Fatalf("cc/waitingRoom 应各有 4 档生效值: cc=%d wr=%d", len(cc), len(wr))
+	}
+	if len(other) != 0 {
+		t.Fatalf("不消费规模档的场景应为空: webAttack=%d", len(other))
+	}
+	base, _ := SecurityScenarioScaleProfileFor(models.SecurityScenarioScaleBusiness, 1)
+	std := at(cc, models.SecurityScenarioScaleBusiness)
+	if std.RPSLimit != base.RPSLimit || std.Window != base.Window || std.Ratio4xx != base.Ratio4xx ||
+		std.Count4xx != base.Count4xx || std.UAThreshold != base.UAThreshold || std.SessionAnomaly != base.SessionAnomaly {
+		t.Fatalf("标准档 CC 生效值应等于基准: got %+v base %+v", std, base)
+	}
+	if stdWr := at(wr, models.SecurityScenarioScaleBusiness); stdWr.MaxActive != base.MaxActive {
+		t.Fatalf("标准档等待室名额应等于基准: got %d want %d", stdWr.MaxActive, base.MaxActive)
+	}
+	// CC 场景覆盖为宽松（×2）：只有 CC 的速率阈值翻倍；窗口 / 比例 / 次数 / UA 不缩放
+	//（与 CC 家族模板同口径）；等待室不受 CC 覆盖影响（它继承全局档）。
+	cc2, wr2, _ := pick(models.SecurityScenarioStrengthRelaxed)
+	loose := at(cc2, models.SecurityScenarioScaleBusiness)
+	if loose.RPSLimit != scenarioScaledThreshold(base.RPSLimit, 2) {
+		t.Fatalf("宽松档 CC 速率应为基准×2: got %d want %d", loose.RPSLimit, scenarioScaledThreshold(base.RPSLimit, 2))
+	}
+	if loose.Window != base.Window || loose.Ratio4xx != base.Ratio4xx || loose.Count4xx != base.Count4xx || loose.UAThreshold != base.UAThreshold {
+		t.Fatalf("窗口/比例/次数/UA 不随强度缩放: got %+v", loose)
+	}
+	if at(wr2, models.SecurityScenarioScaleBusiness).MaxActive != base.MaxActive {
+		t.Fatalf("等待室不应受 CC 场景覆盖影响")
+	}
+}
+
+// 响应安全头的生效参数行由后端产出（前端不持有「档位 → HSTS/CSP」映射）：
+// 按该场景生效档位与站点类型给出 HSTS 开关 / 有效期 / CSP 模式 / 嵌入限制 /
+// 是否隐藏服务器标识；其余场景为零值。
+func TestSecurityScenarioView_headersEffectiveFromBackend(t *testing.T) {
+	scenarioTestEnv(t)
+	pick := func(level, siteType string) SecurityScenarioHeadersEffectiveJSON {
+		intent := models.DefaultSecurityScenarioIntent()
+		intent.Params[models.SecurityScenarioResponseHeaders] = json.RawMessage(`{"site_type":"` + siteType + `"}`)
+		if level != "" {
+			intent.LevelOverrides[models.SecurityScenarioResponseHeaders] = level
+		}
+		if err := SaveSecurityScenarioIntent(intent, 7); err != nil {
+			t.Fatalf("save intent: %v", err)
+		}
+		view, err := GetSecurityScenarioView()
+		if err != nil {
+			t.Fatalf("view: %v", err)
+		}
+		for _, sc := range view.Scenarios {
+			if sc.Key == models.SecurityScenarioResponseHeaders {
+				return sc.HeadersEffective
+			}
+		}
+		t.Fatalf("responseHeaders missing")
+		return SecurityScenarioHeadersEffectiveJSON{}
+	}
+	std := pick(models.SecurityScenarioStrengthStandard, "general")
+	if !std.HSTSEnabled || std.HSTSMaxAge != 15552000 || std.CSPMode != models.SecurityHeadersCSPReportOnly ||
+		std.CSPTemplate != models.ResponseHeadersCSPTemplateGeneral || std.FrameAncestors != "same-origin" {
+		t.Fatalf("标准档 general 生效值: %+v", std)
+	}
+	api := pick(models.SecurityScenarioStrengthStandard, "api")
+	if api.CSPTemplate != models.ResponseHeadersCSPTemplateAPI || api.FrameAncestors != "none" {
+		t.Fatalf("标准档 api 生效值: %+v", api)
+	}
+	strict := pick(models.SecurityScenarioStrengthTightest, "static")
+	if strict.HSTSMaxAge != 63072000 || strict.CSPMode != models.SecurityHeadersCSPEnforce || strict.CSPTemplate != models.ResponseHeadersCSPTemplateStatic {
+		t.Fatalf("严格档 static 生效值: %+v", strict)
+	}
+	loose := pick(models.SecurityScenarioStrengthRelaxed, "general")
+	if loose.HSTSEnabled || loose.CSPMode != models.SecurityHeadersOff {
+		t.Fatalf("宽松档应不开 HSTS / CSP: %+v", loose)
+	}
+	// 其它场景零值（前端按场景键取，不消费的场景为零值不渲染）。
+	intent := models.DefaultSecurityScenarioIntent()
+	if err := SaveSecurityScenarioIntent(intent, 7); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	view, _ := GetSecurityScenarioView()
+	for _, sc := range view.Scenarios {
+		if sc.Key != models.SecurityScenarioResponseHeaders && sc.HeadersEffective != (SecurityScenarioHeadersEffectiveJSON{}) {
+			t.Fatalf("非 responseHeaders 场景应为零值: %s %+v", sc.Key, sc.HeadersEffective)
+		}
+	}
+}
+
+// 卡片「拦截页 · 拦截方式」由后端产出：按场景生效的拦截页（显式 block_page 参数优先，
+// 否则该场景托管行的 BlockPageID，再否则内置默认页）给出页名、内容类型短名与响应
+// 方式（auto / html / json）；没有拦截行为的场景为零值。
+func TestSecurityScenarioView_blockPageEffective(t *testing.T) {
+	scenarioTestEnv(t)
+	pick := func(key string) SecurityScenarioBlockPageEffective {
+		view, err := GetSecurityScenarioView()
+		if err != nil {
+			t.Fatalf("view: %v", err)
+		}
+		for _, sc := range view.Scenarios {
+			if sc.Key == key {
+				return sc.BlockPage
+			}
+		}
+		t.Fatalf("scenario %s missing", key)
+		return SecurityScenarioBlockPageEffective{}
+	}
+	// 威胁情报（有拦截行为、未显式选页）：默认页 + 自适应。
+	ti := pick(models.SecurityScenarioThreatIntel)
+	if ti.ID != models.BlockPageDefaultID || ti.Name == "" || ti.ContentType != "html" || ti.ResponseMode != "auto" {
+		t.Fatalf("threatIntel 默认拦截页: %+v", ti)
+	}
+	// 显式选一个 JSON 页 → 内容类型 json。
+	var jsonPage int
+	if err := db.DB.QueryRow(`SELECT id FROM security_block_pages WHERE content_type LIKE 'application/json%' LIMIT 1`).Scan(&jsonPage); err != nil || jsonPage == 0 {
+		t.Logf("实例无 JSON 拦截页，跳过 json 分支: %v", err)
+	} else {
+		intent := models.DefaultSecurityScenarioIntent()
+		intent.Params[models.SecurityScenarioThreatIntel] = json.RawMessage(`{"block_page":` + strconv.Itoa(jsonPage) + `}`)
+		if err := SaveSecurityScenarioIntent(intent, 7); err != nil {
+			t.Fatalf("save: %v", err)
+		}
+		if got := pick(models.SecurityScenarioThreatIntel); got.ID != jsonPage || got.ContentType != "json" {
+			t.Fatalf("显式 json 页: %+v", got)
+		}
+	}
+	// 无拦截行为的场景（信任地址只放行）零值。
+	if got := pick(models.SecurityScenarioTrustSources); got != (SecurityScenarioBlockPageEffective{}) {
+		t.Fatalf("trustSources 不应有拦截页: %+v", got)
+	}
+}
+
+// 目录条目带默认参数（= SecurityScenarioDefaultParams）：前端设置弹框的兜底值只能
+// 从这里取，不得自己写数字（前端曾兜底 window_sec=600 而后端默认 60，打开弹框点
+// 一次确定就把行为改掉）。无默认登记的场景为空对象（非 null）。
+func TestSecurityScenarioView_catalogCarriesDefaultParams(t *testing.T) {
+	scenarioTestEnv(t)
+	view, err := GetSecurityScenarioView()
+	if err != nil {
+		t.Fatalf("view: %v", err)
+	}
+	for _, item := range view.Catalog {
+		if item.DefaultParams == nil {
+			t.Fatalf("catalog[%s].default_params 不得为 null", item.Key)
+		}
+		def, ok := SecurityScenarioDefaultParams(item.Key)
+		if !ok {
+			if string(item.DefaultParams) != "{}" {
+				t.Fatalf("catalog[%s] 无默认登记应为 {}: %s", item.Key, item.DefaultParams)
+			}
+			continue
+		}
+		var buf1, buf2 bytes.Buffer
+		if json.Compact(&buf1, item.DefaultParams) != nil || json.Compact(&buf2, def) != nil {
+			t.Fatalf("compact %s", item.Key)
+		}
+		if buf1.String() != buf2.String() {
+			t.Fatalf("catalog[%s].default_params 与 DefaultParams 不同源:\n got %s\nwant %s", item.Key, buf1.String(), buf2.String())
+		}
+	}
+}
+
+// 受信代理的「已启用」事实 = global_config.trusted_proxy_enabled（全局配置型场景，
+// 与自动封禁同形），不是站点绑定。实测：应用成功后视图曾报 false。
+func TestSecurityScenarioView_trustedProxyEnabledFromGlobalConfig(t *testing.T) {
+	scenarioTestEnv(t)
+	enabledOf := func() bool {
+		view, err := GetSecurityScenarioView()
+		if err != nil {
+			t.Fatalf("view: %v", err)
+		}
+		for _, sc := range view.Scenarios {
+			if sc.Key == models.SecurityScenarioTrustedProxy {
+				return sc.Enabled
+			}
+		}
+		t.Fatal("trustedProxy missing")
+		return false
+	}
+	if enabledOf() {
+		t.Fatal("未启用时视图应为 false")
+	}
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled[models.SecurityScenarioTrustedProxy] = true
+	intent.Params[models.SecurityScenarioTrustedProxy] = json.RawMessage(`{"ranges":["10.0.0.0/8"],"strict":false}`)
+	if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	if !enabledOf() {
+		t.Fatal("应用后视图必须报 enabled=true（事实来自 global_config）")
+	}
+	intent.Enabled[models.SecurityScenarioTrustedProxy] = false
+	if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
+		t.Fatalf("apply off: %v", err)
+	}
+	if enabledOf() {
+		t.Fatal("关闭后视图必须报 false")
+	}
+}
+
+// 管理后台保护卡并入「安全与访问」三项的只读状态（并入显示，开关仍独立）：视图在
+// adminProtect 条目上带 mfa_write_guard / mfa_lockout_enabled / admin_tls_enabled 三个
+// 事实，其余场景为零值。
+func TestSecurityScenarioView_adminProtectCarriesPanelGuardFacts(t *testing.T) {
+	scenarioTestEnv(t)
+	if _, err := db.DB.Exec(`UPDATE global_config SET mfa_write_guard=1, mfa_lockout_enabled=1 WHERE id=1`); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	view, err := GetSecurityScenarioView()
+	if err != nil {
+		t.Fatalf("view: %v", err)
+	}
+	var got *SecurityScenarioPanelGuardFacts
+	for i := range view.Scenarios {
+		if view.Scenarios[i].Key == models.SecurityScenarioAdminProtect {
+			got = &view.Scenarios[i].PanelGuard
+		} else if view.Scenarios[i].PanelGuard != (SecurityScenarioPanelGuardFacts{}) {
+			t.Fatalf("非 adminProtect 场景应为零值: %s %+v", view.Scenarios[i].Key, view.Scenarios[i].PanelGuard)
+		}
+	}
+	if got == nil {
+		t.Fatal("adminProtect missing")
+	}
+	if !got.MFAWriteGuard || !got.MFALockoutEnabled {
+		t.Fatalf("应带 mfa_write_guard / mfa_lockout_enabled 事实: %+v", *got)
+	}
+}
+
+// 响应安全头的生效参数带「隐藏服务器标识」：显式 hide_server_tokens 参数优先，否则取
+// global_config.server_tokens_hidden 现状——弹框开关显示的是真实生效值。
+func TestSecurityScenarioView_headersEffectiveCarriesHideServerTokens(t *testing.T) {
+	scenarioTestEnv(t)
+	pick := func(params string) SecurityScenarioHeadersEffectiveJSON {
+		intent := models.DefaultSecurityScenarioIntent()
+		if params != "" {
+			intent.Params[models.SecurityScenarioResponseHeaders] = json.RawMessage(params)
+		}
+		if err := SaveSecurityScenarioIntent(intent, 7); err != nil {
+			t.Fatalf("save: %v", err)
+		}
+		view, err := GetSecurityScenarioView()
+		if err != nil {
+			t.Fatalf("view: %v", err)
+		}
+		for _, sc := range view.Scenarios {
+			if sc.Key == models.SecurityScenarioResponseHeaders {
+				return sc.HeadersEffective
+			}
+		}
+		t.Fatal("responseHeaders missing")
+		return SecurityScenarioHeadersEffectiveJSON{}
+	}
+	if _, err := db.DB.Exec(`UPDATE global_config SET server_tokens_hidden=1 WHERE id=1`); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	if !pick("").HideServerTokens {
+		t.Fatal("无显式参数时应取全局列现状（true）")
+	}
+	if pick(`{"hide_server_tokens":false}`).HideServerTokens {
+		t.Fatal("显式 false 必须优先于全局列")
+	}
+	if _, err := db.DB.Exec(`UPDATE global_config SET server_tokens_hidden=0 WHERE id=1`); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	if pick("").HideServerTokens {
+		t.Fatal("全局列为假时生效值应为假")
 	}
 }

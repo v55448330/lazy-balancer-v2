@@ -21,7 +21,7 @@ func TestSecurityScenarioCatalogKeys(t *testing.T) {
 		models.SecurityScenarioThreatIntel, models.SecurityScenarioGeo,
 		models.SecurityScenarioAdminProtect, models.SecurityScenarioListLinkage,
 		models.SecurityScenarioVirtualPatch, models.SecurityScenarioResponseHeaders,
-		models.SecurityScenarioTrustSources,
+		models.SecurityScenarioTrustSources, models.SecurityScenarioTrustedProxy,
 	}
 	// 条数从键清单派生，不写死数字：再加场景时只改这一份清单。
 	if len(entries) != len(keys) {
@@ -49,7 +49,7 @@ func TestSecurityScenarioCatalogEntryFacts(t *testing.T) {
 		SecurityScenarioProduceSiteRules: true, SecurityScenarioProduceCC: true,
 		SecurityScenarioProduceAutoban: true, SecurityScenarioProduceAccessControl: true,
 		SecurityScenarioProduceCRSExclusions: true, SecurityScenarioProduceRulePacks: true,
-		SecurityScenarioProducePanelGuard: true,
+		SecurityScenarioProducePanelGuard: true, SecurityScenarioProduceTrustedProxy: true,
 	}
 	for _, e := range SecurityScenarioCatalog() {
 		for _, p := range e.Produces {
@@ -83,11 +83,11 @@ func TestSecurityScenarioCatalogEntryFacts(t *testing.T) {
 	}{
 		{models.SecurityScenarioWebAttack, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceWAF}, []string{"block_page"}, "", false},
 		{models.SecurityScenarioDataLeak, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceWAFResponse}, []string{"block_page"}, "", false},
-		{models.SecurityScenarioResponseHeaders, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceResponseHeaders}, []string{"csp"}, "", false},
-		{models.SecurityScenarioSensitiveFiles, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceCustomRules}, []string{"block_page"}, "", false},
+		{models.SecurityScenarioResponseHeaders, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceResponseHeaders}, []string{"site_type", "csp"}, "", false},
+		{models.SecurityScenarioSensitiveFiles, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceCustomRules}, []string{"block_page", "sf_categories"}, "", false},
 		{models.SecurityScenarioHotlink, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceSiteRules}, []string{"protected_extensions", "allowed_origins"}, "", false},
-		{models.SecurityScenarioCSRF, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceSiteRules}, []string{"methods"}, "", false},
-		{models.SecurityScenarioFalsePositive, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceCRSExclusions}, nil, "", false},
+		{models.SecurityScenarioCSRF, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceSiteRules}, []string{"methods", "allowed_origins"}, "", false},
+		{models.SecurityScenarioFalsePositive, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceCRSExclusions}, []string{"fp_categories"}, "", false},
 		{models.SecurityScenarioCC, models.SecurityScenarioTabTraffic, true, true, []string{SecurityScenarioProduceCC}, []string{"trigger_action", "human_verify_type", "exempt_paths", "block_page"}, "", false},
 		{models.SecurityScenarioPathRateLimit, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceCC}, []string{"entries", "block_page"}, models.SecurityScenarioCC, false},
 		{models.SecurityScenarioLoginProtect, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceCC}, []string{"login_paths"}, models.SecurityScenarioCC, false},
@@ -98,6 +98,7 @@ func TestSecurityScenarioCatalogEntryFacts(t *testing.T) {
 		{models.SecurityScenarioGeo, models.SecurityScenarioTabAccess, false, true, []string{SecurityScenarioProduceAccessControl}, []string{"regions", "mode", "crawler_exempt", "crawler_engines", "block_page"}, "", true},
 		{models.SecurityScenarioAdminProtect, models.SecurityScenarioTabAccess, false, true, []string{SecurityScenarioProducePanelGuard}, []string{"allowed_addresses"}, "", false},
 		{models.SecurityScenarioTrustSources, models.SecurityScenarioTabAccess, true, true, []string{SecurityScenarioProduceAccessControl}, []string{"trust_entries"}, "", true},
+		{models.SecurityScenarioTrustedProxy, models.SecurityScenarioTabAccess, false, true, []string{SecurityScenarioProduceTrustedProxy}, []string{"tp_ranges", "tp_strict"}, "", true},
 		{models.SecurityScenarioListLinkage, "", true, false, []string{SecurityScenarioProduceAccessControl}, nil, "", true},
 		// 默认关：需要专业版授权，无授权时应用层拒绝新打开。
 		{models.SecurityScenarioVirtualPatch, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceRulePacks}, []string{"block_page"}, "", false},
@@ -167,13 +168,17 @@ func TestSecurityScenarioDefaultParams(t *testing.T) {
 	// csrf：默认方法集。
 	raw, _ = SecurityScenarioDefaultParams(models.SecurityScenarioCSRF)
 	var csrf struct {
-		Methods []string `json:"methods"`
+		Methods        []string `json:"methods"`
+		AllowedOrigins []string `json:"allowed_origins"`
 	}
 	if err := json.Unmarshal(raw, &csrf); err != nil {
 		t.Fatalf("csrf 默认参数解析失败: %v", err)
 	}
 	if got := strings.Join(csrf.Methods, ","); got != "POST,PUT,PATCH,DELETE" {
 		t.Fatalf("csrf 默认方法=%s, want POST,PUT,PATCH,DELETE", got)
+	}
+	if csrf.AllowedOrigins == nil || len(csrf.AllowedOrigins) != 0 {
+		t.Fatalf("csrf 默认 allowed_origins 应为空清单（非 null）: %v", csrf.AllowedOrigins)
 	}
 	// loginProtect / adminProtect 默认路径。
 	for _, key := range []string{models.SecurityScenarioLoginProtect, models.SecurityScenarioAdminProtect} {

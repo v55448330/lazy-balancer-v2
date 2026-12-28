@@ -37,6 +37,7 @@ const (
 	SecurityScenarioVirtualPatch    = "virtualPatch"
 	SecurityScenarioResponseHeaders = "responseHeaders"
 	SecurityScenarioTrustSources    = "trustSources"
+	SecurityScenarioTrustedProxy    = "trustedProxy"
 )
 
 // 页签键（目录卡片分组；名单联动无卡片、页签空）。

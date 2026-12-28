@@ -7,6 +7,7 @@ package services
 
 import (
 	"bytes"
+	"encoding/json"
 	"log"
 	"os"
 	"path/filepath"
@@ -258,5 +259,56 @@ func TestBuildCRSRuleIndex_logsReadFailure(t *testing.T) {
 	}
 	if out := logs.String(); !strings.Contains(out, "REQUEST-942-SQLI.conf") || !strings.Contains(out, "读取") {
 		t.Fatalf("读失败必须按文件留痕，日志=%q", out)
+	}
+}
+
+// 索引条目带规则原文（Raw）：用户在规则集页点击某条能看到它的 SecRule 全文
+// （含续行与动作串），不用去容器里翻文件。原文 = 该指令块本身（去掉前导注释与空行）。
+func TestParseCRSRuleFileContent_RawCarriesRuleText(t *testing.T) {
+	content := "# some comment\n\nSecRule REQUEST_HEADERS:User-Agent \"@rx bot\" \\\n    \"id:910100,phase:1,deny,t:none,msg:'Bad bot',tag:'paranoia-level/1'\"\n\nSecRule ARGS \"@rx select\" \"id:942100,phase:2,pass,msg:'SQLi'\"\n"
+	entries := parseCRSRuleFileContent(content)
+	if len(entries) != 2 {
+		t.Fatalf("entries=%d, want 2", len(entries))
+	}
+	raw := entries[0].Raw
+	if !strings.HasPrefix(raw, "SecRule REQUEST_HEADERS:User-Agent") {
+		t.Fatalf("raw 应以指令开头, got %q", raw)
+	}
+	if !strings.Contains(raw, "id:910100") || !strings.Contains(raw, "\\\n") {
+		t.Fatalf("raw 应含 id 与续行符, got %q", raw)
+	}
+	if strings.Contains(raw, "# some comment") {
+		t.Fatalf("raw 不含前导注释, got %q", raw)
+	}
+	// 单行规则：原文就是那一行。
+	if entries[1].Raw != "SecRule ARGS \"@rx select\" \"id:942100,phase:2,pass,msg:'SQLi'\"" {
+		t.Fatalf("单行规则原文字面不等: %q", entries[1].Raw)
+	}
+}
+
+// 索引组装层必须带上 Raw（层间贯通）：解析层产出 Raw 后，buildCRSRuleIndex 重新组装
+// 条目时曾丢掉它，接口返回 raw 为空——解析层单测全绿、接口层缺字段。
+func TestBuildCRSRuleIndex_carriesRawFromParser(t *testing.T) {
+	dir := t.TempDir()
+	old := CRSRuleIndexDir
+	CRSRuleIndexDir = dir
+	t.Cleanup(func() { CRSRuleIndexDir = old })
+	src := "# comment\nSecRule ARGS \"@rx select\" \\\n    \"id:942100,phase:2,deny,msg:'SQLi'\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "REQUEST-942-SQLI.conf"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	idx := buildCRSRuleIndex("test")
+	e := idx.Find("942100")
+	if e == nil {
+		t.Fatal("942100 missing")
+	}
+	want := "SecRule ARGS \"@rx select\" \\\n    \"id:942100,phase:2,deny,msg:'SQLi'\""
+	if e.Raw != want {
+		t.Fatalf("raw 必须从解析层贯通到索引条目:\n got %q\nwant %q", e.Raw, want)
+	}
+	// JSON 形态也带 raw（接口层直接序列化索引条目）。
+	b, _ := json.Marshal(e)
+	if !strings.Contains(string(b), `"raw"`) {
+		t.Fatalf("序列化应含 raw: %s", b)
 	}
 }

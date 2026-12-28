@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -200,7 +201,10 @@ func TestSecurityScenarioTemplatesSensitiveFiles(t *testing.T) {
 
 // TestSecurityScenarioSensitiveFilePatternHits：清单每类至少一个命中与一个不命中。
 func TestSecurityScenarioSensitiveFilePatternHits(t *testing.T) {
-	pattern := scenarioSensitiveFilePattern()
+	pattern, err := scenarioSensitiveFilePattern(defaultIntent())
+	if err != nil {
+		t.Fatalf("pattern: %v", err)
+	}
 	re := regexp.MustCompile(pattern)
 	cases := []struct {
 		hit bool
@@ -1085,8 +1089,12 @@ func TestSecurityScenarioTemplatesResponseHeadersDefaults(t *testing.T) {
 		h.ResponseHeadersXFrameOptions != "SAMEORIGIN" {
 		t.Fatalf("默认三项应为 nosniff / strict-origin-when-cross-origin / SAMEORIGIN: %+v", h)
 	}
-	if h.ResponseHeadersHSTSEnabled || h.ResponseHeadersCSPMode != models.SecurityHeadersOff {
-		t.Fatalf("HSTS 与 CSP 不得默认开启: hsts=%v csp_mode=%q", h.ResponseHeadersHSTSEnabled, h.ResponseHeadersCSPMode)
+	// 全局默认档 = 标准：HSTS 180 天 + CSP 仅报告（general 模板）；三项零风险头不变。
+	if !h.ResponseHeadersHSTSEnabled || h.ResponseHeadersHSTSMaxAge != 15552000 {
+		t.Fatalf("标准档默认应开 HSTS 180 天: enabled=%v max_age=%d", h.ResponseHeadersHSTSEnabled, h.ResponseHeadersHSTSMaxAge)
+	}
+	if h.ResponseHeadersCSPMode != models.SecurityHeadersCSPReportOnly || h.ResponseHeadersCSPTemplate != models.ResponseHeadersCSPTemplateGeneral {
+		t.Fatalf("标准档默认 CSP 应为仅报告 + general 模板: mode=%q template=%q", h.ResponseHeadersCSPMode, h.ResponseHeadersCSPTemplate)
 	}
 }
 
@@ -1119,15 +1127,10 @@ func TestSecurityScenarioTemplatesResponseHeadersParams(t *testing.T) {
 	}
 }
 
-// 强度档位对本场景无效：加哪个安全头是开关集合，不是防护强度——五个档位
-// 下默认产物必须逐字段相同（HSTS / DENY 只能来自用户显式参数）。
-func TestSecurityScenarioTemplatesResponseHeadersIgnoreStrengthLevel(t *testing.T) {
-	var want *models.ResponseHeaderPolicyValues
-	for _, level := range []string{
-		models.SecurityScenarioStrengthRelaxed, models.SecurityScenarioStrengthLenient,
-		models.SecurityScenarioStrengthStandard, models.SecurityScenarioStrengthStrict,
-		models.SecurityScenarioStrengthTightest,
-	} {
+// 宽松 / 偏宽两档归「基础」：HSTS 关、CSP 关、X-Frame 仍为 SAMEORIGIN（不自动
+// 升到 DENY）；标准 / 偏严 / 严格的行为见 SiteTypeAndLevel 用例。
+func TestSecurityScenarioTemplatesResponseHeadersLooseLevelsStayBaseline(t *testing.T) {
+	for _, level := range []string{models.SecurityScenarioStrengthRelaxed, models.SecurityScenarioStrengthLenient} {
 		intent := defaultIntent()
 		intent.LevelOverrides = map[string]string{models.SecurityScenarioResponseHeaders: level}
 		policies, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioResponseHeaders, intent)
@@ -1135,17 +1138,9 @@ func TestSecurityScenarioTemplatesResponseHeadersIgnoreStrengthLevel(t *testing.
 			t.Fatalf("档位 %s 构建失败: %v", level, err)
 		}
 		got := policies[0].ResponseHeaderPolicyValues()
-		if want == nil {
-			want = &got
-			continue
+		if got.Headers.HSTSEnabled != 0 || got.Headers.CSPMode != models.SecurityHeadersOff || got.Headers.XFrameOptions != "SAMEORIGIN" {
+			t.Fatalf("档位 %s 不得自动开启 HSTS / CSP 或改 X-Frame: %+v", level, got.Headers)
 		}
-		// ResponseHeaderPolicyValues 是可比较的值类型（无 RawMessage）。
-		if got != *want {
-			t.Fatalf("档位 %s 的产物必须与其它档位相同:\n got %+v\nwant %+v", level, got, *want)
-		}
-	}
-	if want.Headers.HSTSEnabled != 0 || want.Headers.XFrameOptions != "SAMEORIGIN" {
-		t.Fatalf("任何档位都不得自动开启 HSTS 或 DENY: %+v", want.Headers)
 	}
 }
 
@@ -1171,6 +1166,254 @@ func TestSecurityScenarioTemplatesResponseHeadersRejectsMalformed(t *testing.T) 
 		var verr *ValidationError
 		if !errors.As(err, &verr) {
 			t.Fatalf("%s: 应返回 ValidationError, got %T %v", name, err, err)
+		}
+	}
+}
+
+// 响应安全头消费「站点类型 × 强度」：站点类型决定内容安全策略模板（general /
+// static / api），强度决定 HSTS 与 CSP 模式。用户显式写了 hsts / csp 参数时
+// 以参数为准（回归形状：入口收窄不得覆盖已存配置）；非法站点类型被拒。
+func TestSecurityScenarioTemplatesResponseHeadersSiteTypeAndLevel(t *testing.T) {
+	cases := []struct {
+		name     string
+		level    string
+		siteType string
+		hstsOn   bool
+		hstsAge  int
+		cspMode  string
+		cspTmpl  string
+	}{
+		{"宽松 → 基础：无 HSTS 无 CSP", models.SecurityScenarioStrengthRelaxed, "general", false, 0, models.SecurityHeadersOff, models.ResponseHeadersCSPTemplateCustom},
+		{"偏宽 → 基础", models.SecurityScenarioStrengthLenient, "general", false, 0, models.SecurityHeadersOff, models.ResponseHeadersCSPTemplateCustom},
+		{"标准 general：HSTS 180 天 + CSP 仅报告", models.SecurityScenarioStrengthStandard, "general", true, 15552000, models.SecurityHeadersCSPReportOnly, models.ResponseHeadersCSPTemplateGeneral},
+		{"标准 static：HSTS 180 天 + CSP 仅报告 static 模板", models.SecurityScenarioStrengthStandard, "static", true, 15552000, models.SecurityHeadersCSPReportOnly, models.ResponseHeadersCSPTemplateStatic},
+		{"标准 api：CSP 仅报告 api 模板", models.SecurityScenarioStrengthStandard, "api", true, 15552000, models.SecurityHeadersCSPReportOnly, models.ResponseHeadersCSPTemplateAPI},
+		{"偏严 → 严格：HSTS 2 年 + CSP 强制", models.SecurityScenarioStrengthStrict, "general", true, 63072000, models.SecurityHeadersCSPEnforce, models.ResponseHeadersCSPTemplateGeneral},
+		{"严格 → 严格：HSTS 2 年 + CSP 强制", models.SecurityScenarioStrengthTightest, "general", true, 63072000, models.SecurityHeadersCSPEnforce, models.ResponseHeadersCSPTemplateGeneral},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			intent := defaultIntent()
+			intent.Params[models.SecurityScenarioResponseHeaders] = json.RawMessage(`{"site_type":"` + tc.siteType + `"}`)
+			intent.LevelOverrides = map[string]string{models.SecurityScenarioResponseHeaders: tc.level}
+			policies, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioResponseHeaders, intent)
+			if err != nil {
+				t.Fatalf("构建失败: %v", err)
+			}
+			h := policies[0]
+			if bool(h.ResponseHeadersHSTSEnabled) != tc.hstsOn || int(h.ResponseHeadersHSTSMaxAge) != tc.hstsAge {
+				t.Fatalf("HSTS: enabled=%v max_age=%d, want %v/%d", h.ResponseHeadersHSTSEnabled, h.ResponseHeadersHSTSMaxAge, tc.hstsOn, tc.hstsAge)
+			}
+			if h.ResponseHeadersCSPMode != tc.cspMode || h.ResponseHeadersCSPTemplate != tc.cspTmpl {
+				t.Fatalf("CSP: mode=%q template=%q, want %q/%q", h.ResponseHeadersCSPMode, h.ResponseHeadersCSPTemplate, tc.cspMode, tc.cspTmpl)
+			}
+			if tc.cspMode != models.SecurityHeadersOff && strings.TrimSpace(h.ResponseHeadersCSPValue) == "" {
+				t.Fatalf("CSP 开启时必须带策略串，得到空串")
+			}
+		})
+	}
+}
+
+// 回归：用户显式配置的 hsts / csp 参数优先于站点类型 × 强度的推荐值。
+func TestSecurityScenarioTemplatesResponseHeadersExplicitParamsWin(t *testing.T) {
+	intent := defaultIntent()
+	intent.Params[models.SecurityScenarioResponseHeaders] = json.RawMessage(`{"site_type":"general","hsts":{"enabled":false,"max_age":0},"csp":{"mode":"enforce","template":"custom","value":"default-src 'none'","config":"{}"}}`)
+	intent.LevelOverrides = map[string]string{models.SecurityScenarioResponseHeaders: models.SecurityScenarioStrengthTightest}
+	policies, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioResponseHeaders, intent)
+	if err != nil {
+		t.Fatalf("构建失败: %v", err)
+	}
+	h := policies[0]
+	if bool(h.ResponseHeadersHSTSEnabled) || h.ResponseHeadersCSPMode != models.SecurityHeadersCSPEnforce || h.ResponseHeadersCSPValue != "default-src 'none'" {
+		t.Fatalf("显式参数必须优先: hsts=%v csp_mode=%q csp_value=%q", h.ResponseHeadersHSTSEnabled, h.ResponseHeadersCSPMode, h.ResponseHeadersCSPValue)
+	}
+}
+
+// 畸形：非法站点类型必须被拒，不得静默回落。
+func TestSecurityScenarioTemplatesResponseHeadersRejectsBadSiteType(t *testing.T) {
+	intent := defaultIntent()
+	intent.Params[models.SecurityScenarioResponseHeaders] = json.RawMessage(`{"site_type":"intranet"}`)
+	if _, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioResponseHeaders, intent); err == nil {
+		t.Fatalf("非法 site_type 必须被拒")
+	}
+}
+
+// CSRF 目录必须声明 allowed_origins：模板经 scenarioSiteAllowedOrigins 消费该参数
+// （额外允许的来源），目录漏声明会让用户在场景里配不了、只能靠改策略页。
+func TestSecurityScenarioCatalogCSRFDeclaresAllowedOrigins(t *testing.T) {
+	entry, ok := SecurityScenarioCatalogByKey(models.SecurityScenarioCSRF)
+	if !ok {
+		t.Fatal("csrf missing from catalog")
+	}
+	if !slices.Contains(entry.Settings, ScenarioSettingAllowedOrigins) {
+		t.Fatalf("csrf settings=%v, must contain allowed_origins", entry.Settings)
+	}
+	// 默认登记带空清单（与防盗链同形），前端兜底有源。
+	def, ok := SecurityScenarioDefaultParams(models.SecurityScenarioCSRF)
+	if !ok || !strings.Contains(string(def), `"allowed_origins":[]`) {
+		t.Fatalf("csrf default params must carry empty allowed_origins: %s", def)
+	}
+	// 模板确实消费：显式给一个来源，站点规则的允许来源含它。
+	intent := defaultIntent()
+	intent.Params[models.SecurityScenarioCSRF] = json.RawMessage(`{"methods":["POST"],"allowed_origins":["https://partner.test"]}`)
+	origins, err := scenarioSiteAllowedOrigins(SecurityScenarioSiteFacts{SiteID: 1, Domain: "a.test"}, intent, models.SecurityScenarioCSRF)
+	if err != nil {
+		t.Fatalf("allowed origins: %v", err)
+	}
+	if !slices.Contains(origins, "https://partner.test") {
+		t.Fatalf("allowed_origins param must reach the template, got %v", origins)
+	}
+}
+
+// 误报优化按「类别」排除：每类对应一组 CRS 规则，默认两类（= 旧写死的 920273/942431），
+// 用户可增减；非法类别被拒；关闭场景不产任何排除。
+func TestSecurityScenarioTemplatesFalsePositiveCategories(t *testing.T) {
+	intent := defaultIntent()
+	intent.Enabled[models.SecurityScenarioWebAttack] = true
+	intent.Enabled[models.SecurityScenarioFalsePositive] = true
+	// 默认（无参数）：两类 = 旧种子两枚。
+	policies, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioWebAttack, intent)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	defaultIDs := falsePositiveExcludedTargets(policies[0].CRSExcludedRules)
+	slices.Sort(defaultIDs)
+	if !slices.Equal(defaultIDs, []string{"920273", "942431"}) {
+		t.Fatalf("默认误报排除应为 920273/942431, got %v", defaultIDs)
+	}
+	// 选更多类别：并集且去重。
+	intent.Params[models.SecurityScenarioFalsePositive] = json.RawMessage(`{"categories":["non_ascii_body","session_fixation"]}`)
+	policies, err = SecurityScenarioPolicyTemplates(models.SecurityScenarioWebAttack, intent)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	got := falsePositiveExcludedTargets(policies[0].CRSExcludedRules)
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"920273", "943110", "943120"}) {
+		t.Fatalf("类别排除并集: got %v", got)
+	}
+	// 畸形：非法类别被拒。
+	intent.Params[models.SecurityScenarioFalsePositive] = json.RawMessage(`{"categories":["nope"]}`)
+	if _, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioWebAttack, intent); err == nil {
+		t.Fatalf("非法误报类别必须被拒")
+	}
+	// 回归：场景关闭不产误报排除（即使有参数）。
+	intent.Enabled[models.SecurityScenarioFalsePositive] = false
+	intent.Params[models.SecurityScenarioFalsePositive] = json.RawMessage(`{"categories":["session_fixation"]}`)
+	policies, err = SecurityScenarioPolicyTemplates(models.SecurityScenarioWebAttack, intent)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	if ids := falsePositiveExcludedTargets(policies[0].CRSExcludedRules); slices.Contains(ids, "943110") {
+		t.Fatalf("关闭场景不得产误报排除: %v", ids)
+	}
+}
+
+func falsePositiveExcludedTargets(raw json.RawMessage) []string {
+	var entries []CRSExcludedEntry
+	if err := json.Unmarshal(raw, &entries); err != nil {
+		return nil
+	}
+	out := make([]string, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, e.Target)
+	}
+	return out
+}
+
+// 4xx 异常限流消费强度档（2026-12-28 用户裁定）：宽松 / 偏宽只看 404（探测扫描），
+// 标准 = 401/403/404/429，偏严 / 严格扩展到更多 4xx；阈值按档位倍率缩放。用户显式
+// 给了 status_codes / window_sec / max_requests 时以参数为准（回归形状）。
+func TestSecurityScenarioTemplatesErrorRateLimitFollowsLevel(t *testing.T) {
+	codesOf := func(level string, params string) []int {
+		intent := defaultIntent()
+		intent.LevelOverrides = map[string]string{models.SecurityScenarioErrorRateLimit: level}
+		if params != "" {
+			intent.Params[models.SecurityScenarioErrorRateLimit] = json.RawMessage(params)
+		}
+		rules, err := scenarioErrorRateLimitRules(intent)
+		if err != nil {
+			t.Fatalf("level %s: %v", level, err)
+		}
+		return rules[0].StatusCodes
+	}
+	if got := codesOf(models.SecurityScenarioStrengthRelaxed, ""); !slices.Equal(got, []int{404}) {
+		t.Fatalf("宽松档只看 404, got %v", got)
+	}
+	if got := codesOf(models.SecurityScenarioStrengthStandard, ""); !slices.Equal(got, []int{401, 403, 404, 429}) {
+		t.Fatalf("标准档 = 401/403/404/429, got %v", got)
+	}
+	strict := codesOf(models.SecurityScenarioStrengthTightest, "")
+	if !slices.Contains(strict, 404) || !slices.Contains(strict, 400) || len(strict) <= 4 {
+		t.Fatalf("严格档应扩展到更多 4xx, got %v", strict)
+	}
+	// 回归：显式状态码优先于档位。
+	if got := codesOf(models.SecurityScenarioStrengthRelaxed, `{"status_codes":[418,420]}`); !slices.Equal(got, []int{418, 420}) {
+		t.Fatalf("显式 status_codes 必须优先, got %v", got)
+	}
+	// 阈值随档位：宽松比标准宽（次数更多），严格比标准紧。
+	countOf := func(level string) int {
+		intent := defaultIntent()
+		intent.LevelOverrides = map[string]string{models.SecurityScenarioErrorRateLimit: level}
+		rules, _ := scenarioErrorRateLimitRules(intent)
+		return rules[0].MaxRequests
+	}
+	if !(countOf(models.SecurityScenarioStrengthRelaxed) > countOf(models.SecurityScenarioStrengthStandard) && countOf(models.SecurityScenarioStrengthStandard) > countOf(models.SecurityScenarioStrengthTightest)) {
+		t.Fatalf("次数应随档位收紧: relaxed=%d standard=%d tightest=%d", countOf(models.SecurityScenarioStrengthRelaxed), countOf(models.SecurityScenarioStrengthStandard), countOf(models.SecurityScenarioStrengthTightest))
+	}
+}
+
+// 敏感文件防护按类别拦截（2026-12-28 用户裁定）：默认全部 7 类（= 旧行为）；选子集时只
+// 拦所选类（未选类的样例路径不再命中）；非法类别被拒。
+func TestSecurityScenarioTemplatesSensitiveFilesCategories(t *testing.T) {
+	patternOf := func(params string) *regexp.Regexp {
+		intent := defaultIntent()
+		if params != "" {
+			intent.Params[models.SecurityScenarioSensitiveFiles] = json.RawMessage(params)
+		}
+		policies, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioSensitiveFiles, intent)
+		if err != nil {
+			t.Fatalf("build: %v", err)
+		}
+		var rules []models.CustomRule
+		if err := json.Unmarshal(policies[0].CustomRules, &rules); err != nil || len(rules) == 0 {
+			t.Fatalf("custom rules: %v (n=%d)", err, len(rules))
+		}
+		pat := rules[0].Pattern
+		if pat == "" && len(rules[0].Conditions) > 0 {
+			pat = rules[0].Conditions[0].Pattern
+		}
+		re, err := regexp.Compile(pat)
+		if err != nil {
+			t.Fatalf("compile %q: %v", pat, err)
+		}
+		return re
+	}
+	// 默认：全类别——.git（版本控制）、.env（环境）、wp-config.php（暴露入口）都命中。
+	all := patternOf("")
+	for _, uri := range []string{"/.git/config", "/.env", "/wp-config.php", "/backup/db.sql"} {
+		if !all.MatchString(uri) {
+			t.Fatalf("默认应拦 %s", uri)
+		}
+	}
+	// 子集：只选 version_control + env——.git/.env 命中，dump / 暴露入口不再命中。
+	sub := patternOf(`{"categories":["version_control","env"]}`)
+	for _, uri := range []string{"/.git/config", "/.env"} {
+		if !sub.MatchString(uri) {
+			t.Fatalf("所选类应拦 %s", uri)
+		}
+	}
+	for _, uri := range []string{"/backup/db.sql", "/wp-config.php", "/.htpasswd"} {
+		if sub.MatchString(uri) {
+			t.Fatalf("未选类不得拦 %s", uri)
+		}
+	}
+	// 畸形：非法类别被拒；空清单（一类都不拦）也被拒——那等于关掉场景，应直接关开关。
+	for _, bad := range []string{`{"categories":["nope"]}`, `{"categories":[]}`} {
+		intent := defaultIntent()
+		intent.Params[models.SecurityScenarioSensitiveFiles] = json.RawMessage(bad)
+		if _, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioSensitiveFiles, intent); err == nil {
+			t.Fatalf("非法类别清单必须被拒: %s", bad)
 		}
 	}
 }
