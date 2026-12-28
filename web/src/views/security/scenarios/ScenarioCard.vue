@@ -1,7 +1,5 @@
 <template>
-  <el-card class="ds-card scenario-card">
-    <!-- 五层固定骨架（DS-SN-29）保留，视觉精修为 iconGridActions：图标徽标+名称+开关/标签 →
-         2 列摘要网格 → 处置与拦截横条 → 运行/范围元信息 → 顶线分隔操作行。 -->
+  <el-card class="ds-card scenario-card" :class="{ 'is-off': !enabled }">
     <div class="scenario-card-head">
       <span class="scenario-card-icon-tile" aria-hidden="true"><el-icon><component :is="cardIcon" /></el-icon></span>
       <div class="scenario-card-title-box">
@@ -19,25 +17,20 @@
     </div>
 
     <div class="scenario-card-summary">
-      <div v-if="summaryCells.length > 0" class="scenario-card-grid">
-        <div v-for="(item, index) in summaryCells" :key="index" class="scenario-card-cell">
-          <span v-if="item.label" class="scenario-card-cell-label">{{ item.label }}</span>
-          <span class="scenario-card-cell-text" :title="item.text">{{ item.text }}</span>
+      <div class="scenario-card-hero">
+        <div class="scenario-hero-main">
+          <div class="scenario-hero-numline"><span class="scenario-hero-num">{{ model.hero.num }}</span><span class="scenario-hero-unit">{{ model.hero.unit }}</span></div>
+          <div class="scenario-hero-cap" :title="model.hero.caption">{{ model.hero.caption }}</div>
+        </div>
+        <div class="scenario-hero-side">
+          <div class="scenario-hero-side-v" :title="model.hero.sideValue">{{ model.hero.sideValue }}</div>
+          <div class="scenario-hero-side-l">{{ model.hero.sideLabel }}</div>
         </div>
       </div>
-      <span v-else class="scenario-card-muted">—</span>
-    </div>
-
-    <div class="scenario-card-action-line">
-      <div class="scenario-card-action-strip">
-        <div class="scenario-card-strip-tags">
-          <StatusTag
-            v-for="(part, i) in actionParts"
-            :key="`${i}-${part}`"
-            tone="info"
-            class="scenario-strip-tag"
-            disable-transitions
-          >{{ part }}</StatusTag>
+      <div class="scenario-card-kv-rows">
+        <div v-for="(row, i) in model.rows.slice(0, 3)" :key="i" class="scenario-kv-row">
+          <span class="scenario-kv-label">{{ row.label }}</span>
+          <span class="scenario-kv-value" :title="row.value">{{ row.value }}</span>
         </div>
       </div>
     </div>
@@ -58,17 +51,15 @@
           {{ t('app.security.scenarios.card.recidivismEntry', { n: autobanRuntime.escalated ?? 0 }) }}
         </el-button>
       </template>
-      <template v-else>
-        <el-icon class="scenario-card-meta-icon" aria-hidden="true"><MapLocation /></el-icon>
-        <span class="scenario-card-line-text">{{ scopeSummary !== '' ? scopeSummary : scopeFallback }}</span>
-      </template>
+      <div v-else class="scenario-card-act-note" :class="{ 'is-off': !enabled }" :title="actionSummary">
+        <span class="scenario-act-dot" aria-hidden="true" />
+        <span class="scenario-act-text">{{ enabled ? actionLineText : t('app.security.scenarios.card.hk.activatePrefix', { text: actionLineText }) }}</span>
+      </div>
     </div>
-
-    <div v-if="proLocked" class="scenario-card-pro-hint">{{ t('app.security.scenarios.settings.proLockedNote') }}</div>
 
     <div class="scenario-card-actions">
       <span v-if="globalScope" class="scenario-card-global-label">{{ t('app.security.scenarios.card.globalEffective') }}</span>
-      <el-button v-else size="small" link type="primary" :disabled="busy" @click="emit('open-sites')">{{ t('app.security.scenarios.card.sitesWithCount', { n: effectiveCount ?? state?.site_count ?? 0 }) }}</el-button>
+      <el-button v-else size="small" link type="primary" class="scenario-card-scope-btn" :disabled="busy" @click="emit('open-sites')">{{ scopeButtonText }}</el-button>
       <div class="scenario-card-btn-group">
         <el-button size="small" type="primary" plain :disabled="busy || !canWrite || proLocked" @click="emit('open-settings')">{{ t('app.security.scenarios.card.settings') }}</el-button>
         <el-button v-if="hasRulesEntry" size="small" :disabled="busy || rulesDisabled || proLocked" @click="emit('open-rules')">{{ t('app.security.scenarios.rules.entry') }}</el-button>
@@ -85,21 +76,21 @@
 </template>
 
 <script setup lang="ts">
-// 场景卡（五层固定骨架）：状态面板 + 摘要 + 处置拦截 + 运行/范围 + 入口；所有动作只 emit 给页面。
+// 场景卡原型 B：图标标题行 → 核心指标横幅 → 固定3行键值清单 → 处置/实时行 → 唯一范围入口与设置按钮。
 import { computed, ref, type Component } from 'vue'
 import { hasOwn } from '@/utils/hasOwn'
 import { useI18n } from 'vue-i18n'
 import {
   Aim, CircleCheck, Collection, Connection, Files, Filter, FolderOpened,
-  InfoFilled, Key, Lightning, Link, Lock, MapLocation, Monitor, Odometer, Operation,
-  SetUp, Stopwatch, Timer, Tools, UserFilled, Warning,
+  InfoFilled, Key, Lightning, Link, Lock, MapLocation, Monitor, Odometer,
+  Operation, SetUp, Stopwatch, Timer, Tools, UserFilled, Warning,
 } from '@element-plus/icons-vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import QueueLiveDialog from '@/components/security/QueueLiveDialog.vue'
 import AutobanBansDialog from '@/components/security/AutobanBansDialog.vue'
 import RecidivismDialog from '@/components/security/RecidivismDialog.vue'
 import { boolTone } from '@/utils/statusTone'
-import { SCENARIO_RULE_LIBRARY_SCENARIOS, SCENARIO_RULE_PACK_SCENARIO, scenarioModeLabel, scenarioNameLabel, scenarioNextCardTag } from './scenarioVocabulary.ts'
+import { SCENARIO_RULE_LIBRARY_SCENARIOS, SCENARIO_RULE_PACK_SCENARIO, scenarioHeroKvSummary, scenarioModeLabel, scenarioNameLabel, scenarioNextCardTag, type ScenarioCardSummaryModel } from './scenarioVocabulary.ts'
 import type { SecurityScenarioCatalogEntry, SecurityScenarioState } from '@/api/securityScenarios'
 
 const props = withDefaults(defineProps<{
@@ -113,25 +104,21 @@ const props = withDefaults(defineProps<{
   rulePackSummary?: { total: number; enabled: number } | null
   licensePro: boolean
   mode: string
-  configSummary: string
-  /** 处置与拦截行文本（由页面统一按本地意图参数计算，如「拦截 · 自动 · 默认拦截页面」）。 */
+  configSummary?: string
+  summaryModel?: ScenarioCardSummaryModel
   actionSummary?: string
-  /** 非运行态场景的范围/状态摘要（如「生效 12 站」）。 */
   scopeSummary?: string
-  /** 可选结构化摘要项（label 可选）；不传时按 ' · ' 拆分 configSummary 并附规则摘要。 */
-  configItems?: Array<{ label?: string; text: string }>
   effectiveCount?: number
-  /** 纯全局配置场景：操作行显示「全局生效」而不显示误导的「生效站点 0」。 */
+  siteTargetCount?: number
   globalScope?: boolean
   queueRuntime?: { waiting: number; admitted?: number; rejected?: number; items?: Array<{ position: number; clientIp: string; site: string }> } | null
   autobanRuntime?: { active: number; today: number; escalated?: number; items?: Array<{ ip: string; note: string }> } | null
-}>(), { queueRuntime: null, autobanRuntime: null, actionSummary: '', scopeSummary: '', globalScope: false })
+}>(), { queueRuntime: null, autobanRuntime: null, actionSummary: '', scopeSummary: '', globalScope: false, siteTargetCount: undefined, summaryModel: undefined })
 
 const queueDialogVisible = ref(false)
 const autobanDialogVisible = ref(false)
 const recidivismDialogVisible = ref(false)
 const noop = (): void => {}
-
 const rulePackRequired = computed(() => props.rulePackSummary === null || props.rulePackSummary === undefined)
 
 const emit = defineEmits<{
@@ -142,36 +129,19 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-
 const name = computed(() => scenarioNameLabel(props.entry.key))
-
 const desc = computed(() => {
   const key = `app.security.scenarios.desc.${props.entry.key}`
   const text = t(key)
   return text === key ? '' : text
 })
-
-const onToggle = (on: string | number | boolean): void => {
-  emit('toggle', on === true)
-}
-
+const onToggle = (on: string | number | boolean): void => { emit('toggle', on === true) }
 const isRuleLibrary = computed(() => SCENARIO_RULE_LIBRARY_SCENARIOS.includes(props.entry.key))
 const isRulePacks = computed(() => props.entry.key === SCENARIO_RULE_PACK_SCENARIO)
-
 const hasRulesEntry = computed(() => isRuleLibrary.value || isRulePacks.value)
 const rulesDisabled = computed(() => isRulePacks.value && rulePackRequired.value)
 const proLocked = computed(() => props.state?.available === false || (isRulePacks.value && !props.licensePro))
 const cardTag = computed(() => scenarioNextCardTag(props.state, props.entry.has_strength, props.level))
-
-const rulesText = computed(() => {
-  if (isRuleLibrary.value) return t('app.security.scenarios.rules.summary', { groups: props.ruleSummary.groups, rules: props.ruleSummary.rules })
-  if (isRulePacks.value) {
-    return rulePackRequired.value
-      ? t('app.security.scenarios.rulePacks.requiresPro')
-      : t('app.security.scenarios.rulePacks.summary', { enabled: props.rulePackSummary?.enabled ?? 0, total: props.rulePackSummary?.total ?? 0 })
-  }
-  return ''
-})
 
 // 卡面语义图标按稳定场景键映射（DS-SN-9），未登记的新场景按分类回落，不报错。
 const SCENARIO_ICONS: Record<string, Component> = {
@@ -202,18 +172,12 @@ const SCENARIO_TAB_ICONS: Record<string, Component> = {
   access: Key,
 }
 
-const summaryText = computed(() => [props.configSummary, rulesText.value].filter((part) => part !== '').join(' · '))
-const summaryCells = computed<Array<{ label?: string; text: string }>>(() => {
-  if (props.configItems !== undefined) return props.configItems.slice(0, 4)
-  if (summaryText.value === '') return []
-  const parts = props.configSummary.split(' · ').map((part) => part.trim()).filter((part) => part !== '').map((text) => ({ text }))
-  if (rulesText.value !== '') parts.push({ text: rulesText.value })
-  return parts.slice(0, 4)
-})
+const model = computed<ScenarioCardSummaryModel>(() => props.summaryModel ?? scenarioHeroKvSummary(props.entry.key, {}, undefined, { enabled: props.enabled }))
 const cardIcon = computed<Component>(() => (hasOwn(SCENARIO_ICONS, props.entry.key) ? SCENARIO_ICONS[props.entry.key] : undefined) ?? (hasOwn(SCENARIO_TAB_ICONS, props.entry.tab) ? SCENARIO_TAB_ICONS[props.entry.tab] : undefined) ?? SetUp)
 const actionLineText = computed(() => props.actionSummary !== '' ? props.actionSummary : (props.entry.has_mode ? scenarioModeLabel(props.mode) : '—'))
-const actionParts = computed(() => actionLineText.value.split(' · ').map((part) => part.trim()).filter((part) => part !== ''))
-const scopeFallback = computed(() => (props.globalScope ? t('app.security.scenarios.card.globalEffective') : t('app.security.scenarios.card.defaultScopeNote')))
+const scopeButtonText = computed(() => props.enabled
+  ? t('app.security.scenarios.card.hk.scopeTargetBtn', { n: props.siteTargetCount ?? 0 })
+  : t('app.security.scenarios.card.hk.scopeOnEnableBtn', { n: props.siteTargetCount ?? 0 }))
 </script>
 
 <style scoped>
@@ -222,21 +186,15 @@ const scopeFallback = computed(() => (props.globalScope ? t('app.security.scenar
   min-height: 264px;
   transition: border-color 0.15s ease;
 }
-.scenario-card:hover {
-  border-color: var(--border-strong);
-}
+.scenario-card:hover { border-color: var(--border-strong); }
+.scenario-card.is-off { background: var(--el-fill-color-extra-light, var(--el-bg-color)); }
 .scenario-card :deep(.el-card__body) {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-12);
+  gap: var(--sp-10, var(--sp-8));
   height: 100%;
 }
-.scenario-card-head {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--sp-12);
-  min-width: 0;
-}
+.scenario-card-head { display: flex; align-items: flex-start; gap: var(--sp-12); min-width: 0; min-height: 56px; flex: none; }
 .scenario-card-icon-tile {
   width: var(--sp-32);
   height: var(--sp-32);
@@ -249,82 +207,66 @@ const scopeFallback = computed(() => (props.globalScope ? t('app.security.scenar
   background: var(--el-color-primary-light-9, var(--primary-bg));
   color: var(--primary);
 }
-.scenario-card-title-box {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-6);
-}
-.scenario-card-title-row { display: flex; align-items: flex-start; gap: var(--sp-8); min-width: 0; }
+.scenario-card-title-box { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-6); }
+.scenario-card-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-8); min-width: 0; }
 .scenario-card-title-row .el-switch { flex: none; margin-top: 2px; }
-.scenario-card-name {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--fs-base);
-  font-weight: 600;
-  line-height: var(--lh-snug);
-  color: var(--text-primary);
-  overflow-wrap: anywhere;
-}
+.scenario-card-name { flex: 1; min-width: 0; font-size: var(--fs-base); font-weight: 600; line-height: var(--lh-snug); color: var(--text-primary); overflow-wrap: anywhere; }
 .scenario-card-info { color: var(--text-muted); font-size: var(--icon-xs); margin-left: var(--sp-4); vertical-align: -1px; cursor: help; }
-.scenario-card-tags { display: flex; flex-wrap: wrap; gap: var(--sp-4); min-height: var(--tag-h); }
-.scenario-card-summary { min-height: 64px; flex: 1; min-width: 0; padding: var(--sp-4) 0; }
-.scenario-card-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--sp-8) var(--sp-12);
-  align-content: start;
-}
-.scenario-card-cell {
+.scenario-card-tags { display: flex; flex-wrap: nowrap; gap: var(--sp-4); height: var(--tag-h); overflow: hidden; }
+.scenario-card-summary { display: flex; flex-direction: column; gap: var(--sp-8); min-width: 0; flex: 1; }
+.scenario-card-hero {
+  flex: none;
+  box-sizing: border-box;
+  height: 62px;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: var(--sp-6);
-  padding: var(--sp-4) 0 var(--sp-4) var(--sp-8);
-  border-left: 2px solid var(--primary);
-  min-width: 0;
-  min-height: 28px;
-}
-.scenario-card-cell-label { font-size: var(--fs-note); line-height: var(--lh-tight); color: var(--text-muted); overflow-wrap: anywhere; }
-.scenario-card-cell-text {
-  font-size: var(--fs-body);
-  font-weight: 500;
-  color: var(--text-primary);
-  line-height: var(--lh-base);
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-.scenario-card-action-line { min-height: var(--control-h); display: flex; align-items: stretch; }
-.scenario-card-action-strip {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-6);
-  min-width: 0;
-  padding: var(--sp-6) var(--sp-8);
-  background: var(--el-fill-color-lighter, var(--surface-stripe));
+  justify-content: space-between;
+  gap: var(--sp-8);
+  padding: var(--sp-8) var(--sp-12);
+  background: var(--el-color-primary-light-9, var(--primary-bg));
   border: 1px solid var(--border-subtle);
-  border-left: 2px solid var(--primary);
+  border-radius: 0;
+  max-height: 62px;
 }
-.scenario-card-strip-icon { flex: none; font-size: var(--icon-sm); color: var(--primary); }
-.scenario-card-line-text {
+.scenario-hero-main { min-width: 0; }
+.scenario-hero-numline { display: flex; align-items: baseline; gap: var(--sp-4); min-width: 0; }
+.scenario-hero-num { font-size: var(--fs-stat); font-weight: 700; line-height: var(--lh-tight); color: var(--primary); font-variant-numeric: tabular-nums; }
+.scenario-hero-unit { font-size: var(--fs-note); font-weight: 600; color: var(--text-regular); }
+.scenario-hero-cap { font-size: var(--fs-caption); color: var(--text-muted); margin-top: var(--sp-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scenario-hero-side { text-align: right; min-width: 0; flex-shrink: 1; }
+.scenario-hero-side-v { font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scenario-hero-side-l { font-size: var(--fs-caption); color: var(--text-muted); margin-top: var(--sp-4); }
+.scenario-card-kv-rows { display: flex; flex-direction: column; min-width: 0; flex: none; }
+.scenario-kv-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); height: 26px; border-bottom: 1px solid var(--border-subtle); min-width: 0; }
+.scenario-kv-row:last-child { border-bottom: none; }
+.scenario-kv-label { color: var(--text-secondary); font-size: var(--fs-note); flex: none; }
+.scenario-kv-value { color: var(--text-primary); font-weight: 500; font-size: var(--fs-note); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; text-align: right; }
+.scenario-card-runtime { display: flex; align-items: center; flex-wrap: nowrap; gap: var(--sp-4) var(--sp-8); height: var(--control-h); flex: none; overflow: hidden; }
+.scenario-card-runtime .el-button { margin-left: 0; padding-left: 0; font-variant-numeric: tabular-nums; }
+.scenario-card-meta-icon { flex: none; font-size: var(--icon-sm); color: var(--text-muted); }
+.scenario-card-act-note {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6);
+  width: 100%;
+  min-width: 0;
+  padding: var(--sp-4) var(--sp-8);
+  background: var(--el-fill-color-lighter, var(--surface-stripe));
+  border-left: 2px solid var(--primary);
   font-size: var(--fs-note);
   color: var(--text-regular);
-  line-height: var(--lh-base);
-  overflow-wrap: anywhere;
 }
-.scenario-card-muted { font-size: var(--fs-note); color: var(--text-muted); }
-.scenario-card-runtime { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-4) var(--sp-8); min-height: var(--control-h); }
-.scenario-card-meta-icon { flex: none; font-size: var(--icon-sm); color: var(--text-muted); }
-.scenario-card-runtime .el-button { margin-left: 0; padding-left: 0; font-variant-numeric: tabular-nums; }
+.scenario-card-act-note.is-off { background: transparent; border-left-color: var(--border-strong); color: var(--text-muted); }
+.scenario-act-dot { width: 6px; height: 6px; flex: none; background: var(--primary); }
+.scenario-card-act-note.is-off .scenario-act-dot { background: var(--text-muted); }
+.scenario-act-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .scenario-card-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  height: 32px;
+  flex: none;
   gap: var(--sp-4) var(--sp-8);
   border-top: 1px solid var(--border-subtle);
   margin-top: auto;
@@ -333,9 +275,9 @@ const scopeFallback = computed(() => (props.globalScope ? t('app.security.scenar
 .scenario-card-btn-group { display: flex; align-items: center; gap: var(--sp-8); margin-left: auto; }
 .scenario-card-actions .el-button + .el-button { margin-left: 0; }
 .scenario-card-global-label { font-size: var(--fs-note); color: var(--text-secondary); }
-.scenario-card-pro-hint { font-size: var(--fs-note); color: var(--text-secondary); }
-
-.scenario-card-strip-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); min-width: 0; width: 100%; }
-.scenario-strip-tag { max-width: 100%; flex: 0 1 auto; }
-.scenario-strip-tag:first-child { font-weight: 600; }
 </style>
+
+.scenario-card-scope-btn { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.scenario-card-scope-btn :deep(span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scenario-card-btn-group { flex: none; margin-left: auto; }
+.scenario-card { min-height: 0; }

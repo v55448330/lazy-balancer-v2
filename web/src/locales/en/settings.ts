@@ -764,7 +764,8 @@ export default {
           "forceOn": "Force HTTPS: on ({source})",
           "forceOff": "Force HTTPS: off",
           "stagedCert": ", and replace the uploaded certificate",
-          "changeNote": "{head}{staged}; the service restarts after saving"
+          "changeNote": "{head}{staged}; the service restarts after saving",
+          "sceneControlledOff": "Controlled by Admin panel protection switch: HTTPS is off while the scenario is disabled"
         },
         "system": {
           "title": "Version",

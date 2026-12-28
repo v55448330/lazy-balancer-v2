@@ -11,17 +11,21 @@ const code = (p: string): string =>
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/(^|[^:])\/\/.*$/gm, '$1')
 
-test('场景卡处置条拆为独立胶囊标签渲染（组级换行不产生单字孤儿折行），仍引用 props.actionSummary', () => {
+test('原型B处置行为单行摘要：未启用前置「开启后：」弱化说明，摘要不再切胶囊或四格', () => {
   const card = code('src/views/security/scenarios/ScenarioCard.vue')
-  assert.match(card, /props\.actionSummary/, '仍保留 props.actionSummary 契约')
-  assert.ok(card.includes('v-for="(part, i) in actionParts"'), '处置条按 actionParts 循环渲染独立标签')
-  assert.ok(!/<span[^>]*>\{\{ actionLineText \}\}<\/span>/.test(card), '不再把整句拼成单个 span 文本块')
-  // 摘要格去灰底盒、单行省略防孤儿字
-  const cellStart = card.indexOf('.scenario-card-cell {')
-  const cellEnd = card.indexOf('}', cellStart)
-  assert.ok(cellStart > 0 && cellEnd > cellStart, '摘要格样式存在')
-  assert.ok(!card.slice(cellStart, cellEnd).includes('background:'), '摘要格不再用灰底小盒平铺')
-  assert.match(card, /\.scenario-card-cell-text\s*\{[^}]*-webkit-line-clamp:\s*2/s, '摘要值最多两行收束防超长溢出')
+  assert.match(card, /actionSummary/, '仍保留 actionSummary 契约')
+  assert.match(card, /actionLineText/, '处置行为经 actionLineText 计算')
+  assert.ok(card.includes("t('app.security.scenarios.card.hk.activatePrefix', { text: actionLineText })"), '未启用显示「开启后：」前缀')
+  assert.ok(!card.includes('v-for="(part, i) in actionParts"'), '不再把处置标签按胶囊循环切分')
+  assert.ok(!card.includes('scenario-card-cell'), '不再使用四格摘要网格')
+  assert.ok(card.includes(`:class="{ 'is-off': !enabled }"`), '未启用挂 is-off 弱化类')
+  assert.match(card, /\.scenario-kv-row\s*\{[^}]*height:\s*26px/s, '固定键值行高恒定防卡片高度抖动')
+  // 判别自检：只去掉处置说明行上的 is-off 绑定后，该行须不再满足弱化态绑定断言
+  const anchor = `<div v-else class="scenario-card-act-note" :class="{ 'is-off': !enabled }"`
+  const noOff = card.replace(anchor, `<div v-else class="scenario-card-act-note"`)
+  assert.ok(noOff !== card, '判别自检须真的替换了处置说明行')
+  const line = noOff.split('\n').find((l) => l.includes('scenario-card-act-note')) ?? ''
+  assert.ok(!line.includes(`:class="{ 'is-off': !enabled }"`), '去掉处置行 is-off 绑定后该行断言须判红')
 })
 
 test('场景卡处置短标签按真实业务语义生成：拦截/信任/排队/误报优化各自准确且不混用长句', () => {

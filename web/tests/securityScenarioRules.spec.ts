@@ -40,21 +40,16 @@ const INDEX: readonly ScenarioRuleIndexEntry[] = [
   { id: '9011600', category: 'ruleset.init' },
 ]
 
-test('DS-SN-10 卡片摘要行（三轮紧凑卡）：规则摘要并入摘要行，「规则」入口在 ⋯ 菜单', () => {
+test('DS-SN-10 原型B卡片规则摘要与入口：规则规模进摘要模型，「规则」为操作行常驻按钮不进菜单', () => {
   const card = code(CARD)
   const page = code(PAGE)
-  // 规则摘要短语在卡内生成并与配置摘要合并（summaryText 单源）。
-  assert.match(card, /t\('app\.security\.scenarios\.rules\.summary', \{ groups: props\.ruleSummary\.groups, rules: props\.ruleSummary\.rules \}\)/, '摘要行显示组数与条数')
-  // 摘要行三段：配置摘要 + 规则摘要 + 拦截页段（2026-12-28 用户裁定：卡片显示用了哪个拦截页与拦截方式）。
-  assert.match(card, /\[props\.configSummary, rulesText\.value\]/, '摘要行 = 配置摘要 + 规则摘要')
-  assert.match(card, /props\.actionSummary/, '处置与拦截信息在独立 actionSummary 行展示')
-  // 数字由页面的纯函数按当前意图实时算出并传入卡片（规则索引是页面级单例），卡片不自己拼数字。
+  const modelFn = page.slice(page.indexOf('const cardSummaryModelOf ='), page.indexOf('const effectiveBlockPageName'))
   assert.match(page, /scenarioRulesSummary\(/, '摘要数字经 scenarioRulesSummary 计算')
-  assert.match(page, /:rule-summary="ruleSummaryOf\(entry\.key\)"/, '摘要经 prop 传给卡片')
-  // 入口只对规则类场景渲染（操作行常驻按钮 v-if=hasRulesEntry；按场景键判定，不按「有没有设置项」）
+  assert.match(page, /:rule-summary="ruleSummaryOf\(entry\.key\)"/, '规则摘要经 prop 传给卡片')
+  assert.match(modelFn, /ruleSummary: ruleSummaryOf\(key\)/, '结构化摘要模型消费 ruleSummary（含组数与规则条数）')
   assert.match(card, /const isRuleLibrary = computed\(\(\) => SCENARIO_RULE_LIBRARY_SCENARIOS\.includes\(props\.entry\.key\)\)/, '规则类按场景键判定')
-  assert.match(card, /<el-button v-if="hasRulesEntry" size="small" :disabled="busy \|\| rulesDisabled \|\| proLocked" @click="emit\('open-rules'\)">/, '规则入口 = 操作行常驻按钮，仅规则类场景（四轮裁定：主操作不进菜单）')
-  // 判别自检：去掉 v-if 的合成模板必须被同一判据判红
+  assert.match(card, /<el-button v-if="hasRulesEntry" size="small" :disabled="busy \|\| rulesDisabled \|\| proLocked" @click="emit\('open-rules'\)">/, '规则入口 = 操作行常驻按钮，仅规则类场景')
+  assert.doesNotMatch(card, /<el-dropdown/, '主操作不进下拉菜单')
   assert.doesNotMatch(card.replace(' v-if="hasRulesEntry" size="small" :disabled="busy || rulesDisabled || proLocked" @click="emit(\'open-rules\')"', ' size="small" :disabled="busy || rulesDisabled || proLocked" @click="emit(\'open-rules\')"'), /v-if="hasRulesEntry" size="small"/)
 })
 

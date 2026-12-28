@@ -9,6 +9,7 @@
     <div class="binding-summary" role="status">
       <StatusTag :tone="boolTone(effectiveCount > 0)" disable-transitions>{{ t('app.security.scenarios.binding.summaryEffective', { n: effectiveCount, m: inScopeCount }) }}</StatusTag>
       <StatusTag v-if="excludedKeys.length > 0" tone="info" disable-transitions>{{ t('app.security.scenarios.binding.summaryExcluded', { k: excludedKeys.length }) }}</StatusTag>
+      <StatusTag v-if="boundCount !== undefined" tone="info" disable-transitions>{{ t('app.security.scenarios.card.hk.summaryBound', { n: boundCount }) }}</StatusTag>
     </div>
 
     <!-- 站点列表（unifiedScopeFix）：常驻渲染，默认「全部」；范围筛选与协议下拉分离。
@@ -105,6 +106,8 @@ const props = defineProps<{
   /** intent.scope.excluded（caddy_id 列表）：未参与站点禁用三态。 */
   excludedKeys: string[]
   canWrite: boolean
+  /** 服务端当前真实已绑定策略站点数（site_count），与本地目标范围区分。 */
+  boundCount?: number
 }>()
 
 const emit = defineEmits<{

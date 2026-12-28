@@ -124,3 +124,65 @@ func TestScenarioSwitchGating_caddyDeletesServerAndPoweredBy(t *testing.T) {
 		t.Fatalf("隐藏标识删除响应头 = %#v, want %#v", got, want)
 	}
 }
+
+// TestScenarioSwitchGating_adminProtectTLSFollowsSwitch 验证面板强制 HTTPS 配置受管理后台保护场景开关控制：
+// 场景开启时按场景面板开关期望参数生效，场景关闭时强制回退关闭且不生效。
+func TestScenarioSwitchGating_adminProtectTLSFollowsSwitch(t *testing.T) {
+	scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_admin_tls_g", "https", "admin-tls-g.test")
+	readTLS := func() int {
+		var v int
+		if err := db.DB.QueryRow(`SELECT COALESCE(admin_tls_enabled,0) FROM global_config WHERE id=1`).Scan(&v); err != nil {
+			t.Fatalf("read admin_tls_enabled: %v", err)
+		}
+		return v
+	}
+	applyAP := func(enabled bool, params string) {
+		intent := models.DefaultSecurityScenarioIntent()
+		intent.Enabled[models.SecurityScenarioAdminProtect] = enabled
+		if params != "" {
+			intent.Params[models.SecurityScenarioAdminProtect] = json.RawMessage(params)
+		}
+		if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
+			t.Fatalf("apply adminProtect(enabled=%v, params=%s): %v", enabled, params, err)
+		}
+	}
+
+	// Seed global panel TLS currently on.
+	if _, err := db.DB.Exec(`UPDATE global_config SET admin_tls_enabled=1 WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	// 1. Scenario OFF with explicit panel_tls_enabled=true must force global admin_tls_enabled=0.
+	applyAP(false, `{"allowed_addresses":["10.0.0.0/8"],"panel_tls_enabled":true}`)
+	if got := readTLS(); got != 0 {
+		t.Fatalf("场景关闭时面板强制 HTTPS 必须关闭（回退 0），实际 admin_tls_enabled=%d", got)
+	}
+
+	// 2. Scenario ON with panel_tls_enabled=true turns global TLS on.
+	applyAP(true, `{"allowed_addresses":["10.0.0.0/8"],"panel_tls_enabled":true}`)
+	if got := readTLS(); got != 1 {
+		t.Fatalf("场景开启且面板 HTTPS 参数开启时 admin_tls_enabled 应为 1，实际 %d", got)
+	}
+
+	// 3. Scenario ON with panel_tls_enabled=false turns global TLS off while scenario stays on.
+	applyAP(true, `{"allowed_addresses":["10.0.0.0/8"],"panel_tls_enabled":false}`)
+	if got := readTLS(); got != 0 {
+		t.Fatalf("场景开启但面板 HTTPS 参数关闭时 admin_tls_enabled 应为 0，实际 %d", got)
+	}
+
+	// 4. Turn ON then OFF scenario with no params: global column reverts to 0.
+	applyAP(true, `{"panel_tls_enabled":true}`)
+	applyAP(false, "")
+	if got := readTLS(); got != 0 {
+		t.Fatalf("先开后关场景后 admin_tls_enabled 必须回退 0，实际 %d", got)
+	}
+
+	// 5. Malformed params while scenario OFF still fail closed to 0.
+	if _, err := db.DB.Exec(`UPDATE global_config SET admin_tls_enabled=1 WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	applyAP(false, `{broken-json`)
+	if got := readTLS(); got != 0 {
+		t.Fatalf("畸形参数下关闭场景仍须保证 admin_tls_enabled=0，实际 %d", got)
+	}
+}

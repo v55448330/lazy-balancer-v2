@@ -1889,21 +1889,22 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 			plan.serverTokens = &want
 		}
 	}
-	// 管理后台保护的面板开关（MFA 写验证、登录失败锁定）：严格随场景开关。
-	// 场景开启时按意图显式参数优先、缺省取当前全局值；场景关闭时两项强制回退关闭。
+	// 管理后台保护的面板开关（MFA 写验证、登录失败锁定、面板强制 HTTPS）：严格随场景开关。
+	// 场景开启时按意图显式参数优先、缺省取当前全局值；场景关闭时三项强制回退关闭。
 	{
-		mw, ml := false, false
+		mw, ml, tls := false, false, false
 		if pg, err := loadScenarioPanelGuard(); err == nil && pg != nil {
-			mw, ml = pg.MFAWriteGuard, pg.MFALockoutEnabled
+			mw, ml, tls = pg.MFAWriteGuard, pg.MFALockoutEnabled, pg.AdminTLSEnabled
 		}
-		curMW, curML := mw, ml
-		wantMW, wantML := false, false
+		curMW, curML, curTLS := mw, ml, tls
+		wantMW, wantML, wantTLS := false, false, false
 		if intent.Enabled[models.SecurityScenarioAdminProtect] {
-			wantMW, wantML = curMW, curML
+			wantMW, wantML, wantTLS = curMW, curML, curTLS
 			if raw, okP := intent.Params[models.SecurityScenarioAdminProtect]; okP && len(raw) > 0 {
 				var p struct {
 					MFAWriteGuard     *bool `json:"mfa_write_guard"`
 					MFALockoutEnabled *bool `json:"mfa_lockout_enabled"`
+					PanelTLSEnabled   *bool `json:"panel_tls_enabled"`
 				}
 				if json.Unmarshal(raw, &p) == nil {
 					if p.MFAWriteGuard != nil {
@@ -1912,11 +1913,14 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 					if p.MFALockoutEnabled != nil {
 						wantML = *p.MFALockoutEnabled
 					}
+					if p.PanelTLSEnabled != nil {
+						wantTLS = *p.PanelTLSEnabled
+					}
 				}
 			}
 		}
-		if wantMW != curMW || wantML != curML {
-			plan.panelGuard = &scenarioPanelGuardValues{MFAWriteGuard: wantMW, MFALockoutEnabled: wantML}
+		if wantMW != curMW || wantML != curML || wantTLS != curTLS {
+			plan.panelGuard = &scenarioPanelGuardValues{MFAWriteGuard: wantMW, MFALockoutEnabled: wantML, AdminTLSEnabled: wantTLS}
 		}
 	}
 
@@ -2506,14 +2510,17 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 		}
 	}
 	if plan.panelGuard != nil {
-		mw, ml := 0, 0
+		mw, ml, tls := 0, 0, 0
 		if plan.panelGuard.MFAWriteGuard {
 			mw = 1
 		}
 		if plan.panelGuard.MFALockoutEnabled {
 			ml = 1
 		}
-		if _, err := tx.Exec(`UPDATE global_config SET mfa_write_guard=?, mfa_lockout_enabled=?, updated_at=datetime('now') WHERE id=1`, mw, ml); err != nil {
+		if plan.panelGuard.AdminTLSEnabled {
+			tls = 1
+		}
+		if _, err := tx.Exec(`UPDATE global_config SET mfa_write_guard=?, mfa_lockout_enabled=?, admin_tls_enabled=?, updated_at=datetime('now') WHERE id=1`, mw, ml, tls); err != nil {
 			return fmt.Errorf("写入管理后台面板开关: %w", err)
 		}
 	}
@@ -3021,6 +3028,7 @@ func scenarioSiteForRuleRow(state *scenarioCurrentState, row *models.SecurityPol
 type scenarioPanelGuardValues struct {
 	MFAWriteGuard     bool
 	MFALockoutEnabled bool
+	AdminTLSEnabled   bool
 }
 
 func scenarioChangedScenarioKeys(now, prev models.SecurityScenarioIntent) map[string]bool {

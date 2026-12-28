@@ -313,6 +313,7 @@
           </el-select>
           <FormNote :text="t('app.security.scenarios.settings.note.tp_headers')" />
         </el-form-item>
+        <PanelTlsSettings v-if="entry.key === 'adminProtect'" ref="panelTlsRef" :scene-enabled="sceneEnabled" />
       </div>
 
       <!-- 分路径限流条目表：说明挂分区标题下，表内控件 100% 填格零横滚，工具条在表尾。 -->
@@ -473,6 +474,7 @@ import DialogHeader from '@/components/DialogHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
+import PanelTlsSettings from '@/components/security/PanelTlsSettings.vue'
 import ScenarioIpListEditor from './ScenarioIpListEditor.vue'
 import { buildGeoRegionOptions, toGeoCascaderModel, fromGeoCascaderModel, OVERSEAS_SENTINEL } from '@/utils/geoRegions.ts'
 import type { GeoRegionTree } from '@/utils/geoRegions.ts'
@@ -623,6 +625,7 @@ const props = defineProps<{
   levelDefaults?: Record<string, Record<string, unknown>>
   hstsOptions?: Array<{ days: number; seconds: number }>
   currentParams?: Record<string, unknown>
+  sceneEnabled?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -632,6 +635,7 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n()
 const mfaScopeVisible = ref(false)
+const panelTlsRef = ref<InstanceType<typeof PanelTlsSettings> | null>(null)
 const mfaScopeJoin = (arr: string[]): string => arr.join(locale.value === 'en' ? ', ' : '、')
 const settingsScrollRef = ref<HTMLElement | null>(null)
 const trustEditorRef = ref<InstanceType<typeof ScenarioIpListEditor> | null>(null)
@@ -1123,6 +1127,13 @@ const confirmSettings = async (): Promise<void> => {
     else delete params.block_page
   }
   Object.assign(params, scenarioCommitLevelParams(levelKeys, levelDraft, currentLevelDefaults.value))
+  if (props.entry.key === 'adminProtect' && panelTlsRef.value) {
+    params.panel_tls_enabled = panelTlsRef.value.currentDesiredEnabled()
+    if (props.sceneEnabled !== false) {
+      const tlsOk = await panelTlsRef.value.saveIfDirty()
+      if (!tlsOk) return
+    }
+  }
   emit('save', params, draftLevel.value || props.level, draftMode.value)
   emit('update:visible', false)
 }

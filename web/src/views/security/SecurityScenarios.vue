@@ -57,10 +57,9 @@
             :license-pro="proActive"
             :mode="effectiveModeOf(entry.key)"
             :level="effectiveLevelOf(entry.key)"
-            :config-summary="configSummaryOf(entry.key)"
+            :summary-model="cardSummaryModelOf(entry.key)"
+            :site-target-count="siteTargetCountOf(entry.key)"
             :action-summary="actionSummaryOf(entry.key)"
-            :scope-summary="scopeSummaryOf(entry.key)"
-            :effective-count="effectiveSiteCountOf(entry.key)"
             :global-scope="isGlobalOnlyScenario(entry.key)"
             :queue-runtime="entry.key === 'waitingRoom' ? queueRuntime : null"
             :autoban-runtime="entry.key === 'autoban' ? autobanRuntime : null"
@@ -114,6 +113,7 @@
       :level-defaults="settingsEntry ? (view?.level_defaults_by_level?.[settingsEntry.key] ?? {}) : {}"
       :hsts-options="view?.hsts_max_age_options ?? []"
       :current-params="settingsEntry ? (stateOf(settingsEntry.key)?.current_params ?? {}) : {}"
+      :scene-enabled="settingsEntry ? intent.enabled[settingsEntry.key] === true : false"
       @save="applySettings"
     />
     <ScenarioApplyDialog v-model:visible="applyVisible" :mode="applyMode" :result="applyResult ?? emptyApplyResult" :summary="changeLines" :sites="view?.sites ?? []" @confirm="confirmApply" />
@@ -148,11 +148,13 @@
       :excluded-keys="intent.scope?.excluded ?? []"
       :can-write="canWrite"
       @override="applySiteBinding"
+      :bound-count="stateOf(bindingKey)?.site_count ?? 0"
     />
   </div>
 </template>
 
 <script setup lang="ts">
+import { scenarioHeroKvSummary, strengthLevelLabel, type ScenarioCardSummaryModel } from './scenarios/scenarioVocabulary'
 // 场景防护页（DS-SN-1/3）：本地意图 = 响应 intent 的可编辑副本；拨动开关、
 // 改设置、调强度都只改本地意图；预览（dry_run=true）→ 确认（dry_run=false）。
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -177,7 +179,7 @@ import {
   SCENARIO_CARD_TAB_IDS,
   SCENARIO_RULE_PACK_SCENARIO,
   scenarioTabLabel,
-  scenarioConfigSummary,
+  
   scenarioParamsCustomizedLocal,
   scenarioEffectiveMode,
   scenarioEffectiveLevel,
@@ -194,7 +196,7 @@ import {
   type ScenarioSiteIntent,
   type ScenarioSiteOverrideChoice,
   scenarioModeLabel,
-  scenarioWord, scenarioSiteOverrideState } from './scenarios/scenarioVocabulary'
+  scenarioWord } from './scenarios/scenarioVocabulary'
 
 import { isScenarioDirty, registerScenarioDiscard, setScenarioDirty } from '@/composables/useScenarioLeaveGuard'
 import ScenarioCard from './scenarios/ScenarioCard.vue'
@@ -243,7 +245,6 @@ const changeLines = computed(() => (baseline.value === null ? [] : scenarioChang
 watch(changeCount, (count) => {
   setScenarioDirty(count > 0)
 })
-
 
 // 结果弹框关闭后重读：应用已落库，页面回到服务端真相（意图与状态都刷新）。
 watch(applyVisible, (open) => {
@@ -327,21 +328,23 @@ const summaryParamsOf = (key: string): Record<string, unknown> => {
   if (key === 'geo' && merged.mode === undefined) merged.mode = 'deny'
   return merged
 }
-const configSummaryOf = (key: string): string => {
+const cardSummaryModelOf = (key: string): ScenarioCardSummaryModel => {
   const summaryParams = summaryParamsOf(key)
   const hstsSec = typeof summaryParams.hsts_max_age === 'number' ? summaryParams.hsts_max_age : 0
   const hstsOpt = (view.value?.hsts_max_age_options ?? []).find((o) => o.seconds === hstsSec)
-  const base = scenarioConfigSummary(key, summaryParams, levelRowOf(key), { hstsDays: hstsOpt?.days, trustEntryCount: stateOf(key)?.trust_entry_count })
-  if (key === 'dataLeak') {
-    const on = intent.value.enabled.dataLeak === true && summaryParams.hide_server_tokens === true
-    const st = on ? t('app.security.scenarios.card.onShort') : t('app.security.scenarios.card.offShort')
-    const seg = `${t('app.security.scenarios.settings.label.hide_server_tokens')} ${st}`
-    return base ? `${base} · ${seg}` : seg
-  }
-  if (key === 'pathRateLimit' && base === '') {
-    return t('app.security.scenarios.card.pathRuleCount', { n: 0 })
-  }
-  return base
+  const pTrigger = typeof summaryParams.trigger_action === 'string' ? summaryParams.trigger_action : ''
+  return scenarioHeroKvSummary(key, summaryParams, levelRowOf(key), {
+    enabled: intent.value.enabled[key] === true,
+    levelLabel: strengthLevelLabel(effectiveLevelOf(key)),
+    modeLabel: scenarioModeLabel(effectiveModeOf(key)),
+    triggerActionLabel: pTrigger ? scenarioWord(`app.security.scenarios.settings.action.${pTrigger}`, pTrigger) : '',
+    blockPageName: effectiveBlockPageName(key),
+    ruleSummary: ruleSummaryOf(key),
+    rulePackSummary: rulePackSummaryOf(key),
+    hstsDays: hstsOpt?.days,
+    trustEntryCount: stateOf(key)?.trust_entry_count,
+    hideTokensEffective: summaryParams.hide_server_tokens === true,
+  })
 }
 
 const GLOBAL_ONLY_SCENARIO_KEYS = ['autoban', 'trustedProxy', 'adminProtect']
@@ -406,26 +409,13 @@ const actionSummaryOf = (key: string): string => {
   return parts.join(' · ')
 }
 
-const effectiveSiteCountOf = (key: string): number => {
-  if (isGlobalOnlyScenario(key) || intent.value.enabled[key] !== true) return 0
-  const excl = intent.value.scope?.excluded ?? []
-  return (view.value?.sites ?? []).filter((s) => {
-    if (excl.includes(s.caddy_id) || (s.unsupported ?? []).includes(key)) return false
-    const choice = scenarioSiteOverrideState(intent.value.sites?.[s.caddy_id] ?? {}, key)
-    return choice === 'follow' || choice === 'on'
-  }).length
-}
-
-const scopeSummaryOf = (key: string): string => {
-  if (isGlobalOnlyScenario(key)) return t('app.security.scenarios.card.globalEffective')
+// 目标适用站数（范围排除与不支持后）：仅作卡片唯一「站点范围」入口的说明，不与服务端已绑定数混称。
+const siteTargetCountOf = (key: string): number => {
   const sites = view.value?.sites ?? []
   const unsupported = sites.filter((s) => Array.isArray(s.unsupported) && s.unsupported.includes(key)).length
   const excluded = intent.value.scope?.excluded?.length ?? 0
-  const effectiveN = Math.max(0, sites.length - unsupported - excluded)
-  if (unsupported > 0 || excluded > 0) return t('app.security.scenarios.card.scopeBreakdown', { n: effectiveN, u: unsupported, x: excluded })
-  return t('app.security.scenarios.card.scopeAllSupported', { n: effectiveN })
+  return Math.max(0, sites.length - unsupported - excluded)
 }
-
 const settingsParams = computed(() =>
   settingsEntry.value === null ? {} : (intent.value.params[settingsEntry.value.key] ?? {}),
 )
@@ -492,7 +482,6 @@ const applyRules = (params: ScenarioRuleParams): void => {
   // 只合并规则选择两键，同场景的其它设置项保持原值。
   intent.value.params[rulesKey.value] = { ...(intent.value.params[rulesKey.value] ?? {}), ...params }
 }
-
 
 // 卡片绑定弹框（DS-SN-17）：每场景站点三态，emit 逐行写 intent.sites（保留同条目的规模覆盖，
 // 两样都没有时删掉条目）。

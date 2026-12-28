@@ -43,9 +43,12 @@ test('DS-SN-2 卡形态四要素：开关、场景名（可换行不截断）、
   const noStatus = card.replace(/<StatusTag :tone="boolTone[\s\S]*?<\/StatusTag>/, '')
   assert.doesNotMatch(noStatus, /<StatusTag :tone="boolTone\(enabled\)"/)
   // 判别自检：把场景名改回单行截断的合成样式必须被同一判据判红
-  const truncated = card.replace('overflow-wrap: anywhere;\n}\n.scenario-card-info', 'white-space: nowrap;\n}\n.scenario-card-info')
-  assert.match(truncated, /white-space: nowrap/, '合成代码须真的改成了 nowrap')
-  assert.doesNotMatch(truncated.replace(/\.scenario-card-name \{[^}]*white-space: nowrap[^}]*\}/, ''), /white-space: nowrap/)
+  const nameRule = /\.scenario-card-name \{[^}]*\}/
+  const mutatedRule = card.match(nameRule)![0].replace('overflow-wrap: anywhere;', 'white-space: nowrap;')
+  const truncated = card.replace(nameRule, mutatedRule)
+  assert.match(truncated, /\.scenario-card-name \{[^}]*white-space: nowrap/, '合成代码须真的给场景名加上了 nowrap')
+  const cleaned = truncated.replace(/\.scenario-card-name \{[^}]*white-space: nowrap[^}]*\}/, '.scenario-card-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }')
+  assert.doesNotMatch(cleaned, /\.scenario-card-name \{[^}]*white-space: nowrap/)
 })
 
 test('DS-SN-2（2026-12-28 修订）标签模型：有档位场景显示档位名（info）或「自定义」（warning），无档位场景仅自定义时显示自定义', () => {
@@ -60,46 +63,40 @@ test('DS-SN-2（2026-12-28 修订）标签模型：有档位场景显示档位�
   assert.doesNotMatch('<StatusTag v-if="state?.customized || paramsCustomized" tone="warning"', /cardTag\.kind/)
 })
 
-test('DS-SN-2（2026-12-28 修订）meta 行只显示处置模式：档位名已由顶部标签承担，不在卡上重复「标准」', () => {
+test('原型B卡槽位骨架：不显示单选组，处置行为在运行/处置槽位且档位名不重复刷屏', () => {
   const card = code(CARD)
   assert.doesNotMatch(card, /<el-radio-group/, '卡上不得有单选组')
   assert.doesNotMatch(card, /SCENARIO_MODES/, '卡上不消费模式枚举')
-  for (const slot of ['scenario-card-head', 'scenario-card-summary', 'scenario-card-action-line', 'scenario-card-runtime', 'scenario-card-actions']) {
-    assert.ok(card.includes(slot), `五层固定骨架缺少槽位 ${slot}`)
+  for (const slot of ['scenario-card-head', 'scenario-card-summary', 'scenario-card-hero', 'scenario-card-kv-rows', 'scenario-card-runtime', 'scenario-card-actions']) {
+    assert.ok(card.includes(slot), `原型 B 固定骨架缺少槽位 ${slot}`)
   }
-  assert.match(card, /<div class="scenario-card-action-line">/, '五层骨架的处置与拦截行为固定常驻槽位')
-  assert.match(card, /props\.actionSummary/, '处置与拦截行内容来自 actionSummary')
-  assert.doesNotMatch(card, /strengthLevelLabel\(level\)/, '卡面不再另起档位文本行（避免与顶部档位标签重复）')
-  // 前端不维护「哪些场景带档位」名单
-  assert.doesNotMatch(card, /SCENARIO_LEVEL_SCENARIOS/)
-  // 判别自检：无条件渲染模式的旧形态判红
-  const legacy = '<div class="scenario-card-row scenario-card-meta"><span class="scenario-card-mode">x</span></div>'
-  assert.doesNotMatch(legacy, /v-if="entry\.has_mode"/)
+  assert.match(card, /<div v-else class="scenario-card-act-note"/, '非实时运行场景固定渲染处置行为说明行')
+  assert.match(card, /props\.actionSummary/, '处置行内容来自 actionSummary')
+  assert.doesNotMatch(card, /strengthLevelLabel\(level\)/, '卡面不另起档位名文本行（顶部已有档位标签）')
+  assert.doesNotMatch(card, /SCENARIO_LEVEL_SCENARIOS/, '前端不维护带档位场景硬编码名单')
   const page = code(PAGE)
   assert.match(page, /const effectiveModeOf = \(key: string\): string => scenarioEffectiveMode\(intent\.value\.mode, intent\.value\.mode_overrides, key\)/)
   assert.doesNotMatch(page, /@set-mode=/)
   assert.doesNotMatch(page, /const setScenarioMode = /)
-  // 卡上无「恢复标准」按钮（切回默认档即退出自定义）
-  assert.doesNotMatch(card, /restoreStandard|emit\('reset'/, '卡上不得再放恢复标准按钮')
+  assert.doesNotMatch(card, /restoreStandard|emit\('reset'/, '卡上不得放恢复标准按钮')
 })
 
-test('DS-SN-2 摘要行与操作行常驻：摘要合并、最多两行；按钮按场景与状态出现', () => {
+test('原型B摘要块与操作行常驻：固定hero+3行KV结构化渲染，底部唯一范围入口与设置/规则按钮', () => {
   const card = code(CARD)
-  // 摘要 = 配置摘要 + 规则摘要合并；空串不渲染；独立一行，最多两行（不再被模式段挤压）。
-  assert.match(card, /summaryText/, '摘要单源合并（配置摘要 + 规则摘要）')
-  assert.match(card, /<div class="scenario-card-summary">/, '摘要行是固定常驻独立块级行')
-  assert.match(card, /-webkit-line-clamp: 2;/, '摘要最多两行')
-  assert.doesNotMatch(card, /\.scenario-card-summary \{[^}]*white-space: nowrap/, '摘要不得单行截断')
-  // 操作行常驻（四轮裁定 ①）：生效站点恒在；设置恒在（模式与档位在弹框）；规则仅规则类且可用；恢复标准仅已自定义。
+  assert.match(card, /<div class="scenario-card-summary">/, '摘要块是固定常驻独立块')
+  assert.match(card, /model\.rows\.slice\(0, 3\)/, '固定渲染前 3 行键值摘要')
+  assert.match(card, /\.scenario-kv-value\s*\{[^}]*text-overflow:\s*ellipsis/s, '单行值超长省略且悬停看全值，不撑爆卡片')
+  assert.doesNotMatch(card, /configSummary\.split\(' · '\)/, '摘要不再按中点切字符串')
   assert.match(card, /<div class="scenario-card-actions">/, '操作行独立常驻')
-  assert.match(card, /<el-button v-else size="small" link type="primary" :disabled="busy" @click="emit\('open-sites'\)">\{\{ t\('app\.security\.scenarios\.card\.sitesWithCount', \{ n: effectiveCount \?\? state\?\.site_count \?\? 0 \}\) \}\}<\/el-button>/, '生效站点按钮常驻并与本地意图有效站点数同源')
+  assert.match(card, /@click="emit\('open-sites'\)">\{\{ scopeButtonText \}\}<\/el-button>/, '非全局场景底部为唯一站点范围入口（scopeButtonText）')
+  assert.equal((card.match(/emit\('open-sites'\)/g) || []).length, 1, '整卡 open-sites 入口恰好一处')
+  assert.match(card, /v-if="globalScope" class="scenario-card-global-label">\{\{ t\('app\.security\.scenarios\.card\.globalEffective'\) \}\}/, '全局场景底部只显示一个全局生效标签')
   assert.match(card, /<el-button size="small" type="primary" plain :disabled="busy \|\| !canWrite \|\| proLocked" @click="emit\('open-settings'\)">/, '设置按钮常驻')
-  assert.doesNotMatch(card, /v-if="entry\.settings\.length > 0"/, '设置按钮不得按 settings 是否为空隐藏（无参数场景也要能进弹框改模式）')
+  assert.doesNotMatch(card, /v-if="entry\.settings\.length > 0"/, '设置按钮不得按 settings 是否为空隐藏')
   assert.match(card, /<el-button v-if="hasRulesEntry" size="small" :disabled="busy \|\| rulesDisabled \|\| proLocked" @click="emit\('open-rules'\)">/, '规则按钮仅规则类且可用')
-  assert.doesNotMatch(card, /restoreStandard|@click="emit\('reset'\)"/, '卡上不再显示恢复标准按钮（改档位即退出自定义）')
-  // 判别自检：把设置按钮重新按 settings 隐藏的合成卡必须被同一判据判红
+  assert.doesNotMatch(card, /restoreStandard|@click="emit\('reset'\)"/, '卡上不显示恢复标准按钮')
   const hidden = card.replace('<el-button size="small" type="primary" plain :disabled="busy || !canWrite || proLocked" @click="emit(\'open-settings\')">', '<el-button v-if="entry.settings.length > 0" size="small" type="primary" plain :disabled="busy || !canWrite || proLocked" @click="emit(\'open-settings\')">')
-  assert.match(hidden, /v-if="entry\.settings\.length > 0"/, '合成代码须真的加回了隐藏条件')
+  assert.match(hidden, /v-if="entry\.settings\.length > 0"/, '判别自检：加回隐藏条件须被识别')
   // 摘要函数是词汇层纯函数：params + 当前强度档 → 一行
   const summary = scenarioConfigSummary('cc', { trigger_action: 'reject', entries: [{}, {}] }, undefined)
   assert.equal(summary, `触发动作 拒绝 · 限速 2 条`)
@@ -154,11 +151,15 @@ test('DS-SN-15 需要专业版授权的场景：无授权时开关、设置、�
   assert.doesNotMatch(dialog, /note\.proRequired/, '弹框不得再出现「虚拟补丁配置需要专业版授权」那句')
 })
 
-test('DS-SN-2 卡上不出现阈值、规则条数等强度信息（站点数除外——用户要求卡片显示生效站点数）', () => {
+test('原型B卡片摘要展示阈值与规则规模等真实指标，且不拿原始 site_count 混作目标范围', () => {
   const card = code(CARD)
-  // 裁定 2026-12-28：卡片显示生效站点数；阈值 / 规则条数等强度信息仍不上卡。
-  assert.doesNotMatch(card, /rule_count|policy_ids|waf_anomaly|cc_multiplier|login_failures/)
-  assert.equal((card.match(/site_count/g) ?? []).length, 1, '站点数只在一处（生效站点按钮）')
+  const vocab = code('src/views/security/scenarios/scenarioVocabulary.ts')
+  // 原型 B 核心设计：摘要补全真实阈值、规则规模与关键参数（解决旧摘要过少不协调问题）。
+  assert.match(vocab, /anomaly_threshold/, 'webAttack/dataLeak 摘要含阈值')
+  assert.match(vocab, /opts\.ruleSummary\?\.rules/, 'webAttack 摘要含启用规则条数')
+  assert.match(card, /\{\{ model\.hero\.num \}\}/, '卡片渲染核心指标数值')
+  assert.match(card, /\{\{ row\.value \}\}/, '卡片渲染键值参数值')
+  assert.doesNotMatch(card, /site_count/, '卡片不再直接读原始 site_count 与目标范围混称（真实已绑定数只在范围弹框展示）')
 })
 
 test('DS-SN-3（2026-12-28 修订）开关只写本地意图；设置确定写参数、档位与模式覆盖；卡上不再直接调恢复标准接口', () => {
@@ -199,8 +200,8 @@ test('管理后台保护（2026-12-28 真迁移裁定）：卡上不再放 panel
   for (const key of ['mfa_write_guard', 'mfa_lockout_enabled', 'allowed_addresses']) {
     assert.match(dialog, new RegExp(`has\\('${key}'\\)`), `弹框必须含 ${key} 控件`)
   }
-  assert.doesNotMatch(dialog, /PanelTlsSettings/, '面板 HTTPS 移至系统设置独立管理，不在场景弹框内嵌')
-  assert.match(code('src/views/Settings.vue'), /<PanelTlsSettings/, '系统设置页必须挂载 PanelTlsSettings 独立管理')
+  assert.match(dialog, /<PanelTlsSettings/, '面板 HTTPS 移回管理后台保护场景弹框内嵌管理')
+  assert.doesNotMatch(code('src/views/Settings.vue'), /<PanelTlsSettings/, '系统基础设置不再重复挂载面板 HTTPS 配置')
 })
 test('受信代理网段是场景拥有的固定名单条目（与信任地址同形）：弹框复用条目编辑器，不再有网段多选框', () => {
   const dialog = code('src/views/security/scenarios/ScenarioSettingsDialog.vue')

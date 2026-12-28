@@ -13,6 +13,7 @@ import { isInitRuleId } from '../../../utils/crsGroups.ts'
 import type { SecurityScenarioIntent, SecurityScenarioScaleEffective, SecurityScenarioStrengthLevel, ScenarioThreatListOption } from '../../../api/securityScenarios.ts'
 import { autobanDurationLabel } from '../../../utils/autobanStatus.ts'
 import { hasOwn } from '../../../utils/hasOwn.ts'
+import { OVERSEAS_SENTINEL } from '../../../utils/geoRegions.ts'
 
 /** 视图强度条目别名（档位参数块入参；字段见 api 层定义）。 */
 export type ScenarioStrengthLevelItem = SecurityScenarioStrengthLevel
@@ -629,6 +630,231 @@ export const scenarioBlockPagePart = (item: ScenarioBlockPageItem | undefined): 
 /** 卡片摘要整行（无段 = 空串，卡片不渲染）。 */
 export const scenarioConfigSummary = (key: string, params: Record<string, unknown> | undefined, level: ScenarioSummaryLevel | undefined, opts?: { hstsDays?: number; trustEntryCount?: number }): string =>
   scenarioConfigSummaryParts(key, params, level, opts).join(' · ')
+
+
+// ---- 场景卡原型 B：核心指标横幅 + 固定 3 行键值摘要（结构化产出，不按分隔符切分） ----
+export interface ScenarioHeroModel {
+  num: string
+  unit: string
+  caption: string
+  sideValue: string
+  sideLabel: string
+}
+
+export interface ScenarioCardSummaryModel {
+  hero: ScenarioHeroModel
+  rows: Array<{ label: string; value: string }>
+}
+
+export interface ScenarioHeroKvOpts {
+  enabled?: boolean
+  levelLabel?: string
+  modeLabel?: string
+  triggerActionLabel?: string
+  blockPageName?: string
+  ruleSummary?: { groups: number; rules: number }
+  rulePackSummary?: { total: number; enabled: number } | null
+  hstsDays?: number
+  trustEntryCount?: number
+  hideTokensEffective?: boolean
+}
+
+const hkText = (name: string, args?: Record<string, string | number>): string =>
+  tSafe(`${NS}.card.hk.${name}`, args as Record<string, unknown> | undefined)
+
+const labelOfSetting = (key: string): string => scenarioWord(`${NS}.settings.label.${key}`, key)
+
+/**
+ * 原型 B 卡片摘要纯函数：为每个场景产出 1 个核心指标横幅 + 恰好 3 行键值清单。
+ * 所有行值均来自已合并参数（档位默认 + 现状 + 本地草稿）与真实名单/规则统计。
+ */
+export const scenarioHeroKvSummary = (
+  key: string,
+  params: Record<string, unknown> | undefined,
+  level: ScenarioSummaryLevel | undefined,
+  opts: ScenarioHeroKvOpts = {},
+): ScenarioCardSummaryModel => {
+  const p = params ?? {}
+  const count = (name: string): number => (Array.isArray(p[name]) ? (p[name] as unknown[]).length : 0)
+  const onOff = (b: boolean): string => scenarioWord(`${NS}.card.${b ? 'onShort' : 'offShort'}`, '')
+  const code = typeof p.block_status_code === 'number' && p.block_status_code > 0 ? String(p.block_status_code) : '403'
+  const page = opts.blockPageName || hkText('defaultPageName')
+  const num = (v: unknown, fallback = 0): string => (typeof v === 'number' && Number.isFinite(v) ? String(v) : String(fallback))
+  const hero = (numV: string, unit: string, caption: string, sideValue: string, sideLabel: string): ScenarioHeroModel =>
+    ({ num: numV, unit, caption, sideValue, sideLabel })
+  const pack = (h: ScenarioHeroModel, r1: [string, string], r2: [string, string], r3: [string, string]): ScenarioCardSummaryModel => ({
+    hero: h,
+    rows: [{ label: r1[0], value: r1[1] }, { label: r2[0], value: r2[1] }, { label: r3[0], value: r3[1] }],
+  })
+  const lvlLabel = opts.levelLabel || ''
+  const mode = opts.modeLabel || hkText('ruleActionBlock')
+  const bpLabel = labelOfSetting('block_page') || hkText('lHttpCode')
+
+  switch (key) {
+    case 'webAttack':
+      return pack(
+        hero(num(p.anomaly_threshold, typeof level?.waf_anomaly_threshold === 'number' ? level.waf_anomaly_threshold : 0), hkText('uThresh'), lvlLabel || (opts.enabled ? hkText('onCap') : hkText('offCap')), hkText('nRulesGroup', { g: opts.ruleSummary?.groups ?? 0, r: opts.ruleSummary?.rules ?? 0 }), hkText('lRulesScale')),
+        [hkText('actionMode'), mode],
+        [labelOfSetting('waf_check_response'), onOff(p.waf_check_response === true)],
+        [hkText('lHttpCode'), code]
+      )
+    case 'dataLeak': {
+      const hideOn = opts.enabled === true && (opts.hideTokensEffective ?? p.hide_server_tokens === true)
+      return pack(
+        hero(num(p.anomaly_threshold, typeof level?.waf_anomaly_threshold === 'number' ? level.waf_anomaly_threshold : 5), hkText('uRespThresh'), opts.enabled ? hkText('onCap') : hkText('offCap'), onOff(hideOn), hkText('lHideTokens')),
+        [hkText('lHttpCode'), hkText('respOnly')],
+        [hkText('actionMode'), mode],
+        [bpLabel, page]
+      )
+    }
+    case 'responseHeaders':
+      return pack(
+        hero(p.hsts_enabled === true ? num(opts.hstsDays, 180) : '—', hkText('uDaysHsts'), p.hsts_enabled === true ? lvlLabel : onOff(false), scenarioWord(`${NS}.settings.cspMode.${p.csp_mode === 'enforce' || p.csp_mode === 'report-only' ? p.csp_mode : 'off'}`, String(p.csp_mode ?? '')), hkText('lCsp')),
+        ['X-Frame-Options', String(p.x_frame_options || 'SAMEORIGIN')],
+        ['Referrer-Policy', String(p.referrer_policy || 'strict-origin-when-cross-origin')],
+        ['X-Content-Type-Options', String(p.x_content_type_options || 'nosniff')]
+      )
+    case 'sensitiveFiles':
+      return pack(
+        hero(num(count('categories')), hkText('uCatsFile'), opts.enabled ? hkText('onCap') : hkText('offCap'), code, hkText('lHttpCode')),
+        [hkText('actionMode'), mode],
+        [hkText('lProtectedTargets'), hkText('fileTargets')],
+        [bpLabel, page]
+      )
+    case 'hotlink': {
+      const orig = count('allowed_origins')
+      return pack(
+        hero(num(count('protected_extensions')), hkText('uExt'), opts.enabled ? hkText('onCap') : hkText('offCap'), orig > 0 ? hkText('customOrigin', { n: orig }) : hkText('sameOrigin'), hkText('lTrustOrigin')),
+        [hkText('lTrustOrigin'), orig > 0 ? hkText('customOrigin', { n: orig }) : hkText('sameOrigin')],
+        [hkText('lHttpCode'), code],
+        [bpLabel, page]
+      )
+    }
+    case 'csrf':
+      return pack(
+        hero(num(count('methods')), hkText('uMethods'), opts.enabled ? hkText('onCap') : hkText('offCap'), hkText('sameOrigin'), hkText('lOriginCheck')),
+        [hkText('lTrustOrigin'), count('allowed_origins') > 0 ? hkText('customOrigin', { n: count('allowed_origins') }) : hkText('originSameSite')],
+        [hkText('lHttpCode'), code],
+        [bpLabel, page]
+      )
+    case 'falsePositive':
+      return pack(
+        hero(num(count('categories')), hkText('uFpCats'), opts.enabled ? hkText('onCap') : hkText('offCap'), hkText('byRuleExclude'), hkText('lEffectWay')),
+        [hkText('lEffectWay'), hkText('nCats', { n: count('categories') })],
+        ['CRS', hkText('byRuleExclude')],
+        [labelOfSetting('block_page'), hkText('noBlockPage')]
+      )
+    case 'cc': {
+      const mult = typeof p.cc_multiplier === 'number' ? p.cc_multiplier : (typeof level?.cc_multiplier === 'number' ? level.cc_multiplier : 1)
+      return pack(
+        hero(String(mult), hkText('uMult'), opts.triggerActionLabel || hkText('ruleActionBlock'), num(p.cc_min_requests, 0) === '0' ? hkText('sameOrigin') : num(p.cc_min_requests), hkText('lMinReq')),
+        [labelOfSetting('trigger_action'), opts.triggerActionLabel || (typeof p.trigger_action === 'string' && p.trigger_action ? p.trigger_action : hkText('ruleActionBlock'))],
+        [labelOfSetting('exempt_paths'), count('exempt_paths') > 0 ? hkText('nEntries', { n: count('exempt_paths') }) : '0'],
+        [bpLabel, page]
+      )
+    }
+    case 'pathRateLimit':
+      return pack(
+        hero(num(count('entries')), hkText('uPathRules'), opts.enabled ? hkText('onCap') : hkText('offCap'), code, hkText('lHttpCode')),
+        [hkText('lPathRules'), hkText('nEntries', { n: count('entries') })],
+        [hkText('lBlockMode'), hkText('ruleActionLimit')],
+        [bpLabel, page]
+      )
+    case 'loginProtect':
+      return pack(
+        hero(num(p.login_failures, typeof level?.login_failures === 'number' ? level.login_failures : 5), hkText('uFailTimes'), opts.enabled ? hkText('onCap') : hkText('offCap'), hkText('nEntries', { n: count('login_paths') }), hkText('lLoginPaths')),
+        [labelOfSetting('login_paths'), hkText('nEntries', { n: count('login_paths') })],
+        [hkText('lHttpCode'), code],
+        [bpLabel, page]
+      )
+    case 'errorRateLimit':
+      return pack(
+        hero(num(p.max_requests), hkText('uReqCount'), hkText('windowCaption', { s: num(p.window_sec) }), hkText('nItems', { n: count('status_codes') }), hkText('lStatusCodes')),
+        [labelOfSetting('window_sec'), `${num(p.window_sec)}s`],
+        [hkText('lHttpCode'), code],
+        [bpLabel, page]
+      )
+    case 'waitingRoom':
+      return pack(
+        hero(num(p.max_active), hkText('uSlots'), opts.enabled ? hkText('onCap') : hkText('offCap'), num(p.capacity), hkText('lQueueCap')),
+        [labelOfSetting('max_active'), num(p.max_active)],
+        [labelOfSetting('capacity'), num(p.capacity)],
+        [hkText('lHttpCode'), hkText('ruleActionLimit')]
+      )
+    case 'autoban': {
+      if (hasAutobanProfile(level)) {
+        const lRows = scenarioLevelParamRows('autoban', level as Parameters<typeof scenarioLevelParamRows>[1])
+        return pack(
+          hero(String(level.autoban_threshold), hkText('uBanHits'), opts.enabled ? hkText('onCap') : hkText('offCap'), lRows[1] ? lRows[1].text : '', hkText('lBanDur')),
+          [scenarioWord(lRows[1]?.labelKey || '', ''), lRows[1]?.text || ''],
+          [scenarioWord(lRows[2]?.labelKey || '', ''), lRows[2]?.text || ''],
+          [scenarioWord(lRows[3]?.labelKey || '', ''), lRows[3]?.text || '']
+        )
+      }
+      return pack(hero(num(p.autoban_threshold), hkText('uBanHits'), '', '', hkText('lBanDur')), ['—', '—'], ['—', '—'], ['—', '—'])
+    }
+    case 'threatIntel':
+      return pack(
+        hero(num(count('list_refs')), hkText('uLists'), opts.enabled ? hkText('onCap') : hkText('offCap'), mode || hkText('ruleActionBlock'), hkText('lBlockMode')),
+        [labelOfSetting('list_refs'), hkText('nEntries', { n: count('list_refs') })],
+        [hkText('lHttpCode'), code],
+        [bpLabel, page]
+      )
+    case 'geo': {
+      const isAllow = p.mode === 'allow'
+      const regs = count('regions')
+      const hasOversea = Array.isArray(p.regions) && (p.regions as unknown[]).includes(OVERSEAS_SENTINEL)
+      const crawler = p.crawler_exempt === true ? (count('crawler_engines') > 0 ? hkText('crawlerN', { n: count('crawler_engines') }) : hkText('crawlerAll')) : hkText('crawlerOff')
+      return pack(
+        hero(num(regs), hkText('uRegions'), hasOversea ? hkText('overseaIncluded') : hkText('countryList'), isAllow ? hkText('allowOnly') : hkText('denySelected'), hkText('lGeoMode')),
+        [hkText('lGeoMode'), isAllow ? hkText('geoAllowMode') : hkText('geoDenyMode')],
+        [labelOfSetting('crawler_exempt'), crawler],
+        [bpLabel, page]
+      )
+    }
+    case 'adminProtect': {
+      const isOn = opts.enabled === true
+      const mw = isOn && (typeof p.mfa_write_guard === 'boolean' ? p.mfa_write_guard : (opts as { panelMfaWrite?: boolean }).panelMfaWrite === true || p.mfa_write_guard !== false)
+      const ml = isOn && (p.mfa_lockout_enabled === true)
+      return pack(
+        hero(num(count('allowed_addresses')), hkText('uAddrs'), isOn ? hkText('onCap') : hkText('offCap'), isOn ? onOff(mw) : onOff(false), hkText('lMfaWrite')),
+        [hkText('allowAddrs'), hkText('nItems', { n: count('allowed_addresses') })],
+        [hkText('lMfaWrite'), isOn ? onOff(mw) : onOff(false)],
+        [hkText('loginLock'), isOn ? onOff(ml) : onOff(false)]
+      )
+    }
+    case 'trustSources':
+      return pack(
+        hero(num(opts.trustEntryCount, count('trust_entries')), hkText('uTrust'), opts.enabled ? hkText('onCap') : hkText('offCap'), p.trust_detection === true ? hkText('logOnly') : hkText('passThrough'), hkText('lTrustAct')),
+        [labelOfSetting('trust_detection'), onOff(p.trust_detection === true)],
+        [hkText('lBypass'), hkText('preflightPass')],
+        [hkText('actionMode'), mode || hkText('passThrough')]
+      )
+    case 'trustedProxy':
+      return pack(
+        hero(num(opts.trustEntryCount), hkText('uCidrs'), opts.enabled ? hkText('onCap') : hkText('offCap'), p.strict === false ? 'standard' : 'strict', hkText('lTpMode')),
+        [labelOfSetting('tp_strict'), onOff(p.strict !== false)],
+        [hkText('lDetectHeader'), Array.isArray(p.tp_headers) && p.tp_headers.length > 0 ? hkText('nHeaders', { n: p.tp_headers.length }) : hkText('defaultHeader')],
+        [hkText('lChain'), hkText('preflightPass')]
+      )
+    case 'virtualPatch': {
+      const rp = opts.rulePackSummary
+      return pack(
+        hero(rp ? String(rp.enabled) : '—', hkText('uRulesSel'), rp ? hkText('nItems', { n: rp.total }) : hkText('proRequired'), p.detection_only === true ? hkText('logOnly') : hkText('ruleActionBlock'), hkText('lVpMode')),
+        [hkText('lPackAvail'), rp ? hkText('nRuleSel', { enabled: rp.enabled, total: rp.total }) : hkText('proRequired')],
+        [hkText('lVpMode'), p.detection_only === true ? hkText('logOnly') : hkText('ruleActionBlock')],
+        [bpLabel, page]
+      )
+    }
+    default:
+      return pack(
+        hero('—', '', opts.enabled ? hkText('onCap') : hkText('offCap'), mode, hkText('lGeoMode')),
+        [hkText('lHttpCode'), code],
+        ['—', '—'],
+        [bpLabel, page]
+      )
+  }
+}
 
 // ---- 变更概要单源（DS-SN-3 三轮 2026-12-28「全部执行」）----
 // 待应用条 tooltip 与预览弹框共用同一份「改了什么」行；与卡片摘要同出词汇层，

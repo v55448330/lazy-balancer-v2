@@ -16,15 +16,18 @@ const hasIconBadge = (src: string): boolean =>
   && /<component :is="cardIcon" \/>/.test(src)
   && /\.scenario-card-icon-tile\s*\{[^}]*width:\s*var\(--sp-32\);[^}]*height:\s*var\(--sp-32\);/s.test(src)
 
-const hasSummaryGrid = (src: string): boolean =>
-  /class="scenario-card-grid"/.test(src)
-  && /configItems\?: Array<\{ label\?: string; text: string \}>/.test(src)
-  && /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/.test(src)
+const hasHeroKvSummary = (src: string): boolean =>
+  /class="scenario-card-hero"/.test(src)
+  && /class="scenario-card-kv-rows"/.test(src)
+  && /v-for="\(row, i\) in model\.rows\.slice\(0, 3\)"/.test(src)
+  && /model\.hero\.num/.test(src)
+  && /model\.hero\.sideValue/.test(src)
+  && !/scenario-card-grid/.test(src)
 
 const hasActionStrip = (src: string): boolean =>
-  /class="scenario-card-action-strip"/.test(src)
-  && /v-for="\(part, i\) in actionParts"/.test(src)
-  && /\.scenario-card-action-strip\s*\{[^}]*background:[^;]*var\(/s.test(src)
+  /class="scenario-card-act-note"/.test(src)
+  && /activatePrefix/.test(src)
+  && /\.scenario-card-act-note\s*\{[^}]*border-left:\s*2px solid var\(/s.test(src)
 
 const hasFooterZone = (src: string): boolean =>
   /<div class="scenario-card-actions">/.test(src)
@@ -49,10 +52,10 @@ const cssUsesTokensOnly = (src: string): boolean => {
   return styles.length > 0 && !/#[0-9a-fA-F]{3,8}\b/.test(styles) && !/\b(?:rgba?|hsla?)\(/.test(styles)
 }
 
-test('场景卡视觉精修：图标徽标块 + 2 列摘要网格 + 处置横条 + 顶线操作区 + 零下拉 + 令牌样式', () => {
+test('场景卡原型B视觉精修：图标徽标块 + 核心指标横幅/3行KV + 处置说明行 + 顶线操作区 + 零下拉 + 令牌样式', () => {
   const card = code(CARD)
   assert.ok(hasIconBadge(card), '缺语义图标徽标块（.scenario-card-icon-tile + cardIcon）')
-  assert.ok(hasSummaryGrid(card), '缺 2 列摘要网格或 configItems prop')
+  assert.ok(hasHeroKvSummary(card), '缺原型 B 核心指标横幅或固定3行键值清单')
   assert.ok(hasActionStrip(card), '缺独立处置/拦截横条（.scenario-card-action-strip）')
   assert.ok(hasFooterZone(card), '操作行须顶部细线分隔、设置 primary plain small、规则 default small')
   assert.ok(!card.includes('<el-dropdown'), '卡上不得有任何下拉菜单')
@@ -64,7 +67,7 @@ test('既有契约保留：开关、全部 emits、名称/状态/档位标签、
   assert.ok(keepsSwitchAndEmits(card), '开关与 toggle / open-sites / open-settings / open-rules emits 必须原样保留')
   for (const cls of ['scenario-card', 'scenario-card-name']) assert.ok(card.includes(cls), `保留既有类钩子 ${cls}`)
   const tpl = card.slice(0, card.indexOf('<script'))
-  for (const cls of ['scenario-card-head', 'scenario-card-summary', 'scenario-card-action-line', 'scenario-card-runtime', 'scenario-card-actions']) {
+  for (const cls of ['scenario-card-head', 'scenario-card-summary', 'scenario-card-hero', 'scenario-card-kv-rows', 'scenario-card-runtime', 'scenario-card-actions']) {
     assert.equal(tpl.split(cls).length - 1, 1, `DS-SN-29 槽位 ${cls} 在模板内须恰好出现 1 次（含子串）`)
   }
   assert.match(card, /<StatusTag :tone="boolTone\(enabled\)"[\s\S]*?statusEnabled/)
@@ -76,14 +79,14 @@ test('既有契约保留：开关、全部 emits、名称/状态/档位标签、
   assert.match(card, /proLocked/)
 })
 
-test('判别自检：变异注入下拉、破坏 2 列网格、去掉操作行顶边、裸 hex 色值均判红', () => {
+test('判别自检：变异注入下拉、破坏固定3行约束、去掉操作行顶边、裸 hex 色值均判红', () => {
   const card = code(CARD)
   const withDropdown = card.replace('</el-card>', '<el-dropdown><el-button size="small">x</el-button></el-dropdown></el-card>')
   assert.ok(withDropdown !== card, '变异须真的插入了 el-dropdown')
   assert.ok(withDropdown.includes('<el-dropdown'), '含 el-dropdown 时零下拉断言必须失败')
 
-  const oneCol = card.replace('repeat(2, minmax(0, 1fr))', 'repeat(1, minmax(0, 1fr))')
-  assert.equal(hasSummaryGrid(oneCol), false, '退回单列网格必须判红')
+  const noLimit = card.replace('model.rows.slice(0, 3)', 'model.rows')
+  assert.equal(hasHeroKvSummary(noLimit), false, '去掉固定3行约束必须判红')
 
   const noBorder = card.replace(/\.scenario-card-actions\s*\{[^}]*\}/, '.scenario-card-actions { margin-top: auto; }')
   assert.equal(hasFooterZone(noBorder), false, '去掉操作行 border-top 必须判红')

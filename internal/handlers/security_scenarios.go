@@ -17,6 +17,7 @@ package handlers
 import (
 	"errors"
 	"fmt"
+	"lazy-balancer-v2/internal/db"
 	"net/http"
 	"strconv"
 	"strings"
@@ -86,6 +87,12 @@ func (h *Handlers) ApplySecurityScenarios(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "common.invalidRequestParams"))
 		return
 	}
+	readAdminTLS := func() int {
+		var v int
+		_ = db.DB.QueryRow(`SELECT COALESCE(admin_tls_enabled,0) FROM global_config WHERE id=1`).Scan(&v)
+		return v
+	}
+	adminTLSBefore := readAdminTLS()
 	result, err := services.ApplySecurityScenarios(req.Intent, dryRun, contextUserID(c))
 	if err != nil {
 		var keyed *services.ValidationError
@@ -111,7 +118,12 @@ func (h *Handlers) ApplySecurityScenarios(c *gin.Context) {
 		}
 		h.publishScenarioEvents(c, result, false)
 	}
+	adminTLSChanged := !dryRun && readAdminTLS() != adminTLSBefore
 	h.respondScenarioResult(c, result)
+	if adminTLSChanged {
+		// 面板强制 HTTPS 开关随管理后台保护场景开关变更：进程级设置需重启监听后生效。
+		restartProcess()
+	}
 }
 
 // ResetSecurityScenario 该场景托管策略恢复标准（回当前意图的模板值、清掉

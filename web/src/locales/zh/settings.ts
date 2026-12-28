@@ -764,7 +764,8 @@ export default {
           "forceOn": "强制 HTTPS：启用（{source}）",
           "forceOff": "强制 HTTPS：禁用",
           "stagedCert": "，并替换已上传证书",
-          "changeNote": "{head}{staged}，保存后服务将重启"
+          "changeNote": "{head}{staged}，保存后服务将重启",
+          "sceneControlledOff": "受管理后台保护场景开关控制：场景未开启时面板强制 HTTPS 不生效，开启场景后可在此配置"
         },
         "system": {
           "title": "版本",

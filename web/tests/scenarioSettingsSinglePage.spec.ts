@@ -165,9 +165,8 @@ test('4 max_active/capacity 真实绑 levelDraft 渲染，confirmSettings 先删
   const dialog = code(DIALOG)
   assertLevelParamsSavedViaLevelKeys(dialog)
   const saveBody = section(dialog, 'const confirmSettings', '</script>')
-  // 面板 TLS 已移至系统设置独立保存：场景弹框确定只收集场景参数，不再调 /admin-tls
-  assert.match(saveBody, /const confirmSettings = async \(\): Promise<void> => \{[\s\S]*const params: Record<string, unknown> = \{ \.\.\.\(props\.params \?\? \{\}\) \}/)
-  assert.doesNotMatch(saveBody, /saveIfDirty|panelTlsRef/, '场景弹框不得绕过场景应用直接保存面板 TLS')
+  // 面板 HTTPS 受场景开关控制：仅在场景开启（props.sceneEnabled !== false）时经 saveIfDirty 保存；场景未开跳过写库
+  assert.match(saveBody, /props\.sceneEnabled !== false[\s\S]*?saveIfDirty\(\)/, 'saveIfDirty 必须在场景开启条件下调用')
   // 旧死分支已清：不再有 draft.status_codes / draft.window_sec 覆盖或永远不可达分支
   for (const dead of ['draft.status_codes', 'draft.window_sec', 'draft.max_requests', 'draft.autoban_threshold', "key === 'autoban_duration'", "key === 'max_active'", "key === 'status_codes'"]) {
     assert.ok(!saveBody.includes(dead), `confirmSettings 不应残留死分支 ${dead}`)
@@ -385,12 +384,9 @@ test('收口A：管理后台保护不显示拦截响应分区，TLS 并入唯一
   assert.ok(!m![1].includes("'adminProtect'"), 'adminProtect 是面板端口守卫、无 HTTP 策略行，不得显示 block_response_mode 控件')
   // 判别自检：把 adminProtect 塞回数组字符串必须被同一断言识别
   assert.ok((m![1] + "'adminProtect'").includes("'adminProtect'"))
-  // 面板 TLS 已迁至系统设置独立卡片（Settings.vue），场景弹框内不得再出现 PanelTlsSettings
-  assert.ok(!dialog.includes('PanelTlsSettings'), '场景弹框不得内嵌 PanelTlsSettings（TLS 移至系统设置独立管理）')
-  assert.ok(!dialog.includes('syncLabelColWidth') && !dialog.includes('--scenario-label-col-w'), '不得残留 JS 测量标签列宽补偿补丁')
-  const settingsPage = code('src/views/Settings.vue')
-  assert.match(settingsPage, /<SectionCard[^>]*panel-tls-basic-card[\s\S]*<el-form label-position="left" label-width="auto"[\s\S]*<PanelTlsSettings/, 'Settings.vue 必须用独立 SectionCard + el-form 承载 PanelTlsSettings')
-  assert.match(settingsPage, /panelTlsRef\.value\?\.saveIfDirty\(\)/, 'Settings.vue 必须提供显式保存入口调用 saveIfDirty')
+  // 面板 TLS 按裁定移回管理后台保护场景弹框并受场景开关控制，基础设置页不再重复挂载
+  assert.match(dialog, /<PanelTlsSettings[^>]*scene-enabled/, '场景弹框须挂载 PanelTlsSettings 并传入场景开关状态 scene-enabled')
+  assert.doesNotMatch(code('src/views/Settings.vue'), /<PanelTlsSettings/, '基础设置页不再挂载 PanelTlsSettings（已移回场景弹框受场景开关控制）')
 })
 
 test('收口B：等待室 max_active/capacity 最小值为 1（禁 0 误导说明），新说明以单位「个」开头', async () => {

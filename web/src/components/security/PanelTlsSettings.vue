@@ -1,7 +1,8 @@
 <template>
   <div class="panel-tls-fragment">
           <el-form-item :label="t('app.settings.basic.tls.forceLabel')">
-            <el-switch v-model="adminTls.enabled" :disabled="formFrozen || !adminTlsLoaded" @change="onAdminTlsToggle" />
+            <el-switch v-model="adminTls.enabled" :disabled="formFrozen || !adminTlsLoaded || sceneEnabled === false" @change="onAdminTlsToggle" />
+            <el-text v-if="sceneEnabled === false" type="info" size="small" style="margin-left: 8px">{{ t('app.settings.basic.tls.sceneControlledOff') }}</el-text>
             <el-button v-if="adminTls.enabled" size="small" style="margin-left: 8px;" :disabled="formFrozen" @click="openAdminTlsDialog">{{ t('app.settings.basic.tls.configBtn') }}</el-button>
             <!-- 降级读优先于暂存/失败提示：开关当前显示的是后端降级值，
                  用户必须先知道「不可信」再考虑其它动作（重试走同一读路径）。 -->
@@ -103,8 +104,9 @@ import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import { toast } from '@/utils/feedback'
 
-// 管理后台保护场景内嵌：面板 HTTPS 开关 + 证书设置弹框。
-// 证书弹框「确定」只暂存（confirmAdminTls），随场景弹框「确定」由 saveIfDirty 写入 /admin-tls 立即生效。
+// 管理后台保护场景设置弹框内嵌：面板 HTTPS（强制 HTTPS）开关与证书配置。
+// 功能受管理后台保护场景开关控制：场景未开启时开关禁用且不写库，场景关闭并应用后由后端强制关闭 admin_tls_enabled。
+const props = withDefaults(defineProps<{ sceneEnabled?: boolean }>(), { sceneEnabled: undefined })
 const { t } = useI18n()
 const authStore = useAuthStore()
 const isReadOnly = computed(() => authStore.readOnlyReason !== null)
@@ -354,6 +356,7 @@ watch(() => authStore.user?.id, (userId, previousUserId) => {
 })
 
 const saveIfDirty = async (): Promise<boolean> => {
+  if (props.sceneEnabled === false) return true
   if (isReadOnly.value) return true
   if (saving.value) return false
   const tlsPending = adminTlsDirty.value
@@ -399,7 +402,7 @@ const saveIfDirty = async (): Promise<boolean> => {
   }
 }
 
-defineExpose({ saveIfDirty })
+defineExpose({ saveIfDirty, currentDesiredEnabled: (): boolean => adminTls.value.enabled })
 </script>
 
 <style scoped>
