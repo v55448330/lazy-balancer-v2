@@ -829,7 +829,7 @@ watch(
     draft.human_verify_type = params.human_verify_type === 'js' ? 'js' : 'slider'
     draftLevel.value = props.level
     draftMode.value = props.mode
-    activeStep.value = visibleSteps.value[0]?.key ?? 'level'
+    activeStep.value = visibleSteps.value[0]?.key ?? ''
     draft.entries = asEntries(params.entries)
     draft.login_paths = asStringList(params.login_paths)
     draft.status_codes = asNumberList(params.status_codes)
@@ -1022,13 +1022,12 @@ const confirmSettings = (): void => {
 .scenario-headers-advanced :deep(.el-collapse-item__header) { font-size: var(--fs-base); font-weight: 600; }
 .scenario-headers-advanced :deep(.el-collapse-item__content) { padding-bottom: var(--sp-8); }
 .scenario-ti-field-body { width: 100%; }
-.scenario-ti-list-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-8); width: 100%; }
+.scenario-ti-list-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-8); width: 100%; font-size: var(--fs-body); }
 .scenario-ti-item { border: 1px solid var(--el-border-color-lighter); padding: var(--sp-6) var(--sp-12); }
-.scenario-ti-item.is-disabled { opacity: 0.65; }
 .scenario-ti-list-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); }
-.scenario-ti-list-count { color: var(--text-secondary); }
-.scenario-ti-pro-tag { color: var(--text-secondary); border: 1px solid var(--el-border-color-lighter); padding: 0 var(--sp-6); }
-.scenario-ti-reason { color: var(--text-secondary); margin-top: var(--sp-2); }
+.scenario-ti-list-count { font-size: var(--fs-note); color: var(--text-secondary); }
+.scenario-ti-pro-tag { font-size: var(--fs-note); color: var(--text-secondary); border: 1px solid var(--el-border-color-lighter); padding: 0 var(--sp-6); }
+.scenario-ti-reason { font-size: var(--fs-note); color: var(--text-secondary); margin-top: var(--sp-2); }
 .scenario-ti-adv-toggle { margin: var(--sp-4) 0 var(--sp-8) 0; }
 /* 爬虫引擎多选与开关同行（DS-IN 同行控件间距）。 */
 .scenario-crawler-engines { width: var(--form-control-w-mid); margin-left: var(--sp-12); }
