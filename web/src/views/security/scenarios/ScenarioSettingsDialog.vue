@@ -629,7 +629,7 @@ const blockPages = ref<BlockPageOption[]>([])
 const defaultBlockPageName = computed(() => blockPages.value.find((page) => page.is_default)?.name ?? '—')
 
 // 拦截页兼容过滤（契约 2026-12-28，与安全策略页同逻辑）：cc 按处置动作与验证方式，
-// 分路径限流按条目动作并集；其它场景不过滤。所选页不再兼容时回落「继承默认」。
+// 分路径限流按条目动作并集；其它场景不过滤。已选页不再兼容时保留并显示警告，不静默重置。
 /** 拦截页下拉行：全部页面保留，不兼容项禁用并标注缺的组件（不静默过滤）。 */
 const blockPageRows = computed(() => {
   if (props.entry.key === 'cc') return scenarioPageCompat(blockPages.value, draft.trigger_action, draft.human_verify_type)
