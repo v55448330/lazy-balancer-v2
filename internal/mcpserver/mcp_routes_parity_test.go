@@ -183,6 +183,7 @@ var mcpUncoveredRoutes = map[string]string{
 	"GET /api/v1/security/ip-lists/:id/export":             "名单 TXT 导出下载（文本附件下载，面板地址列表页操作）",
 	// —— 规则库定时调度（v2.3.x）：三库排程设置为低频管理面板操作 ——
 	"PUT /api/v1/security/crs/schedule":             "CRS 定时更新排程（低频管理面板操作）",
+	"GET /api/v1/security/reconcile/stale":          "规则库/地址库更新后失效引用的汇总对账读取，规则集页横幅与面板排查用",
 	"PUT /api/v1/security/ip2region/schedule":       "IP2Region 定时更新排程（低频管理面板操作）",
 	"PUT /api/v1/security/threat-lib/schedule":      "威胁库定时更新排程（低频管理面板操作）",
 	"GET /api/v1/security/threat-lib/update/status": "威胁库更新任务状态（面板更新弹框轮询数据源）",
