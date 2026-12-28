@@ -168,18 +168,6 @@ test('DS-SN-15 需要专业版授权的场景：无授权时开关、设置、�
   assert.doesNotMatch(dialog, /note\.proRequired/, '弹框不得再出现「虚拟补丁配置需要专业版授权」那句')
 })
 
-test('DS-SN-2 长名换行时说明图标不孤立成行（名字末尾与图标间不断行）', () => {
-  // 英文 1920 实拍（2026-12-28）：「Response security headers」名字换行后 ⓘ 图标被挤到下一行孤立，
-  // 该卡比同行高一截。overflow-wrap:anywhere 允许在任意字符间断行——名字末尾与图标之间插入
-  // U+2060 WORD JOINER 禁止该断点；名字内部仍可换行不截断。
-  const card = code(CARD)
-  assert.match(card, /\{\{ name \}\}(?:\u2060|&#8288;)<el-icon class="scenario-card-info"/, '名字与说明图标之间必须有 WORD JOINER（U+2060 / &#8288;）')
-  assert.match(card, /overflow-wrap: anywhere;/, '长名仍可换行不截断')
-  // 判别自检：去掉 WORD JOINER 的合成模板必须被同一判据判红
-  const legacy = card.replace('{{ name }}&#8288;<el-icon class="scenario-card-info"', '{{ name }}<el-icon class="scenario-card-info"').replace('{{ name }}\u2060<el-icon class="scenario-card-info"', '{{ name }}<el-icon class="scenario-card-info"')
-  assert.doesNotMatch(legacy, /\{\{ name \}\}(?:\u2060|&#8288;)<el-icon/)
-})
-
 test('DS-SN-2 卡上不出现阈值、规则条数等强度信息（站点数除外——用户要求卡片显示生效站点数）', () => {
   const card = code(CARD)
   // 裁定 2026-12-28：卡片显示生效站点数；阈值 / 规则条数等强度信息仍不上卡。

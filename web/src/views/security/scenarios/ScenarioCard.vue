@@ -8,7 +8,7 @@
       <!-- 主开关只改本地意图（DS-SN-3：拨动不直接生效）；只读节点禁用。 -->
       <el-switch :model-value="enabled" :disabled="busy || !canWrite || proLocked" :aria-label="name" @update:model-value="onToggle" />
       <el-tooltip :content="desc" :disabled="desc === ''" :show-after="200" placement="top">
-        <span class="scenario-card-name">{{ name }}⁠<el-icon class="scenario-card-info" aria-hidden="true"><InfoFilled /></el-icon></span>
+        <span class="scenario-card-name">{{ name }}<el-icon class="scenario-card-info" aria-hidden="true"><InfoFilled /></el-icon></span>
       </el-tooltip>
       <span class="scenario-card-tags">
         <!-- 状态标签只读后端按绑定事实推导的 scenarios[]（DS-SN-2/3）；
