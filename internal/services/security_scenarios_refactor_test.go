@@ -328,11 +328,12 @@ func TestScenarioParamsCustomized(t *testing.T) {
 	if scenarioParamsCustomized(withDefault, models.SecurityScenarioCC) {
 		t.Fatalf("与默认一致的参数不算自定义")
 	}
-	raw2, _ := json.Marshal(map[string]any{"trigger_action": "reject"})
+	// 契约（2026-12-28 用户确认 badgeModel A）：自定义标签反映档位参数偏离当前档推荐值；非档位业务键不触发该标签。
+	raw2, _ := json.Marshal(map[string]any{"cc_multiplier": 3})
 	changed := models.DefaultSecurityScenarioIntent()
 	changed.Params = map[string]json.RawMessage{models.SecurityScenarioCC: raw2}
 	if !scenarioParamsCustomized(changed, models.SecurityScenarioCC) {
-		t.Fatalf("偏离默认的参数应标记自定义")
+		t.Fatalf("档位参数偏离当前档推荐值应标记自定义")
 	}
 }
 

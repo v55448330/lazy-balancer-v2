@@ -62,6 +62,7 @@ const (
 	ScenarioActionSetAutoban       = "set_autoban"
 	ScenarioActionSetTrustedProxy  = "set_trusted_proxy"
 	ScenarioActionSetServerTokens  = "set_server_tokens"
+	ScenarioActionSetPanelGuard    = "set_panel_guard"
 	ScenarioActionSaveIntent       = "save_intent"
 )
 
@@ -392,22 +393,11 @@ func scenarioSiteIsTCP(site *scenarioSite) bool { return site.Protocol == "tcp" 
 // scenarioResponseHeadersEnablesHSTS 响应安全头在当前生效档位下是否开 HSTS
 // （标准及以上开；用户显式 hsts 参数时按参数）。绑定前用它判定无 TLS 站点是否跳过。
 func scenarioResponseHeadersEnablesHSTS(intent models.SecurityScenarioIntent) bool {
-	if raw, ok := intent.Params[models.SecurityScenarioResponseHeaders]; ok && len(raw) > 0 {
-		var p struct {
-			HSTS *struct {
-				Enabled bool `json:"enabled"`
-			} `json:"hsts"`
-		}
-		if json.Unmarshal(raw, &p) == nil && p.HSTS != nil {
-			return p.HSTS.Enabled
-		}
-	}
-	strength, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioResponseHeaders)
+	eff, err := ScenarioResponseHeadersEffective(intent)
 	if err != nil {
 		return false
 	}
-	enabled, _, _ := scenarioResponseHeadersProfile(strength.Level)
-	return enabled
+	return eff.HSTSEnabled
 }
 
 // ---- 场景事实推导（视图与应用共用） ----
@@ -815,6 +805,7 @@ type scenarioPlan struct {
 	trustedProxy    *TrustedProxyConfig
 	// serverTokens 响应安全头并入的「隐藏服务器标识」：显式给出且与全局列不同时非 nil。
 	serverTokens *bool
+	panelGuard   *scenarioPanelGuardValues
 	// 名单类引用的计划期解析 id（0 = 库内尚无行，执行期补建后注入）。
 	threatExtraListID int64
 	manualListID      int64
@@ -885,7 +876,10 @@ func (p *scenarioPlan) finalizeActions() {
 		p.actions = append(p.actions, SecurityScenarioAction{Op: ScenarioActionSetTrustedProxy, Scenario: models.SecurityScenarioTrustedProxy})
 	}
 	if p.serverTokens != nil {
-		p.actions = append(p.actions, SecurityScenarioAction{Op: ScenarioActionSetServerTokens, Scenario: models.SecurityScenarioResponseHeaders})
+		p.actions = append(p.actions, SecurityScenarioAction{Op: ScenarioActionSetServerTokens, Scenario: models.SecurityScenarioDataLeak})
+	}
+	if p.panelGuard != nil {
+		p.actions = append(p.actions, SecurityScenarioAction{Op: ScenarioActionSetPanelGuard, Scenario: models.SecurityScenarioAdminProtect})
 	}
 	if p.saveIntent != nil {
 		p.actions = append(p.actions, SecurityScenarioAction{Op: ScenarioActionSaveIntent})
@@ -1372,6 +1366,7 @@ func scenarioIntentJSON(intent models.SecurityScenarioIntent) string {
 // planScenarioApply 计算应用差分（纯读：期望状态 vs 现状）。dry_run 与实做
 // 共用本函数（预览即结果）。
 func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurrentState) (*scenarioPlan, error) {
+	normalizeScenarioLevelParamOverrides(&intent)
 	strength, err := SecurityScenarioResolveStrength(intent)
 	if err != nil {
 		return nil, err
@@ -1797,13 +1792,37 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 			plan.trustedProxy = &want
 		}
 	}
-	// 响应安全头并入「隐藏服务器标识」：params.hide_server_tokens 显式给出且与全局列不同时入计划。
-	if effective[models.SecurityScenarioResponseHeaders] {
-		if want, ok := scenarioServerTokensParam(intent); ok {
-			var cur bool
-			if err := db.DB.QueryRow(`SELECT COALESCE(server_tokens_hidden,0) FROM global_config WHERE id=1`).Scan(&cur); err == nil && cur != want {
-				plan.serverTokens = &want
+	// 信息防泄漏并入「隐藏标识」：params.hide_server_tokens 显式给出且与全局列不同时入计划。
+	if want, ok := scenarioServerTokensParam(intent); ok {
+		var cur bool
+		if err := db.DB.QueryRow(`SELECT COALESCE(server_tokens_hidden,0) FROM global_config WHERE id=1`).Scan(&cur); err == nil && cur != want {
+			plan.serverTokens = &want
+		}
+	}
+	// 管理后台保护迁移的面板开关：意图显式给出优先，缺省取全局现状；与现状不同入计划（关闭也生效）。
+	{
+		mw, ml := true, false
+		if pg, err := loadScenarioPanelGuard(); err == nil && pg != nil {
+			mw, ml = pg.MFAWriteGuard, pg.MFALockoutEnabled
+		}
+		curMW, curML := mw, ml
+		wantMW, wantML := curMW, curML
+		if raw, okP := intent.Params[models.SecurityScenarioAdminProtect]; okP && len(raw) > 0 {
+			var p struct {
+				MFAWriteGuard     *bool `json:"mfa_write_guard"`
+				MFALockoutEnabled *bool `json:"mfa_lockout_enabled"`
 			}
+			if json.Unmarshal(raw, &p) == nil {
+				if p.MFAWriteGuard != nil {
+					wantMW = *p.MFAWriteGuard
+				}
+				if p.MFALockoutEnabled != nil {
+					wantML = *p.MFALockoutEnabled
+				}
+			}
+		}
+		if wantMW != curMW || wantML != curML {
+			plan.panelGuard = &scenarioPanelGuardValues{MFAWriteGuard: wantMW, MFALockoutEnabled: wantML}
 		}
 	}
 
@@ -2338,7 +2357,19 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 			return fmt.Errorf("写入受信代理配置: %w", err)
 		}
 	}
-	// 隐藏服务器标识（global_config 一列；响应安全头场景并入）。
+	if plan.panelGuard != nil {
+		mw, ml := 0, 0
+		if plan.panelGuard.MFAWriteGuard {
+			mw = 1
+		}
+		if plan.panelGuard.MFALockoutEnabled {
+			ml = 1
+		}
+		if _, err := tx.Exec(`UPDATE global_config SET mfa_write_guard=?, mfa_lockout_enabled=?, updated_at=datetime('now') WHERE id=1`, mw, ml); err != nil {
+			return fmt.Errorf("写入管理后台面板开关: %w", err)
+		}
+	}
+	// 隐藏服务器标识（global_config 一列；信息防泄漏场景并入）。
 	if plan.serverTokens != nil {
 		v := 0
 		if *plan.serverTokens {
@@ -2629,6 +2660,13 @@ func ResetSecurityScenario(key string, updatedBy int64) (*SecurityScenarioApplyR
 	if err != nil {
 		return nil, err
 	}
+	delete(intent.Params, key)
+	delete(intent.LevelOverrides, key)
+	delete(intent.ModeOverrides, key)
+	normalizeScenarioLevelParamOverrides(&intent)
+	if err := SaveSecurityScenarioIntent(intent, updatedBy); err != nil {
+		return nil, err
+	}
 	strength, err := SecurityScenarioResolveStrength(intent)
 	if err != nil {
 		return nil, err
@@ -2784,4 +2822,9 @@ func scenarioSiteForRuleRow(state *scenarioCurrentState, row *models.SecurityPol
 		}
 	}
 	return nil
+}
+
+type scenarioPanelGuardValues struct {
+	MFAWriteGuard     bool
+	MFALockoutEnabled bool
 }

@@ -148,10 +148,13 @@ func formatDownloadBytes(n int64) string {
 
 // gitHubProxyOptions 是允许配置的全部代理前缀：写侧 ValidateGitHubProxyURL
 // 拒绝白名单外取值（防 SSRF），读侧遇白名单外脏数据回退默认（fail-closed）。
+const GitHubProxyOff = "off"
+
 var gitHubProxyOptions = []string{
 	db.DefaultGitHubProxyURL,        // Cloudflare v4（默认）
 	"https://axisnow.gh-proxy.org/", // AxisNow v4
 	"https://cdn.gh-proxy.org/",     // Fastly v4
+	GitHubProxyOff,                  // off = 关闭加速代理，直连源站
 }
 
 func isAllowedGitHubProxyURL(proxyURL string) bool {
@@ -187,6 +190,8 @@ func getGitHubProxyURL() string {
 			"SELECT COALESCE(github_proxy_url, '') FROM global_config WHERE id = 1",
 		).Scan(&proxyURL)
 		switch {
+		case err == nil && proxyURL == GitHubProxyOff:
+			return ""
 		case err == nil && isAllowedGitHubProxyURL(proxyURL):
 			return proxyURL
 		case err != nil && !errors.Is(err, sql.ErrNoRows):
@@ -197,7 +202,11 @@ func getGitHubProxyURL() string {
 }
 
 func ghProxied(rawURL string) string {
-	return getGitHubProxyURL() + rawURL
+	proxy := getGitHubProxyURL()
+	if proxy == "" {
+		return rawURL
+	}
+	return proxy + rawURL
 }
 
 // crsTarballSourceURL 是 CRS 发布包的真实来源 URL（含版本 tag，作为完整性基线

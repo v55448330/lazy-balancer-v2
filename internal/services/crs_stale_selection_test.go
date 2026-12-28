@@ -238,6 +238,8 @@ func TestLogStaleCRSSelectionsAfterUpdate_silentForDisabledOrBrokenIntent(t *tes
 	newWireTestEngine(t)
 	scopedExclusionFixture(t)
 	intent := models.DefaultSecurityScenarioIntent()
+	// 显式置 false 才是「未启用」；Enabled 空 map 时目录 DefaultOn=true 的 webAttack 视为启用（与场景开关同源）。
+	intent.Enabled[models.SecurityScenarioWebAttack] = false
 	intent.Params[models.SecurityScenarioWebAttack] = json.RawMessage(`{"excluded_rule_ids":["999999"]}`)
 	if err := SaveSecurityScenarioIntent(intent, 7); err != nil {
 		t.Fatalf("save intent: %v", err)

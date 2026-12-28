@@ -48,14 +48,14 @@ func assertKeySet(t *testing.T, where string, got map[string]struct{}, want []st
 
 // 契约键清单（一经发布不得改；与结构体 json 标签逐一对应）。
 var scenarioViewContractKeys = map[string][]string{
-	"catalog[]":                     {"key", "tab", "default_on", "has_card", "produces", "settings", "shares_policy_with", "supports_tcp", "has_strength", "has_mode", "has_trigger_action", "default_params", "false_positive_categories", "sensitive_file_categories"},
+	"catalog[]":                     {"key", "tab", "default_on", "has_card", "produces", "settings", "shares_policy_with", "supports_tcp", "has_strength", "has_mode", "has_trigger_action", "default_params", "false_positive_categories", "sensitive_file_categories", "level_param_keys"},
 	"intent":                        {"strength", "strength_overrides", "mode", "mode_overrides", "level_overrides", "scope", "enabled", "customize_allowed", "params", "sites"},
 	"intent.scope":                  {"all", "excluded"},
 	"strength":                      {"level", "waf_anomaly_threshold", "request_groups", "autoban_enabled", "autoban_profile", "cc_multiplier", "login_failures", "waiting_room_multiplier", "autoban_threshold", "autoban_duration", "autoban_escalation", "autoban_counting", "error_rate_codes", "error_rate_count"},
 	"strength_levels[]":             {"level", "waf_anomaly_threshold", "request_groups", "autoban_enabled", "autoban_profile", "cc_multiplier", "login_failures", "waiting_room_multiplier", "autoban_threshold", "autoban_duration", "autoban_escalation", "autoban_counting", "error_rate_codes", "error_rate_count"},
 	"scales[]":                      {"key", "window", "min_requests", "rps_limit", "ratio_4xx", "count_4xx", "ua_threshold", "session_anomaly", "max_active", "queue_capacity", "queue_ttl_minutes"},
-	"scenarios[]":                   {"key", "enabled", "customized", "params_customized", "policy_ids", "site_count", "site_total", "site_in_scope", "scale_effective", "headers_effective", "block_page", "panel_guard", "threat_lists"},
-	"scenarios[].block_page":        {"id", "name", "content_type", "response_mode"},
+	"scenarios[]":                   {"key", "enabled", "customized", "params_customized", "policy_ids", "site_count", "site_total", "site_in_scope", "scale_effective", "headers_effective", "block_page", "panel_guard", "threat_lists", "available", "unavailable_reason", "trust_entry_count", "current_params"},
+	"scenarios[].block_page":        {"id", "name", "content_type", "response_mode", "name_key"},
 	"scenarios[].panel_guard":       {"mfa_write_guard", "mfa_lockout_enabled", "admin_tls_enabled"},
 	"scenarios[].scale_effective[]": {"window", "min_requests", "rps_limit", "ratio_4xx", "count_4xx", "ua_threshold", "session_anomaly", "max_active", "queue_capacity", "queue_ttl_minutes"},
 	"scenarios[].headers_effective": {"hsts_enabled", "hsts_max_age", "csp_mode", "csp_template", "frame_ancestors", "hide_server_tokens"},
@@ -80,7 +80,7 @@ func TestSecurityScenarioView_jsonShapeMatchesContract(t *testing.T) {
 		t.Fatalf("decode view: %v", err)
 	}
 	assertKeySet(t, "view", jsonKeysOf(t, raw), []string{
-		"catalog", "intent", "strength", "strength_levels", "scales", "scenarios", "sites", "conflicts",
+		"catalog", "intent", "strength", "strength_levels", "scales", "scenarios", "sites", "conflicts", "level_defaults_by_level", "hsts_max_age_options",
 	})
 
 	// catalog：16 条、目录序、契约键集、代表条目的事实值。
@@ -821,12 +821,13 @@ func TestSecurityScenarioView_adminProtectCarriesPanelGuardFacts(t *testing.T) {
 
 // 响应安全头的生效参数带「隐藏服务器标识」：显式 hide_server_tokens 参数优先，否则取
 // global_config.server_tokens_hidden 现状——弹框开关显示的是真实生效值。
-func TestSecurityScenarioView_headersEffectiveCarriesHideServerTokens(t *testing.T) {
+func TestSecurityScenarioView_hideServerTokensCarriesCurrentParams(t *testing.T) {
+	// 契约（2026-12-28 确认单第 3 项）：隐藏标识归属信息防泄漏，当前生效初值经 scenarios[dataLeak].current_params.hide_server_tokens 下发。
 	scenarioTestEnv(t)
-	pick := func(params string) SecurityScenarioHeadersEffectiveJSON {
+	pick := func(params string) bool {
 		intent := models.DefaultSecurityScenarioIntent()
 		if params != "" {
-			intent.Params[models.SecurityScenarioResponseHeaders] = json.RawMessage(params)
+			intent.Params[models.SecurityScenarioDataLeak] = json.RawMessage(params)
 		}
 		if err := SaveSecurityScenarioIntent(intent, 7); err != nil {
 			t.Fatalf("save: %v", err)
@@ -836,26 +837,32 @@ func TestSecurityScenarioView_headersEffectiveCarriesHideServerTokens(t *testing
 			t.Fatalf("view: %v", err)
 		}
 		for _, sc := range view.Scenarios {
-			if sc.Key == models.SecurityScenarioResponseHeaders {
-				return sc.HeadersEffective
+			if sc.Key == models.SecurityScenarioDataLeak {
+				var cp struct {
+					HideServerTokens bool `json:"hide_server_tokens"`
+				}
+				if json.Unmarshal(sc.CurrentParams, &cp) != nil {
+					t.Fatal("current_params 解析失败")
+				}
+				return cp.HideServerTokens
 			}
 		}
-		t.Fatal("responseHeaders missing")
-		return SecurityScenarioHeadersEffectiveJSON{}
+		t.Fatal("dataLeak missing")
+		return false
 	}
 	if _, err := db.DB.Exec(`UPDATE global_config SET server_tokens_hidden=1 WHERE id=1`); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	if !pick("").HideServerTokens {
+	if !pick("") {
 		t.Fatal("无显式参数时应取全局列现状（true）")
 	}
-	if pick(`{"hide_server_tokens":false}`).HideServerTokens {
+	if pick(`{"hide_server_tokens":false}`) {
 		t.Fatal("显式 false 必须优先于全局列")
 	}
 	if _, err := db.DB.Exec(`UPDATE global_config SET server_tokens_hidden=0 WHERE id=1`); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	if pick("").HideServerTokens {
+	if pick("") {
 		t.Fatal("全局列为假时生效值应为假")
 	}
 }

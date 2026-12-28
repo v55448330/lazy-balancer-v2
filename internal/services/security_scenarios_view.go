@@ -15,7 +15,6 @@ package services
 // 站点规则两键按各自内嵌规则所在行判定。
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -49,6 +48,7 @@ type SecurityScenarioCatalogItem struct {
 	FalsePositiveCategories []SecurityScenarioFalsePositiveCategory `json:"false_positive_categories"`
 	// SensitiveFileCategories 敏感文件类别目录（仅 sensitiveFiles 非空）：类别键 + 命中样例。
 	SensitiveFileCategories []SecurityScenarioSensitiveFileCategory `json:"sensitive_file_categories"`
+	LevelParamKeys          []string                                `json:"level_param_keys"`
 }
 
 // SecurityScenarioStrengthItem 强度参数条目（strength 与 strength_levels 共用）。
@@ -129,8 +129,12 @@ type SecurityScenarioStatus struct {
 	BlockPage SecurityScenarioBlockPageEffective `json:"block_page"`
 	// PanelGuard 管理后台保护卡并入显示的「安全与访问」三项事实（只读，开关仍在基础
 	// 设置页）；仅 adminProtect 非零。
-	PanelGuard  SecurityScenarioPanelGuardFacts `json:"panel_guard"`
-	ThreatLists []ScenarioThreatListOption      `json:"threat_lists"`
+	PanelGuard        SecurityScenarioPanelGuardFacts `json:"panel_guard"`
+	CurrentParams     json.RawMessage                 `json:"current_params"`
+	ThreatLists       []ScenarioThreatListOption      `json:"threat_lists"`
+	Available         bool                            `json:"available"`
+	UnavailableReason string                          `json:"unavailable_reason"`
+	TrustEntryCount   int                             `json:"trust_entry_count"`
 }
 
 // SecurityScenarioPanelGuardFacts 面板安全三项事实（并入显示用，不在此改）。
@@ -159,6 +163,7 @@ type SecurityScenarioBlockPageEffective struct {
 	Name         string `json:"name"`
 	ContentType  string `json:"content_type"`
 	ResponseMode string `json:"response_mode"`
+	NameKey      string `json:"name_key"`
 }
 
 // scenarioBlockPageEffectiveJSON 解析某场景的生效拦截页。pages 为拦截页目录
@@ -186,9 +191,9 @@ func scenarioBlockPageEffectiveJSON(key string, intent models.SecurityScenarioIn
 	}
 	brief, ok := pages[id]
 	if !ok {
-		return SecurityScenarioBlockPageEffective{ID: id, ResponseMode: "auto"}
+		return SecurityScenarioBlockPageEffective{ID: id, ResponseMode: "auto", NameKey: models.BuiltinBlockPageDisplayKey(id)}
 	}
-	return SecurityScenarioBlockPageEffective{ID: id, Name: brief.name, ContentType: brief.contentType, ResponseMode: brief.responseMode}
+	return SecurityScenarioBlockPageEffective{ID: id, Name: brief.name, ContentType: brief.contentType, ResponseMode: brief.responseMode, NameKey: models.BuiltinBlockPageDisplayKey(id)}
 }
 
 type blockPageBrief struct {
@@ -253,14 +258,16 @@ type SecurityScenarioSiteView struct {
 
 // SecurityScenarioView 场景防护页视图（GET /security/scenarios 的 data）。
 type SecurityScenarioView struct {
-	Catalog        []SecurityScenarioCatalogItem  `json:"catalog"`
-	Intent         models.SecurityScenarioIntent  `json:"intent"`
-	Strength       SecurityScenarioStrengthItem   `json:"strength"`
-	StrengthLevels []SecurityScenarioStrengthItem `json:"strength_levels"`
-	Scales         []SecurityScenarioScaleItem    `json:"scales"`
-	Scenarios      []SecurityScenarioStatus       `json:"scenarios"`
-	Sites          []SecurityScenarioSiteView     `json:"sites"`
-	Conflicts      []SecurityScenarioNotice       `json:"conflicts"`
+	Catalog           []SecurityScenarioCatalogItem        `json:"catalog"`
+	Intent            models.SecurityScenarioIntent        `json:"intent"`
+	Strength          SecurityScenarioStrengthItem         `json:"strength"`
+	StrengthLevels    []SecurityScenarioStrengthItem       `json:"strength_levels"`
+	Scales            []SecurityScenarioScaleItem          `json:"scales"`
+	Scenarios         []SecurityScenarioStatus             `json:"scenarios"`
+	Sites             []SecurityScenarioSiteView           `json:"sites"`
+	Conflicts         []SecurityScenarioNotice             `json:"conflicts"`
+	LevelDefaults     map[string]map[string]map[string]any `json:"level_defaults_by_level"`
+	HSTSMaxAgeOptions []SecurityScenarioHSTSMaxAgeOption   `json:"hsts_max_age_options"`
 }
 
 // scenarioStrengthItem 强度参数 → 视图条目。自动封禁四值取档位模板（宽松档
@@ -331,37 +338,14 @@ func scenarioHeadersEffectiveJSON(intent models.SecurityScenarioIntent) Security
 		HSTSEnabled: eff.HSTSEnabled, HSTSMaxAge: eff.HSTSMaxAge, CSPMode: eff.CSPMode,
 		CSPTemplate: eff.CSPTemplate, FrameAncestors: eff.FrameAncestors,
 	}
-	var p struct {
-		HSTS *struct {
-			Enabled bool `json:"enabled"`
-			MaxAge  int  `json:"max_age"`
-		} `json:"hsts"`
-		CSP *struct {
-			Mode     string `json:"mode"`
-			Template string `json:"template"`
-		} `json:"csp"`
-	}
-	if raw, ok := intent.Params[models.SecurityScenarioResponseHeaders]; ok && len(raw) > 0 && json.Unmarshal(raw, &p) == nil {
-		if p.HSTS != nil {
-			out.HSTSEnabled, out.HSTSMaxAge = p.HSTS.Enabled, p.HSTS.MaxAge
-		}
-		if p.CSP != nil {
-			out.CSPMode, out.CSPTemplate = p.CSP.Mode, p.CSP.Template
+	if db.DB != nil {
+		var h int
+		if db.DB.QueryRow(`SELECT COALESCE(server_tokens_hidden,0) FROM global_config WHERE id=1`).Scan(&h) == nil {
+			out.HideServerTokens = h == 1
 		}
 	}
-	// 隐藏服务器标识：显式参数优先；否则读全局列现状（读失败按假）。
-	if raw, ok := intent.Params[models.SecurityScenarioResponseHeaders]; ok && len(raw) > 0 {
-		var hp struct {
-			Hide *bool `json:"hide_server_tokens"`
-		}
-		if json.Unmarshal(raw, &hp) == nil && hp.Hide != nil {
-			out.HideServerTokens = *hp.Hide
-			return out
-		}
-	}
-	var cur bool
-	if db.DB.QueryRow(`SELECT COALESCE(server_tokens_hidden,0) FROM global_config WHERE id=1`).Scan(&cur) == nil {
-		out.HideServerTokens = cur
+	if v, ok := scenarioServerTokensParam(intent); ok {
+		out.HideServerTokens = v
 	}
 	return out
 }
@@ -554,19 +538,116 @@ func scenarioFamilyEnabled(effective map[string]bool) bool {
 // scenarioParamsCustomized 意图参数是否偏离目录默认（紧凑 JSON 比较；缺键或
 // 与默认一致=false）。卡片「自定义」标记的第二来源。
 func scenarioParamsCustomized(intent models.SecurityScenarioIntent, key string) bool {
-	raw, ok := intent.Params[key]
+	cp := intent
+	cp.Params = copyIntentParamsMap(intent.Params)
+	normalizeScenarioLevelParamOverrides(&cp)
+	raw, ok := cp.Params[key]
 	if !ok || len(raw) == 0 {
 		return false
 	}
-	def, ok := SecurityScenarioDefaultParams(key)
-	if !ok {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil {
 		return true
 	}
-	var bufRaw, bufDef bytes.Buffer
-	if json.Compact(&bufRaw, raw) != nil || json.Compact(&bufDef, def) != nil {
-		return true
+	lKeys := []string{}
+	if ce, ok := SecurityScenarioCatalogByKey(key); ok {
+		lKeys = ce.LevelParamKeys
 	}
-	return bufRaw.String() != bufDef.String()
+	if len(lKeys) > 0 {
+		for _, lk := range lKeys {
+			if _, has := m[lk]; has {
+				return true
+			}
+		}
+		return false
+	}
+	def, _ := SecurityScenarioDefaultParams(key)
+	var dm map[string]json.RawMessage
+	_ = json.Unmarshal(def, &dm)
+	keys := map[string]bool{}
+	for k := range m {
+		keys[k] = true
+	}
+	for k := range dm {
+		keys[k] = true
+	}
+	for k := range keys {
+		a := canonicalRawJSON(m[k])
+		b := canonicalRawJSON(dm[k])
+		if a != b {
+			// 意图里显式给空值而默认给非空时才算偏离；意图没有该键而默认有值属于缺省，不算偏离
+			if _, inM := m[k]; inM {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func canonicalRawJSON(raw json.RawMessage) string {
+	var v any
+	if len(raw) == 0 {
+		return "null"
+	}
+	if json.Unmarshal(raw, &v) != nil {
+		return string(raw)
+	}
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+// scenarioLevelDefaultsByLevel 五档各自的档位参数推荐值（前端切档重置与初值只读这里）。
+func scenarioLevelDefaultsByLevel(intent models.SecurityScenarioIntent) map[string]map[string]map[string]any {
+	out := map[string]map[string]map[string]any{}
+	levels := []string{
+		models.SecurityScenarioStrengthRelaxed, models.SecurityScenarioStrengthLenient,
+		models.SecurityScenarioStrengthStandard, models.SecurityScenarioStrengthStrict,
+		models.SecurityScenarioStrengthTightest,
+	}
+	for _, entry := range securityScenarioCatalog {
+		if len(entry.LevelParamKeys) == 0 {
+			continue
+		}
+		out[entry.Key] = map[string]map[string]any{}
+		lSet := map[string]bool{}
+		for _, lk := range entry.LevelParamKeys {
+			lSet[lk] = true
+		}
+		for _, lk := range scenarioLevelParamLegacyKeys(entry.Key) {
+			lSet[lk] = true
+		}
+		baseParams := map[string]json.RawMessage{}
+		if raw, ok := intent.Params[entry.Key]; ok && len(raw) > 0 {
+			var m map[string]json.RawMessage
+			if json.Unmarshal(raw, &m) == nil {
+				for k, v := range m {
+					if !lSet[k] {
+						baseParams[k] = v
+					}
+				}
+			}
+		}
+		for _, lv := range levels {
+			bi := intent
+			bi.LevelOverrides = map[string]string{}
+			for k, v := range intent.LevelOverrides {
+				bi.LevelOverrides[k] = v
+			}
+			bi.LevelOverrides[entry.Key] = lv
+			bi.Params = copyIntentParamsMap(intent.Params)
+			if len(baseParams) > 0 {
+				b, _ := json.Marshal(baseParams)
+				bi.Params[entry.Key] = b
+			} else {
+				delete(bi.Params, entry.Key)
+			}
+			eff, errEff := scenarioLevelParamsEffective(bi, entry.Key)
+			if errEff == nil {
+				out[entry.Key][lv] = eff
+			}
+		}
+	}
+	return out
 }
 
 // GetSecurityScenarioView 组装场景防护页视图（纯读）。函数名带 Get 前缀
@@ -578,6 +659,17 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 		return nil, err
 	}
 	intent := state.intent
+	viewIntent := intent
+	viewIntent.Enabled = map[string]bool{}
+	for k, v := range intent.Enabled {
+		viewIntent.Enabled[k] = v
+	}
+	viewIntent.Params = copyIntentParamsMap(intent.Params)
+	normalizeScenarioLevelParamOverrides(&viewIntent)
+	virtualPatchAvailable := RulePackFeatureEnabled()
+	if !virtualPatchAvailable {
+		viewIntent.Enabled[models.SecurityScenarioVirtualPatch] = false
+	}
 	strength, err := SecurityScenarioResolveStrength(intent)
 	if err != nil {
 		return nil, err
@@ -600,6 +692,7 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 			HasMode:          entry.HasMode,
 			HasTriggerAction: entry.HasTriggerAction,
 			DefaultParams:    defParams,
+			LevelParamKeys:   append([]string{}, entry.LevelParamKeys...),
 		})
 		if entry.Key == models.SecurityScenarioFalsePositive {
 			catalog[len(catalog)-1].FalsePositiveCategories = SecurityScenarioFalsePositiveCategories()
@@ -638,11 +731,23 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 		if status.PolicyIDs == nil {
 			status.PolicyIDs = []int64{}
 		}
-		status.Customized = scenarioCustomizedFromFacts(state, key)
-		status.ParamsCustomized = scenarioParamsCustomized(intent, key)
+		status.Available = true
+		if key == models.SecurityScenarioVirtualPatch && !virtualPatchAvailable {
+			status.Available = false
+			status.UnavailableReason = "pro_required"
+		}
+		status.ParamsCustomized = scenarioParamsCustomized(viewIntent, key)
+		status.Customized = scenarioCustomizedFromFacts(state, key) || status.ParamsCustomized
+		if key == models.SecurityScenarioTrustSources {
+			status.TrustEntryCount = loadTrustListEntryCount()
+		}
+		status.CurrentParams = json.RawMessage("{}")
+		if key == models.SecurityScenarioDataLeak || key == models.SecurityScenarioTrustedProxy || key == models.SecurityScenarioAdminProtect {
+			status.CurrentParams = scenarioCurrentDefaultsJSON(key, viewIntent, panelGuard)
+		}
 		status.ScaleEffective = scenarioScaleEffectiveItems(intent, key)
 		if key == models.SecurityScenarioResponseHeaders {
-			status.HeadersEffective = scenarioHeadersEffectiveJSON(intent)
+			status.HeadersEffective = scenarioHeadersEffectiveJSON(viewIntent)
 		}
 		if blockPages != nil {
 			status.BlockPage = scenarioBlockPageEffectiveJSON(key, intent, state, blockPages)
@@ -693,8 +798,13 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 	}
 
 	return &SecurityScenarioView{
-		Catalog:        catalog,
-		Intent:         intent,
+		Catalog:       catalog,
+		Intent:        viewIntent,
+		LevelDefaults: scenarioLevelDefaultsByLevel(viewIntent),
+		HSTSMaxAgeOptions: []SecurityScenarioHSTSMaxAgeOption{
+			{Days: 7, Seconds: 604800}, {Days: 30, Seconds: 2592000}, {Days: 90, Seconds: 7776000},
+			{Days: 180, Seconds: 15552000}, {Days: 365, Seconds: 31536000}, {Days: 730, Seconds: 63072000},
+		},
 		Strength:       scenarioStrengthItem(strength),
 		StrengthLevels: securityScenarioStrengthLevels(),
 		Scales:         securityScenarioScaleItems(),
@@ -702,4 +812,57 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 		Sites:          sites,
 		Conflicts:      buildScenarioConflicts(state, inScope, intent, effective),
 	}, nil
+}
+
+// scenarioCurrentDefaultsJSON 依赖全局现状的当前值（与 default_params 分开：default_params 是静态目录源）。
+func scenarioCurrentDefaultsJSON(key string, intent models.SecurityScenarioIntent, panelGuard *SecurityScenarioPanelGuardFacts) json.RawMessage {
+	m := map[string]any{}
+	if db.DB != nil {
+		if key == models.SecurityScenarioDataLeak {
+			var hideTokens int
+			_ = db.DB.QueryRow(`SELECT COALESCE(server_tokens_hidden,0) FROM global_config WHERE id=1`).Scan(&hideTokens)
+			hideVal := hideTokens == 1
+			if v, okV := scenarioServerTokensParam(intent); okV {
+				hideVal = v
+			}
+			m["hide_server_tokens"] = hideVal
+		}
+		if key == models.SecurityScenarioTrustedProxy {
+			var tpStrict int
+			var tpHeaders string
+			_ = db.DB.QueryRow(`SELECT COALESCE(trusted_proxy_strict,1), COALESCE(trusted_proxy_headers,'[]') FROM global_config WHERE id=1`).Scan(&tpStrict, &tpHeaders)
+			m["strict"] = tpStrict == 1
+			var hs []string
+			if json.Unmarshal([]byte(tpHeaders), &hs) == nil {
+				m["tp_headers"] = hs
+			}
+		}
+	}
+	if key == models.SecurityScenarioAdminProtect && panelGuard != nil {
+		m["mfa_write_guard"] = panelGuard.MFAWriteGuard
+		m["mfa_lockout_enabled"] = panelGuard.MFALockoutEnabled
+	}
+	b, _ := json.Marshal(m)
+	return b
+}
+
+func loadTrustListEntryCount() int {
+	if db.DB == nil {
+		return 0
+	}
+	var entries string
+	if err := db.DB.QueryRow(`SELECT COALESCE(entries,'[]') FROM security_ip_lists WHERE name=? ORDER BY id ASC LIMIT 1`, db.DefaultTrustListSeedName).Scan(&entries); err != nil {
+		return 0
+	}
+	var list []json.RawMessage
+	if json.Unmarshal([]byte(entries), &list) != nil {
+		return 0
+	}
+	return len(list)
+}
+
+// SecurityScenarioHSTSMaxAgeOption HSTS 有效期候选（秒值后端算好，前端零换算）。
+type SecurityScenarioHSTSMaxAgeOption struct {
+	Days    int `json:"days"`
+	Seconds int `json:"seconds"`
 }

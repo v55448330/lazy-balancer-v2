@@ -62,6 +62,10 @@ const (
 	ScenarioSettingAutobanDuration         = "autoban_duration"       // autoban：封禁时长，覆盖档位值
 	ScenarioSettingSiteType                = "site_type"              // responseHeaders：站点类型（general / static / api）
 	ScenarioSettingFalsePositiveCategories = "fp_categories"          // falsePositive：误报类别清单（类别稳定码数组）
+	ScenarioSettingHideServerTokens        = "hide_server_tokens"     // dataLeak：隐藏服务器标识
+	ScenarioSettingTPHeaders               = "tp_headers"             // trustedProxy：接受的请求头
+	ScenarioSettingMFAWriteGuard           = "mfa_write_guard"        // adminProtect：写操作验证
+	ScenarioSettingMFALockout              = "mfa_lockout_enabled"    // adminProtect：登录失败锁定
 	ScenarioSettingSensitiveCategories     = "sf_categories"          // sensitiveFiles：拦截类别清单（缺省全部）
 	ScenarioSettingTrustedProxyRanges      = "tp_ranges"              // trustedProxy：受信网段（内联 + 引用名单）
 	ScenarioSettingTrustedProxyStrict      = "tp_strict"              // trustedProxy：严格模式（只信任受信代理传来的 XFF）
@@ -103,6 +107,8 @@ type SecurityScenarioCatalogEntry struct {
 	// ——L4 安全路由逐策略消费 GeoIP（l4_security_render.go）、绑定能力门放行
 	// （security.go tcpSecurityBindingGate 只拒 CC/WAF/响应安全头）。
 	SupportsTCP bool
+	// LevelParamKeys 档位参数键清单（只增不改）。
+	LevelParamKeys []string
 }
 
 // securityScenarioCatalog 是目录的唯一清单（顺序=计划第 1 节目录序）。
@@ -116,11 +122,11 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 		Produces: []string{SecurityScenarioProduceWAF}, Settings: []string{ScenarioSettingBlockPage},
 		HasStrength: true, HasMode: true},
 	{Key: models.SecurityScenarioDataLeak, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
-		Produces: []string{SecurityScenarioProduceWAFResponse}, Settings: []string{ScenarioSettingBlockPage},
+		Produces: []string{SecurityScenarioProduceWAFResponse}, Settings: []string{ScenarioSettingBlockPage, ScenarioSettingHideServerTokens},
 		HasStrength: true, HasMode: true},
 	{Key: models.SecurityScenarioResponseHeaders, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
 		Produces:    []string{SecurityScenarioProduceResponseHeaders},
-		Settings:    []string{ScenarioSettingSiteType, ScenarioSettingCSP},
+		Settings:    []string{ScenarioSettingSiteType},
 		HasStrength: true},
 	{Key: models.SecurityScenarioSensitiveFiles, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
 		Produces: []string{SecurityScenarioProduceCustomRules},
@@ -165,13 +171,13 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 		SupportsTCP: true},
 	{Key: models.SecurityScenarioAdminProtect, Tab: models.SecurityScenarioTabAccess, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProducePanelGuard},
-		Settings: []string{ScenarioSettingAllowedAddresses}},
+		Settings: []string{ScenarioSettingAllowedAddresses, ScenarioSettingMFAWriteGuard, ScenarioSettingMFALockout}},
 	// 信任地址：固定名单（内置「信任名单地址列表」）强制引用、不可删除；用户只编辑
 	// 它的条目，不在场景里选引用名单（存量 trust_list_refs 参数模板仍读取、不丢）。
 	{Key: models.SecurityScenarioTrustSources, Tab: models.SecurityScenarioTabAccess, DefaultOn: true, HasCard: true,
 		Produces: []string{SecurityScenarioProduceAccessControl}, Settings: []string{ScenarioSettingTrustEntries}, SupportsTCP: true},
 	{Key: models.SecurityScenarioTrustedProxy, Tab: models.SecurityScenarioTabAccess, DefaultOn: false, HasCard: true,
-		Produces: []string{SecurityScenarioProduceTrustedProxy}, Settings: []string{ScenarioSettingTrustedProxyRanges, ScenarioSettingTrustedProxyStrict},
+		Produces: []string{SecurityScenarioProduceTrustedProxy}, Settings: []string{ScenarioSettingTrustedProxyRanges, ScenarioSettingTrustedProxyStrict, ScenarioSettingTPHeaders},
 		SupportsTCP: true},
 	// virtualPatch：管理全部已安装的 Lazy 规则库（商业 WAF 规则集与虚拟补丁库）。
 	// 没有设置弹框项：全部可配置项是规则选择（整库开关 + 单条排除），归场景
@@ -263,7 +269,9 @@ func SecurityScenarioDefaultParams(scenarioKey string) (json.RawMessage, bool) {
 	case models.SecurityScenarioFalsePositive:
 		return marshal(map[string]any{"categories": []string{"non_ascii_body", "sql_char_anomaly"}}), true
 	case models.SecurityScenarioTrustedProxy:
-		return marshal(map[string]any{"strict": false}), true
+		return marshal(map[string]any{"strict": false, "tp_headers": []string{}}), true
+	case models.SecurityScenarioDataLeak:
+		return marshal(map[string]any{"hide_server_tokens": false}), true
 	case models.SecurityScenarioThreatIntel:
 		return marshal(map[string]any{"acl_mode": "deny", "block_response_mode": "auto", "block_page": models.BlockPageDefaultID}), true
 	case models.SecurityScenarioSensitiveFiles:
@@ -296,4 +304,25 @@ func SecurityScenarioDefaultParams(scenarioKey string) (json.RawMessage, bool) {
 		return marshal(map[string]any{"allowed_addresses": []string{}}), true
 	}
 	return nil, false
+}
+
+// scenarioLevelParamKeysByScenario 各场景「档位参数」顶层键清单（弹框切档按此重置、
+// 自定义判定按此比对；非档位业务参数不在此列）。
+var scenarioLevelParamKeysByScenario = map[string][]string{
+	models.SecurityScenarioWebAttack:       {"anomaly_threshold"},
+	models.SecurityScenarioDataLeak:        {"anomaly_threshold"},
+	models.SecurityScenarioResponseHeaders: {"hsts_enabled", "hsts_max_age", "csp_mode", "x_frame_options", "x_content_type_options"},
+	models.SecurityScenarioCC:              {"cc_multiplier"},
+	models.SecurityScenarioLoginProtect:    {"login_failures"},
+	models.SecurityScenarioErrorRateLimit:  {"status_codes", "window_sec", "max_requests"},
+	models.SecurityScenarioWaitingRoom:     {"max_active", "capacity"},
+	models.SecurityScenarioAutoban:         {"autoban_threshold", "autoban_duration"},
+}
+
+func init() {
+	for i := range securityScenarioCatalog {
+		if keys := scenarioLevelParamKeysByScenario[securityScenarioCatalog[i].Key]; len(keys) > 0 {
+			securityScenarioCatalog[i].LevelParamKeys = append([]string(nil), keys...)
+		}
+	}
 }

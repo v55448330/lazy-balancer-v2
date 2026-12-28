@@ -334,6 +334,11 @@ func TestGetReconcileStale_endpoint(t *testing.T) {
 				Name  string   `json:"name"`
 				Stale []string `json:"stale"`
 			} `json:"geo"`
+			Lists []struct {
+				Source string   `json:"source"`
+				Name   string   `json:"name"`
+				Stale  []string `json:"stale"`
+			} `json:"lists"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &resp); err != nil {
@@ -356,5 +361,8 @@ func TestGetReconcileStale_endpoint(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("crs 应含策略「排除了已消失的规则」→ [999999]，got %+v", resp.Data.CRS)
+	}
+	if resp.Data.Lists == nil {
+		t.Fatal("lists 无失效时必须为空数组而非 null")
 	}
 }

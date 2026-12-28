@@ -8518,8 +8518,9 @@ func (h *Handlers) GetCRSRuleIndex(c *gin.Context) {
 // 只读；与更新后写日志的对账同口径，日志行与界面指向同一批条目。
 func (h *Handlers) GetReconcileStale(c *gin.Context) {
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
-		"crs": services.StaleCRSReferences(services.GetCRSRuleIndex()),
-		"geo": services.StaleGeoReferences(services.GetIP2RegionRegionTree()),
+		"crs":   services.StaleCRSReferences(services.GetCRSRuleIndex()),
+		"geo":   services.StaleGeoReferences(services.GetIP2RegionRegionTree()),
+		"lists": services.StaleIPListReferences(),
 	}})
 }
 

@@ -1386,7 +1386,7 @@ func TestSecurityScenarioApplyTrustedProxyRepairsCorruptPassthroughColumns(t *te
 // 响应安全头并入「隐藏服务器标识」（原全局设置页响应头分区的开关）：场景参数
 // hide_server_tokens 显式给出时写 global_config.server_tokens_hidden；未给出不动全局列
 // （避免打开弹框点确定就翻转全局）。动作清单可见。
-func TestSecurityScenarioApplyResponseHeadersHideServerTokens(t *testing.T) {
+func TestSecurityScenarioApplyDataLeakHideServerTokens(t *testing.T) {
 	scenarioTestEnv(t)
 	seedScenarioSite(t, 1, "lb_a", "https", "a.test")
 	if _, err := db.DB.Exec(`UPDATE lb_rules SET enable_tls=1 WHERE caddy_id='lb_a'`); err != nil {
@@ -1401,8 +1401,8 @@ func TestSecurityScenarioApplyResponseHeadersHideServerTokens(t *testing.T) {
 	}
 	// 显式开 → 全局列置真 + 动作可见。
 	intent := models.DefaultSecurityScenarioIntent()
-	intent.Enabled[models.SecurityScenarioResponseHeaders] = true
-	intent.Params[models.SecurityScenarioResponseHeaders] = json.RawMessage(`{"hide_server_tokens":true}`)
+	intent.Enabled[models.SecurityScenarioDataLeak] = true
+	intent.Params[models.SecurityScenarioDataLeak] = json.RawMessage(`{"hide_server_tokens":true}`)
 	res, err := ApplySecurityScenarios(intent, false, 7)
 	if err != nil {
 		t.Fatalf("apply on: %v", err)
@@ -1420,7 +1420,7 @@ func TestSecurityScenarioApplyResponseHeadersHideServerTokens(t *testing.T) {
 		t.Fatalf("写全局列必须出现在动作清单: %+v", res.Actions)
 	}
 	// 显式关 → 置假。
-	intent.Params[models.SecurityScenarioResponseHeaders] = json.RawMessage(`{"hide_server_tokens":false}`)
+	intent.Params[models.SecurityScenarioDataLeak] = json.RawMessage(`{"hide_server_tokens":false}`)
 	if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
 		t.Fatalf("apply off: %v", err)
 	}
@@ -1431,7 +1431,7 @@ func TestSecurityScenarioApplyResponseHeadersHideServerTokens(t *testing.T) {
 	if _, err := db.DB.Exec(`UPDATE global_config SET server_tokens_hidden=1 WHERE id=1`); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	intent.Params[models.SecurityScenarioResponseHeaders] = json.RawMessage(`{}`)
+	intent.Params[models.SecurityScenarioDataLeak] = json.RawMessage(`{}`)
 	if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
 		t.Fatalf("apply unset: %v", err)
 	}
