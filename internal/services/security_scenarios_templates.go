@@ -838,12 +838,13 @@ func GetTrustedProxyConfig() (TrustedProxyConfig, error) {
 	return TrustedProxyConfig{Enabled: enabled, Strict: strict, Ranges: ranges, RangeRefsJSON: refsJSON, HeadersJSON: headersJSON}, nil
 }
 
-// TrustedProxyConfigForIntent 意图 → 受信代理配置：开关 = 场景开关；网段 = params.ranges
-// （内联 CIDR 清单，逐条校验）；严格 = params.strict。range_refs / headers 沿用现状。
+// TrustedProxyConfigForIntent 意图 → 受信代理配置：开关 = 场景开关；严格 = params.strict；
+// headers 沿用现状。网段与信任地址同形：是场景拥有的固定名单的条目（用户在弹框直接编辑），
+// 执行期把名单 id 写进 range_refs。Ranges 不是生效来源，只是迁移源——存量内联
+// （旧全局设置页 / 旧意图 params.ranges）由执行期一次性并入名单后置空。
 func TrustedProxyConfigForIntent(intent models.SecurityScenarioIntent, current TrustedProxyConfig) TrustedProxyConfig {
-	// range_refs / headers 场景不管理：从现状透传（写空串会让渲染层解析失败并按未启用处理）。
-	cfg := TrustedProxyConfig{Enabled: scenarioEffectiveEnabled(intent)[models.SecurityScenarioTrustedProxy], Ranges: []string{},
-		RangeRefsJSON: current.RangeRefsJSON, HeadersJSON: current.HeadersJSON}
+	cfg := TrustedProxyConfig{Enabled: scenarioEffectiveEnabled(intent)[models.SecurityScenarioTrustedProxy],
+		RangeRefsJSON: current.RangeRefsJSON, HeadersJSON: current.HeadersJSON, Ranges: append([]string(nil), current.Ranges...)}
 	if cfg.RangeRefsJSON == "" {
 		cfg.RangeRefsJSON = "[]"
 	}
@@ -856,8 +857,18 @@ func TrustedProxyConfigForIntent(intent models.SecurityScenarioIntent, current T
 			Strict bool     `json:"strict"`
 		}
 		if json.Unmarshal(raw, &p) == nil {
-			cfg.Ranges = p.Ranges
 			cfg.Strict = p.Strict
+			seen := make(map[string]struct{}, len(cfg.Ranges)+len(p.Ranges))
+			for _, r := range cfg.Ranges {
+				seen[r] = struct{}{}
+			}
+			for _, r := range p.Ranges {
+				if _, dup := seen[r]; dup {
+					continue
+				}
+				seen[r] = struct{}{}
+				cfg.Ranges = append(cfg.Ranges, r)
+			}
 		}
 	}
 	return cfg
@@ -884,11 +895,8 @@ func scenarioTrustedProxyChanged(cur, want TrustedProxyConfig) bool {
 	if strings.TrimSpace(cur.RangeRefsJSON) == "" || strings.TrimSpace(cur.HeadersJSON) == "" {
 		return true
 	}
-	a := append([]string(nil), cur.Ranges...)
-	b := append([]string(nil), want.Ranges...)
-	slices.Sort(a)
-	slices.Sort(b)
-	return !slices.Equal(a, b)
+	// 网段是名单条目（不进意图）：存量内联非空即视为「有变化」——执行期把它迁进名单。
+	return len(cur.Ranges) > 0
 }
 
 // isValidCIDROrIP 网段 / 单 IP 合法性（netip）。

@@ -24,7 +24,10 @@ const (
 	SecurityScenarioPolicyNameTrustList           = "信任名单"
 	// DefaultTrustListSeedName 内置信任地址名单（默认目录种子同名；apply 只保证
 	// 存在、条目归用户编辑）。
-	DefaultTrustListSeedName                  = "信任名单地址列表"
+	DefaultTrustListSeedName = "信任名单地址列表"
+	// DefaultTrustedProxyListSeedName 内置受信代理名单（与信任地址同形：场景拥有、
+	// 禁删；用户在场景弹框直接编辑条目，apply 只保证存在并把 id 写进引用）。
+	DefaultTrustedProxyListSeedName           = "受信代理地址列表"
 	SecurityScenarioPolicyNameManualBlacklist = "手动黑名单"
 	SecurityScenarioPolicyNameAutobanLinkage  = "自动封禁联动"
 

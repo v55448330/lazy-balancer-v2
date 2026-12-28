@@ -2225,9 +2225,18 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 		if tp.Strict {
 			strict = 1
 		}
-		ranges, _ := json.Marshal(tp.Ranges)
-		if _, err := tx.Exec(`UPDATE global_config SET trusted_proxy_enabled=?, trusted_proxy_ranges=?, trusted_proxy_range_refs=?, trusted_proxy_headers=?, trusted_proxy_strict=?, updated_at=datetime('now') WHERE id=1`,
-			en, string(ranges), tp.RangeRefsJSON, tp.HeadersJSON, strict); err != nil {
+		// 与信任地址同形：场景拥有固定名单「受信代理地址列表」（scenario_key 归属、禁删），
+		// 网段是名单条目（用户在弹框直接编辑，走名单接口立即生效）；全局列只引用名单 id。
+		// 内联 ranges 仅用于一次性迁移：存量内联网段（旧全局设置页 / 旧意图）迁进名单后置空。
+		tpListID, err := ensureScenarioOwnedList(tx, db.DefaultTrustedProxyListSeedName, "内网", updatedBy, models.SecurityScenarioTrustedProxy)
+		if err != nil {
+			return err
+		}
+		if err := migrateInlineRangesIntoList(tx, tpListID, tp.Ranges); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE global_config SET trusted_proxy_enabled=?, trusted_proxy_ranges='[]', trusted_proxy_range_refs=?, trusted_proxy_headers=?, trusted_proxy_strict=?, updated_at=datetime('now') WHERE id=1`,
+			en, fmt.Sprintf("[%d]", tpListID), tp.HeadersJSON, strict); err != nil {
 			return fmt.Errorf("写入受信代理配置: %w", err)
 		}
 	}
@@ -2248,6 +2257,70 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 			scenarioIntentJSON(*plan.saveIntent), updatedBy); err != nil {
 			return fmt.Errorf("写入场景防护意图: %w", err)
 		}
+	}
+	return nil
+}
+
+// ensureScenarioOwnedList 保证场景拥有的内置名单存在并归属该场景（禁删门的依据），
+// 返回名单 id。名单存在时不改写任何列（条目归用户编辑）。在事务内调用。
+func ensureScenarioOwnedList(tx *sql.Tx, name, category string, updatedBy int64, scenarioKey string) (int64, error) {
+	var id int64
+	err := tx.QueryRow(`SELECT id FROM security_ip_lists WHERE name=? ORDER BY id ASC LIMIT 1`, name).Scan(&id)
+	if err == nil {
+		return id, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("读取内置名单 %s: %w", name, err)
+	}
+	res, err := tx.Exec(`INSERT INTO security_ip_lists (name, description, category, entries, created_by, created_at, updated_by, updated_at, scenario_key)
+		VALUES (?, '', ?, '[]', ?, datetime('now'), ?, datetime('now'), ?)`, name, category, updatedBy, updatedBy, scenarioKey)
+	if err != nil {
+		return 0, fmt.Errorf("创建内置名单 %s: %w", name, err)
+	}
+	id, err = res.LastInsertId()
+	if err != nil {
+		return 0, fmt.Errorf("读取内置名单 id %s: %w", name, err)
+	}
+	return id, nil
+}
+
+// migrateInlineRangesIntoList 把存量内联网段并入名单（去重、保持既有条目在前），
+// 空清单时不写库。只增不删：用户已从名单移除的条目不会被旧内联残留复活——
+// 调用方在迁移后把内联置空，故本函数对同一清单至多跑一次。
+func migrateInlineRangesIntoList(tx *sql.Tx, listID int64, inline []string) error {
+	if len(inline) == 0 {
+		return nil
+	}
+	var raw string
+	if err := tx.QueryRow(`SELECT entries FROM security_ip_lists WHERE id=?`, listID).Scan(&raw); err != nil {
+		return fmt.Errorf("读取内置名单条目: %w", err)
+	}
+	var existing []string
+	if raw != "" && json.Unmarshal([]byte(raw), &existing) != nil {
+		existing = nil
+	}
+	seen := make(map[string]struct{}, len(existing)+len(inline))
+	for _, e := range existing {
+		seen[strings.TrimSpace(e)] = struct{}{}
+	}
+	merged := append([]string(nil), existing...)
+	for _, r := range inline {
+		r = strings.TrimSpace(r)
+		if r == "" {
+			continue
+		}
+		if _, dup := seen[r]; dup {
+			continue
+		}
+		seen[r] = struct{}{}
+		merged = append(merged, r)
+	}
+	if len(merged) == len(existing) {
+		return nil
+	}
+	out, _ := json.Marshal(merged)
+	if _, err := tx.Exec(`UPDATE security_ip_lists SET entries=?, updated_by=0, updated_at=datetime('now') WHERE id=?`, string(out), listID); err != nil {
+		return fmt.Errorf("写入内置名单条目: %w", err)
 	}
 	return nil
 }

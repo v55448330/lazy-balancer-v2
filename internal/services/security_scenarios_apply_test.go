@@ -12,6 +12,7 @@ package services
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -1279,17 +1280,30 @@ func TestSecurityScenarioApplyTrustedProxyWritesGlobalConfig(t *testing.T) {
 		t.Fatalf("apply: %v", err)
 	}
 	en, strict, ranges := read()
-	if !en || !strict || !strings.Contains(ranges, "10.0.0.0/8") || !strings.Contains(ranges, "192.168.50.0/24") {
-		t.Fatalf("受信代理应启用并写入网段/严格: enabled=%v strict=%v ranges=%s", en, strict, ranges)
+	// 契约变更（与信任地址同形）：网段是场景名单的条目，全局内联列恒为 []，
+	// range_refs 指向内置名单「受信代理地址列表」。
+	if !en || !strict || ranges != "[]" {
+		t.Fatalf("受信代理应启用、严格、内联置空: enabled=%v strict=%v ranges=%s", en, strict, ranges)
 	}
-	// 场景不管理的两列（range_refs / headers）必须原样透传，不得被写成空串——
-	// 渲染层解析空串会报「请求头配置解析失败」并按未启用处理（2026-12-28 实例实录）。
+	var tpEntries string
+	if err := db.DB.QueryRow(`SELECT entries FROM security_ip_lists WHERE name=? ORDER BY id ASC LIMIT 1`, db.DefaultTrustedProxyListSeedName).Scan(&tpEntries); err != nil {
+		t.Fatalf("read managed list: %v", err)
+	}
+	if !strings.Contains(tpEntries, "10.0.0.0/8") || !strings.Contains(tpEntries, "192.168.50.0/24") {
+		t.Fatalf("意图网段必须迁进名单: %s", tpEntries)
+	}
+	// range_refs 指向内置名单；headers 透传且不得为空串——渲染层解析空串会报
+	//「请求头配置解析失败」并按未启用处理（2026-12-28 实例实录）。
 	var refsJSON, headersJSON string
 	if err := db.DB.QueryRow(`SELECT COALESCE(trusted_proxy_range_refs,''), COALESCE(trusted_proxy_headers,'') FROM global_config WHERE id=1`).Scan(&refsJSON, &headersJSON); err != nil {
 		t.Fatalf("read refs/headers: %v", err)
 	}
-	if refsJSON != "[]" || headersJSON != "[]" {
-		t.Fatalf("range_refs / headers 必须保持建表默认 []: refs=%q headers=%q", refsJSON, headersJSON)
+	var tpListID int64
+	if err := db.DB.QueryRow(`SELECT id FROM security_ip_lists WHERE name=? ORDER BY id ASC LIMIT 1`, db.DefaultTrustedProxyListSeedName).Scan(&tpListID); err != nil {
+		t.Fatalf("read managed list id: %v", err)
+	}
+	if refsJSON != fmt.Sprintf("[%d]", tpListID) || headersJSON != "[]" {
+		t.Fatalf("range_refs 必须指向内置名单、headers 保持 []: refs=%q headers=%q", refsJSON, headersJSON)
 	}
 	// 动作清单里有对应动作（不是静默写）。
 	found := false
@@ -1350,8 +1364,13 @@ func TestSecurityScenarioApplyTrustedProxyRepairsCorruptPassthroughColumns(t *te
 	if err := db.DB.QueryRow(`SELECT trusted_proxy_range_refs, trusted_proxy_headers FROM global_config WHERE id=1`).Scan(&refsJSON, &headersJSON); err != nil {
 		t.Fatalf("read: %v", err)
 	}
-	if refsJSON != "[]" || headersJSON != "[]" {
-		t.Fatalf("脏的两列必须被修回 []: refs=%q headers=%q", refsJSON, headersJSON)
+	var tpListID int64
+	if err := db.DB.QueryRow(`SELECT id FROM security_ip_lists WHERE name=? ORDER BY id ASC LIMIT 1`, db.DefaultTrustedProxyListSeedName).Scan(&tpListID); err != nil {
+		t.Fatalf("read managed list id: %v", err)
+	}
+	// 契约变更：refs 指向内置名单（不再是 []）；headers 仍透传并修回 []。
+	if refsJSON != fmt.Sprintf("[%d]", tpListID) || headersJSON != "[]" {
+		t.Fatalf("refs 必须指向内置名单、脏 headers 必须修回 []: refs=%q headers=%q", refsJSON, headersJSON)
 	}
 	found := false
 	for _, a := range res.Actions {
@@ -1418,5 +1437,50 @@ func TestSecurityScenarioApplyResponseHeadersHideServerTokens(t *testing.T) {
 	}
 	if !read() {
 		t.Fatal("参数缺省不得动全局列")
+	}
+}
+
+// 受信代理按信任地址同形：场景拥有固定名单「受信代理地址列表」（scenario_key 归属，
+// 自动创建，禁删）；用户在弹框直接编辑条目（走名单接口立即生效），场景只把名单 id
+// 写进 trusted_proxy_range_refs。存量内联网段首次应用迁进名单（不丢配置）。
+func TestSecurityScenarioApplyTrustedProxy_managedListSameShapeAsTrustSources(t *testing.T) {
+	scenarioTestEnv(t)
+	// 存量：旧全局设置页配的内联网段。
+	if _, err := db.DB.Exec(`UPDATE global_config SET trusted_proxy_ranges='["10.0.0.0/8","192.168.1.1"]', trusted_proxy_range_refs='[]' WHERE id=1`); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled[models.SecurityScenarioTrustedProxy] = true
+	intent.Params[models.SecurityScenarioTrustedProxy] = json.RawMessage(`{}`)
+	if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	var id int64
+	var scenarioKey, entries string
+	if err := db.DB.QueryRow(`SELECT id, scenario_key, entries FROM security_ip_lists WHERE name=? ORDER BY id ASC LIMIT 1`, db.DefaultTrustedProxyListSeedName).Scan(&id, &scenarioKey, &entries); err != nil {
+		t.Fatalf("内置受信代理名单应已创建: %v", err)
+	}
+	if scenarioKey != models.SecurityScenarioTrustedProxy {
+		t.Fatalf("名单应归属 trustedProxy 场景（禁删门依据），got %q", scenarioKey)
+	}
+	if entries != `["10.0.0.0/8","192.168.1.1"]` {
+		t.Fatalf("存量内联网段必须迁进名单，got %s", entries)
+	}
+	var refs, inline string
+	if err := db.DB.QueryRow(`SELECT COALESCE(trusted_proxy_range_refs,''), COALESCE(trusted_proxy_ranges,'') FROM global_config WHERE id=1`).Scan(&refs, &inline); err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if refs != fmt.Sprintf("[%d]", id) || inline != "[]" {
+		t.Fatalf("全局列应引用名单且内联置空，got refs=%s inline=%s", refs, inline)
+	}
+	// 用户直接编辑名单条目后再应用：条目不被改写（apply 只保证存在）。
+	if _, err := db.DB.Exec(`UPDATE security_ip_lists SET entries='["10.0.0.0/8","172.16.0.0/12"]' WHERE id=?`, id); err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+	if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
+		t.Fatalf("re-apply: %v", err)
+	}
+	if err := db.DB.QueryRow(`SELECT entries FROM security_ip_lists WHERE id=?`, id).Scan(&entries); err != nil || entries != `["10.0.0.0/8","172.16.0.0/12"]` {
+		t.Fatalf("用户编辑的条目不得被应用改写，got %s (%v)", entries, err)
 	}
 }
