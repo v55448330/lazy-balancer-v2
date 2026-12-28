@@ -357,8 +357,8 @@ func TestSecurityScenarioTemplatesCCFamilyRuleContributions(t *testing.T) {
 	if len(entries) != 1 || entries[0].ID != "pathratelimit-1" {
 		t.Fatalf("分路径规则 id 应带场景键前缀: %+v", entries)
 	}
-	if entries[0].StatusCodes != nil {
-		t.Fatalf("分路径限流按请求数计数: %+v", entries[0])
+	if len(entries[0].StatusCodes) != 0 {
+		t.Fatalf("未给 status_codes 时应统计全部状态码（len=0）: %+v", entries[0])
 	}
 
 	// 登录防爆破：路径 + POST + 401/403 + 次数随强度（偏严 8）。

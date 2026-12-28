@@ -135,9 +135,12 @@ var overseasCountries = buildOverseasCountries()
 
 // buildOverseasCountries 由显示表反向生成折叠表，并并入非国家值。
 func buildOverseasCountries() map[string]string {
-	table := make(map[string]string, len(CountryNamesCN)+1)
+	table := make(map[string]string, len(CountryNamesCN)+len(countryENAliases)+1)
 	for en, zh := range CountryNamesCN {
 		table[zh] = en
+	}
+	for alias, canonical := range countryENAliases {
+		table[alias] = canonical
 	}
 	table["Reserved"] = ""
 	return table
@@ -293,11 +296,26 @@ var CountryNamesCN = map[string]string{
 	"Zambia": "赞比亚", "Zimbabwe": "津巴布韦",
 	// Å（非 ASCII 键原样收录）
 	"Åland": "奥兰",
+
+	"Christmas Island":                             "圣诞岛",
+	"Cocos Islands":                                "科科斯（基林）群岛",
+	"French Southern Territories":                  "法属南部领地",
+	"South Georgia and the South Sandwich Islands": "南乔治亚和南桑威奇群岛",
+	"US Minor Outlying Islands":                    "美国本土外小岛屿",
+	"Western Sahara":                               "西撒哈拉",
+	"Bouvet Island":                                "布韦岛",
+	"Heard Island and McDonald Islands":            "赫德岛和麦克唐纳群岛",
+	"Hong Kong":                                    "中国香港",
+	"Macao":                                        "中国澳门",
 }
 
 // CountryChinese 返回海外国家名的中文简称：表内命中返回中文，未收录回退
 // 原名（含空串原样返回——调用方无需判空）。展示层专用，不参与匹配链。
 func CountryChinese(name string) string {
+	norm := NormalizeCountry(name)
+	if zh, ok := CountryNamesCN[norm]; ok {
+		return zh
+	}
 	if zh, ok := CountryNamesCN[name]; ok {
 		return zh
 	}

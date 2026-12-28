@@ -391,8 +391,6 @@ func (s *scenarioCurrentState) inScope(site scenarioSite, intent models.Security
 // scenarioSiteIsTCP 站点是否 TCP（L4）。
 func scenarioSiteIsTCP(site *scenarioSite) bool { return site.Protocol == "tcp" }
 
-// scenarioResponseHeadersEnablesHSTS 响应安全头在当前生效档位下是否开 HSTS
-// （标准及以上开；用户显式 hsts 参数时按参数）。绑定前用它判定无 TLS 站点是否跳过。
 func scenarioResponseHeadersEnablesHSTS(intent models.SecurityScenarioIntent) bool {
 	eff, err := ScenarioResponseHeadersEffective(intent)
 	if err != nil {
@@ -668,6 +666,19 @@ func normalizeScenarioIntent(input models.SecurityScenarioIntent) (models.Securi
 	for key := range intent.Params {
 		if err := validateKey(key); err != nil {
 			return intent, err
+		}
+	}
+	// geo 模式：规范化为 mode 主键并校验值域（存量 geo_mode 显式给且 mode 未给时迁入 mode）。
+	if rawGeo, hasGeo := intent.Params[models.SecurityScenarioGeo]; hasGeo && len(rawGeo) > 0 {
+		mode, err := resolveScenarioGeoMode(rawGeo)
+		if err != nil {
+			return intent, err
+		}
+		var gm map[string]json.RawMessage
+		if err := json.Unmarshal(rawGeo, &gm); err == nil {
+			gm["mode"], _ = json.Marshal(mode)
+			delete(gm, "geo_mode")
+			intent.Params[models.SecurityScenarioGeo], _ = json.Marshal(gm)
 		}
 	}
 	// 站点级条目：形状 {"scale": 档位, "enabled": {场景键: 开关}}。
@@ -1066,6 +1077,12 @@ func scenarioCCFamilyMerged(intent models.SecurityScenarioIntent, strength Secur
 				family[i].QueueConfig = contrib[i].QueueConfig
 			}
 		}
+	}
+	// CC 流量检测只跟随 cc 场景自身的全局生效开关（只开登录防爆破等子场景不跑 CC 检测）；
+	// 路径规则与等待室在引擎侧独立于 CC 检测开关运行，照常合并下发。
+	ccDetect := effective[models.SecurityScenarioCC] && !scenarioObservationModeFor(intent, models.SecurityScenarioCC)
+	for i := range family {
+		family[i].CCDetectEnabled = ccDetect
 	}
 	return family, nil
 }
@@ -1501,13 +1518,6 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		for i := range list {
 			encoded, _ := json.Marshal(filtered)
 			list[i].IPACLListRefs = string(encoded)
-			// allow + 空名单对引擎是恒拒全部来源：宁可拒收配置也不能把站点关死。
-			// 判空按名单实际条目数（引用空名单展开后仍是空集），不数引用个数。
-			if list[i].IPACLEnabled && list[i].IPACLMode == "allow" {
-				if !threatAllowRefsNonEmpty(filtered) {
-					return nil, &ValidationError{Key: "security.scenarioThreatAllowEmpty"}
-				}
-			}
 		}
 		templatesByKey[models.SecurityScenarioThreatIntel] = list
 	}
@@ -1786,8 +1796,8 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		}
 		for _, site := range inScope {
 			siteEffective := scenarioSiteEnabledFor(intent, site.CaddyID, effective)
-			// 响应安全头存量绑定 + 开 HSTS：HSTS 关时绑到的无 TLS 站点落入下方的解绑循环
-			//（否则渲染层绑定不变量拒绝整份配置）；提示在绑定循环的跳过分支产出。
+			// 响应安全头存量绑定 + 开 HSTS：HSTS 只能绑 TLS 规则（渲染层绑定不变量拒绝整份配置），
+			// 无 TLS 站点落入解绑循环；HSTS 关时无 TLS 站点正常绑定，渲染层只下发非 HSTS 头。
 			if siteEffective[key] && !(key == models.SecurityScenarioResponseHeaders && !site.EnableTLS && scenarioResponseHeadersEnablesHSTS(intent)) {
 				continue
 			}

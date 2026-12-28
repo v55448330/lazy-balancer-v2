@@ -31,7 +31,7 @@ test('DS-SN-2 卡形态四要素：开关、场景名（可换行不截断）、
   assert.match(card, /\{\{ name \}\}/, '场景名经 scenarioNameLabel 计算')
   // 说明收进 tooltip：图标 + desc 内容，缺词条时 tooltip 禁用。
   assert.match(card, /<el-tooltip :content="desc" :disabled="desc === ''"/)
-  assert.match(card, /<StatusTag :tone="boolTone\(state\?\.enabled\)"[\s\S]*?statusEnabled/)
+  assert.match(card, /<StatusTag :tone="boolTone\(enabled\)"[\s\S]*?statusEnabled/)
   // 场景名占满头行余量、长名换行不截断（四轮裁定：1568 四列不再挤爆头行）。
   assert.match(card, /\.scenario-card-name \{[\s\S]*?flex: 1;[\s\S]*?min-width: 0;[\s\S]*?overflow-wrap: anywhere;/, '场景名 flex:1 + 换行，不得 nowrap/ellipsis')
   assert.doesNotMatch(card, /\.scenario-card-name \{[^}]*white-space: nowrap/, '场景名不得单行截断')
@@ -41,7 +41,7 @@ test('DS-SN-2 卡形态四要素：开关、场景名（可换行不截断）、
   assert.doesNotMatch(card, /MoreFilled/, '⋯ 菜单图标已退役')
   // 判别自检：没有状态标签的合成卡必须被同一判据判红
   const noStatus = card.replace(/<StatusTag :tone="boolTone[\s\S]*?<\/StatusTag>/, '')
-  assert.doesNotMatch(noStatus, /<StatusTag :tone="boolTone\(state\?\.enabled\)"/)
+  assert.doesNotMatch(noStatus, /<StatusTag :tone="boolTone\(enabled\)"/)
   // 判别自检：把场景名改回单行截断的合成样式必须被同一判据判红
   const truncated = card.replace('overflow-wrap: anywhere;\n}\n.scenario-card-info', 'white-space: nowrap;\n}\n.scenario-card-info')
   assert.match(truncated, /white-space: nowrap/, '合成代码须真的改成了 nowrap')
@@ -50,7 +50,7 @@ test('DS-SN-2 卡形态四要素：开关、场景名（可换行不截断）、
 
 test('DS-SN-2（2026-12-28 修订）标签模型：有档位场景显示档位名（info）或「自定义」（warning），无档位场景仅自定义时显示自定义', () => {
   const card = code(CARD)
-  assert.match(card, /\{\{ state\?\.enabled \? t\('app\.security\.scenarios\.card\.statusEnabled'\) : t\('app\.security\.scenarios\.card\.statusDisabled'\) \}\}/, '启用/未启用 StatusTag 保留')
+  assert.match(card, /\{\{ enabled \? t\('app\.security\.scenarios\.card\.statusEnabled'\) : t\('app\.security\.scenarios\.card\.statusDisabled'\) \}\}/, '启用/未启用 StatusTag 与本地开关同步')
   assert.match(card, /<StatusTag v-if="cardTag\.kind !== 'none'" :tone="cardTag\.tone" disable-transitions>\{\{ cardTag\.text \}\}<\/StatusTag>/, '第二枚标签统一经 scenarioNextCardTag 计算')
   assert.match(card, /scenarioNextCardTag\(props\.state, props\.entry\.has_strength, props\.level\)/)
   // 页面只传后端 state，不再另算 paramsCustomized 双口径
@@ -64,8 +64,11 @@ test('DS-SN-2（2026-12-28 修订）meta 行只显示处置模式：档位名已
   const card = code(CARD)
   assert.doesNotMatch(card, /<el-radio-group/, '卡上不得有单选组')
   assert.doesNotMatch(card, /SCENARIO_MODES/, '卡上不消费模式枚举')
-  assert.match(card, /<div v-if="entry\.has_mode" class="scenario-card-row scenario-card-meta">/, 'meta 行只在有处置模式语义时渲染')
-  assert.match(card, /<span class="scenario-card-mode">\{\{ scenarioModeLabel\(mode\) \}\}<\/span>/, '显示生效处置模式')
+  for (const slot of ['scenario-card-head', 'scenario-card-summary', 'scenario-card-action-line', 'scenario-card-runtime', 'scenario-card-actions']) {
+    assert.ok(card.includes(slot), `五层固定骨架缺少槽位 ${slot}`)
+  }
+  assert.match(card, /<div class="scenario-card-action-line">/, '五层骨架的处置与拦截行为固定常驻槽位')
+  assert.match(card, /props\.actionSummary/, '处置与拦截行内容来自 actionSummary')
   assert.doesNotMatch(card, /strengthLevelLabel\(level\)/, '卡面不再另起档位文本行（避免与顶部档位标签重复）')
   // 前端不维护「哪些场景带档位」名单
   assert.doesNotMatch(card, /SCENARIO_LEVEL_SCENARIOS/)
@@ -84,12 +87,12 @@ test('DS-SN-2 摘要行与操作行常驻：摘要合并、最多两行；按钮
   const card = code(CARD)
   // 摘要 = 配置摘要 + 规则摘要合并；空串不渲染；独立一行，最多两行（不再被模式段挤压）。
   assert.match(card, /summaryText/, '摘要单源合并（配置摘要 + 规则摘要）')
-  assert.match(card, /<div v-if="summaryText !== ''" class="scenario-card-summary">\{\{ summaryText \}\}<\/div>/, '摘要是独立块级行')
+  assert.match(card, /<div class="scenario-card-summary">/, '摘要行是固定常驻独立块级行')
   assert.match(card, /-webkit-line-clamp: 2;/, '摘要最多两行')
   assert.doesNotMatch(card, /\.scenario-card-summary \{[^}]*white-space: nowrap/, '摘要不得单行截断')
   // 操作行常驻（四轮裁定 ①）：生效站点恒在；设置恒在（模式与档位在弹框）；规则仅规则类且可用；恢复标准仅已自定义。
   assert.match(card, /<div class="scenario-card-actions">/, '操作行独立常驻')
-  assert.match(card, /<el-button size="small" link type="primary" :disabled="busy" @click="emit\('open-sites'\)">\{\{ t\('app\.security\.scenarios\.card\.sitesWithCount', \{ n: state\?\.site_count \?\? 0 \}\) \}\}<\/el-button>/, '生效站点按钮常驻并显示生效站点数（裁定 2026-12-28）')
+  assert.match(card, /<el-button v-else size="small" link type="primary" :disabled="busy" @click="emit\('open-sites'\)">\{\{ t\('app\.security\.scenarios\.card\.sitesWithCount', \{ n: state\?\.site_count \?\? 0 \}\) \}\}<\/el-button>/, '生效站点按钮常驻并显示生效站点数（裁定 2026-12-28）')
   assert.match(card, /<el-button size="small" link type="primary" :disabled="busy \|\| !canWrite \|\| proLocked" @click="emit\('open-settings'\)">/, '设置按钮常驻')
   assert.doesNotMatch(card, /v-if="entry\.settings\.length > 0"/, '设置按钮不得按 settings 是否为空隐藏（无参数场景也要能进弹框改模式）')
   assert.match(card, /<el-button v-if="hasRulesEntry" size="small" link type="primary" :disabled="busy \|\| rulesDisabled \|\| proLocked" @click="emit\('open-rules'\)">/, '规则按钮仅规则类且可用')

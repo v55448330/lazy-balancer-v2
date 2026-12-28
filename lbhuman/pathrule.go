@@ -9,7 +9,9 @@ package lbhuman
 
 import (
 	"fmt"
+	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -28,6 +30,9 @@ type HumanPathRule struct {
 	MaxRequests  int      `json:"max_requests"`
 	StatusCodes  []int    `json:"status_codes"` // 空=统计全部请求
 	Action       string   `json:"action"`       // challenge | queue | reject
+	// 规则级拒绝页（仅 reject 消费；空或含 {{human_ 占位符时回退共享拒绝逻辑）。
+	BlockPageHTML     string `json:"block_page_html,omitempty"`
+	BlockResponseMode string `json:"block_response_mode,omitempty"` // "" | auto | html | json
 }
 
 // isHTTPMethodToken RFC 9110 method token（tchar 集合）校验。
@@ -89,6 +94,11 @@ func (h *HumanHandler) validatePathRules() error {
 		case "challenge", "queue", "reject":
 		default:
 			return fmt.Errorf("lb_human cc_path_rules[%s]: action must be challenge|queue|reject", r.ID)
+		}
+		switch r.BlockResponseMode {
+		case "", "auto", "html", "json":
+		default:
+			return fmt.Errorf("lb_human cc_path_rules[%s]: block_response_mode must be auto|html|json or empty, got %q", r.ID, r.BlockResponseMode)
 		}
 		for _, c := range r.StatusCodes {
 			if c < 100 || c > 599 {
@@ -181,10 +191,30 @@ func (h *HumanHandler) servePathRuleAction(w http.ResponseWriter, r *http.Reques
 	case "queue":
 		h.serveQueueWait(w, r, ip, rule.WindowSec)
 	case "reject":
+		if rule.BlockPageHTML != "" && !strings.Contains(rule.BlockPageHTML, "{{human_") {
+			h.servePathRuleBlockPage(w, r, ip, rule)
+			return
+		}
 		h.serveRateReject(w, r, ip, rule.WindowSec)
 	default: // challenge（Provision 已限定合法值）
 		h.serveChallengeForRequest(w, r, ip)
 	}
+}
+
+// servePathRuleBlockPage 规则自带纯 HTML 拒绝页：显式 json 或 auto 命中 API/
+// 非幂等请求时复用 serveRateJSON（同一 JSON schema、Retry-After 与 rate_reject
+// 事件口径）；HTML 分支输出规则页而非共享 ChallengePageHTML，状态码仍 429。
+func (h *HumanHandler) servePathRuleBlockPage(w http.ResponseWriter, r *http.Request, ip string, rule *HumanPathRule) {
+	if rule.BlockResponseMode == "json" || (rule.BlockResponseMode != "html" && (!isIdempotentMethod(r.Method) || wantsJSONRequest(r))) {
+		h.serveRateJSON(w, r, ip, rule.WindowSec, "reject")
+		return
+	}
+	reportHumanEvent(h.RuleID, ip, r.Method, r.URL.RequestURI(), "rate_reject")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Retry-After", strconv.Itoa(rule.WindowSec))
+	w.WriteHeader(http.StatusTooManyRequests)
+	_, _ = io.WriteString(w, rule.BlockPageHTML)
 }
 
 // —— 触发计数（/lb/human/stats 的 cc_triggers 分布）——

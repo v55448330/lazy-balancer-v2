@@ -501,7 +501,6 @@ export default {
      "liveKindSlider": "Slider",
      "liveKindJS": "JS PoW",
     },
-
     "autoban": {
      "title": "Auto-ban",
      "bannedToday": "Banned today",
@@ -560,7 +559,6 @@ export default {
      "recidivismRemoveConfirmBtn": "Confirm removal",
      "recidivismRemoveDone": "Recidivism record removed",
     },
-
     "topIps": {
      "title": "Top 10 source IPs (last 7 days)",
      "empty": "No data",
@@ -673,7 +671,7 @@ export default {
      "desc": "Deploy site protection per scenario: toggles, strength and site scales in one place, applied after preview",
      "modeLabel": "Mode",
      "sitesScope": "Effective sites",
-     "effectiveSitesTitle": "Global effective sites",
+     "effectiveSitesTitle": "Site binding overview",
      "loadFailed": "Failed to load scenario data"
     },
     "common": { "cancel": "Cancel", "confirm": "OK", "close": "Close", "retry": "Retry", "on": "On", "off": "Off" },
@@ -697,8 +695,15 @@ export default {
      "colIp": "IP",
      "colNote": "Note",
      "queueEmpty": "No clients are waiting in the queue",
-     "autobanEmpty": "No addresses are currently banned"
-    },
+     "autobanEmpty": "No addresses are currently banned",
+     "actionLabel": "Action",
+     "globalEffective": "Effective globally",
+     "queueStatsLine": "Queued {waiting} · Admitted {admitted} · Rejected {rejected}",
+     "recidivismEntry": "Repeat {n}",
+     "scopeAllSupported": "Covers {n} sites",
+     "defaultScopeNote": "Follows the scenario scope by default",
+     "scopeBreakdown": "Covers {n} · Unsupported {u} · Excluded {x}"
+   },
     "desc": {
      "webAttack": "Covers SQL injection, XSS, command execution and other common web attacks; sensitivity follows the strength level",
      "dataLeak": "Inspects response bodies to reduce leakage of source code and error details",
@@ -738,8 +743,11 @@ export default {
      "groupDisabledHint": "This group is currently disabled",
      "searchResultTitle": "Search results ({n})",
      "noSearchResult": "No matching rules",
-     "searchOrExcludePh": "Search rule ID or text (uncheck to exclude)"
-    },
+     "searchOrExcludePh": "Search rule ID or text (uncheck to exclude)",
+     "extraGroupsSubheader": "Extra categories",
+     "atLeastOneGroup": "Enable at least one rule group, or turn off the scenario switch to disable all detection",
+     "groupAutoEnabledHint": "Rule group {group} has been enabled; other rules in the group are now active and can be unchecked individually"
+   },
     "rulePacks": {
      "dialogTitle": "Rules of {name}",
      "entry": "Rules",
@@ -808,8 +816,11 @@ export default {
       "cc_4xx_ratio": "4xx ratio",
       "cc_ua_threshold": "UA threshold",
       "fp_categories": "Exempt categories",
-      "sf_categories": "Blocked types"
-     },
+      "sf_categories": "Blocked types",
+     "cspTemplate": "CSP template",
+     "ttl_minutes": "Queue TTL",
+     "scalePreview": "By scale",
+   },
      "inheritBlockPage": "Inherit default",
      "blockPageMissing": "Requires {widget}",
      "note": {
@@ -831,7 +842,7 @@ export default {
      "list_refs": "Sources in the selected lists follow the rule below; built-in lists update with the threat feed.",
 "anomalyLevelDefaults": "Recommended threshold by level: {values}",
      "block_response_mode": "Format of the block response: follow the request type, or always return HTML or JSON.",
-     "hide_server_tokens": "Remove Server / X-Powered-By response headers; this is a global setting and applies to all sites.",
+     "hide_server_tokens": "Removes Server and X-Powered-By response headers. Applies globally, can be overridden per site rule, and is not reverted when the scenario is turned off.",
      "fpNote": "Checked categories are no longer blocked: their rules are excluded from Web attack protection. Check only traffic you have confirmed is normal business.",
      "sfNote": "Checked categories are blocked: requests hitting these paths are rejected. All are checked by default.",
       "attack_types": "Nothing selected = all attack types enabled; selected types only.",
@@ -841,7 +852,7 @@ export default {
       "trigger_action": "What happens when the limit triggers.",
       "entries": "Each entry = path prefixes + methods + window + count + action; the window is in seconds; up to 50 entries, prefixes start with /.",
       "login_paths": "Empty = protect the default login path /login; up to 8 prefixes.",
-      "status_codes": "Empty = count all responses; when set, only these status codes count (400–499).",
+      "status_codes": "4xx status codes to monitor (400–499, select at least 1; recommended sets vary by level).",
       "window_sec": "Statistics window in seconds.",
       "max_requests": "Maximum requests/attempts within the window.",
       "max_active": "Concurrent sessions admitted per node; nodes are independent.",
@@ -854,7 +865,7 @@ export default {
       "block_page_incompatible": "The selected block page lacks the component required by the current action; choose another page or inherit the default.",
      "block_page_cc": "The page must match the action (challenge/queue need a page with the matching widget); inherit default = pick the built-in challenge page by action and verification type.",
       "block_page_path_rate": "Block page used by entry actions; challenge/queue entries need a page with the matching widget; inherit default = pick the built-in page by action.",
-      "level": "Recommended values come from the selected level. Switching levels resets the parameters below to that level's recommendations and keeps business choices such as lists, regions and paths.",
+      "level": "Switching levels resets only level parameters; other configuration changes are kept.",
       "mode": "Blocking: matched requests are stopped; observe only: logged but not stopped. Same as the global mode means the global setting applies.",
       "human_verify_type": "Verification issued by the challenge action: slider or JS; the block page defaults to the matching built-in challenge page.",
       "allowed_addresses": "Protects the admin panel on port 8000; localhost 127.0.0.1 is never blocked. IPs or CIDRs allowed to reach it; empty = scenario inactive.",
@@ -867,18 +878,27 @@ export default {
             "max_requests_unit": "Requests within the window before rate limiting.",
             "waiting_room_override": "0 follows the scale tier; a positive value fixes the quota.",
             "autoban_threshold_unit": "Times; triggers the ban when reached.",
-            "autoban_duration_minutes_unit": "Minutes: choose 10 / 30 / 60 / 360 / 720 / 1440, or 0 for a permanent ban.",
+            "autoban_duration_minutes_unit": "Minutes of ban duration (10 / 30 / 60 / 360 / 720 / 1440; 0 = permanent).",
             "autoban_window_minutes_unit": "Minutes; counting window length (1-60).",
             "autoban_escalation": "Off keeps the current duration; standard or aggressive lengthens repeat bans.",
+      "statusCodesRequired": "Select at least one status code to monitor.",
             "hsts_max_age_days": "Days; HSTS max-age, sent only to sites with TLS enabled.",
             "cc_window_sec_unit": "Seconds; CC counting window.",
             "cc_4xx_ratio_unit": "Percent; 4xx ratio threshold. Defaults follow the scale tier; 0 disables ratio triggering.",
             "cc_ua_threshold_unit": "Distinct user agents within the window before triggering.",
             "blacklistShared": "Shares the same blacklist as the IP quick-action dialog; changes take effect immediately.",
-            "max_active_unit": "Concurrent slots (min 1; recommended value follows tier)",
-            "capacity_unit": "Queue capacity (min 1; recommended value follows tier)",
+            "max_active_unit": "Concurrent slots limit (1–100000, recommended by level).",
+            "capacity_unit": "Queue capacity limit (1–100000, recommended by level).",
             "regions_cascader": "Select provinces, cities, or overseas countries; parents include children",
-            "block_response_mode_short": "Auto by request type, or fixed HTML / JSON"
+            "block_response_mode_short": "Auto by request type, or fixed HTML / JSON",
+     "cspTemplate": "Content Security Policy (CSP) template: {mode}",
+     "cspTemplateOffHint": "CSP is currently off; this applies once CSP is enabled.",
+     "ttl_minutes_unit": "Minutes before an unadmitted client leaves the queue (1–1440; 0 = follow the scale default of 10 minutes).",
+     "sfAtLeastOne": "Select at least one category; turn off the scenario switch to disable sensitive file protection.",
+     "geoAllowEmptyRegions": "Regions cannot be empty when geo mode is allow only.",
+     "block_page_path_rate_reject": "Reject entries use this block page; challenge/queue entries use their widget pages. Default = built-in default page.",
+      "scalePreviewFollow": "Following level recommendations: each scale uses its own slot and queue baselines.",
+      "scalePreviewOverride": "Manual overrides apply the same slot and queue limits to every scale; values equal to level recommendations follow per-scale sizing.",
     },
     "step": {
      "nav": "Settings tabs",
@@ -886,7 +906,7 @@ export default {
      "levelAction": "Level & response",
      "action": "Response",
      "scope": "Lists & paths",
-     "params": "Parameters"
+     "params": "Parameters",
     },
     "change": {
      "enabled": { "on": "Enable", "off": "Disable" },
@@ -1030,10 +1050,12 @@ export default {
      "collapse": "Hide sites",
      "modeExceptions": "Individually set ({n})",
      "modeFollowing": "Following global ({n})",
-     "colState": "State",
+     "colState": "Status",
      "stateExcluded": "Not included",
-     "stateUnsupported": "Unsupported"
-    },
+     "stateUnsupported": "Unsupported",
+     "modeAll": "All",
+     "colOverride": "Override"
+   },
     "sites": {
      "colActions": "Actions",
      "colScenario": "Scenario",
@@ -1139,7 +1161,34 @@ export default {
      "message": "Scenario protection has unapplied changes that will be discarded.",
      "discard": "Discard and leave",
      "stay": "Stay on this page"
-    }
+    },
+"runtime": {
+       "queueTitle": "Waiting room queue and stats",
+       "queueShortTitle": "Queue",
+       "banTitle": "Auto-ban active bans",
+       "banShortTitle": "Ban list",
+       "recidShortTitle": "Repeat offenders",
+       "queueWaiting": "Queued now",
+       "queueAdmitted": "Admitted total",
+       "queueRejected": "Rejected total",
+       "processTotalNote": "Totals are process counters and reset on restart.",
+       "queueEmpty": "No clients are currently queued",
+       "searchIpOrSite": "Search IP or site",
+       "refresh": "Refresh",
+       "colWaited": "Waited for",
+       "waitSec": "{s} s",
+       "waitMinSec": "{m}m {s}s",
+       "banActive": "Active bans",
+       "banToday": "Banned today",
+       "banEscalated": "Escalated bans",
+       "banEmpty": "No IP addresses are currently banned",
+       "searchIp": "Search IP or reason",
+       "colSource": "Source",
+       "banSourceAuto": "Automatic",
+       "banSourceManual": "Manual",
+       "colExpire": "Expires at",
+       "banPermanent": "Permanent"
+     }
    },
    "policies": {
     "action": {
@@ -1288,7 +1337,6 @@ export default {
      "subtitle": "Pick a rule and its policies, then verify protection with a sample request",
      "configSection": "Test setup",
      "configDesc": "A simulated request only evaluates the policies: it changes no running config and creates no security events. A real request is sent from this node to the site, goes through the full live chain, is recorded, and blocks count toward auto-ban.",
-
      "mode": "Request type",
      "modeSimulate": "Simulated",
      "modeReal": "Real",

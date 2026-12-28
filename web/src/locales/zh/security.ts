@@ -501,7 +501,6 @@ export default {
      "liveKindSlider": "滑块",
      "liveKindJS": "JS PoW",
     },
-
     "autoban": {
      "title": "自动封禁",
      "bannedToday": "今日封禁",
@@ -560,7 +559,6 @@ export default {
      "recidivismRemoveConfirmBtn": "确认移除",
      "recidivismRemoveDone": "累犯记录已移除",
     },
-
     "topIps": {
      "title": "Top 10 源 IP（近 7 天）",
      "empty": "暂无数据",
@@ -673,7 +671,7 @@ export default {
      "desc": "按场景部署站点安全防护：开关、强度与站点规模统一调整，预览确认后一次性应用",
      "modeLabel": "模式",
      "sitesScope": "生效站点",
-     "effectiveSitesTitle": "全局生效站点",
+     "effectiveSitesTitle": "站点生效总览",
      "loadFailed": "场景数据读取失败"
     },
     "common": { "cancel": "取消", "confirm": "确定", "close": "关闭", "retry": "重试", "on": "开", "off": "关" },
@@ -697,8 +695,15 @@ export default {
      "colIp": "IP",
      "colNote": "说明",
      "queueEmpty": "当前没有排队中的客户端",
-     "autobanEmpty": "当前没有被自动封禁的地址"
-    },
+     "autobanEmpty": "当前没有被自动封禁的地址",
+     "actionLabel": "动作",
+     "globalEffective": "全局生效",
+     "queueStatsLine": "排队 {waiting} · 放行 {admitted} · 拒绝 {rejected}",
+     "recidivismEntry": "累犯 {n}",
+     "scopeAllSupported": "覆盖 {n} 个站点",
+     "defaultScopeNote": "默认跟随场景范围生效",
+     "scopeBreakdown": "覆盖 {n} 站 · 不支持 {u} · 排除 {x}"
+   },
     "desc": {
      "webAttack": "覆盖 SQL 注入、XSS、命令执行等常见 Web 攻击，灵敏度随强度档位调整",
      "dataLeak": "检查响应内容，降低源码、报错等敏感信息外泄风险",
@@ -738,8 +743,11 @@ export default {
      "groupDisabledHint": "该组当前未启用",
      "searchResultTitle": "搜索结果（{n}）",
      "noSearchResult": "没有匹配的规则",
-     "searchOrExcludePh": "搜索规则 ID 或描述（取消勾选即排除）"
-    },
+     "searchOrExcludePh": "搜索规则 ID 或描述（取消勾选即排除）",
+     "extraGroupsSubheader": "扩展分类",
+     "atLeastOneGroup": "至少启用 1 个规则组；如需停用全部检测，请关闭场景开关",
+     "groupAutoEnabledHint": "已开启规则组 {group}，组内其余规则一并启用，可在列表中单独取消勾选排除"
+   },
     "rulePacks": {
      "dialogTitle": "{name}的规则",
      "entry": "规则",
@@ -808,8 +816,11 @@ export default {
       "cc_4xx_ratio": "异常占比",
       "cc_ua_threshold": "UA 阈值",
       "fp_categories": "误报类别",
-      "sf_categories": "拦截类别"
-     },
+      "sf_categories": "拦截类别",
+     "cspTemplate": "CSP 模板",
+     "ttl_minutes": "排队时限",
+     "scalePreview": "规模预览",
+   },
      "inheritBlockPage": "继承默认",
      "blockPageMissing": "需 {widget} 组件",
      "note": {
@@ -831,7 +842,7 @@ export default {
      "list_refs": "命中名单中的来源 IP 按当前名单规则处理；内置名单随规则库自动更新。",
 "anomalyLevelDefaults": "各档推荐拦截阈值：{values}",
      "block_response_mode": "拦截时按什么格式返回：自适应跟随请求类型，或固定 HTML / JSON。",
-     "hide_server_tokens": "移除 Server / X-Powered-By 响应头，不暴露服务器软件；这是全局设置，对所有站点生效。",
+     "hide_server_tokens": "删除响应头中的 Server 与 X-Powered-By 标识；全局生效，站点规则可单独覆盖，关闭场景不会自动还原。",
      "fpNote": "勾选的类别不再拦截：对应的规则从 Web 攻击防护里排除。只在你确认这些流量是正常业务时勾选。",
      "sfNote": "勾选的类别会被拦截：命中这些路径的请求直接拒绝。默认全部勾选。",
       "attack_types": "不勾选 = 启用全部攻击类型检测；勾选后只检测所选类型。",
@@ -841,7 +852,7 @@ export default {
       "trigger_action": "触发限流后的处置方式。",
       "entries": "每条 = 路径前缀 + 方法 + 窗口 + 次数 + 动作；窗口单位为秒；最多 50 条，前缀以 / 开头。",
       "login_paths": "留空 = 保护默认登录路径 /login；最多 8 个前缀。",
-      "status_codes": "留空 = 按全部响应计数；填写后只统计所选状态码（400–499）。",
+      "status_codes": "监控的 4xx 状态码（400–499，至少选择 1 个；各档推荐状态码集合不同）。",
       "window_sec": "统计窗口时长（秒）。",
       "max_requests": "窗口内允许的最大请求/次数。",
       "max_active": "单节点同时进入的会话名额；各节点独立。",
@@ -854,7 +865,7 @@ export default {
       "block_page_incompatible": "当前处置动作下，所选拦截页缺少所需组件；请换一个页面，或改为继承默认。",
      "block_page_cc": "页面需与处置动作兼容（challenge/queue 需要带对应组件的页面）；继承默认 = 按动作与验证方式自动匹配内置挑战页。",
       "block_page_path_rate": "条目动作使用的拦截页；challenge/queue 条目需要带对应组件的页面；继承默认 = 按动作自动匹配内置页。",
-      "level": "档位给出下方档位参数的推荐值；切换档位会把档位参数重置为该档推荐值，名单、地区、路径等业务选择保留。",
+      "level": "切换档位只重置档位参数，其余已修改的配置保持不变。",
       "mode": "拦截：命中即阻断；仅观察：只记录不阻断。与全局模式相同时继承全局设置。",
       "human_verify_type": "challenge 动作发放的验证方式：滑块或 JS；拦截页缺省按验证方式自动匹配。",
       "allowed_addresses": "保护面板管理端口 8000，本机 127.0.0.1 不受限；填入允许访问的 IP 或 CIDR；留空 = 场景不生效。",
@@ -867,18 +878,27 @@ export default {
       "max_requests_unit": "次，窗口内达到即限流。",
       "waiting_room_override": "0 表示跟随规模档；填入数值后固定使用该名额。",
       "autoban_threshold_unit": "次，触发阈值。",
-      "autoban_duration_minutes_unit": "分钟，封禁时长：可选 10 / 30 / 60 / 360 / 720 / 1440，0 为永久封禁。",
+      "autoban_duration_minutes_unit": "分钟，封禁持续时长（可选 10 / 30 / 60 / 360 / 720 / 1440，0 表示永久封禁）。",
       "autoban_window_minutes_unit": "分钟，统计窗口时长（1–60）。",
       "autoban_escalation": "不升级按当前封禁时长执行；标准或激进升级让累犯封禁逐级加长。",
+      "statusCodesRequired": "请至少选择 1 个监控的状态码。",
       "hsts_max_age_days": "天，HSTS 有效期，仅对已启用 TLS 的站点下发。",
       "cc_window_sec_unit": "秒，CC 统计时间窗口。",
       "cc_4xx_ratio_unit": "%，4xx 占比阈值；默认按各规模档取值，0 表示不按 4xx 比例触发。",
       "cc_ua_threshold_unit": "个，窗口内不同 UA 数阈值。",
       "blacklistShared": "与 IP 快捷处置加黑入口共用同一黑名单；增删立即生效，无需点应用。",
-      "max_active_unit": "个，同时排队名额上限（最小 1，推荐值随档位）",
-      "capacity_unit": "个，队列容量上限（最小 1，推荐值随档位）",
+      "max_active_unit": "个，同时排队名额上限（范围 1–100000，推荐值随档位）。",
+      "capacity_unit": "个，队列容量上限（范围 1–100000，推荐值随档位）。",
       "regions_cascader": "按省、省/市或海外国家多选，选父级含全部下级",
-      "block_response_mode_short": "按请求类型自动选择，或固定返回 HTML / JSON"
+      "block_response_mode_short": "按请求类型自动选择，或固定返回 HTML / JSON",
+     "cspTemplate": "决定内容安全策略（CSP）内容模板：{mode}",
+     "cspTemplateOffHint": "当前 CSP 关闭中，开启 CSP 后此项生效。",
+     "ttl_minutes_unit": "分钟，排队超过此时长仍未轮到将离开队列（范围 1–1440；0 = 跟随规模档默认 10 分钟）。",
+     "sfAtLeastOne": "请至少勾选 1 个拦截类别；如需停用敏感文件拦截请关闭场景开关。",
+     "geoAllowEmptyRegions": "地域模式为仅允许所选时，地区不能为空。",
+     "block_page_path_rate_reject": "拒绝条目使用此拦截页；挑战/排队动作条目使用对应组件页；继承默认 = 默认拦截页。",
+      "scalePreviewFollow": "未手动偏离档位推荐时，各规模按自身基准名额与队列分别生效。",
+      "scalePreviewOverride": "手动指定后所有规模的站点统一使用此名额与队列上限；等于档位推荐值时按各站点规模分别计算。",
     },
     "step": {
      "nav": "设置页签",
@@ -886,7 +906,7 @@ export default {
      "levelAction": "档位与处置",
      "action": "处置",
      "scope": "名单与路径",
-     "params": "参数"
+     "params": "参数",
     },
     "change": {
      "enabled": { "on": "启用", "off": "停用" },
@@ -1022,7 +1042,7 @@ export default {
      "thresholdTimes": "阈值 {v} 次"
     },
     "binding": {
-     "dialogTitle": "{name} · 全局生效站点",
+     "dialogTitle": "{name} · 生效站点",
      "dialogSubtitle": "默认全部站点生效；可为单个站点设为开启或关闭，或从场景中排除",
      "summaryEffective": "生效 {n} / 范围内 {m} 个站点",
      "summaryExcluded": "已排除 {k} 个",
@@ -1030,10 +1050,12 @@ export default {
      "collapse": "收起站点",
      "modeExceptions": "单独设置（{n}）",
      "modeFollowing": "跟随全局（{n}）",
-     "colState": "生效",
+     "colState": "当前状态",
      "stateExcluded": "未参与",
-     "stateUnsupported": "不支持"
-    },
+     "stateUnsupported": "不支持",
+     "modeAll": "全部",
+     "colOverride": "站点覆盖"
+   },
     "sites": {
      "colActions": "操作",
      "colScenario": "场景",
@@ -1139,7 +1161,34 @@ export default {
      "message": "场景防护有未应用的修改，离开后将丢弃。",
      "discard": "放弃并离开",
      "stay": "留在本页"
-    }
+    },
+"runtime": {
+       "queueTitle": "排队等待室 · 队列与统计",
+       "queueShortTitle": "排队队列",
+       "banTitle": "自动封禁 · 当前封禁列表",
+       "banShortTitle": "封禁名单",
+       "recidShortTitle": "累犯历史",
+       "queueWaiting": "当前排队",
+       "queueAdmitted": "累计放行",
+       "queueRejected": "累计拒绝",
+       "processTotalNote": "累计计数为进程统计值，服务重启后归零。",
+       "queueEmpty": "当前没有排队中的客户端",
+       "searchIpOrSite": "搜索 IP 或站点",
+       "refresh": "刷新",
+       "colWaited": "已等待时长",
+       "waitSec": "{s} 秒",
+       "waitMinSec": "{m} 分 {s} 秒",
+       "banActive": "当前封禁",
+       "banToday": "今日封禁",
+       "banEscalated": "累犯升级",
+       "banEmpty": "当前没有封禁中的地址",
+       "searchIp": "搜索 IP 或原因",
+       "colSource": "来源",
+       "banSourceAuto": "自动封禁",
+       "banSourceManual": "手动封禁",
+       "colExpire": "到期时间",
+       "banPermanent": "永久"
+     }
    },
    "policies": {
     "action": {
@@ -1288,7 +1337,6 @@ export default {
      "subtitle": "选一条规则与策略，用示例请求验证防护是否生效",
      "configSection": "测试配置",
      "configDesc": "模拟请求只做策略求值，不改运行配置、不产生安全事件；真实请求会从本节点发往站点，完整走线上链路并计入安全事件，拦截还会计入自动封禁。",
-
      "mode": "请求方式",
      "modeSimulate": "模拟请求",
      "modeReal": "真实请求",

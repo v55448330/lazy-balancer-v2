@@ -148,7 +148,7 @@ func TestIP2RegionRegionTree_scan(t *testing.T) {
 		Revision:  treeCacheRevision,
 		Provinces: []string{"广东省", "海外"},
 		Cities:    map[string][]string{"广东省": {"深圳市"}},
-		Countries: []string{"日本"},
+		Countries: []string{"Japan"},
 	})
 	if err != nil {
 		t.Fatal(err)

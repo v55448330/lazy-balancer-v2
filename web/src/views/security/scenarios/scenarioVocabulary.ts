@@ -542,8 +542,9 @@ export const scenarioConfigSummaryParts = (key: string, params: Record<string, u
   if (!(key === 'waitingRoom' && quota === 0) && typeof queue === 'number') parts.push(summaryText('queue', { n: queue }))
   // 地域段：模式 + 地区数（DS-SN-14 摘要短文案，控件词条在设置弹框）。
   const regions = countOf('regions')
-  if (regions > 0 || p.geo_mode === 'allow' || p.geo_mode === 'deny') {
-    const modeText = p.geo_mode === 'allow' ? summaryText('geoAllow') : summaryText('geoDeny')
+  const geoMode = typeof p.mode === 'string' && p.mode !== '' ? p.mode : p.geo_mode
+  if (regions > 0 || geoMode === 'allow' || geoMode === 'deny') {
+    const modeText = geoMode === 'allow' ? summaryText('geoAllow') : summaryText('geoDeny')
     const seg = regions > 0 ? `${modeText} · ${summaryText('regions', { n: regions })}` : modeText
     parts.push(seg)
   }
@@ -563,16 +564,25 @@ export const scenarioConfigSummaryParts = (key: string, params: Record<string, u
     parts.push(summaryText('sfCats', { n: p.categories.length }))
   }
   if (key === 'responseHeaders') {
-    const hstsSec = typeof p.hsts_max_age === 'number' ? p.hsts_max_age : 0
     const hstsSeg = p.hsts_enabled === true ? (opts?.hstsDays ? summaryText('hstsDays', { days: opts.hstsDays }) : 'HSTS') : summaryText('hstsOff')
     const modeKey = p.csp_mode === 'enforce' || p.csp_mode === 'report-only' ? `cspMode.${p.csp_mode}` : 'cspMode.off'
-    parts.push(`${hstsSeg} · ${scenarioWord(`${NS}.settings.${modeKey}`, String(p.csp_mode ?? ''))}` + (hstsSec < 0 ? '' : ''))
+    const xfo = typeof p.x_frame_options === 'string' && p.x_frame_options !== '' ? p.x_frame_options : ''
+    parts.push(`${hstsSeg} · ${scenarioWord(`${NS}.settings.${modeKey}`, String(p.csp_mode ?? ''))}` + (xfo !== '' ? ` · ${xfo}` : ''))
   }
   // 自动封禁摘要与档位参数同源（同一函数产出，卡片摘要即「这一档改了什么」的紧凑形式）。
   // 自动封禁摘要与档位参数同源（同一函数产出，卡片摘要即「这一档改了什么」的紧凑形式）。
   // 类型层收窄：档位行四值齐全才产出（生产路径恒齐全；残缺行不出摘要，不靠断言掩盖）。
   if (key === 'autoban' && hasAutobanProfile(level)) {
-    parts.push(scenarioLevelParamRows('autoban', level).map((row) => `${scenarioWord(row.labelKey, '')} ${row.text}`.trim()).join(' · '))
+    const minsToDur: Record<number, string> = { 0: 'permanent', 10: '10m', 30: '30m', 60: '1h', 360: '6h', 720: '12h', 1440: '24h' }
+    const mins = typeof p.autoban_duration_minutes === 'number' ? p.autoban_duration_minutes : NaN
+    const durKey = hasOwn(minsToDur, mins) ? minsToDur[mins] : level.autoban_duration
+    const mergedLevel: ScenarioSummaryLevel = {
+      ...level,
+      autoban_threshold: typeof p.autoban_threshold === 'number' ? p.autoban_threshold : level.autoban_threshold,
+      autoban_duration: durKey,
+      autoban_escalation: typeof p.autoban_escalation === 'string' && p.autoban_escalation !== '' ? p.autoban_escalation : level.autoban_escalation,
+    }
+    parts.push(scenarioLevelParamRows('autoban', mergedLevel as Parameters<typeof scenarioLevelParamRows>[1]).map((row) => `${scenarioWord(row.labelKey, '')} ${row.text}`.trim()).join(' · '))
   }
   return parts
 }
@@ -723,9 +733,42 @@ export const scenarioRuleSelection = (params: ScenarioRuleParams, index: readonl
 }
 
 /** 卡片摘要「规则 N 组 · N 条」的数字（DS-SN-10）：整组关掉的不计组，单条排除的不计条。 */
-export const scenarioRulesSummary = (params: ScenarioRuleParams | undefined, index: readonly ScenarioRuleIndexEntry[]): { groups: number; rules: number } => {
-  const sel = scenarioRuleSelection(params ?? {}, index)
-  return { groups: sel.groups.enabled.length, rules: sel.rules.enabledCount }
+export const scenarioRulesSummary = (
+  params: ScenarioRuleParams | undefined,
+  index: readonly ScenarioRuleIndexEntry[],
+  levelDefaults?: Record<string, unknown>,
+): { groups: number; rules: number } => {
+  const p = params ?? {}
+  if (!levelDefaults) {
+    const sel = scenarioRuleSelection(p, index)
+    return { groups: sel.groups.enabled.length, rules: sel.rules.enabledCount }
+  }
+  // 与后端模板同口径：显式非空 attack_types 优先，否则用当前档推荐组；excluded_categories
+  // 显式给出（含空数组）优先，否则用当前档推荐排除分类。
+  const pAtk = Array.isArray(p.attack_types) && p.attack_types.length > 0 ? p.attack_types : null
+  const ldAtk = Array.isArray(levelDefaults.attack_types) && (levelDefaults.attack_types as unknown[]).length > 0
+    ? (levelDefaults.attack_types as string[]) : null
+  const fixedEnabled = new Set<string>(pAtk ?? ldAtk ?? SCENARIO_ATTACK_TYPE_CODES)
+  const excludedCats = new Set<string>(
+    Array.isArray((p as Record<string, unknown>).excluded_categories)
+      ? ((p as Record<string, unknown>).excluded_categories as string[])
+      : (Array.isArray(levelDefaults.excluded_categories) ? (levelDefaults.excluded_categories as string[]) : []),
+  )
+  const excludedIds = new Set(p.excluded_rule_ids ?? [])
+  const rules = evaluableRules(index)
+  const fixedCats = new Set<string>(SCENARIO_ATTACK_TYPE_CODES)
+  const activeCats = new Set<string>()
+  for (const code of fixedCats) {
+    if (fixedEnabled.has(code) && rules.some((r) => r.category === code)) activeCats.add(code)
+  }
+  for (const rule of rules) {
+    if (!fixedCats.has(rule.category) && !excludedCats.has(rule.category)) activeCats.add(rule.category)
+  }
+  let enabledCount = 0
+  for (const rule of rules) {
+    if (activeCats.has(rule.category) && !excludedIds.has(rule.id)) enabledCount += 1
+  }
+  return { groups: activeCats.size, rules: enabledCount }
 }
 
 /** 排除清单加入规则 ID：去空白、丢弃空项与初始化规则、去重、保持首次出现顺序。 */
@@ -988,6 +1031,13 @@ export const scenarioNextCardTag = (state: { params_customized?: boolean } | und
 
 const cloneParamValue = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T))
 
+/** 参数值规范化比较键：数组元素排序（规则组、状态码等集合语义与勾选顺序无关），对象键序固定。 */
+const paramCanonical = (v: unknown): string => {
+  if (Array.isArray(v)) return `[${v.map(paramCanonical).sort().join(',')}]`
+  if (v && typeof v === 'object') return `{${Object.keys(v as Record<string, unknown>).sort().map((k) => `${JSON.stringify(k)}:${paramCanonical((v as Record<string, unknown>)[k])}`).join(',')}}`
+  return JSON.stringify(v)
+}
+
 /** 档位参数草稿初值：已存覆盖键优先，缺省取当前档推荐值。 */
 export const scenarioInitialLevelParams = (
   keys: string[],
@@ -1017,7 +1067,7 @@ export const scenarioCommitLevelParams = (
     const dv = draft[k]
     const def = defaults[k]
     if (dv === undefined) continue
-    if (JSON.stringify(dv) !== JSON.stringify(def)) out[k] = cloneParamValue(dv)
+    if (paramCanonical(dv) !== paramCanonical(def)) out[k] = cloneParamValue(dv)
   }
   return out
 }
@@ -1053,17 +1103,11 @@ const localCanon = (v: unknown): string => {
 export const scenarioParamsCustomizedLocal = (
   params: Record<string, unknown>,
   levelDefaults: Record<string, unknown>,
-  defaultParams: Record<string, unknown>,
-  levelKeys: string[],
+  _defaultParams?: Record<string, unknown>,
+  levelKeys: string[] = [],
 ): boolean => {
-  if (Object.keys(scenarioCommitLevelParams(levelKeys, params, levelDefaults)).length > 0) return true
-  const skip = new Set([...levelKeys, 'ranges', 'hsts', 'csp'])
-  const zeroSet = new Set(['null', 'false', '0', '""', '[]', '{}'])
-  for (const [k, v] of Object.entries(params ?? {})) {
-    if (skip.has(k)) continue
-    const cv = localCanon(v)
-    if (zeroSet.has(cv)) continue
-    if (localCanon(defaultParams?.[k]) !== cv) return true
-  }
-  return false
+  // 仅档位参数偏离当前档推荐值判「自定义」：改拦截页/路径/名单等业务项不顶掉档位徽标，
+  // 与后端 scenarioParamsCustomized 同口径。
+  if (levelKeys.length === 0) return false
+  return Object.keys(scenarioCommitLevelParams(levelKeys, params ?? {}, levelDefaults ?? {})).length > 0
 }

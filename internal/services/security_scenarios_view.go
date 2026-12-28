@@ -9,7 +9,7 @@ package services
 //   - CC 家族成员：绑定的 CC 策略带该场景的规则贡献（路径规则前缀/等待室）；
 //   - 防盗链/CSRF：绑定的站点规则行内含对应稳定名规则；
 //   - autoban：全局自动封禁配置 Enabled（事实口径——它没有策略行）；
-//   - falsePositive：webAttack 行的规则排除含两枚种子规则（它没有独立行）。
+//   - falsePositive：无独立行，卡片开关以当前已保存意图的生效开关为准（未落库意图看排除事实）。
 //
 // customized：托管哈希重算不一致的行数>0（SecurityScenarioIsCustomized）；
 // 站点规则两键按各自内嵌规则所在行判定。
@@ -107,7 +107,7 @@ type SecurityScenarioScaleEffective struct {
 // SecurityScenarioStatus 场景状态条目（scenarios[]）。
 type SecurityScenarioStatus struct {
 	Key string `json:"key"`
-	// Enabled 绑定事实推导；ParamsCustomized 意图参数偏离目录默认（卡片
+	// Enabled 绑定事实推导；ParamsCustomized 档位参数偏离当前档推荐值（卡片
 	// 「自定义」标记的第二来源，另一来源是绑定行的托管哈希漂移 Customized）。
 	Enabled          bool    `json:"enabled"`
 	Customized       bool    `json:"customized"`
@@ -157,8 +157,9 @@ func loadScenarioPanelGuard() (*SecurityScenarioPanelGuardFacts, error) {
 }
 
 // SecurityScenarioBlockPageEffective 生效拦截页：显式 block_page 参数优先，否则该
-// 场景托管行的 BlockPageID，再否则内置默认页。ContentType 为内容类型短名（html /
-// json / 其它原样），ResponseMode = auto / html / json。
+// 场景托管行的 BlockPageID（路径规则/站点合并规则除外，它们从自身参数解析），再否则
+// 内置默认页。ContentType 为拦截页内容类型短名（html / json）；ResponseMode 为策略
+// 实际生效的 block_response_mode（auto / html / json），不取页面的 content_type。
 type SecurityScenarioBlockPageEffective struct {
 	ID           int    `json:"id"`
 	Name         string `json:"name"`
@@ -167,40 +168,52 @@ type SecurityScenarioBlockPageEffective struct {
 	NameKey      string `json:"name_key"`
 }
 
-// scenarioBlockPageEffectiveJSON 解析某场景的生效拦截页。pages 为拦截页目录
-// （id → 名 / 内容类型）；场景无拦截行为（目录无 block_page 设置项且托管行未设页）
-// 返回零值。
+// scenarioBlockPageEffectiveJSON 解析某场景的生效拦截页与策略响应形态。pages 为拦截页
+// 目录（id → 名 / 内容类型）；目录无 block_page 设置项的场景返回零值。
 func scenarioBlockPageEffectiveJSON(key string, intent models.SecurityScenarioIntent, state *scenarioCurrentState, pages map[int]blockPageBrief) SecurityScenarioBlockPageEffective {
 	entry, ok := SecurityScenarioCatalogByKey(key)
 	if !ok || !slices.Contains(entry.Settings, ScenarioSettingBlockPage) {
 		return SecurityScenarioBlockPageEffective{}
 	}
 	id := models.BlockPageDefaultID
-	for _, row := range state.rows {
-		if row.ScenarioKey == key && row.BlockPageID > 0 {
-			id = row.BlockPageID
-			break
+	switch key {
+	case models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect, models.SecurityScenarioErrorRateLimit,
+		models.SecurityScenarioHotlink, models.SecurityScenarioCSRF:
+		// 家族成员共用 CC 行（BlockPageID 是 CC 挑战页）、防盗链/CSRF 共用 siteRule 行：
+		// 卡片展示从场景自身 params.block_page 解析（默认内置默认页）。
+		if raw, ok := intent.Params[key]; ok && len(raw) > 0 {
+			var p struct {
+				BlockPage int `json:"block_page"`
+			}
+			if json.Unmarshal(raw, &p) == nil && p.BlockPage > 0 {
+				id = p.BlockPage
+			}
+		}
+	default:
+		for _, row := range state.rows {
+			if row.ScenarioKey == key && row.BlockPageID > 0 {
+				id = row.BlockPageID
+				break
+			}
+		}
+		if page, set, err := scenarioBlockPageParam(intent, key); err == nil && set {
+			id = page
 		}
 	}
-	if raw, ok := intent.Params[key]; ok && len(raw) > 0 {
-		var p struct {
-			BlockPage int `json:"block_page"`
-		}
-		if json.Unmarshal(raw, &p) == nil && p.BlockPage > 0 {
-			id = p.BlockPage
-		}
+	respMode, errRM := scenarioBlockResponseModeFor(intent, key)
+	if errRM != nil || respMode == "" {
+		respMode = "auto"
 	}
 	brief, ok := pages[id]
 	if !ok {
-		return SecurityScenarioBlockPageEffective{ID: id, ResponseMode: "auto", NameKey: models.BuiltinBlockPageDisplayKey(id)}
+		return SecurityScenarioBlockPageEffective{ID: id, ResponseMode: respMode, NameKey: models.BuiltinBlockPageDisplayKey(id)}
 	}
-	return SecurityScenarioBlockPageEffective{ID: id, Name: brief.name, ContentType: brief.contentType, ResponseMode: brief.responseMode, NameKey: models.BuiltinBlockPageDisplayKey(id)}
+	return SecurityScenarioBlockPageEffective{ID: id, Name: brief.name, ContentType: brief.contentType, ResponseMode: respMode, NameKey: models.BuiltinBlockPageDisplayKey(id)}
 }
 
 type blockPageBrief struct {
-	name         string
-	contentType  string
-	responseMode string
+	name        string
+	contentType string
 }
 
 // loadScenarioBlockPages 拦截页目录（id → 名 / 内容类型短名）。
@@ -217,7 +230,6 @@ func loadScenarioBlockPages() (map[int]blockPageBrief, error) {
 		if err := rows.Scan(&id, &b.name, &b.contentType); err != nil {
 			return nil, fmt.Errorf("扫描拦截页行: %w", err)
 		}
-		b.responseMode = "auto"
 		switch {
 		case strings.HasPrefix(b.contentType, "application/json"):
 			b.contentType = "json"
@@ -392,7 +404,12 @@ func scenarioEnabledFromFacts(state *scenarioCurrentState, inScope []*scenarioSi
 		return state.trustedProxy.Enabled
 	}
 	if key == models.SecurityScenarioFalsePositive {
-		return state.scenarioFalsePositiveActive()
+		// 误报优化的排除写进 webAttack 行，规则 ID 随所选类别变化（categories:[] 时甚至 0 条排除），
+		// 不能靠固定种子规则 ID 反推开关；已保存意图时按意图生效开关推导卡片状态。
+		if state != nil && !state.neverWrittenIntent {
+			return scenarioEffectiveEnabled(state.intent)[models.SecurityScenarioFalsePositive]
+		}
+		return state != nil && state.scenarioFalsePositiveActive()
 	}
 	for _, site := range inScope {
 		if state.scenarioBoundOnSite(*site, key) {
@@ -536,12 +553,14 @@ func scenarioFamilyEnabled(effective map[string]bool) bool {
 	return false
 }
 
-// scenarioParamsCustomized 场景参数是否偏离推荐/现状（规范化语义比较）：
-//   - 档位参数：先经 normalizeScenarioLevelParamOverrides 删除等于当前档推荐值的键，
-//     规范化后仍存在的档位参数键即为偏离项；
-//   - 非档位业务参数：与目录 default_params 比较（trustedProxy 的 strict/tp_headers 与全局现状列比，
-//     忽略已迁固定名单而不再消费的退役 ranges 键与旧嵌套 hsts/csp 键）。
+// scenarioParamsCustomized 自定义判定统一 levelParamsOnly 口径：只依据
+// level_param_keys 偏离当前档推荐值判定（先经 normalizeScenarioLevelParamOverrides
+// 删除等于当前档推荐值的键）；非档位业务参数不影响结果；无 level_param_keys 恒 false。
 func scenarioParamsCustomized(intent models.SecurityScenarioIntent, key string) bool {
+	ce, ok := SecurityScenarioCatalogByKey(key)
+	if !ok || len(ce.LevelParamKeys) == 0 {
+		return false
+	}
 	cp := intent
 	cp.Params = copyIntentParamsMap(intent.Params)
 	normalizeScenarioLevelParamOverrides(&cp)
@@ -553,55 +572,8 @@ func scenarioParamsCustomized(intent models.SecurityScenarioIntent, key string) 
 	if json.Unmarshal(raw, &m) != nil {
 		return true
 	}
-	lSet := map[string]bool{}
-	if ce, ok := SecurityScenarioCatalogByKey(key); ok {
-		for _, lk := range ce.LevelParamKeys {
-			lSet[lk] = true
-			if _, has := m[lk]; has {
-				return true
-			}
-		}
-	}
-	for _, legacy := range scenarioLevelParamLegacyKeys(key) {
-		lSet[legacy] = true
-	}
-	def, _ := SecurityScenarioDefaultParams(key)
-	var dm map[string]json.RawMessage
-	_ = json.Unmarshal(def, &dm)
-	if dm == nil {
-		dm = map[string]json.RawMessage{}
-	}
-	if key == models.SecurityScenarioTrustedProxy {
-		// 严格模式与请求头的默认值单源为全局现状列（与 current_params 同源）。
-		if db.DB != nil {
-			var tpStrict int
-			var tpHeaders string
-			if err := db.DB.QueryRow(`SELECT COALESCE(trusted_proxy_strict,1), COALESCE(trusted_proxy_headers,'[]') FROM global_config WHERE id=1`).Scan(&tpStrict, &tpHeaders); err == nil {
-				b, _ := json.Marshal(tpStrict == 1)
-				dm["strict"] = b
-				var hs []string
-				if json.Unmarshal([]byte(tpHeaders), &hs) == nil {
-					hb, _ := json.Marshal(hs)
-					dm["tp_headers"] = hb
-				}
-			}
-		}
-		lSet["ranges"] = true // 已迁固定名单的退役参数键，模板不再消费
-	}
-	for k, v := range m {
-		if lSet[k] {
-			continue
-		}
-		dv, hasDef := dm[k]
-		if !hasDef {
-			// 显式给了空对象/空数组不视为自定义噪声；非空值则算覆盖
-			s := canonicalRawJSON(v)
-			if s != "null" && s != "{}" && s != "[]" && s != `""` && s != "0" && s != "false" {
-				return true
-			}
-			continue
-		}
-		if canonicalRawJSON(v) != canonicalRawJSON(dv) {
+	for _, lk := range ce.LevelParamKeys {
+		if _, has := m[lk]; has {
 			return true
 		}
 	}

@@ -27,6 +27,7 @@ package services
 import (
 	"bytes"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -52,13 +53,15 @@ type SecurityScenarioSiteFacts struct {
 // scenarioPathRule cc_path_rules 数组元素：与写侧 ccPathRulePayload（handlers，
 // 值域唯一口径）同形状；面板侧只校验值域，形状消费在引擎。
 type scenarioPathRule struct {
-	ID           string   `json:"id"`
-	PathPrefixes []string `json:"path_prefixes"`
-	Methods      []string `json:"methods"`
-	WindowSec    int      `json:"window_sec"`
-	MaxRequests  int      `json:"max_requests"`
-	StatusCodes  []int    `json:"status_codes"`
-	Action       string   `json:"action"`
+	ID                string   `json:"id"`
+	PathPrefixes      []string `json:"path_prefixes"`
+	Methods           []string `json:"methods"`
+	WindowSec         int      `json:"window_sec"`
+	MaxRequests       int      `json:"max_requests"`
+	StatusCodes       []int    `json:"status_codes"`
+	Action            string   `json:"action"`
+	BlockPageHTML     string   `json:"block_page_html,omitempty"`
+	BlockResponseMode string   `json:"block_response_mode,omitempty"`
 }
 
 // scenarioQueueConfig queue_config 对象（与写侧 ccQueueConfigPayload 同形状）。
@@ -114,6 +117,85 @@ func scenarioBlockPageParam(intent models.SecurityScenarioIntent, key string) (i
 		return 0, false, nil
 	}
 	return params.BlockPage, true, nil
+}
+
+// scenarioBlockPageExists 校验拦截页在 security_block_pages 中存在（模板/计划共用）。
+func scenarioBlockPageExists(page int) error {
+	if db.DB == nil {
+		return nil
+	}
+	var known int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_block_pages WHERE id=?`, page).Scan(&known); err != nil {
+		return err
+	}
+	if known == 0 {
+		return &ValidationError{Key: "security.scenarioBlockPageInvalid", Args: []any{page}}
+	}
+	return nil
+}
+
+// scenarioBlockPageHTMLByID 读拦截页 HTML 内容（与渲染预载 blockPageByID 同源列）。
+func scenarioBlockPageHTMLByID(id int) (string, bool, error) {
+	if db.DB == nil {
+		return "", false, nil
+	}
+	var content string
+	err := db.DB.QueryRow(`SELECT COALESCE(content,'') FROM security_block_pages WHERE id=?`, id).Scan(&content)
+	if err == sql.ErrNoRows {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return content, true, nil
+}
+
+// scenarioBlockPageHTMLFor 路径规则 reject 使用的拦截页 HTML：显式 params.block_page（>0，
+// 须存在于库中，不存在报 scenarioBlockPageInvalid）优先，缺省/0 取内置默认页；若页面含
+// {{human_ 人机挑战占位符或内容为空，回退默认普通拦截页（路径规则 reject 不渲染挑战组件）。
+func scenarioBlockPageHTMLFor(intent models.SecurityScenarioIntent, key string) (string, error) {
+	page, set, err := scenarioBlockPageParam(intent, key)
+	if err != nil {
+		return "", err
+	}
+	if db.DB == nil {
+		return "", nil
+	}
+	target := models.BlockPageDefaultID
+	if set {
+		target = page
+	}
+	html, found, err := scenarioBlockPageHTMLByID(target)
+	if err != nil {
+		return "", err
+	}
+	if set && !found {
+		return "", &ValidationError{Key: "security.scenarioBlockPageInvalid", Args: []any{target}}
+	}
+	if !found || strings.TrimSpace(html) == "" || strings.Contains(html, "{{human_") {
+		defHTML, defFound, err := scenarioBlockPageHTMLByID(models.BlockPageDefaultID)
+		if err != nil {
+			return "", err
+		}
+		if defFound {
+			return defHTML, nil
+		}
+		return "", nil
+	}
+	return html, nil
+}
+
+// scenarioPathRuleBlockFields 计算路径规则的拦截页 HTML 与响应形态（按场景自身参数）。
+func scenarioPathRuleBlockFields(intent models.SecurityScenarioIntent, key string) (string, string, error) {
+	html, err := scenarioBlockPageHTMLFor(intent, key)
+	if err != nil {
+		return "", "", err
+	}
+	mode, err := scenarioBlockResponseModeFor(intent, key)
+	if err != nil {
+		return "", "", err
+	}
+	return html, mode, nil
 }
 
 // scenarioAllCRSGroupExclusions 全部 CRS 规则组的排除条目（请求方向 15 组 +
@@ -622,10 +704,10 @@ var scenarioResponseHeadersSiteTypes = map[string]struct {
 	"api":     {models.ResponseHeadersCSPTemplateAPI, "default-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"},
 }
 
-// scenarioResponseHeadersProfile 强度档 → HSTS 与 CSP 模式的推荐值。五档归三态：
-// 宽松/偏宽 = 基础（HSTS 与 CSP 都关）、标准 = 标准（HSTS 180 天 + CSP 仅报告）、
-// 偏严/严格 = 严格（HSTS 2 年 + CSP 强制）。HSTS 开启要求站点已启用 TLS，由策略
-// 校验单源把关。
+// scenarioResponseHeadersProfile 强度档 → HSTS 与 CSP 模式的推荐值：宽松(relaxed) =
+// HSTS 关 + CSP 关；偏宽(lenient) = HSTS 7 天 + CSP 关；标准(standard) = HSTS 180 天 +
+// CSP 仅报告；偏严(strict) = HSTS 1 年 + CSP 仅报告；最严(tightest) = HSTS 2 年 + CSP
+// 强制。非 TLS 站点在 HSTS 开时不绑定（满足 HSTS/TLS 绑定不变量），HSTS 关时可绑定且渲染层只下发非 HSTS 头。
 func scenarioResponseHeadersProfile(level string) (hstsEnabled bool, hstsMaxAge int, cspMode string) {
 	switch level {
 	case models.SecurityScenarioStrengthLenient:
@@ -1037,7 +1119,7 @@ func GetTrustedProxyConfig() (TrustedProxyConfig, error) {
 func TrustedProxyConfigForIntent(intent models.SecurityScenarioIntent, current TrustedProxyConfig) TrustedProxyConfig {
 	var tpHeadersOverride *[]string
 	cfg := TrustedProxyConfig{Enabled: scenarioEffectiveEnabled(intent)[models.SecurityScenarioTrustedProxy],
-		RangeRefsJSON: current.RangeRefsJSON, HeadersJSON: current.HeadersJSON, Ranges: append([]string(nil), current.Ranges...)}
+		Strict: current.Strict, RangeRefsJSON: current.RangeRefsJSON, HeadersJSON: current.HeadersJSON, Ranges: append([]string(nil), current.Ranges...)}
 	if cfg.RangeRefsJSON == "" {
 		cfg.RangeRefsJSON = "[]"
 	}
@@ -1047,14 +1129,16 @@ func TrustedProxyConfigForIntent(intent models.SecurityScenarioIntent, current T
 	if raw, ok := intent.Params[models.SecurityScenarioTrustedProxy]; ok && len(raw) > 0 {
 		var p struct {
 			Ranges    []string  `json:"ranges"`
-			Strict    bool      `json:"strict"`
+			Strict    *bool     `json:"strict"`
 			TPHeaders *[]string `json:"tp_headers"`
 		}
 		if json.Unmarshal(raw, &p) == nil {
 			if p.TPHeaders != nil {
 				tpHeadersOverride = p.TPHeaders
 			}
-			cfg.Strict = p.Strict
+			if p.Strict != nil {
+				cfg.Strict = *p.Strict
+			}
 			seen := make(map[string]struct{}, len(cfg.Ranges)+len(p.Ranges))
 			for _, r := range cfg.Ranges {
 				seen[r] = struct{}{}
@@ -1323,20 +1407,8 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 			blockPage = params.BlockPage
 		}
 	}
-	// 分路径限流与 CC 共用家族策略行（基行恒由 CC 生成）：CC 未显式选页且
-	// 分路径限流启用时，取分路径限流的拦截页（其条目的拒绝动作渲染同一条
-	// 策略的拦截页）。
-	if blockPage == 0 && scenarioEnabledWithDefaults(intent.Enabled)[models.SecurityScenarioPathRateLimit] {
-		if rawPR, okPR := intent.Params[models.SecurityScenarioPathRateLimit]; okPR && len(rawPR) > 0 {
-			var prParams struct {
-				BlockPage int `json:"block_page"`
-			}
-			if err := json.Unmarshal(rawPR, &prParams); err != nil || prParams.BlockPage < 0 {
-				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioPathRateLimit}}
-			}
-			blockPage = prParams.BlockPage
-		}
-	}
+	// CC 共享策略行的拦截页只由 cc 自身决定；家族成员的路径规则拦截页经
+	// 各自 scenarioPathRule.block_page_html 独立下发，不改写共享行 BlockPageID。
 	family := make([]models.SecurityPolicy, 0, 4)
 	ccMult := strength.CCMultiplier
 	if scenarioKey == models.SecurityScenarioCC {
@@ -1510,6 +1582,7 @@ func scenarioPathRateLimitRules(intent models.SecurityScenarioIntent) ([]scenari
 			Methods      []string `json:"methods"`
 			WindowSec    int      `json:"window_sec"`
 			MaxRequests  int      `json:"max_requests"`
+			StatusCodes  []int    `json:"status_codes"`
 			Action       string   `json:"action"`
 		} `json:"entries"`
 	}
@@ -1521,6 +1594,14 @@ func scenarioPathRateLimitRules(intent models.SecurityScenarioIntent) ([]scenari
 		allowed[m] = true
 	}
 	rules := make([]scenarioPathRule, 0, len(params.Entries))
+	bpHTML, bpMode := "", "auto"
+	if len(params.Entries) > 0 {
+		var errBP error
+		bpHTML, bpMode, errBP = scenarioPathRuleBlockFields(intent, key)
+		if errBP != nil {
+			return nil, errBP
+		}
+	}
 	for i, entry := range params.Entries {
 		if err := scenarioValidatePathPrefixes(entry.PathPrefixes, key); err != nil {
 			return nil, err
@@ -1533,16 +1614,25 @@ func scenarioPathRateLimitRules(intent models.SecurityScenarioIntent) ([]scenari
 		if entry.WindowSec < 1 || entry.WindowSec > 86400 || entry.MaxRequests < 1 || entry.MaxRequests > 100000 {
 			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
 		}
+		// status_codes 空数组/缺省 = 统计全部状态码（引擎原生语义）；非空仅收 400–499。
+		for _, code := range entry.StatusCodes {
+			if code < 400 || code > 499 {
+				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+			}
+		}
 		if !scenarioValidActions[entry.Action] {
 			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
 		}
 		rules = append(rules, scenarioPathRule{
-			ID:           fmt.Sprintf("pathratelimit-%d", i+1),
-			PathPrefixes: append([]string{}, entry.PathPrefixes...),
-			Methods:      append([]string{}, entry.Methods...),
-			WindowSec:    entry.WindowSec,
-			MaxRequests:  entry.MaxRequests,
-			Action:       entry.Action,
+			ID:                fmt.Sprintf("pathratelimit-%d", i+1),
+			PathPrefixes:      append([]string{}, entry.PathPrefixes...),
+			Methods:           append([]string{}, entry.Methods...),
+			WindowSec:         entry.WindowSec,
+			MaxRequests:       entry.MaxRequests,
+			StatusCodes:       append([]int{}, entry.StatusCodes...),
+			Action:            entry.Action,
+			BlockPageHTML:     bpHTML,
+			BlockResponseMode: bpMode,
 		})
 	}
 	return rules, nil
@@ -1573,14 +1663,20 @@ func scenarioLoginProtectRules(strength SecurityScenarioStrength, intent models.
 		return nil, errLP
 	}
 	maxReq := lvLP["login_failures"].(int)
+	bpHTML, bpMode, errBP := scenarioPathRuleBlockFields(intent, key)
+	if errBP != nil {
+		return nil, errBP
+	}
 	return []scenarioPathRule{{
-		ID:           "loginprotect-login",
-		PathPrefixes: paths,
-		Methods:      []string{"POST"},
-		WindowSec:    600,
-		MaxRequests:  maxReq,
-		StatusCodes:  []int{401, 403},
-		Action:       "reject",
+		ID:                "loginprotect-login",
+		PathPrefixes:      paths,
+		Methods:           []string{"POST"},
+		WindowSec:         600,
+		MaxRequests:       maxReq,
+		StatusCodes:       []int{401, 403},
+		Action:            "reject",
+		BlockPageHTML:     bpHTML,
+		BlockResponseMode: bpMode,
 	}}, nil
 }
 
@@ -1588,54 +1684,27 @@ func scenarioLoginProtectRules(strength SecurityScenarioStrength, intent models.
 // （窗口/次数/状态码为场景设置项）。
 func scenarioErrorRateLimitRules(intent models.SecurityScenarioIntent) ([]scenarioPathRule, error) {
 	const key = models.SecurityScenarioErrorRateLimit
-	// 档位决定监控的状态码集合与次数阈值；窗口固定 60 秒。
-	strength, err := SecurityScenarioStrengthFor(intent, key)
+	// 窗口/状态码/次数与档位推荐同一来源（scenarioLevelParamsEffective），显式参数严格校验不静默回退。
+	lv, err := scenarioLevelParamsEffective(intent, key)
 	if err != nil {
 		return nil, err
 	}
-	statusCodes := slices.Clone(strength.ErrorRateCodes)
-	if len(statusCodes) == 0 {
-		statusCodes = []int{401, 403, 404, 429}
-	}
-	windowSec, maxRequests := 60, strength.ErrorRateCount
-	if maxRequests < 1 {
-		maxRequests = 60
-	}
-	raw, ok := intent.Params[key]
-	if ok && len(raw) > 0 {
-		var params struct {
-			StatusCodes []int `json:"status_codes"`
-			WindowSec   int   `json:"window_sec"`
-			MaxRequests int   `json:"max_requests"`
-		}
-		if err := json.Unmarshal(raw, &params); err != nil {
-			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
-		}
-		if len(params.StatusCodes) > 0 {
-			statusCodes = params.StatusCodes
-		}
-		if params.WindowSec > 0 {
-			windowSec = params.WindowSec
-		}
-		if params.MaxRequests > 0 {
-			maxRequests = params.MaxRequests
-		}
-	}
-	if windowSec < 1 || windowSec > 86400 || maxRequests < 1 || maxRequests > 100000 {
-		return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
-	}
-	for _, code := range statusCodes {
-		if code < 400 || code > 499 {
-			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
-		}
+	statusCodes := slices.Clone(lv["status_codes"].([]int))
+	windowSec := lv["window_sec"].(int)
+	maxRequests := lv["max_requests"].(int)
+	bpHTML, bpMode, errBP := scenarioPathRuleBlockFields(intent, key)
+	if errBP != nil {
+		return nil, errBP
 	}
 	return []scenarioPathRule{{
-		ID:           "errorratelimit-site",
-		PathPrefixes: []string{"/"},
-		WindowSec:    windowSec,
-		MaxRequests:  maxRequests,
-		StatusCodes:  statusCodes,
-		Action:       "reject",
+		ID:                "errorratelimit-site",
+		PathPrefixes:      []string{"/"},
+		WindowSec:         windowSec,
+		MaxRequests:       maxRequests,
+		StatusCodes:       statusCodes,
+		Action:            "reject",
+		BlockPageHTML:     bpHTML,
+		BlockResponseMode: bpMode,
 	}}, nil
 }
 
@@ -1643,14 +1712,19 @@ func scenarioErrorRateLimitRules(intent models.SecurityScenarioIntent) ([]scenar
 // 取基准（容量是队列上限不是灵敏度旋钮）。意图参数可整组覆盖名额与容量。
 func scenarioInjectWaitingRoom(family []models.SecurityPolicy, strength SecurityScenarioStrength, intent models.SecurityScenarioIntent) ([]models.SecurityPolicy, error) {
 	const key = models.SecurityScenarioWaitingRoom
-	var overrides *scenarioQueueConfig
-	raw, ok := intent.Params[key]
-	if ok && len(raw) > 0 && string(raw) != "{}" {
-		var params scenarioQueueConfig
+	// 统一走档位/业务参数校验（max_active/capacity 1..100000、ttl_minutes 0..1440）。
+	if _, err := scenarioLevelParamsEffective(intent, key); err != nil {
+		return nil, err
+	}
+	var params struct {
+		MaxActive  *int `json:"max_active"`
+		Capacity   *int `json:"capacity"`
+		TTLMinutes *int `json:"ttl_minutes"`
+	}
+	if raw, ok := intent.Params[key]; ok && len(raw) > 0 {
 		if err := json.Unmarshal(raw, &params); err != nil {
 			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
 		}
-		overrides = &params
 	}
 	scales := []string{
 		models.SecurityScenarioScalePersonal, models.SecurityScenarioScaleBusiness,
@@ -1662,18 +1736,25 @@ func scenarioInjectWaitingRoom(family []models.SecurityPolicy, strength Security
 			return nil, err
 		}
 		cfg := scenarioQueueConfig{MaxActive: baseline.MaxActive, Capacity: baseline.QueueCapacity, TTLMinutes: baseline.QueueTTLMinutes}
-		if overrides != nil {
-			if overrides.MaxActive < 0 || overrides.MaxActive > 1000000 || overrides.Capacity < 0 || overrides.Capacity > 1000000 {
+		if params.MaxActive != nil {
+			if *params.MaxActive < 1 || *params.MaxActive > scenarioWaitingRoomLimitMax {
 				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
 			}
-			if overrides.MaxActive > 0 {
-				cfg.MaxActive = overrides.MaxActive
-			}
-			if overrides.Capacity > 0 {
-				cfg.Capacity = overrides.Capacity
-			}
+			cfg.MaxActive = *params.MaxActive
 		}
-		if cfg.MaxActive > 0 && (cfg.Capacity < 1 || cfg.TTLMinutes < 1 || cfg.TTLMinutes > 1440) {
+		if params.Capacity != nil {
+			if *params.Capacity < 1 || *params.Capacity > scenarioWaitingRoomLimitMax {
+				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+			}
+			cfg.Capacity = *params.Capacity
+		}
+		if params.TTLMinutes != nil && *params.TTLMinutes > 0 {
+			if *params.TTLMinutes > 1440 {
+				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+			}
+			cfg.TTLMinutes = *params.TTLMinutes
+		}
+		if cfg.MaxActive < 1 || cfg.MaxActive > scenarioWaitingRoomLimitMax || cfg.Capacity < 1 || cfg.Capacity > scenarioWaitingRoomLimitMax || cfg.TTLMinutes < 1 || cfg.TTLMinutes > 1440 {
 			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
 		}
 		queued, err := json.Marshal(cfg)
@@ -1717,8 +1798,8 @@ func scenarioThreatIntelTemplate(intent models.SecurityScenarioIntent) (models.S
 }
 
 // scenarioThreatIntelParams 解析威胁情报业务参数：list_refs（显式给定时为数字名单
-// id 数组，>0 且去重）、acl_mode（deny 仅拦截名单内 / allow 仅放行名单内）、
-// block_response_mode（auto/html/json）。非法值一律拒绝，不写进策略。
+// id 数组，>0 且去重）、block_response_mode（auto/html/json）。ACL 模式固定 deny
+// （仅拦截名单内），aclMode 返回值恒为 deny 以兼容现有调用签名；acl_mode 键不再消费。
 func scenarioThreatIntelParams(intent models.SecurityScenarioIntent) (refs []int64, explicit bool, aclMode, respMode string, err error) {
 	const key = models.SecurityScenarioThreatIntel
 	aclMode, respMode = "deny", "auto"
@@ -1728,7 +1809,6 @@ func scenarioThreatIntelParams(intent models.SecurityScenarioIntent) (refs []int
 	}
 	var params struct {
 		ListRefs          []int64 `json:"list_refs"`
-		ACLMode           string  `json:"acl_mode"`
 		BlockResponseMode string  `json:"block_response_mode"`
 	}
 	if e := json.Unmarshal(raw, &params); e != nil {
@@ -1750,14 +1830,6 @@ func scenarioThreatIntelParams(intent models.SecurityScenarioIntent) (refs []int
 			refs = []int64{}
 		}
 	}
-	switch params.ACLMode {
-	case "", "deny":
-		aclMode = "deny"
-	case "allow":
-		aclMode = "allow"
-	default:
-		return nil, false, "", "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
-	}
 	switch params.BlockResponseMode {
 	case "", "auto":
 		respMode = "auto"
@@ -1769,8 +1841,38 @@ func scenarioThreatIntelParams(intent models.SecurityScenarioIntent) (refs []int
 	return refs, explicit, aclMode, respMode, nil
 }
 
+// resolveScenarioGeoMode 解析地域模式：主键 params.mode（deny/allow）；mode 未显式给
+// 时兼容存量 params.geo_mode（同样须为 deny/allow）。非法值一律报
+// ValidationError{Key: security.scenarioParamInvalid, Args: ["mode"]}。
+func resolveScenarioGeoMode(raw json.RawMessage) (string, error) {
+	mode := "deny"
+	if len(raw) > 0 {
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &m); err != nil {
+			return "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioGeo}}
+		}
+		if rawM, okM := m["mode"]; okM && len(rawM) > 0 && string(rawM) != "null" {
+			if err := json.Unmarshal(rawM, &mode); err != nil {
+				return "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"mode"}}
+			}
+		} else if rawG, okG := m["geo_mode"]; okG && len(rawG) > 0 && string(rawG) != "null" {
+			if err := json.Unmarshal(rawG, &mode); err != nil {
+				return "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"mode"}}
+			}
+		}
+	}
+	switch mode {
+	case "", "deny":
+		return "deny", nil
+	case "allow":
+		return "allow", nil
+	default:
+		return "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"mode"}}
+	}
+}
+
 // scenarioGeoTemplate 地域访问：两种模式——拦截所选（deny，缺省，地区默认海外）/
-// 仅允许所选（allow，名单外一律拦截）。regions 与 mode 两个设置项可覆盖。
+// 仅允许所选（allow，名单外一律拦截）。regions 与 mode（兼容存量 geo_mode）两个设置项可覆盖。
 // allow 模式下地区清单不得为空：引擎对空名单按恒拒处理，等于把站点关死，写侧拦下。
 func scenarioGeoTemplate(intent models.SecurityScenarioIntent) ([]models.SecurityPolicy, error) {
 	p := scenarioBasePolicy(db.SecurityScenarioPolicyNameGeo, models.PolicyTypeStage1)
@@ -1779,26 +1881,21 @@ func scenarioGeoTemplate(intent models.SecurityScenarioIntent) ([]models.Securit
 	if scenarioObservationModeFor(intent, models.SecurityScenarioGeo) {
 		return []models.SecurityPolicy{p}, nil
 	}
-	p.GeoIPMode = "deny"
+	raw, ok := intent.Params[models.SecurityScenarioGeo]
+	geoMode, errMode := resolveScenarioGeoMode(raw)
+	if errMode != nil {
+		return nil, errMode
+	}
+	p.GeoIPMode = geoMode
 	p.GeoIPCountries = json.RawMessage(scenarioGeoDefaultCountries)
 	p.BlockPageID = models.BlockPageDefaultID
-	raw, ok := intent.Params[models.SecurityScenarioGeo]
 	if ok && len(raw) > 0 {
 		var params struct {
 			Regions        []string `json:"regions"`
-			Mode           string   `json:"mode"`
 			CrawlerExempt  bool     `json:"crawler_exempt"`
 			CrawlerEngines []string `json:"crawler_engines"`
 		}
 		if err := json.Unmarshal(raw, &params); err != nil {
-			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioGeo}}
-		}
-		switch params.Mode {
-		case "", "deny":
-			p.GeoIPMode = "deny"
-		case "allow":
-			p.GeoIPMode = "allow"
-		default:
 			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioGeo}}
 		}
 		if len(params.Regions) > 0 {
@@ -2034,7 +2131,28 @@ func SecurityScenarioSiteRuleTemplate(site SecurityScenarioSiteFacts, intent mod
 	}
 	p := scenarioBasePolicy(fmt.Sprintf("%s %s", db.SecurityScenarioPolicyNameSiteRulePrefix, strings.TrimSpace(site.Domain)), models.PolicyTypeStage3)
 	p.Mode = "custom_only"
-	p.BlockPageID = models.BlockPageDefaultID
+	// 拦截页：各自 params.block_page（>0 须存在于库中）；合并行两者显式给了不同非零页时
+	// 取 hotlink 显式值优先，其次 CSRF 显式值，缺省/0 用内置默认页。
+	hp, hSet, errHP := scenarioBlockPageParam(intent, models.SecurityScenarioHotlink)
+	if errHP != nil {
+		return nil, errHP
+	}
+	cp, cSet, errCP := scenarioBlockPageParam(intent, models.SecurityScenarioCSRF)
+	if errCP != nil {
+		return nil, errCP
+	}
+	bpID := models.BlockPageDefaultID
+	if hSet {
+		bpID = hp
+	} else if cSet {
+		bpID = cp
+	}
+	if hSet || cSet {
+		if err := scenarioBlockPageExists(bpID); err != nil {
+			return nil, err
+		}
+	}
+	p.BlockPageID = bpID
 	// 合并行观察形态取主场景（防盗链优先，关则 CSRF）；两规则的动作各按
 	// 自己场景的生效档（逐规则 log/block 可以不同）。
 	primary := models.SecurityScenarioHotlink
@@ -2331,6 +2449,24 @@ func scenarioLevelParamsEffective(intent models.SecurityScenarioIntent, key stri
 				}
 			}
 			out["attack_types"] = codes
+			excludedCats := scenarioRecommendedExtraExcludedCategories(strength.Level)
+			if rawE, hasE := m["excluded_categories"]; hasE && len(rawE) > 0 && string(rawE) != "null" {
+				var list []string
+				if json.Unmarshal(rawE, &list) != nil {
+					return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"excluded_categories"}}
+				}
+				excludedCats = []string{}
+				seenC := map[string]bool{}
+				for _, c := range list {
+					c = strings.TrimSpace(c)
+					if c == "" || seenC[c] {
+						continue
+					}
+					seenC[c] = true
+					excludedCats = append(excludedCats, c)
+				}
+			}
+			out["excluded_categories"] = excludedCats
 		}
 	case models.SecurityScenarioResponseHeaders:
 		vals, _, _, _, _, err := resolveScenarioHeadersLevel(intent)
@@ -2390,6 +2526,11 @@ func scenarioLevelParamsEffective(intent models.SecurityScenarioIntent, key stri
 				if json.Unmarshal(arrRaw, &arr) != nil || len(arr) == 0 {
 					return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"status_codes"}}
 				}
+				for _, code := range arr {
+					if code < 400 || code > 499 {
+						return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"status_codes"}}
+					}
+				}
 				codes = arr
 			}
 			if wRaw, hasW := m["window_sec"]; hasW && len(wRaw) > 0 && string(wRaw) != "null" {
@@ -2401,7 +2542,7 @@ func scenarioLevelParamsEffective(intent models.SecurityScenarioIntent, key stri
 			}
 			if rRaw, hasR := m["max_requests"]; hasR && len(rRaw) > 0 && string(rRaw) != "null" {
 				n, okN := rawIntField(m, "max_requests")
-				if !okN || n < 1 {
+				if !okN || n < 1 || n > 100000 {
 					return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"max_requests"}}
 				}
 				maxReq = n
@@ -2420,17 +2561,24 @@ func scenarioLevelParamsEffective(intent models.SecurityScenarioIntent, key stri
 		capacity := base.QueueCapacity
 		if rawM, hasM := m["max_active"]; hasM && len(rawM) > 0 && string(rawM) != "null" {
 			n, okN := rawIntField(m, "max_active")
-			if !okN || n <= 0 {
+			if !okN || n < 1 || n > scenarioWaitingRoomLimitMax {
 				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"max_active"}}
 			}
 			maxActive = n
 		}
 		if rawC, hasC := m["capacity"]; hasC && len(rawC) > 0 && string(rawC) != "null" {
 			n, okN := rawIntField(m, "capacity")
-			if !okN || n <= 0 {
+			if !okN || n < 1 || n > scenarioWaitingRoomLimitMax {
 				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"capacity"}}
 			}
 			capacity = n
+		}
+		// ttl_minutes 是业务键（Settings 提交，不在 level_param_keys）：0=跟随规模档基准，1..1440 覆盖。
+		if rawT, hasT := m["ttl_minutes"]; hasT && len(rawT) > 0 && string(rawT) != "null" {
+			n, okN := rawIntField(m, "ttl_minutes")
+			if !okN || n < 0 || n > 1440 {
+				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"ttl_minutes"}}
+			}
 		}
 		out["max_active"] = maxActive
 		out["capacity"] = capacity
@@ -2738,23 +2886,44 @@ func normalizeScenarioLevelParamOverrides(intent *models.SecurityScenarioIntent)
 }
 
 func scenarioLevelParamLegacyKeys(key string) []string {
-	if key == models.SecurityScenarioResponseHeaders {
+	switch key {
+	case models.SecurityScenarioResponseHeaders:
 		return []string{"hsts", "csp"}
+	case models.SecurityScenarioAutoban:
+		return []string{"autoban_duration"}
 	}
 	return nil
 }
 
-// scenarioExtraCategoryExclusions 处理规则弹框中用户关闭的「新攻击分类」（不在固定
-// 15 组内的分类码）：用当前规则索引把该分类下的全部规则 ID 转为规则排除。
+// scenarioWaitingRoomLimitMax 等待室名额/容量硬上界（对齐引擎 lbhuman queueLimitMax）。
+const scenarioWaitingRoomLimitMax = 100000
+
+// scenarioRecommendedExtraExcludedCategories 额外分类（固定 15 组之外的 CRS 分类）五档推荐排除集：
+// 标准/偏严/最严 = 空（全启用）；偏宽 = IIS/Ruby 专属泄露等辅助分类；宽松在偏宽基础上再排除
+// 通用信息泄露与 Java/PHP 泄露。保留 Webshell 后门与 SQL 泄露等核心检测，绝不选 901/949/959
+// 计分与初始化基础设施分类（其规则本就不可被排除）。排除集随档位单调收窄（宽松 ⊇ 偏宽 ⊇ 标准）。
+func scenarioRecommendedExtraExcludedCategories(level string) []string {
+	lenient := []string{CRSCategoryResponseIISDisclosure, CRSCategoryResponseRubyDisclosure}
+	switch level {
+	case models.SecurityScenarioStrengthRelaxed:
+		return append(slices.Clone(lenient),
+			CRSCategoryResponseInfoDisclosure, CRSCategoryResponseJavaDisclosure, CRSCategoryResponsePHPDisclosure)
+	case models.SecurityScenarioStrengthLenient:
+		return lenient
+	default:
+		return []string{}
+	}
+}
+
+// scenarioExtraCategoryExclusions 按最终生效的 excluded_categories（显式参数优先，
+// 未给键取当前档推荐）把额外分类下的全部规则 ID 转为规则排除。
 func scenarioExtraCategoryExclusions(intent models.SecurityScenarioIntent) []CRSExcludedEntry {
-	raw, ok := intent.Params[models.SecurityScenarioWebAttack]
-	if !ok || len(raw) == 0 {
+	lv, err := scenarioLevelParamsEffective(intent, models.SecurityScenarioWebAttack)
+	if err != nil {
 		return nil
 	}
-	var params struct {
-		ExcludedCategories []string `json:"excluded_categories"`
-	}
-	if json.Unmarshal(raw, &params) != nil || len(params.ExcludedCategories) == 0 {
+	cats, _ := lv["excluded_categories"].([]string)
+	if len(cats) == 0 {
 		return nil
 	}
 	index := GetCRSRuleIndex()
@@ -2762,7 +2931,7 @@ func scenarioExtraCategoryExclusions(intent models.SecurityScenarioIntent) []CRS
 		return nil
 	}
 	wanted := map[string]bool{}
-	for _, code := range params.ExcludedCategories {
+	for _, code := range cats {
 		code = strings.TrimSpace(code)
 		if code == "" {
 			continue

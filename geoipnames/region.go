@@ -26,8 +26,14 @@ func invalidRegionValue(trimmed string) bool {
 // 台湾城市误置省列返回 ("", taiwanCity=true)；其余原样返回 trimmed
 // （known=false，由调用方按 tree/emit 策略处理）。
 func canonicalProvince(trimmed string) (name string, taiwanCity, known bool) {
+	if seatProv, ok := provinceSeatCityToProvince[trimmed]; ok {
+		return seatProv, false, true
+	}
 	if canonical, ok := provinceAliases[trimmed]; ok {
 		return canonical, false, true
+	}
+	if canonicalProvinces34[trimmed] {
+		return trimmed, false, true
 	}
 	if taiwanCities[trimmed] {
 		return "", true, true

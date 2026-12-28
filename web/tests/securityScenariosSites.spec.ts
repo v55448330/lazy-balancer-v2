@@ -130,10 +130,11 @@ test('DS-SN-12 筛选行：搜索 320、协议筛选、仅看未参与；筛选�
   assert.deepEqual(filterScenarioSites(sites, 'nothing', 'all', false, []).length, 0, '无匹配 = 空（触发空态）')
 })
 
-test('DS-SN-12 分页：统一分页器，每页 50，筛选变化回第 1 页，表体内部滚动', () => {
+test('DS-SN-12 分页：统一分页器，默认每页 20，筛选变化回第 1 页，TCP 规模下拉禁用，表体内部滚动', () => {
   const table = code(TABLE)
   assert.match(table, /<TablePager[\s\S]*?v-model:current-page="currentPage"[\s\S]*?v-model:page-size="pageSize"/, '统一分页器')
-  assert.match(table, /const pageSize = ref\(50\)/, '默认每页 50')
+  assert.match(table, /const pageSize = ref\(20\)/, '默认每页 20')
+  assert.match(table, /:disabled="!canWrite \|\| row\.protocol === 'tcp'"/, '纯 TCP 站点规模下拉禁用（规模只影响 HTTP CC 家族）')
   // 表体限高内部滚动：取全站统一档位常量（DS-TB-10），不自造动态高度
   assert.match(table, /<el-table class="ds-table scenario-sites-table" :data="pagedSites"[^>]*:max-height="TABLE_HEIGHT"/, '表体限高内部滚动')
   assert.match(table, /const TABLE_HEIGHT = 480/, '表体高度取统一档位最大档')

@@ -51,6 +51,7 @@ const (
 	ScenarioSettingHSTS                    = "hsts"                   // responseHeaders：HSTS（开关/有效期/含子域）
 	ScenarioSettingCSP                     = "csp"                    // responseHeaders：CSP（模式/模板/值/配置）
 	ScenarioSettingBlockPage               = "block_page"             // 通用：拦截页引用（缺省=场景默认页）
+	ScenarioSettingTTLMinutes              = "ttl_minutes"            // waitingRoom：排队通行有效期（分钟，0=跟随规模档基准）
 	ScenarioSettingTrustListRefs           = "trust_list_refs"        // trustSources：内置信任名单之外的引用名单（存量意图参数，模板仍读取；场景不再提供选择入口）
 	ScenarioSettingTrustEntries            = "trust_entries"          // trustSources：内置信任名单的条目编辑（增删 / 导入导出，直接编辑固定名单）
 	ScenarioSettingGeoMode                 = "mode"                   // geo：拦截所选（deny）/仅允许所选（allow）
@@ -134,10 +135,10 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 		HasMode:  true},
 	{Key: models.SecurityScenarioHotlink, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceSiteRules},
-		Settings: []string{ScenarioSettingProtectedExtensions, ScenarioSettingAllowedOrigins}},
+		Settings: []string{ScenarioSettingProtectedExtensions, ScenarioSettingAllowedOrigins, ScenarioSettingBlockPage}},
 	{Key: models.SecurityScenarioCSRF, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceSiteRules},
-		Settings: []string{ScenarioSettingMethods, ScenarioSettingAllowedOrigins}},
+		Settings: []string{ScenarioSettingMethods, ScenarioSettingAllowedOrigins, ScenarioSettingBlockPage}},
 	{Key: models.SecurityScenarioFalsePositive, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
 		Produces: []string{SecurityScenarioProduceCRSExclusions}, Settings: []string{ScenarioSettingFalsePositiveCategories}},
 	{Key: models.SecurityScenarioCC, Tab: models.SecurityScenarioTabTraffic, DefaultOn: true, HasCard: true,
@@ -146,18 +147,18 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 		HasStrength: true, HasTriggerAction: true},
 	{Key: models.SecurityScenarioPathRateLimit, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceCC}, Settings: []string{ScenarioSettingEntries, ScenarioSettingBlockPage},
-		SharesPolicyWith: models.SecurityScenarioCC, HasTriggerAction: true},
+		SharesPolicyWith: models.SecurityScenarioCC},
 	{Key: models.SecurityScenarioLoginProtect, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
-		Produces: []string{SecurityScenarioProduceCC}, Settings: []string{ScenarioSettingLoginPaths},
-		SharesPolicyWith: models.SecurityScenarioCC, HasStrength: true, HasTriggerAction: true},
+		Produces: []string{SecurityScenarioProduceCC}, Settings: []string{ScenarioSettingLoginPaths, ScenarioSettingBlockPage},
+		SharesPolicyWith: models.SecurityScenarioCC, HasStrength: true},
 	{Key: models.SecurityScenarioErrorRateLimit, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces:         []string{SecurityScenarioProduceCC},
-		Settings:         []string{ScenarioSettingStatusCodes, ScenarioSettingWindowSec, ScenarioSettingMaxRequests},
-		SharesPolicyWith: models.SecurityScenarioCC, HasTriggerAction: true, HasStrength: true},
+		Settings:         []string{ScenarioSettingStatusCodes, ScenarioSettingWindowSec, ScenarioSettingMaxRequests, ScenarioSettingBlockPage},
+		SharesPolicyWith: models.SecurityScenarioCC, HasStrength: true},
 	{Key: models.SecurityScenarioWaitingRoom, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces:         []string{SecurityScenarioProduceCC},
-		Settings:         []string{ScenarioSettingMaxActive, ScenarioSettingCapacity},
-		SharesPolicyWith: models.SecurityScenarioCC, HasStrength: true, HasTriggerAction: true},
+		Settings:         []string{ScenarioSettingMaxActive, ScenarioSettingCapacity, ScenarioSettingTTLMinutes},
+		SharesPolicyWith: models.SecurityScenarioCC, HasStrength: true},
 	{Key: models.SecurityScenarioAutoban, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceAutoban},
 		Settings: []string{ScenarioSettingAutobanThreshold, ScenarioSettingAutobanDuration}, SupportsTCP: true,
@@ -273,7 +274,7 @@ func securityScenarioBaseDefaultParams(scenarioKey string) (json.RawMessage, boo
 	case models.SecurityScenarioDataLeak:
 		return marshal(map[string]any{"hide_server_tokens": false}), true
 	case models.SecurityScenarioThreatIntel:
-		return marshal(map[string]any{"acl_mode": "deny", "block_response_mode": "auto", "block_page": models.BlockPageDefaultID}), true
+		return marshal(map[string]any{"block_response_mode": "auto", "block_page": models.BlockPageDefaultID}), true
 	case models.SecurityScenarioSensitiveFiles:
 		return marshal(map[string]any{"categories": []string{"version_control", "env", "htpasswd", "key_dirs", "editor", "dump", "exposed_entry"}}), true
 	case models.SecurityScenarioErrorRateLimit:
@@ -283,8 +284,8 @@ func securityScenarioBaseDefaultParams(scenarioKey string) (json.RawMessage, boo
 			"max_requests": 60,
 		}), true
 	case models.SecurityScenarioWaitingRoom:
-		// 名额/容量按规模档×强度在模板层计算，无需用户参数默认。
-		return json.RawMessage("{}"), true
+		// 名额/容量按规模档×强度在模板层计算；ttl_minutes=0 跟随规模档通行有效期基准。
+		return marshal(map[string]any{"ttl_minutes": 0}), true
 	case models.SecurityScenarioGeo:
 		return marshal(map[string]any{
 			"regions":         []string{scenarioGeoDefaultRegion},
@@ -297,8 +298,9 @@ func securityScenarioBaseDefaultParams(scenarioKey string) (json.RawMessage, boo
 	case models.SecurityScenarioTrustSources:
 		return marshal(map[string]any{"trust_list_refs": []int64{}}), true
 	case models.SecurityScenarioResponseHeaders:
+		// csp.mode 与标准档档位推荐（仅报告 report-only）一致；旧 csp 对象仅作兼容读取。
 		return marshal(map[string]any{
-			"csp": map[string]any{"mode": models.SecurityHeadersOff, "template": models.ResponseHeadersCSPTemplateCustom, "value": "", "config": "{}"},
+			"csp": map[string]any{"mode": models.SecurityHeadersCSPReportOnly, "template": models.ResponseHeadersCSPTemplateCustom, "value": "", "config": "{}"},
 		}), true
 	case models.SecurityScenarioAdminProtect:
 		return marshal(map[string]any{"allowed_addresses": []string{}}), true
@@ -309,7 +311,7 @@ func securityScenarioBaseDefaultParams(scenarioKey string) (json.RawMessage, boo
 // scenarioLevelParamKeysByScenario 各场景「档位参数」顶层键清单（弹框切档按此重置、
 // 自定义判定按此比对；非档位业务参数不在此列）。
 var scenarioLevelParamKeysByScenario = map[string][]string{
-	models.SecurityScenarioWebAttack:       {"anomaly_threshold", "attack_types"},
+	models.SecurityScenarioWebAttack:       {"anomaly_threshold", "attack_types", "excluded_categories"},
 	models.SecurityScenarioDataLeak:        {"anomaly_threshold"},
 	models.SecurityScenarioResponseHeaders: {"hsts_enabled", "hsts_max_age", "csp_mode", "x_frame_options", "x_content_type_options"},
 	models.SecurityScenarioCC:              {"cc_multiplier"},
@@ -331,7 +333,8 @@ func SecurityScenarioDefaultParams(scenarioKey string) (json.RawMessage, bool) {
 	switch scenarioKey {
 	case models.SecurityScenarioWebAttack, models.SecurityScenarioDataLeak, models.SecurityScenarioSensitiveFiles,
 		models.SecurityScenarioHotlink, models.SecurityScenarioCSRF, models.SecurityScenarioGeo,
-		models.SecurityScenarioThreatIntel, models.SecurityScenarioVirtualPatch:
+		models.SecurityScenarioThreatIntel, models.SecurityScenarioVirtualPatch,
+		models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect, models.SecurityScenarioErrorRateLimit:
 		if _, has := m["block_response_mode"]; !has {
 			m["block_response_mode"] = "auto"
 		}

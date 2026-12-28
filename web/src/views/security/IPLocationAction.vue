@@ -69,8 +69,14 @@
 >
                 <input v-model="selectedTargetKey" type="radio" :value="target.key" />
                 <span class="ipm-target-copy">
-                  <strong>{{ target.name }}</strong>
-                  <small>{{ target.kind === 'list' ? t('app.security.ipLocation.sections.targetMeta', { count: target.entryCount, refs: target.policies.length }) : t('app.security.ipLocation.sections.targetPolicy', { name: target.policies[0]?.name }) }}</small>
+                  <span class="ipm-name-row">
+                    <strong :title="target.name">{{ target.name }}</strong>
+                    <span v-if="target.scenarioKey || target.category" class="ipm-tags">
+                      <StatusTag v-if="target.scenarioKey" tone="primary">{{ t('common.app.views.secRules.ipTab.scenarioTag') }}</StatusTag>
+                      <StatusTag v-if="target.category" tone="info">{{ ipListCategoryLabel(target.category) }}</StatusTag>
+                    </span>
+                  </span>
+                  <small>{{ t('app.security.ipLocation.sections.targetMeta', { count: target.entryCount, refs: target.policies.length }) }}</small>
                 </span>
               </label>
               <div class="ipm-target-actions">
@@ -109,7 +115,13 @@
               @keydown.space.prevent="source.policies.length > 0 && activateOnce($event, () => toggleRefs(source.key))"
 >
               <div class="ipm-source-main">
-                <div class="ipm-source-name" :title="source.name">{{ source.name }}</div>
+                <div class="ipm-name-row">
+                  <div class="ipm-source-name" :title="source.name">{{ source.name }}</div>
+                  <span v-if="source.kind === 'list' && (source.scenarioKey || source.category)" class="ipm-tags">
+                    <StatusTag v-if="source.scenarioKey" tone="primary">{{ t('common.app.views.secRules.ipTab.scenarioTag') }}</StatusTag>
+                    <StatusTag v-if="source.category" tone="info">{{ ipListCategoryLabel(source.category) }}</StatusTag>
+                  </span>
+                </div>
                 <div class="ipm-source-meta">
                   <span v-if="source.kind === 'inline'">{{ t('app.security.ipLocation.sections.sourceInline', { count: source.entryCount }) }}</span>
                   <span v-else>{{ t('app.security.ipLocation.sections.targetMeta', { count: source.entryCount, refs: source.policies.length }) }}</span>
@@ -195,13 +207,15 @@ import { useAuthStore } from '@/stores/auth'
 import { useTrustAssociation } from '@/composables/useTrustAssociation'
 import type { IpListOption } from '@/composables/useIpListAdd'
 import { entryMatchesIp, invalidateSharedEntriesCache, ensureSharedEntriesMissing, sharedEntriesCache, subscribeSharedEntriesCache, parseIPList, parseRefIds } from '@/utils/securityStages'
-import { buildIpQuickModel, type IpQuickPolicy, type IpQuickList, type IpQuickSide, type IpQuickSource } from '@/utils/ipQuickLists'
+import { buildIpQuickModel, isIpQuickWritableList, type IpQuickPolicy, type IpQuickList, type IpQuickSide, type IpQuickSource } from '@/utils/ipQuickLists'
 import { popperViewportSafe } from '@/utils/popper'
 import { activateOnce } from '@/utils/keyboardActivate'
 import { formatDate } from '@/utils/date'
 import { DEEP_LINK_PARAMS, pageUrl } from '@/utils/deepLink'
 import { autobanEntryExpired, autobanEntryRemaining } from '@/utils/autobanEntry'
 import { compactIpLocation } from '@/utils/ipLocationParts'
+import { ipListCategoryLabel } from '@/utils/ipListCategoryLabel'
+import StatusTag from '@/components/common/StatusTag.vue'
 import type { APIResponse } from '@/types'
 
 const { t } = useI18n()
@@ -222,7 +236,6 @@ const openFromKeyboard = (event: KeyboardEvent): void => (event.currentTarget as
 
 const sections = computed<Array<{ side: IpQuickSide; title: string; description: string }>>(() => [
   { side: 'deny', title: t('app.security.ipLocation.sideDefs.deny'), description: t('app.security.ipLocation.sideDefs.denyDesc') },
-  { side: 'allow', title: t('app.security.ipLocation.sideDefs.allow'), description: t('app.security.ipLocation.sideDefs.allowDesc') },
   { side: 'trust', title: t('app.security.ipLocation.sideDefs.trust'), description: t('app.security.ipLocation.sideDefs.trustDesc') },
 ])
 
@@ -296,6 +309,9 @@ const loadAll = async (): Promise<void> => {
       for (const id of parseRefIds(policy.ip_acl_list_refs)) refIds.add(id)
       for (const id of parseRefIds(policy.ip_whitelist_refs)) refIds.add(id)
     }
+    // 候选含未被策略引用的既有名单（如未关联的手动黑名单/信任名单）：同样预取条目，
+    // 否则已含该 IP 的名单会因 entries 缺失被误判为未命中而重复放进待添加目标。
+    for (const list of ipLists.value) if (isIpQuickWritableList(list)) refIds.add(list.id)
     const missing = await ensureSharedEntriesMissing(refIds, loadListEntries)
     if (seq !== loadSeq) return
     ipListEntries.value = { ...sharedEntriesCache }
@@ -313,7 +329,7 @@ const refreshAfterWrite = async (): Promise<void> => {
   emit('changed')
 }
 const trustApi = useTrustAssociation({ getList: () => ipLists.value, onChanged: refreshAfterWrite })
-const { ensureListAndJoin, joinSpecificList, removeFromSideRef } = trustApi
+const { joinSpecificList, removeFromSideRef } = trustApi
 
 const activeAddSide = ref<IpQuickSide | null>(null)
 const selectedTargetKey = ref('')
@@ -345,16 +361,11 @@ const executeAdd = async (): Promise<void> => {
   if (!side || actionBusy.value) return
   const target = model.value[side].targets.find((item) => item.key === selectedTargetKey.value)
   if (!target) return
-  const verb = side === 'deny' ? t('app.security.ipLocation.verbs.block') : side === 'allow' ? t('app.security.ipLocation.verbs.allow') : t('app.security.ipLocation.verbs.trust')
+  const verb = side === 'deny' ? t('app.security.ipLocation.verbs.block') : t('app.security.ipLocation.verbs.trust')
   actionBusy.value = true
   let done = false
   try {
-    if (target.kind === 'list' && target.listId) {
-      done = await joinSpecificList({ id: target.listId, name: target.name, entry_count: target.entryCount }, trimmedIp.value, verb, side)
-    } else if (target.policyId) {
-      const policy = policies.value.find((item) => item.id === target.policyId)
-      if (policy) done = await ensureListAndJoin(policy, trimmedIp.value, side)
-    }
+    done = await joinSpecificList({ id: target.listId, name: target.name, entry_count: target.entryCount }, trimmedIp.value, verb, side)
     // 取消、写入失败及关联半态都保留目标面板，便于用户修正或重试。
     if (done) {
       activeAddSide.value = null
@@ -563,7 +574,6 @@ const retryAll = (): void => { void loadAll() }
 .ip-quick-popper .ipm-section-head { display: flex; align-items: center; gap: 8px; }
 .ip-quick-popper .ipm-section-mark { width: 7px; height: 24px; flex: none; border-radius: 0; background: var(--text-muted); }
 .ip-quick-popper .is-deny .ipm-section-mark { background: var(--danger); }
-.ip-quick-popper .is-allow .ipm-section-mark { background: var(--primary); }
 .ip-quick-popper .is-trust .ipm-section-mark { background: var(--el-color-success-dark-2); }
 .ip-quick-popper .is-autoban .ipm-section-mark { background: var(--warning); }
 .ip-quick-popper .ipm-section-title { min-width: 0; flex: 1; }
@@ -599,7 +609,9 @@ const retryAll = (): void => { void loadAll() }
 .ip-quick-popper .ipm-source:hover { background: var(--el-bg-color, var(--surface-card)); border-color: var(--el-border-color, var(--border)); }
 .ip-quick-popper .ipm-source.is-clickable { cursor: pointer; }
 .ip-quick-popper .ipm-source-main { min-width: 0; flex: 1; }
-.ip-quick-popper .ipm-source-name { overflow: hidden; font-size: var(--fs-note); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ip-quick-popper .ipm-name-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ip-quick-popper .ipm-tags { display: inline-flex; flex: none; align-items: center; gap: 4px; }
+.ip-quick-popper .ipm-source-name { min-width: 0; flex: 0 1 auto; overflow: hidden; font-size: var(--fs-note); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .ip-quick-popper .ipm-source-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 4px; color: var(--el-text-color-secondary, var(--text-secondary)); font-size: var(--fs-caption); }
 .ip-quick-popper .ipm-cidr { color: var(--warning); }
 .ip-quick-popper .ipm-source-actions { display: flex; flex: none; align-self: flex-start; align-items: center; gap: 4px; }
@@ -623,7 +635,7 @@ const retryAll = (): void => { void loadAll() }
 .ip-quick-popper .ipm-target.is-selected { background: var(--el-bg-color, var(--surface-card)); border-color: color-mix(in srgb, var(--primary) 24%, transparent); }
 .ip-quick-popper .ipm-target input { accent-color: var(--el-color-primary, var(--primary)); }
 .ip-quick-popper .ipm-target-copy { display: grid; min-width: 0; gap: 2px; }
-.ip-quick-popper .ipm-target-copy strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ip-quick-popper .ipm-target-copy strong { min-width: 0; flex: 0 1 auto; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .ip-quick-popper .ipm-target-copy small { color: var(--el-text-color-secondary, var(--text-secondary)); }
 .ip-quick-popper .ipm-target-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .ip-quick-popper .ipm-button { padding: 4px 12px; border: 1px solid var(--el-border-color, var(--border)); border-radius: 0; cursor: pointer; }

@@ -1,5 +1,5 @@
 <template>
-  <el-dialog :model-value="visible" class="dlg-form scenario-settings-dialog" width="min(880px, 94vw)" :close-on-click-modal="false" @update:model-value="emit('update:visible', $event)" @opened="syncLabelColWidth">
+  <el-dialog :model-value="visible" class="dlg-form scenario-settings-dialog" width="min(880px, 94vw)" :close-on-click-modal="false" @update:model-value="emit('update:visible', $event)">
     <template #header>
       <DialogHeader :icon="Setting" :title="t('app.security.scenarios.settings.dialogTitle', { name: name })" tone="primary" />
     </template>
@@ -10,8 +10,9 @@
       <div v-if="hasLevelSection" class="scenario-form-section">
         <DialogSectionHeader :title="t('app.security.scenarios.settings.step.levelAction')" />
         <el-form-item v-if="hasLevel" :label="t('app.security.scenarios.settings.label.level')">
-          <el-radio-group :model-value="draftLevel" @update:model-value="onLevelChange">
+          <el-radio-group :model-value="isLevelCustom ? 'custom' : draftLevel" @update:model-value="onLevelChange">
             <el-radio-button v-for="levelKey in SCENARIO_STRENGTH_LEVELS" :key="levelKey" :value="levelKey">{{ strengthLevelLabel(levelKey) }}</el-radio-button>
+            <el-radio-button v-if="levelParamKeys.length > 0" value="custom" data-test="level-custom">{{ t('app.security.scenarios.card.statusCustomized') }}</el-radio-button>
           </el-radio-group>
           <FormNote :text="levelNoteWithThresholdDefaults" />
         </el-form-item>
@@ -67,12 +68,22 @@
         </el-form-item>
 
         <el-form-item v-if="levelParamKeys.includes('max_active')" :label="t('app.security.scenarios.settings.label.max_active')">
-          <el-input-number v-model="levelDraft.max_active" :min="1" :max="1000000" :value-on-clear="1" controls-position="right" style="width: var(--form-control-w-short)" />
+          <el-input-number v-model="levelDraft.max_active" :min="1" :max="100000" :value-on-clear="1" controls-position="right" style="width: var(--form-control-w-short)" />
           <FormNote :text="t('app.security.scenarios.settings.note.max_active_unit')" />
         </el-form-item>
         <el-form-item v-if="levelParamKeys.includes('capacity')" :label="t('app.security.scenarios.settings.label.capacity')">
-          <el-input-number v-model="levelDraft.capacity" :min="1" :max="10000000" :value-on-clear="1" controls-position="right" style="width: var(--form-control-w-short)" />
+          <el-input-number v-model="levelDraft.capacity" :min="1" :max="100000" :value-on-clear="1" controls-position="right" style="width: var(--form-control-w-short)" />
           <FormNote :text="t('app.security.scenarios.settings.note.capacity_unit')" />
+        </el-form-item>
+        <el-form-item v-if="has('ttl_minutes')" :label="t('app.security.scenarios.settings.label.ttl_minutes')">
+          <el-input-number v-model="draft.ttl_minutes" :min="0" :max="1440" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+          <FormNote :text="t('app.security.scenarios.settings.note.ttl_minutes_unit')" />
+        </el-form-item>
+        <el-form-item v-if="entry.key === 'waitingRoom'" :label="t('app.security.scenarios.settings.label.scalePreview')">
+          <div class="scenario-scale-preview">
+            <div v-for="row in waitingRoomScalePreview" :key="row.key" class="scenario-scale-preview-row">{{ row.text }}</div>
+            <FormNote :text="t(isScaleParamsOverridden ? 'app.security.scenarios.settings.note.scalePreviewOverride' : 'app.security.scenarios.settings.note.scalePreviewFollow')" />
+          </div>
         </el-form-item>
 
         <el-form-item v-if="levelParamKeys.includes('autoban_threshold')" :label="t('app.security.scenarios.settings.label.autoban_threshold')">
@@ -80,7 +91,9 @@
           <FormNote :text="t('app.security.scenarios.settings.note.autoban_threshold_unit')" />
         </el-form-item>
         <el-form-item v-if="levelParamKeys.includes('autoban_duration_minutes')" :label="t('app.security.scenarios.settings.label.autoban_duration_minutes')">
-          <el-input-number v-model="levelDraft.autoban_duration_minutes" :min="0" :max="1440" :step="10" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+          <el-select v-model="levelDraft.autoban_duration_minutes" style="width: var(--form-control-w-short)">
+            <el-option v-for="m in AUTOBAN_DURATION_MINUTE_OPTIONS" :key="m" :value="m" :label="String(m)" />
+          </el-select>
           <FormNote :text="t('app.security.scenarios.settings.note.autoban_duration_minutes_unit')" />
         </el-form-item>
         <el-form-item v-if="levelParamKeys.includes('autoban_window_minutes')" :label="t('app.security.scenarios.settings.label.autoban_window_minutes')">
@@ -134,7 +147,7 @@
         <!-- CC 非档位可选业务覆盖：等于 default_params 代表默认值时不写键。 -->
         <template v-if="entry.key === 'cc'">
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_window_sec')">
-            <el-input-number v-model="draft.cc_window_sec" :min="1" :max="86400" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <el-input-number v-model="draft.cc_window_sec" :min="1" :max="300" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_window_sec_unit')" />
           </el-form-item>
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_4xx_ratio')">
@@ -142,16 +155,16 @@
             <FormNote :text="t('app.security.scenarios.settings.note.cc_4xx_ratio_unit')" />
           </el-form-item>
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_ua_threshold')">
-            <el-input-number v-model="draft.cc_ua_threshold" :min="1" :max="100000" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <el-input-number v-model="draft.cc_ua_threshold" :min="1" :max="10000" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_ua_threshold_unit')" />
           </el-form-item>
         </template>
 
-        <el-form-item v-if="has('site_type')" :label="t('app.security.scenarios.settings.label.siteType')">
+        <el-form-item v-if="has('site_type')" :label="t('app.security.scenarios.settings.label.cspTemplate')">
           <el-radio-group v-model="draft.site_type">
             <el-radio-button v-for="option in scenarioSiteTypeOptions" :key="option.value" :value="option.value">{{ option.label }}</el-radio-button>
           </el-radio-group>
-          <FormNote :text="t('app.security.scenarios.siteTypeNote.' + (draft.site_type || 'general'))" />
+          <FormNote :text="cspTemplateNote" />
         </el-form-item>
       </div>
 
@@ -186,14 +199,20 @@
         </el-form-item>
 
         <el-form-item v-if="has('fp_categories')" :label="t('app.security.scenarios.settings.label.fp_categories')">
-          <div class="scenario-cat-list">
-            <div v-for="cat in fpCategories" :key="cat.key" class="scenario-cat-option"><el-checkbox v-model="draft.fp_categories[cat.key]" :value="true">{{ t(`app.security.scenarios.fpCategory.${cat.key}.name`) }}</el-checkbox><FormNote :text="t(`app.security.scenarios.fpCategory.${cat.key}.desc`)" /></div>
+          <div class="scenario-cat-grid">
+            <template v-for="cat in fpCategories" :key="cat.key">
+              <div class="scenario-cat-name-cell"><el-checkbox v-model="draft.fp_categories[cat.key]" :value="true">{{ t(`app.security.scenarios.fpCategory.${cat.key}.name`) }}</el-checkbox></div>
+              <FormNote block scope="field" :text="t(`app.security.scenarios.fpCategory.${cat.key}.desc`)" />
+            </template>
           </div>
           <FormNote block scope="field" :text="t('app.security.scenarios.settings.note.fpNote')" />
         </el-form-item>
         <el-form-item v-if="has('sf_categories')" :label="t('app.security.scenarios.settings.label.sf_categories')">
-          <div class="scenario-cat-list">
-            <div v-for="cat in sfCategories" :key="cat.key" class="scenario-cat-option"><el-checkbox v-model="draft.sf_categories[cat.key]" :value="true">{{ t(`app.security.scenarios.sfCategory.${cat.key}.name`) }}</el-checkbox><FormNote :text="t(`app.security.scenarios.sfCategory.${cat.key}.desc`)" /></div>
+          <div class="scenario-cat-grid">
+            <template v-for="cat in sfCategories" :key="cat.key">
+              <div class="scenario-cat-name-cell"><el-checkbox v-model="draft.sf_categories[cat.key]" :value="true">{{ t(`app.security.scenarios.sfCategory.${cat.key}.name`) }}</el-checkbox></div>
+              <FormNote block scope="field" :text="t(`app.security.scenarios.sfCategory.${cat.key}.desc`)" />
+            </template>
           </div>
           <FormNote block scope="field" :text="t('app.security.scenarios.settings.note.sfNote')" />
         </el-form-item>
@@ -233,8 +252,8 @@
         </el-form-item>
         <el-form-item v-if="has('mfa_write_guard')" :label="t('app.security.scenarios.settings.label.mfa_write_guard')">
           <el-switch v-model="draft.mfa_write_guard" />
-          <el-button size="small" link type="primary" class="scenario-inline-link" @click="mfaScopeVisible = true">{{ t('app.settings.basic.security.mfaScopeLink') }}</el-button>
           <FormNote :text="t('app.security.scenarios.settings.note.mfa_write_guard')" />
+          <el-button size="small" link type="primary" class="scenario-inline-link" @click="mfaScopeVisible = true">{{ t('app.settings.basic.security.mfaScopeLink') }}</el-button>
         </el-form-item>
         <el-form-item v-if="has('mfa_lockout_enabled')" :label="t('app.security.scenarios.settings.label.mfa_lockout_enabled')">
           <el-switch v-model="draft.mfa_lockout_enabled" />
@@ -257,49 +276,51 @@
           </el-select>
           <FormNote :text="t('app.security.scenarios.settings.note.tp_headers')" />
         </el-form-item>
+        <PanelTlsSettings v-if="entry.key === 'adminProtect'" ref="panelTlsRef" />
       </div>
 
-      <!-- 分路径限流条目表：独立分区全宽，左缘 = 分区标题左缘。 -->
+      <!-- 分路径限流条目表：说明挂分区标题下，表内控件 100% 填格零横滚，工具条在表尾。 -->
       <div v-if="has('entries')" class="scenario-form-section">
         <DialogSectionHeader :title="t('app.security.scenarios.settings.label.entries')" />
+        <FormNote block scope="section" :text="t('app.security.scenarios.settings.note.entries')" />
         <el-table class="ds-table scenario-entries-table" :data="draft.entries" stripe>
-          <el-table-column :label="t('app.security.scenarios.settings.entry.prefix')" min-width="200">
+          <el-table-column :label="t('app.security.scenarios.settings.entry.prefix')" min-width="156">
             <template #default="{ row }">
               <el-select v-model="row.path_prefixes" multiple filterable allow-create default-first-option size="small" :placeholder="t('app.security.scenarios.settings.ph.prefix')" class="scenario-entry-tags" />
             </template>
           </el-table-column>
-          <el-table-column :label="t('app.security.scenarios.settings.entry.methods')" width="130">
+          <el-table-column :label="t('app.security.scenarios.settings.entry.methods')" width="100">
             <template #default="{ row }">
               <el-select v-model="row.methods" multiple size="small" :placeholder="t('app.security.scenarios.settings.ph.methods')" class="scenario-entry-tags">
                 <el-option v-for="method in SCENARIO_HTTP_METHODS" :key="method" :value="method" :label="method" />
               </el-select>
             </template>
           </el-table-column>
-          <el-table-column :label="t('app.security.scenarios.settings.entry.window')" width="112">
+          <el-table-column :label="t('app.security.scenarios.settings.entry.window')" width="104">
             <template #default="{ row }">
-              <el-input-number v-model="row.window_sec" :min="1" :max="86400" :value-on-clear="1" controls-position="right" size="small" style="width: var(--form-control-w-short)" />
+              <el-input-number v-model="row.window_sec" :min="1" :max="86400" :value-on-clear="1" controls-position="right" size="small" class="scenario-entry-number" />
             </template>
           </el-table-column>
-          <el-table-column :label="t('app.security.scenarios.settings.entry.count')" width="112">
+          <el-table-column :label="t('app.security.scenarios.settings.entry.count')" width="104">
             <template #default="{ row }">
-              <el-input-number v-model="row.max_requests" :min="1" :max="100000" :value-on-clear="1" controls-position="right" size="small" style="width: var(--form-control-w-short)" />
+              <el-input-number v-model="row.max_requests" :min="1" :max="100000" :value-on-clear="1" controls-position="right" size="small" class="scenario-entry-number" />
             </template>
           </el-table-column>
-          <el-table-column :label="t('app.security.scenarios.settings.entry.codes')" width="150">
+          <el-table-column :label="t('app.security.scenarios.settings.entry.codes')" width="120">
             <template #default="{ row }">
               <el-select v-model="row.status_codes" multiple filterable allow-create default-first-option size="small" :placeholder="t('app.security.scenarios.settings.ph.codes')" class="scenario-entry-tags">
                 <el-option v-for="codeOption in SCENARIO_STATUS_CODE_OPTIONS" :key="codeOption" :value="codeOption" :label="String(codeOption)" />
               </el-select>
             </template>
           </el-table-column>
-          <el-table-column :label="t('app.security.scenarios.settings.entry.action')" width="110">
+          <el-table-column :label="t('app.security.scenarios.settings.entry.action')" width="104">
             <template #default="{ row }">
               <el-select v-model="row.action" size="small" class="scenario-entry-action">
                 <el-option v-for="action in SCENARIO_ACTIONS" :key="action" :value="action" :label="actionLabel(action)" />
               </el-select>
             </template>
           </el-table-column>
-          <el-table-column :label="t('app.security.scenarios.settings.entry.colActions')" width="80">
+          <el-table-column :label="t('app.security.scenarios.settings.entry.colActions')" width="84">
             <template #default="{ $index }">
               <div class="row-actions">
                 <el-button size="small" link type="danger" @click="removeEntry($index)">{{ t('app.security.scenarios.settings.entry.remove') }}</el-button>
@@ -307,8 +328,10 @@
             </template>
           </el-table-column>
         </el-table>
-        <FormNote block scope="section" :text="t('app.security.scenarios.settings.note.entries')" />
-        <el-button size="small" :disabled="draft.entries.length >= SCENARIO_ENTRY_LIMIT" @click="addEntry">{{ t('app.security.scenarios.settings.entry.add') }}</el-button>
+        <div class="scenario-entry-toolbar">
+          <el-button size="small" type="primary" plain :disabled="draft.entries.length >= SCENARIO_ENTRY_LIMIT" @click="addEntry">{{ t('app.security.scenarios.settings.entry.add') }}</el-button>
+          <StatusTag tone="info" disable-transitions>{{ draft.entries.length }}/{{ SCENARIO_ENTRY_LIMIT }}</StatusTag>
+        </div>
       </div>
 
       <!-- 威胁情报「引用名单」分区：6 张名单卡（2 列网格，固定两行结构防错位）。 -->
@@ -368,8 +391,6 @@
         </el-form-item>
       </div>
     </el-form>
-    <!-- PanelTlsSettings 内含证书 el-dialog（未 append-to-body，内嵌 el-form），保持原外层结构放在主 el-form 之外 -->
-    <div v-if="entry.key === 'adminProtect'" class="scenario-panel-tls"><PanelTlsSettings ref="panelTlsRef" /></div>
     </div>
 
     <template #footer>
@@ -398,7 +419,8 @@
 <script setup lang="ts">
 // 场景设置弹框（单页分区 2026-12-28）：本地草稿编辑，「确定」只写回 intent.params[key]
 // 并提交档位与处置覆盖；固定名单条目编辑器走名单 API 立即生效，不进 params。
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { toast } from '@/utils/feedback'
 import { useI18n } from 'vue-i18n'
 import { hasOwn } from '@/utils/hasOwn'
 import { defaultPresetLabel } from '@/utils/defaultPresets'
@@ -430,6 +452,7 @@ import {
   SCENARIO_STATUS_CODE_OPTIONS,
   crawlerEngineOptionLabel,
   scenarioModeLabel,
+  scenarioScaleLabel,
   scenarioSiteTypeOptions,
   scenarioInitialLevelParams,
   scenarioCommitLevelParams,
@@ -464,6 +487,7 @@ interface ScenarioSettingsDraft {
   cc_window_sec: number
   cc_4xx_ratio: number
   cc_ua_threshold: number
+  ttl_minutes: number
   regions: string[]
   geo_mode: 'deny' | 'allow'
   crawler_exempt: boolean
@@ -490,7 +514,13 @@ const SCENARIO_PREFIX_LIMIT = 8
 /** 「拦截响应」三按钮适用的非 stage2 拦截类场景（stage2 四场景由处置动作决定形态，不显示）。 */
 const BLOCK_RESPONSE_SCENARIO_KEYS: readonly string[] = [
   'webAttack', 'dataLeak', 'sensitiveFiles', 'hotlink', 'csrf', 'geo', 'threatIntel', 'virtualPatch',
+  'loginProtect', 'errorRateLimit', 'pathRateLimit',
 ]
+
+/** 补拦截页下拉的策略/规则类场景（含防盗链/CSRF/登录防爆破/4xx 限流；不依赖目录 Settings 时序，adminProtect 除外）。 */
+
+/** 封禁时长合法纯分钟选项（与后端白名单 0/10/30/60/360/720/1440 一一对应，0 = 永久）。 */
+const AUTOBAN_DURATION_MINUTE_OPTIONS: readonly number[] = [0, 10, 30, 60, 360, 720, 1440]
 
 /** 异常评分阈值枚举（后端 1/3/5/10/15/20）。 */
 const anomalyThresholdOptions = [1, 3, 5, 10, 15, 20]
@@ -522,14 +552,9 @@ function blockPageCandidates(
     })
   }
   if (scenarioKey === 'pathRateLimit') {
-    const active = [...new Set(pathActions)].filter((a) => a !== 'reject')
-    if (active.length === 0) return pages.filter((p) => !hasWidget(p.content ?? ''))
-    return pages.filter((p) => active.every((a) => {
-      const content = p.content ?? ''
-      if (a === 'queue') return content.includes('{{queue_widget}}')
-      if (a === 'challenge') return content.includes('{{human_verify_widget}}') || !hasWidget(content)
-      return true
-    }))
+    // 拒绝（reject）条目使用所选普通拦截页；挑战/排队动作条目仍走各自组件页，不拿普通页当组件页。
+    void pathActions
+    return pages.filter((p) => !hasWidget(p.content ?? ''))
   }
   return pages.filter((p) => !hasWidget(p.content ?? ''))
 }
@@ -562,24 +587,6 @@ const mfaScopeVisible = ref(false)
 const mfaScopeJoin = (arr: string[]): string => arr.join(locale.value === 'en' ? ', ' : '、')
 const panelTlsRef = ref<InstanceType<typeof PanelTlsSettings> | null>(null)
 const settingsScrollRef = ref<HTMLElement | null>(null)
-const syncLabelColWidth = (): void => {
-  const box = settingsScrollRef.value
-  if (!box) return
-  const labels = Array.from(box.querySelectorAll('form .el-form-item__label')) as HTMLElement[]
-  if (labels.length === 0) return
-  const maxW = Math.max(...labels.map((el) => el.getBoundingClientRect().width))
-  if (maxW > 0) box.style.setProperty('--scenario-label-col-w', `${maxW}px`)
-}
-
-let labelRo: ResizeObserver | null = null
-const observeMainLabels = (): void => {
-  labelRo?.disconnect()
-  const box = settingsScrollRef.value
-  if (!box || typeof ResizeObserver === 'undefined') return
-  labelRo = new ResizeObserver(() => syncLabelColWidth())
-  const form = box.querySelector('form')
-  if (form) labelRo.observe(form)
-}
 const trustEditorRef = ref<InstanceType<typeof ScenarioIpListEditor> | null>(null)
 const blacklistEditorRef = ref<InstanceType<typeof ScenarioIpListEditor> | null>(null)
 const trustListId = ref(0)
@@ -602,6 +609,7 @@ const name = computed(() => scenarioNameLabel(props.entry.key))
 const has = (key: string): boolean => props.entry.settings.includes(key)
 const hasLevel = computed(() => props.entry.has_strength)
 const levelParamKeys = computed(() => props.entry.level_param_keys ?? [])
+const hasBlockPage = computed(() => has('block_page'))
 const showBlockResponseMode = computed(() => BLOCK_RESPONSE_SCENARIO_KEYS.includes(props.entry.key))
 
 const hasLevelSection = computed(() => hasLevel.value || props.entry.has_mode || has('trigger_action') || levelParamKeys.value.length > 0 || has('site_type'))
@@ -611,9 +619,9 @@ const BIZ_SECTION_KEYS = [
   'mfa_lockout_enabled', 'tp_strict', 'tp_headers',
 ]
 const hasBizSection = computed(() => BIZ_SECTION_KEYS.some((key) => has(key)) || props.entry.key === 'adminProtect')
-const hasResponseSection = computed(() => showBlockResponseMode.value || has('block_page'))
+const hasResponseSection = computed(() => showBlockResponseMode.value || hasBlockPage.value)
 const responseSectionTitle = computed(() => {
-  if (showBlockResponseMode.value && has('block_page')) return t('app.security.scenarios.settings.section.blockResponsePage')
+  if (showBlockResponseMode.value && hasBlockPage.value) return t('app.security.scenarios.settings.section.blockResponsePage')
   return showBlockResponseMode.value ? t('app.security.policies.bp.responseLabel') : t('app.security.scenarios.settings.label.block_page')
 })
 
@@ -628,6 +636,7 @@ const draft = reactive<ScenarioSettingsDraft>({
   cc_window_sec: 0,
   cc_4xx_ratio: 0,
   cc_ua_threshold: 0,
+  ttl_minutes: 0,
   regions: [],
   geo_mode: 'deny',
   crawler_exempt: false,
@@ -673,12 +682,32 @@ interface LevelParamsDraft {
 }
 const levelDraft = reactive<LevelParamsDraft>({})
 const currentLevelDefaults = computed(() => props.levelDefaults?.[draftLevel.value || props.level] ?? {})
+/** 档位参数是否偏离当前基准档推荐值（只比 level_param_keys，业务项偏离不算自定义）。 */
+const isLevelCustom = computed(() => levelParamKeys.value.length > 0 &&
+  Object.keys(scenarioCommitLevelParams(levelParamKeys.value, levelDraft, currentLevelDefaults.value)).length > 0)
 const onLevelChange = (value: string | number | boolean | undefined): void => {
   const next = String(value ?? '')
+  // 点「自定义」按钮不重置参数（保持当前手调值）；点五档之一恢复该档推荐值并退出自定义。
+  if (next === 'custom' || !SCENARIO_STRENGTH_LEVELS.includes(next)) return
   draftLevel.value = next
   const defs = props.levelDefaults?.[next] ?? {}
-  for (const k of levelParamKeys.value) levelDraft[k] = Array.isArray(defs[k]) ? [...(defs[k] as unknown[])] : defs[k]
+  for (const k of levelParamKeys.value) levelDraft[k] = Array.isArray(defs[k]) ? [...(defs[k] as unknown[])] : JSON.parse(JSON.stringify(defs[k]))
 }
+
+const isScaleParamsOverridden = computed(() =>
+  levelDraft.max_active !== undefined && levelDraft.max_active !== currentLevelDefaults.value.max_active ||
+  levelDraft.capacity !== undefined && levelDraft.capacity !== currentLevelDefaults.value.capacity,
+)
+const waitingRoomScalePreview = computed(() => props.scales.map((sc, i) => {
+  const eff = props.scaleEffective?.[i]
+  const maxActive = isScaleParamsOverridden.value ? Number(levelDraft.max_active ?? 0) : (eff?.max_active ?? Number(levelDraft.max_active ?? 0))
+  const capacity = isScaleParamsOverridden.value ? Number(levelDraft.capacity ?? 0) : (eff?.queue_capacity ?? Number(levelDraft.capacity ?? 0))
+  return { key: sc.key, text: `${scenarioScaleLabel(sc.key)}：${maxActive} / ${capacity}` }
+}))
+const cspTemplateNote = computed(() => {
+  const base = t('app.security.scenarios.settings.note.cspTemplate', { mode: t('app.security.scenarios.siteTypeNote.' + (draft.site_type || 'general')) })
+  return levelDraft.csp_mode === 'off' ? `${base} ${t('app.security.scenarios.settings.note.cspTemplateOffHint')}` : base
+})
 const anomalyLevelDefaultsNote = computed(() => props.levels.map((l) => `${strengthLevelLabel(l.level)} ${l.waf_anomaly_threshold}`).join(' · '))
 const anomalyThresholdNote = computed(() => t('app.security.scenarios.settings.note.anomaly_threshold_brief'))
 const levelNoteWithThresholdDefaults = computed(() => (props.entry.key === 'webAttack' || props.entry.key === 'dataLeak')
@@ -722,8 +751,8 @@ const blockPageOptions = computed(() => {
   }
   return list
 })
-const blockPageIncompatible = computed(() => has('block_page') && draft.block_page !== 0 && !filteredBlockPages.value.some((p) => p.id === draft.block_page))
-const blockPageNoteKey = computed(() => (props.entry.key === 'cc' ? 'block_page_cc' : props.entry.key === 'pathRateLimit' ? 'block_page_path_rate' : 'block_page'))
+const blockPageIncompatible = computed(() => hasBlockPage.value && draft.block_page !== 0 && !filteredBlockPages.value.some((p) => p.id === draft.block_page))
+const blockPageNoteKey = computed(() => (props.entry.key === 'cc' ? 'block_page_cc' : props.entry.key === 'pathRateLimit' ? 'block_page_path_rate_reject' : 'block_page'))
 
 const loadBlockPages = async (): Promise<void> => {
   blockPagesLoadFailed.value = false
@@ -798,8 +827,10 @@ watch(
     draft.cc_window_sec = asNumber(params.cc_window_sec, defaultValue('cc_window_sec'))
     draft.cc_4xx_ratio = asNumber(params.cc_4xx_ratio, defaultValue('cc_4xx_ratio'))
     draft.cc_ua_threshold = asNumber(params.cc_ua_threshold, defaultValue('cc_ua_threshold'))
-    draft.regions = asStringList(params.regions)
-    draft.geo_mode = params.geo_mode === 'allow' ? 'allow' : 'deny'
+    draft.ttl_minutes = asNumber(params.ttl_minutes, defaultValue('ttl_minutes'))
+    draft.regions = Array.isArray(params.regions) ? asStringList(params.regions) : asStringList(cur.regions ?? props.entry.default_params?.regions)
+    const gm = typeof params.mode === 'string' ? params.mode : (typeof params.geo_mode === 'string' ? params.geo_mode : 'deny')
+    draft.geo_mode = gm === 'allow' ? 'allow' : 'deny'
     draft.crawler_exempt = params.crawler_exempt === true
     draft.crawler_engines = asStringList(params.crawler_engines)
     draft.exempt_paths = asStringList(params.exempt_paths)
@@ -826,7 +857,7 @@ watch(
     for (const k of Object.keys(levelDraft)) delete levelDraft[k]
     Object.assign(levelDraft, scenarioInitialLevelParams(levelParamKeys.value, params, currentLevelDefaults.value))
     proxyPresetLabel.value = ''
-    if (has('block_page')) void loadBlockPages()
+    if (hasBlockPage.value) void loadBlockPages()
     if (has('regions')) void loadRegions()
     if (has('trust_entries') || has('tp_ranges')) {
       void loadTrustLists().then(() => nextTick(() => trustEditorRef.value?.reload()))
@@ -838,18 +869,43 @@ watch(
 
 const addEntry = (): void => {
   draft.entries.push({ path_prefixes: [], methods: [], window_sec: 600, max_requests: 60, status_codes: [], action: 'reject' })
+  void nextTick(() => {
+    const rows = settingsScrollRef.value?.querySelectorAll('.scenario-entries-table .el-table__body tr')
+    const last = rows && rows.length > 0 ? (rows[rows.length - 1] as HTMLElement) : null
+    last?.scrollIntoView({ block: 'nearest' })
+    ;(last?.querySelector('input') as HTMLInputElement | null)?.focus()
+  })
 }
 const removeEntry = (index: number): void => {
   draft.entries.splice(index, 1)
 }
 
-const sameValue = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+const sameValue = (a: unknown, b: unknown): boolean => {
+  const canon = (v: unknown): string => {
+    if (Array.isArray(v)) return `[${v.map(canon).join(',')}]`
+    if (v && typeof v === 'object') return `{${Object.keys(v as Record<string, unknown>).sort().map((k) => `${JSON.stringify(k)}:${canon((v as Record<string, unknown>)[k])}`).join(',')}}`
+    return JSON.stringify(v)
+  }
+  return canon(a) === canon(b)
+}
 const writeIfChanged = (params: Record<string, unknown>, key: string, value: unknown, initial: unknown): void => {
   if (!sameValue(value, initial)) params[key] = value
   else delete params[key]
 }
 
 const confirmSettings = async (): Promise<void> => {
+  if (has('sf_categories') && sfCategories.value.filter((cat) => draft.sf_categories[cat.key]).length === 0) {
+    toast.warning(t('app.security.scenarios.settings.note.sfAtLeastOne'))
+    return
+  }
+  if (levelParamKeys.value.includes('status_codes') && (!Array.isArray(levelDraft.status_codes) || levelDraft.status_codes.length === 0)) {
+    toast.warning(t('app.security.scenarios.settings.note.statusCodesRequired'))
+    return
+  }
+  if (has('regions') && draft.geo_mode === 'allow' && draft.regions.length === 0) {
+    toast.warning(t('app.security.scenarios.settings.note.geoAllowEmptyRegions'))
+    return
+  }
   if (props.entry.key === 'adminProtect' && panelTlsRef.value) {
     const tlsOk = await panelTlsRef.value.saveIfDirty()
     if (!tlsOk) return
@@ -858,9 +914,9 @@ const confirmSettings = async (): Promise<void> => {
   const cur = props.currentParams ?? {}
   const levelKeys = levelParamKeys.value
   for (const k of levelKeys) delete params[k]
+  if (props.entry.key === 'responseHeaders') { delete params.csp; delete params.hsts }
   // 旧字符串时长键由整数分钟键取代，避免残留旧覆盖干扰后端优先级。
   if (levelKeys.includes('autoban_duration_minutes')) delete params.autoban_duration
-  if (props.entry.key === 'responseHeaders') { delete params.csp; delete params.hsts }
 
   for (const key of props.entry.settings) {
     if (levelKeys.includes(key)) continue
@@ -882,9 +938,17 @@ const confirmSettings = async (): Promise<void> => {
     else if (key === 'exempt_paths') params.exempt_paths = draft.exempt_paths.map((item) => item.trim()).filter((item) => item.startsWith('/'))
     else if (key === 'regions') {
       params.regions = draft.regions.map((item) => item.trim()).filter((item) => item !== '')
-      params.geo_mode = draft.geo_mode
+      params.mode = draft.geo_mode
+      delete params.geo_mode
     }
-    else if (key === 'block_page') params.block_page = draft.block_page
+    else if (key === 'ttl_minutes') {
+      if (draft.ttl_minutes > 0) params.ttl_minutes = draft.ttl_minutes
+      else delete params.ttl_minutes
+    }
+    else if (key === 'block_page') {
+      if (draft.block_page > 0) params.block_page = draft.block_page
+      else delete params.block_page
+    }
     else if (key === 'list_refs') {
       const next = scenarioThreatSelectionParam(draft.list_refs, props.threatLists)
       if (next === null) delete params.list_refs
@@ -901,7 +965,7 @@ const confirmSettings = async (): Promise<void> => {
     }
     else if (key === 'sf_categories') {
       const selected = sfCategories.value.filter((cat) => draft.sf_categories[cat.key]).map((cat) => cat.key)
-      if (selected.length === sfCategories.value.length || selected.length === 0) delete params.categories
+      if (selected.length === sfCategories.value.length) delete params.categories
       else params.categories = selected
     }
     else if (key === 'tp_strict') {
@@ -937,35 +1001,20 @@ const confirmSettings = async (): Promise<void> => {
       else delete params[key]
     }
   }
+  if (hasBlockPage.value) {
+    if (draft.block_page > 0) params.block_page = draft.block_page
+    else delete params.block_page
+  }
   Object.assign(params, scenarioCommitLevelParams(levelKeys, levelDraft, currentLevelDefaults.value))
   emit('save', params, draftLevel.value || props.level, draftMode.value)
   emit('update:visible', false)
 }
-onMounted(() => {
-  observeMainLabels()
-  syncLabelColWidth()
-  setTimeout(syncLabelColWidth, 120)
-  setTimeout(syncLabelColWidth, 400)
-  window.addEventListener('resize', syncLabelColWidth)
-})
-watch(() => [props.visible, props.entry.key, locale.value], () => {
-  void nextTick(() => {
-    observeMainLabels()
-    syncLabelColWidth()
-    setTimeout(syncLabelColWidth, 120)
-  })
-})
-
-onBeforeUnmount(() => { window.removeEventListener('resize', syncLabelColWidth)
-  labelRo?.disconnect() })
 </script>
 
 <style scoped>
 .scenario-settings-scroll { max-height: 72vh; overflow-y: auto; overflow-x: hidden; }
 .scenario-form-section { min-width: 0; }
 .scenario-form-section + .scenario-form-section { margin-top: var(--sp-16); }
-.scenario-panel-tls :deep(.el-form-item__label) { width: var(--scenario-label-col-w, auto) !important; }
-.scenario-panel-tls { margin-top: var(--sp-16); }
 .scenario-inline-link { margin-left: var(--sp-8); }
 .scenario-blockpage-fail { width: 100%; }
 .mfa-scope-list { display: flex; flex-direction: column; gap: var(--sp-8); margin-top: var(--sp-8); }
@@ -978,11 +1027,25 @@ onBeforeUnmount(() => { window.removeEventListener('resize', syncLabelColWidth)
 .scenario-ti-list-count { flex-shrink: 0; white-space: nowrap; font-size: var(--fs-note); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .scenario-ti-reason { font-size: var(--fs-caption); color: var(--text-secondary); margin-left: var(--sp-24); line-height: 1.4; }
 .scenario-crawler-engines { width: var(--form-control-w-mid); margin-left: var(--sp-12); }
-.scenario-cat-list { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-4); width: 100%; }
-.scenario-cat-list :deep(.el-checkbox) { margin-right: 0; height: auto; align-items: flex-start; }
-.scenario-cat-option { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
-.scenario-entry-tags { width: 100%; }
-.scenario-entry-action { width: 96px; }
+.scenario-cat-grid {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--sp-8);
+  row-gap: var(--sp-8);
+  align-items: center;
+  width: 100%;
+}
+.scenario-cat-name-cell { min-width: 0; white-space: nowrap; }
+.scenario-cat-name-cell :deep(.el-checkbox) { margin-right: 0; }
+.scenario-cat-grid :deep(.form-note-block) { margin: 0; }
+.scenario-scale-preview { display: flex; flex-direction: column; gap: var(--sp-4); width: 100%; }
+.scenario-scale-preview-row { font-size: var(--fs-note); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.scenario-entry-tags { width: 100%; max-width: 100%; }
+.scenario-entry-action { width: 100%; max-width: 100%; }
+.scenario-entry-number { width: 100%; max-width: 100%; }
 .scenario-entries-table { width: 100%; }
-.scenario-entries-table :deep(.el-input-number--small) { width: var(--form-control-w-short); }
+.scenario-entries-table :deep(.el-input-number),
+.scenario-entries-table :deep(.el-select) { width: 100% !important; max-width: 100%; }
+.scenario-entry-toolbar { display: flex; align-items: center; gap: var(--sp-8); margin-top: var(--sp-8); }
+.scenario-entry-toolbar .el-button { margin-left: 0; }
 </style>

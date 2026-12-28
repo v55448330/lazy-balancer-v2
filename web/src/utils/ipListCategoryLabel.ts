@@ -6,7 +6,7 @@
  * 与名单分类码集不相交——此处不再设 CRS 回退分支（曾与主表全同，恒不可达）。
  */
 import { tSafe as t } from '../i18n/tSafe.ts'
-import { hasOwn } from './hasOwn'
+import { hasOwn } from './hasOwn.ts'
 
 // 库值（zh 分类码）→ 词条后缀（common.app.ipListCategory.*）
 const IP_LIST_CATEGORY_KEYS: Record<string, string> = {
@@ -21,6 +21,7 @@ const IP_LIST_CATEGORY_KEYS: Record<string, string> = {
   // 预置地址列表（apply 创建）沿用的库值：内网=信任名单地址列表、
   // 黑名单=手动黑名单地址列表。此前无词条 → 英文界面回退中文原名。
   '内网': 'intranet',
+  '信任': 'trust',
   '黑名单': 'blacklist',
   '其他': 'other',
 }
@@ -30,4 +31,10 @@ export const ipListCategoryLabel = (raw?: string): string => {
   if (!raw) return raw || ''
   const k = hasOwn(IP_LIST_CATEGORY_KEYS, raw) ? IP_LIST_CATEGORY_KEYS[raw] : undefined
   return k ? t(`common.app.ipListCategory.${k}`) : raw
+}
+
+/** 返回名单分类的稳定英文键（供候选过滤按稳定码判断，不在业务代码里比较中文库值）。 */
+export const ipListCategoryKey = (raw?: string): string => {
+  if (!raw) return ''
+  return hasOwn(IP_LIST_CATEGORY_KEYS, raw) ? IP_LIST_CATEGORY_KEYS[raw] : ''
 }

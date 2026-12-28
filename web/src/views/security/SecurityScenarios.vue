@@ -58,6 +58,9 @@
             :mode="effectiveModeOf(entry.key)"
             :level="effectiveLevelOf(entry.key)"
             :config-summary="configSummaryOf(entry.key)"
+            :action-summary="actionSummaryOf(entry.key)"
+            :scope-summary="scopeSummaryOf(entry.key)"
+            :global-scope="isGlobalOnlyScenario(entry.key)"
             :queue-runtime="entry.key === 'waitingRoom' ? queueRuntime : null"
             :autoban-runtime="entry.key === 'autoban' ? autobanRuntime : null"
             @toggle="(on) => setEnabled(entry.key, on)"
@@ -154,6 +157,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Lock, Share } from '@element-plus/icons-vue'
+import { builtinBlockPageLabel } from '@/utils/builtinBlockPages'
 import PageHeader from '@/components/common/PageHeader.vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import { toast } from '@/utils/feedback'
@@ -188,7 +192,9 @@ import {
   type ScenarioRuleParams,
   type ScenarioSiteIntent,
   type ScenarioSiteOverrideChoice,
-} from './scenarios/scenarioVocabulary.ts'
+  scenarioModeLabel,
+  scenarioWord,
+} from './scenarios/scenarioVocabulary'
 
 import { isScenarioDirty, registerScenarioDiscard, setScenarioDirty } from '@/composables/useScenarioLeaveGuard'
 import ScenarioCard from './scenarios/ScenarioCard.vue'
@@ -299,21 +305,84 @@ const levelRowOf = (key: string) => ({
   ...((view.value?.strength_levels ?? []).find((level) => level.level === effectiveLevelOf(key)) ?? {}),
   ...intent.value.strength_overrides,
 })
-const configSummaryOf = (key: string): string => {
+const summaryParamsOf = (key: string): Record<string, unknown> => {
   const entry = view.value?.catalog.find((c) => c.key === key)
+  const lvKeys = entry?.level_param_keys ?? []
   const defParams = (entry?.default_params ?? {}) as Record<string, unknown>
   const curParams = (stateOf(key)?.current_params ?? {}) as Record<string, unknown>
   const savedParams = (intent.value.params[key] ?? {}) as Record<string, unknown>
-  const merged: Record<string, unknown> = { ...defParams, ...curParams, ...savedParams }
-  if (key === 'threatIntel') {
-    const defaultRefs = scenarioThreatDefaultRefs(stateOf(key)?.threat_lists ?? [], savedParams.list_refs)
-    merged.list_refs = defaultRefs
-  }
+  const nonLevelDef: Record<string, unknown> = {}
+  const nonLevelCur: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(defParams)) if (!lvKeys.includes(k)) nonLevelDef[k] = v
+  for (const [k, v] of Object.entries(curParams)) if (!lvKeys.includes(k)) nonLevelCur[k] = v
   const levelDef = view.value?.level_defaults_by_level?.[key]?.[effectiveLevelOf(key)] ?? {}
-  const summaryParams = (key === 'responseHeaders' || key === 'waitingRoom') ? { ...levelDef, ...merged } : merged
+  const merged: Record<string, unknown> = { ...nonLevelDef, ...levelDef, ...nonLevelCur, ...savedParams }
+  if (key === 'threatIntel') merged.list_refs = scenarioThreatDefaultRefs(stateOf(key)?.threat_lists ?? [], savedParams.list_refs)
+  if (key === 'falsePositive' && !Array.isArray(merged.categories)) {
+    merged.categories = (entry?.false_positive_categories ?? []).filter((c) => c.default).map((c) => c.key)
+  }
+  if (key === 'sensitiveFiles' && !Array.isArray(merged.categories)) {
+    merged.categories = (entry?.sensitive_file_categories ?? []).map((c) => c.key)
+  }
+  if (key === 'geo' && merged.mode === undefined) merged.mode = 'deny'
+  return merged
+}
+const configSummaryOf = (key: string): string => {
+  const summaryParams = summaryParamsOf(key)
   const hstsSec = typeof summaryParams.hsts_max_age === 'number' ? summaryParams.hsts_max_age : 0
   const hstsOpt = (view.value?.hsts_max_age_options ?? []).find((o) => o.seconds === hstsSec)
   return scenarioConfigSummary(key, summaryParams, levelRowOf(key), { hstsDays: hstsOpt?.days, trustEntryCount: stateOf(key)?.trust_entry_count })
+}
+
+const GLOBAL_ONLY_SCENARIO_KEYS = ['autoban', 'trustedProxy', 'adminProtect']
+const isGlobalOnlyScenario = (key: string): boolean => GLOBAL_ONLY_SCENARIO_KEYS.includes(key)
+
+const blockPageCatalog = ref<Array<{ id: number; name: string; name_key?: string; is_default?: boolean }>>([])
+const loadBlockPageCatalog = async (): Promise<void> => {
+  try {
+    const res = await request.get<APIResponse<Array<{ id: number; name: string; name_key?: string; is_default?: boolean }>>>('/security/block-pages', { silent: true })
+    blockPageCatalog.value = res.data ?? []
+  } catch { blockPageCatalog.value = [] }
+}
+void loadBlockPageCatalog()
+
+const effectiveBlockPageName = (key: string): string => {
+  const savedBp = intent.value.params[key]?.block_page
+  const stBp = stateOf(key)?.block_page?.id
+  const pageId = typeof savedBp === 'number' && savedBp > 0 ? savedBp : (typeof stBp === 'number' && stBp > 0 ? stBp : 0)
+  const all = blockPageCatalog.value
+  const found = (pageId > 0 ? all.find((p) => p.id === pageId) : undefined) ?? all.find((p) => p.is_default) ?? all[0]
+  return found ? builtinBlockPageLabel(found, 'name', (k) => t(k)) : (stateOf(key)?.block_page?.name ?? '—')
+}
+
+const actionSummaryOf = (key: string): string => {
+  const p = (intent.value.params[key] ?? {}) as Record<string, unknown>
+  const cat = view.value?.catalog.find((c) => c.key === key)
+  const parts: string[] = []
+  if (cat?.has_mode) parts.push(scenarioModeLabel(effectiveModeOf(key)))
+  if (typeof p.trigger_action === 'string' && p.trigger_action !== '') {
+    parts.push(`${t('app.security.scenarios.card.actionLabel')} ${scenarioWord(`app.security.scenarios.settings.action.${p.trigger_action}`, p.trigger_action)}`)
+  }
+  const respMode = typeof p.block_response_mode === 'string' ? p.block_response_mode : 'auto'
+  if (respMode === 'html' || respMode === 'json') {
+    parts.push(respMode === 'html' ? t('app.security.policies.bp.responseHtml') : t('app.security.policies.bp.responseJson'))
+  } else if (key === 'webAttack' || key === 'dataLeak' || key === 'sensitiveFiles' || key === 'geo' || key === 'threatIntel' || key === 'hotlink' || key === 'csrf' || key === 'virtualPatch' || key === 'loginProtect' || key === 'errorRateLimit' || key === 'pathRateLimit') {
+    parts.push(t('app.security.policies.bp.responseAuto'))
+  }
+  if ((cat?.settings.includes('block_page') || key === 'hotlink' || key === 'csrf' || key === 'loginProtect' || key === 'errorRateLimit' || key === 'pathRateLimit') && !isGlobalOnlyScenario(key)) {
+    parts.push(`${t('app.security.scenarios.settings.label.block_page')} ${effectiveBlockPageName(key)}`)
+  }
+  return parts.join(' · ')
+}
+
+const scopeSummaryOf = (key: string): string => {
+  if (isGlobalOnlyScenario(key)) return t('app.security.scenarios.card.globalEffective')
+  const sites = view.value?.sites ?? []
+  const unsupported = sites.filter((s) => Array.isArray(s.unsupported) && s.unsupported.includes(key)).length
+  const excluded = intent.value.scope?.excluded?.length ?? 0
+  const effectiveN = Math.max(0, sites.length - unsupported - excluded)
+  if (unsupported > 0 || excluded > 0) return t('app.security.scenarios.card.scopeBreakdown', { n: effectiveN, u: unsupported, x: excluded })
+  return t('app.security.scenarios.card.scopeAllSupported', { n: effectiveN })
 }
 
 const settingsParams = computed(() =>
@@ -367,7 +436,11 @@ const toggleSiteScope = (siteKey: string, on: boolean): void => {
 const ruleDirectory = useCrsRuleIndex()
 const ruleIndex = ruleDirectory.options
 const ruleSummaryOf = (key: string): { groups: number; rules: number } =>
-  scenarioRulesSummary((intent.value.params[key] ?? {}) as ScenarioRuleParams, ruleIndex.value)
+  scenarioRulesSummary(
+    (intent.value.params[key] ?? {}) as ScenarioRuleParams,
+    ruleIndex.value,
+    view.value?.level_defaults_by_level?.[key]?.[effectiveLevelOf(key)] ?? {},
+  )
 const rulesParams = computed<ScenarioRuleParams>(() => (rulesKey.value === '' ? {} : ((intent.value.params[rulesKey.value] ?? {}) as ScenarioRuleParams)))
 const openRules = (key: string): void => {
   rulesKey.value = key
@@ -443,7 +516,7 @@ const openRulePacks = (): void => {
   rulePacksVisible.value = true
 }
 const applyRulePackRules = (params: { disabled_packs: string[]; excluded_rules: Record<string, string[]> }): void => {
-  intent.value.params[SCENARIO_RULE_PACK_SCENARIO] = params
+  intent.value.params[SCENARIO_RULE_PACK_SCENARIO] = { ...(intent.value.params[SCENARIO_RULE_PACK_SCENARIO] ?? {}), ...params }
 }
 void loadRulePackCatalog()
 
@@ -485,8 +558,8 @@ const discardChanges = async (): Promise<void> => {
 
 // 场景卡实时运行状态（排队队列 / 自动封禁列表）：只读拉取现成接口，卡片自身不请求。
 const SCENARIO_RUNTIME_POLL_MS = 15000
-interface QueueRuntimeData { waiting: number; items: Array<{ position: number; clientIp: string; site: string }> }
-interface AutobanRuntimeData { active: number; today: number; items: Array<{ ip: string; note: string }> }
+interface QueueRuntimeData { waiting: number; admitted: number; rejected: number; items: Array<{ position: number; clientIp: string; site: string }> }
+interface AutobanRuntimeData { active: number; today: number; escalated: number; items: Array<{ ip: string; note: string }> }
 const queueRuntime = ref<QueueRuntimeData | null>(null)
 const autobanRuntime = ref<AutobanRuntimeData | null>(null)
 let runtimeTimer: ReturnType<typeof setInterval> | null = null
@@ -502,11 +575,16 @@ const loadRuntimeCards = async (): Promise<void> => {
     if (wantQueue) {
       tasks.push((async () => {
         try {
-          const res = await request.get<APIResponse<{ queue?: { waiting?: number; items?: Array<Record<string, unknown>> } }>>('/security/human/live', { params: { scope: 'active' }, silent: true })
+          const [res, stRes] = await Promise.all([
+            request.get<APIResponse<{ queue?: { waiting?: number; items?: Array<Record<string, unknown>> } }>>('/security/human/live', { params: { scope: 'active' }, silent: true }),
+            request.get<APIResponse<{ queue_admitted_total?: number; queue_rejected_total?: number }>>('/security/human/stats', { silent: true }).catch(() => null),
+          ])
           const q = res.data?.queue ?? {}
           const rawItems = Array.isArray(q.items) ? q.items : []
           queueRuntime.value = {
             waiting: Number(q.waiting ?? rawItems.length) || 0,
+            admitted: Number(stRes?.data?.queue_admitted_total ?? 0) || 0,
+            rejected: Number(stRes?.data?.queue_rejected_total ?? 0) || 0,
             items: rawItems.slice(0, 100).map((it, idx) => {
               const cid = String(it.rule_id ?? '')
               const site = view.value?.sites?.find((x) => x.caddy_id === cid)
@@ -518,7 +596,7 @@ const loadRuntimeCards = async (): Promise<void> => {
             }),
           }
         } catch {
-          queueRuntime.value = { waiting: 0, items: [] }
+          queueRuntime.value = { waiting: 0, admitted: 0, rejected: 0, items: [] }
         }
       })())
     } else {
@@ -527,7 +605,7 @@ const loadRuntimeCards = async (): Promise<void> => {
     if (wantAutoban) {
       tasks.push((async () => {
         try {
-          const res = await request.get<APIResponse<{ list_entries?: number; banned_today?: number; list_id?: number }>>('/security/autoban/status', { silent: true })
+          const res = await request.get<APIResponse<{ list_entries?: number; banned_today?: number; escalated_count?: number; list_id?: number }>>('/security/autoban/status', { silent: true })
           const d = res.data ?? {}
           let items: Array<{ ip: string; note: string }> = []
           const listId = Number(d.list_id ?? 0)
@@ -546,10 +624,11 @@ const loadRuntimeCards = async (): Promise<void> => {
           autobanRuntime.value = {
             active: Number(d.list_entries ?? items.length) || 0,
             today: Number(d.banned_today ?? 0) || 0,
+            escalated: Number(d.escalated_count ?? 0) || 0,
             items,
           }
         } catch {
-          autobanRuntime.value = { active: 0, today: 0, items: [] }
+          autobanRuntime.value = { active: 0, today: 0, escalated: 0, items: [] }
         }
       })())
     } else {

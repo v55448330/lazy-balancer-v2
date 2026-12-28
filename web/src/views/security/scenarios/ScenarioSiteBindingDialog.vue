@@ -4,32 +4,31 @@
       <DialogHeader :icon="Connection" :title="t('app.security.scenarios.binding.dialogTitle', { name: scenarioNameLabel(scenarioKey) })" :subtitle="t('app.security.scenarios.binding.dialogSubtitle')" tone="primary" />
     </template>
 
-    <!-- 生效摘要（裁定 2026-12-28）：先回答「多少站点会生效」，再决定要不要展开列表。
+    <!-- 生效摘要（裁定 2026-12-28）：先回答「多少站点会生效」。
          生效 N = 实际生效的站点数（范围内且该站点最终为开）；范围内 M = 全部站点 − 已排除。 -->
     <div class="binding-summary" role="status">
       <StatusTag :tone="boolTone(effectiveCount > 0)" disable-transitions>{{ t('app.security.scenarios.binding.summaryEffective', { n: effectiveCount, m: inScopeCount }) }}</StatusTag>
       <StatusTag v-if="excludedKeys.length > 0" tone="info" disable-transitions>{{ t('app.security.scenarios.binding.summaryExcluded', { k: excludedKeys.length }) }}</StatusTag>
-      <el-button size="small" link type="primary" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? t('app.security.scenarios.binding.collapse') : t('app.security.scenarios.binding.expand') }}</el-button>
     </div>
 
-    <!-- 站点列表：默认折叠；展开后默认只列例外站点（强制开 / 强制关 / 已排除 / 不支持），
-         跟随全局的站点折在「其余 N 个」里，按需再看——100–200 条站点时弹框不再是一条长表。 -->
-    <div v-show="expanded">
+    <!-- 站点列表（unifiedScopeFix）：常驻渲染，默认「全部」；范围筛选与协议下拉分离。
+         已排除或不支持本场景的站点在覆盖列显示 —，不渲染禁用三态（DS-SN-17）。 -->
+    <div class="binding-body">
       <div class="filter-bar">
         <el-input v-model="search" style="width: 320px" clearable :placeholder="t('app.security.scenarios.sites.searchPh')" :aria-label="t('app.security.scenarios.sites.searchPh')" />
-        <el-radio-group v-model="listMode" :aria-label="t('app.security.scenarios.binding.modeExceptions')">
+        <el-radio-group v-model="listMode" size="small" :aria-label="t('app.security.scenarios.binding.modeAll')">
+          <el-radio-button value="all">{{ t('app.security.scenarios.binding.modeAll') }}</el-radio-button>
           <el-radio-button value="exceptions">{{ t('app.security.scenarios.binding.modeExceptions', { n: exceptionSites.length }) }}</el-radio-button>
-          <el-radio-button value="following">{{ t('app.security.scenarios.binding.modeFollowing', { n: followingSites.length }) }}</el-radio-button>
         </el-radio-group>
-        <el-radio-group v-model="protocolFilter" :aria-label="t('app.security.scenarios.sites.protocolAll')">
-          <el-radio-button value="all">{{ t('app.security.scenarios.sites.protocolAll') }}</el-radio-button>
-          <el-radio-button value="http">{{ t('app.security.scenarios.sites.protocolHttp') }}</el-radio-button>
-          <el-radio-button value="tcp">{{ t('app.security.scenarios.sites.protocolTcp') }}</el-radio-button>
-        </el-radio-group>
+        <el-select v-model="protocolFilter" size="small" :aria-label="t('app.security.scenarios.sites.protocolAll')" style="width: var(--form-control-w-short)">
+          <el-option value="all" :label="t('app.security.scenarios.sites.protocolAll')" />
+          <el-option value="http" :label="t('app.security.scenarios.sites.protocolHttp')" />
+          <el-option value="tcp" :label="t('app.security.scenarios.sites.protocolTcp')" />
+        </el-select>
       </div>
 
-      <!-- 站点行（名称+域名+协议徽标）、生效状态列、每站三态（跟随全局/开启/关闭）。
-           未参与/不支持的两态三态控件禁用（DS-SN-17）；改动 emit 给页面写 intent.sites（DS-SN-3）。 -->
+      <!-- 站点行（名称+域名+协议徽标）、当前状态列、站点覆盖三态（跟随全局/开/关）。
+           改动 emit 给页面写 intent.sites（DS-SN-3）。 -->
       <el-table class="ds-table scenario-binding-table" :data="pagedSites" stripe :empty-text="t('app.security.scenarios.sites.empty')" :max-height="TABLE_HEIGHT">
         <el-table-column :label="t('app.security.scenarios.sites.colSite')" min-width="220" show-overflow-tooltip>
           <template #default="{ row }">
@@ -47,12 +46,14 @@
             <StatusTag :tone="stateTone(stateToken(row as SecurityScenarioSite))" disable-transitions>{{ stateLabel(row as SecurityScenarioSite) }}</StatusTag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('app.security.scenarios.sites.overrideColumn')" width="280">
+        <el-table-column :label="t('app.security.scenarios.binding.colOverride')" width="280">
           <template #default="{ row }">
+            <span v-if="disabledOf(row as SecurityScenarioSite)">—</span>
             <el-radio-group
+              v-else
               :model-value="choiceOf(row as SecurityScenarioSite)"
               size="small"
-              :disabled="!canWrite || disabledOf(row as SecurityScenarioSite)"
+              :disabled="!canWrite"
               :aria-label="`${scenarioNameLabel(scenarioKey)} · ${(row as SecurityScenarioSite).name}`"
               @update:model-value="emit('override', row as SecurityScenarioSite, $event as ScenarioSiteOverrideChoice)"
             >
@@ -63,7 +64,7 @@
           </template>
         </el-table-column>
       </el-table>
-      <TablePager v-model:current-page="currentPage" v-model:page-size="pageSize" :total="filteredSites.length" />
+      <TablePager v-model:current-page="currentPage" v-model:page-size="pageSize" :total="filteredSites.length" small />
     </div>
 
     <template #footer>
@@ -73,11 +74,9 @@
 </template>
 
 <script setup lang="ts">
-// 卡片绑定弹框（DS-SN-17）：场景是主线，站点挂到场景下面。每站三态只改本地意图
+// 卡片绑定弹框（DS-SN-17，unifiedScopeFix）：场景是主线，站点挂到场景下面。每站三态只改本地意图
 // （emit 给页面写 intent.sites[caddy_id].enabled[key]，DS-SN-3：不调写接口）；
-// 生效状态列只展示事实（排除/不支持时禁用三态）。
-// 折叠形态（裁定 2026-12-28）：摘要行常驻回答「多少站点生效」；列表默认收起，
-// 展开后默认只列例外站点，跟随全局的站点折进另一页签。
+// 当前状态列只展示事实；已排除/不支持站点覆盖列显示 —。列表常驻，范围与协议筛选独立。
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Connection } from '@element-plus/icons-vue'
@@ -115,11 +114,21 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-// 表体高度取全站统一档位的最大档（DS-TB-10），与站点表同一常量。
-const TABLE_HEIGHT = 480
+interface ScenarioBindingSortSite { name: string; unsupported: string[] }
 
-const expanded = ref(false)
-const listMode = ref<'exceptions' | 'following'>('exceptions')
+function sortScenarioBindingSites<T extends ScenarioBindingSortSite>(sites: readonly T[], scenarioKey: string): T[] {
+  return [...sites].sort((a, b) => {
+    const aUnsupported = a.unsupported.includes(scenarioKey)
+    const bUnsupported = b.unsupported.includes(scenarioKey)
+    if (aUnsupported !== bUnsupported) return aUnsupported ? 1 : -1
+    return a.name.localeCompare(b.name, 'zh-CN')
+  })
+}
+
+// 表体限高（DS-TB-10 允许档 360）
+const TABLE_HEIGHT = 360
+
+const listMode = ref<'all' | 'exceptions'>('all')
 const search = ref('')
 const protocolFilter = ref<'all' | 'http' | 'tcp'>('all')
 
@@ -140,28 +149,30 @@ const effectiveOf = (site: SecurityScenarioSite): boolean => {
   return choice === 'follow' ? props.globalEnabled[props.scenarioKey] === true : choice === 'on'
 }
 
-// 例外站点 = 与全局不同的站点（强制开 / 强制关 / 已排除 / 不支持）；其余跟随全局。
-const isException = (site: SecurityScenarioSite): boolean => stateOf(site) !== 'effective' || choiceOf(site) !== 'follow'
-const exceptionSites = computed(() => props.sites.filter(isException))
-const followingSites = computed(() => props.sites.filter((site) => !isException(site)))
+// 例外站点 = 用户真正改过三态的站点（强制开 / 强制关）；未参与/不支持但未单独设置的不混入。
+const exceptionSites = computed(() => props.sites.filter((site) => choiceOf(site) !== 'follow'))
 
 // 生效摘要：范围内 = 全部 − 已排除；生效 = 范围内且最终为开（不支持该场景的站点不计）。
 const inScopeCount = computed(() => props.sites.filter((site) => !props.excludedKeys.includes(site.caddy_id)).length)
 const effectiveCount = computed(() => props.sites.filter((site) => stateOf(site) === 'effective' && effectiveOf(site)).length)
 
-const filteredSites = computed(() => filterScenarioSites(listMode.value === 'exceptions' ? exceptionSites.value : followingSites.value, search.value, protocolFilter.value, false, []))
+const filteredSites = computed(() =>
+  sortScenarioBindingSites(
+    filterScenarioSites(listMode.value === 'all' ? props.sites : exceptionSites.value, search.value, protocolFilter.value, false, []),
+    props.scenarioKey,
+  ),
+)
 const currentPage = ref(1)
-const pageSize = ref(50)
+const pageSize = ref(20)
 const { pagedItems: pagedSites } = useClampedPagination(filteredSites, currentPage, pageSize)
-// 筛选 / 页签变化回第 1 页（与站点表同一口径）。
+// 筛选变化回第 1 页（与站点表同一口径）。
 watch([search, protocolFilter, listMode], () => {
   currentPage.value = 1
 })
-// 重开弹框回到默认折叠态。
+// 重开弹框重置筛选（列表常驻，默认全部）。
 watch(() => props.visible, (open) => {
   if (open) {
-    expanded.value = false
-    listMode.value = 'exceptions'
+    listMode.value = 'all'
     search.value = ''
     protocolFilter.value = 'all'
   }

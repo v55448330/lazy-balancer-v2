@@ -87,8 +87,8 @@ func TestGeoipNamesTables_pinnedCountsAndSpotMappings(t *testing.T) {
 // 保留地址分支，均不进本表；CountryChinese 对未收录名回退原名（未来 xdb
 // 新增国名优雅降级英文，不产生死条目）。
 func TestGeoipNames_countryChineseTableAndFallback(t *testing.T) {
-	if len(CountryNamesCN) != 238 {
-		t.Errorf("CountryNamesCN entries=%d; want 238（v3.18.0 xdb 国家列全集；表内容变动须显式更新本钉）", len(CountryNamesCN))
+	if len(CountryNamesCN) != 248 {
+		t.Errorf("CountryNamesCN entries=%d; want 248（v3.18.0 238 国 + 新增领地与归属地区主键；表内容变动须显式更新本钉）", len(CountryNamesCN))
 	}
 	// 代表性映射钉（大/常客国家 + 非 ASCII 特殊字符键必须原样收录）
 	cases := []struct{ en, zh string }{
@@ -140,10 +140,10 @@ func TestGeoipNames_countryChineseTableAndFallback(t *testing.T) {
 // xdb 全量扫描：238 个英文规范名原样通过；中文写法的国名（v3.18.0「美国」
 // 78 段、v3.19.0「印度」2 段）折叠为规范名；非国家值「Reserved」（文档/保留
 // 段）映射空串（按海外兜底，不入树、不发国名）。折叠表由显示表反向生成：
-// 条目数 = 显示表 238 + Reserved。
+// 条目数 = 显示表主键数 + 英文异名折叠条目 + Reserved。
 func TestGeoipNames_overseasCountriesTableAndNormalize(t *testing.T) {
-	if len(overseasCountries) != len(CountryNamesCN)+1 {
-		t.Errorf("overseasCountries entries=%d; want %d（显示表每个中文简称一条 + Reserved）", len(overseasCountries), len(CountryNamesCN)+1)
+	if len(overseasCountries) != len(CountryNamesCN)+len(countryENAliases)+1 {
+		t.Errorf("overseasCountries entries=%d; want %d（显示表每个中文简称一条 + Reserved）", len(overseasCountries), len(CountryNamesCN)+len(countryENAliases)+1)
 	}
 	if got := overseasCountries["印度"]; got != "India" {
 		t.Errorf("overseasCountries[印度]=%q; want India（v3.19.0 实测的中文写法异体）", got)

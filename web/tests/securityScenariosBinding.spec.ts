@@ -22,34 +22,28 @@ import { filterScenarioSites, setScenarioSiteOverride, scenarioSiteOverrideState
 const DIALOG = 'src/views/security/scenarios/ScenarioSiteBindingDialog.vue'
 const PAGE = 'src/views/security/SecurityScenarios.vue'
 
-test('DS-SN-17 弹框结构：页头、生效摘要、折叠站点列表（搜索 320 + 协议 + 例外/跟随页签）、每页 50 分页、表体限高', () => {
+test('DS-SN-17（本轮修订）弹框结构：页头、生效摘要常驻、列表不折叠、范围与协议分离、每页 20 分页、表体限高', () => {
   const dialog = code(DIALOG)
   assert.match(dialog, /<el-dialog :model-value="visible" class="dlg-form scenario-binding-dialog" width="min\(880px, 94vw\)"/)
   assert.match(dialog, /<DialogHeader :icon="Connection" :title="t\('app\.security\.scenarios\.binding\.dialogTitle', \{ name: scenarioNameLabel\(scenarioKey\) \}\)"/)
-  // 生效摘要常驻（裁定 2026-12-28）：先回答「多少站点会生效」；列表默认折叠。
   assert.match(dialog, /<div class="binding-summary" role="status">/, '摘要行常驻')
-  assert.match(dialog, /const expanded = ref\(false\)/, '列表默认折叠')
-  assert.match(dialog, /<div v-show="expanded">/, '站点列表在折叠区内')
+  assert.doesNotMatch(dialog, /const expanded|v-show="expanded"|binding\.expand|binding\.collapse/, '列表默认直接展示，不再有折叠开关')
   assert.match(dialog, /binding\.summaryEffective', \{ n: effectiveCount, m: inScopeCount \}/, '摘要含生效数与范围内数')
-  // 例外优先：默认页签 = 单独设置的站点；跟随全局的折进另一页签（100–200 站点不再是一条长表）
-  assert.match(dialog, /const listMode = ref<'exceptions' \| 'following'>\('exceptions'\)/, '默认只列例外站点')
-  assert.match(dialog, /const isException = \(site: SecurityScenarioSite\): boolean => stateOf\(site\) !== 'effective' \|\| choiceOf\(site\) !== 'follow'/, '例外 = 已排除 / 不支持 / 强制开 / 强制关')
-  // 筛选行与站点表同一形态（DS-FT-1）：搜索 320、协议筛选；筛选只影响显示
+  assert.match(dialog, /const listMode = ref<'all' \| 'exceptions'>\('all'\)/, '范围默认「全部」（修复只显示 TCP）')
+  assert.match(dialog, /props\.sites\.filter\(\(site\) => choiceOf\(site\) !== 'follow'\)/, '单独设置只计真正改过三态的站点，不含不支持项')
+  assert.doesNotMatch(dialog, /isException/, '旧「不支持算例外」isException 已移除')
   assert.match(dialog, /class="filter-bar"/)
   assert.match(dialog, /<el-input v-model="search" style="width: 320px" clearable/)
-  assert.match(dialog, /<el-radio-group v-model="protocolFilter"/)
-  assert.match(dialog, /filterScenarioSites\(listMode\.value === 'exceptions' \? exceptionSites\.value : followingSites\.value, search\.value, protocolFilter\.value, false, \[\]\)/, '数据源按页签（例外 / 跟随全局）')
-  // 分页与夹紧：每页 50、筛选变化回第 1 页（与站点表同一口径）
-  assert.match(dialog, /<TablePager v-model:current-page="currentPage" v-model:page-size="pageSize" :total="filteredSites\.length" \/>/)
-  assert.match(dialog, /const pageSize = ref\(50\)/)
+  assert.match(dialog, /<el-select v-model="protocolFilter"/, '协议筛选为独立下拉，不与范围单选混淆')
+  assert.match(dialog, /filterScenarioSites\(listMode\.value === 'all' \? props\.sites : exceptionSites\.value, search\.value, protocolFilter\.value, false, \[\]\)/)
+  assert.match(dialog, /<TablePager v-model:current-page="currentPage" v-model:page-size="pageSize" :total="filteredSites\.length" small \/>/)
+  assert.match(dialog, /const pageSize = ref\(20\)/)
   assert.match(dialog, /useClampedPagination\(filteredSites, currentPage, pageSize\)/)
-  assert.match(dialog, /watch\(\[search, protocolFilter, listMode\], \(\) => \{\s*\n\s*currentPage\.value = 1/)
-  // 表体限高内部滚动（DS-TB-10 统一档位）
   assert.match(dialog, /:max-height="TABLE_HEIGHT"/)
-  assert.match(dialog, /const TABLE_HEIGHT = 480/)
-  // 判别自检：去掉筛选纯函数直用全量站点的合成代码必须被同一判据判红
-  const unfiltered = dialog.replace("filterScenarioSites(listMode.value === 'exceptions' ? exceptionSites.value : followingSites.value, search.value, protocolFilter.value, false, [])", 'props.sites')
-  assert.doesNotMatch(unfiltered, /filterScenarioSites\(listMode/)
+  assert.match(dialog, /const TABLE_HEIGHT = 360/)
+  // 判别自检：回到旧 listMode=exceptions 或 pageSize=50 必须判红
+  assert.doesNotMatch(dialog.replace("ref<'all' | 'exceptions'>('all')", "ref<'all' | 'exceptions'>('exceptions')"), /const listMode = ref<'all' \| 'exceptions'>\('all'\)/)
+  assert.notEqual(dialog.replace('const pageSize = ref(20)', 'const pageSize = ref(50)'), dialog)
 })
 
 test('DS-SN-17 站点行与状态列：名称+域名+协议徽标；色调走 statusTone 单源；未参与/不支持禁用三态', () => {
@@ -63,8 +57,9 @@ test('DS-SN-17 站点行与状态列：名称+域名+协议徽标；色调走 st
   assert.match(dialog, /import \{ boolTone, stateTone \} from '@\/utils\/statusTone'/, '色调（含摘要）全部经 statusTone 单源')
   assert.doesNotMatch(dialog, /:tone="[^"]*\?[^"]*'/)
   assert.doesNotMatch(dialog, /:tone="'(?:success|warning|info|danger|primary)'"/)
-  // 未参与/不支持：三态控件禁用
-  assert.match(dialog, /:disabled="!canWrite \|\| disabledOf\(row as SecurityScenarioSite\)"/)
+  // 未参与/不支持：第三列显示 — 而不摆灰掉的误导按钮
+  assert.match(dialog, /v-if="disabledOf\(row as SecurityScenarioSite\)">—<\/span>/)
+  assert.match(dialog, /binding\.colOverride/)
   const disabledBody = dialog.slice(dialog.indexOf('const disabledOf'), dialog.indexOf('type BindingState'))
   assert.match(disabledBody, /props\.excludedKeys\.includes\(site\.caddy_id\)/)
   assert.match(disabledBody, /site\.unsupported\.includes\(props\.scenarioKey\)/)

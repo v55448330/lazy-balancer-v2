@@ -66,7 +66,7 @@ export interface SecurityScenarioIntent {
   enabled: Record<string, boolean>
   customize_allowed: Record<string, boolean>
   params: Record<string, Record<string, unknown>>
-  sites: Record<string, { scale?: string }>
+  sites: Record<string, { scale?: string; enabled?: Record<string, boolean> }>
 }
 
 /** 强度档参数（internal/services SecurityScenarioStrength；Level 为基准档键）。 */

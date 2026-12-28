@@ -258,6 +258,7 @@
         <SectionCard class="cc-card" :title="t('app.security.overview.cc.title')">
           <template #icon><el-icon><Odometer /></el-icon></template>
           <template #actions>
+            <el-button size="small" plain @click="queueDialogVisible = true">{{ t('app.security.scenarios.runtime.queueShortTitle') }}</el-button>
             <el-button size="small" type="primary" plain :icon="Monitor" @click="openChallengeLive">{{ t('app.security.overview.cc.liveButton') }}</el-button>
           </template>
           <div class="cc-hero">
@@ -329,6 +330,10 @@
       <template #icon><el-icon><Lock /></el-icon></template>
       <template #title-extra>
         <StatusTag :tone="autobanRuntimeTone(autobanError, autobanStatus?.enabled ?? false, autobanStatus?.dry_run ?? false)" effect="light" disable-transitions>{{ autobanStateText }}</StatusTag>
+      </template>
+      <template #actions>
+        <el-button size="small" plain @click="autobanBansDialogVisible = true">{{ t('app.security.scenarios.runtime.banShortTitle') }}</el-button>
+        <el-button size="small" plain :disabled="autobanStatus === null || autobanError" @click="recidivismDialogVisible = true">{{ t('app.security.scenarios.runtime.recidShortTitle') }}</el-button>
       </template>
       <!-- 未生效黄条：判据单源 utils/autobanStatus（enabled ∧ ban_effective===false，
            IP 名单通道：名单为空或未被启用中的 deny 策略引用）。binding 环节且后端给出
@@ -413,6 +418,8 @@
       :escalation="autobanStatus?.escalation"
       @reset="fetchAutobanStatus"
     />
+    <QueueLiveDialog v-model="queueDialogVisible" />
+    <AutobanBansDialog v-model="autobanBansDialogVisible" />
 
     <SectionCard :title="t('app.security.overview.topIps.title')">
       <template #icon><el-icon><Location /></el-icon></template>
@@ -459,6 +466,8 @@ import type { LicenseOverview } from '@/types/license'
 import { licenseFeatureEnabled } from '@/utils/licenseCapabilities'
 import { compactManagedVersion, managedLibraryContentDate } from '@/utils/managedLibraryVersion'
 import RecidivismDialog from '@/components/security/RecidivismDialog.vue'
+import QueueLiveDialog from '@/components/security/QueueLiveDialog.vue'
+import AutobanBansDialog from '@/components/security/AutobanBansDialog.vue'
 import { useAuthStore } from '@/stores/auth'
 import IPLocationAction from '@/views/security/IPLocationAction.vue'
 import AccessibleLink from '@/components/common/AccessibleLink.vue'
@@ -806,6 +815,8 @@ const autobanSuggestions = computed(() => (autobanStatus.value?.suggestions || [
 // 累犯历史弹框（「累犯升级」统计下钻）：数据/重置/表格在共享组件
 // RecidivismDialog（事件页 autoban 卡复用同款）；本页只持有可见态与写门。
 const recidivismDialogVisible = ref(false)
+const queueDialogVisible = ref(false)
+const autobanBansDialogVisible = ref(false)
 // 重置写门与事件页 autobanWritable 同口径：全局只读契约 ∧ 主节点 ∧ 状态已就绪。
 const recidivismWritable = computed(() => authStore.readOnlyReason === null && (autobanStatus.value?.is_master ?? false) && !autobanError.value)
 const recidivismWriteBlockedReason = computed(() => {

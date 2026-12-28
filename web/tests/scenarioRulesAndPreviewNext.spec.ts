@@ -3,7 +3,6 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 
 import { code } from './_helpers.ts'
 import { groupPreviewNotices, partitionPreviewActions } from '../src/views/security/scenarios/scenarioPreview.ts'
@@ -20,18 +19,14 @@ const hasRulesLinkage = (src: string): boolean =>
   && !/visibleRules/.test(src)
   && src.includes(':class="{ \'is-active\': selectedGroupCode === group.code }"')
   && src.includes('@click="selectedGroupCode = group.code"')
-  && /<StatusTag v-if="group\.isNew"[^>]*>/.test(src)
+  && !src.includes('group.isNew')
   && !src.includes('scenario-rules-new-badge')
 
 const cardDialogsValid = (src: string): boolean => {
-  for (const model of ['queueDialogVisible', 'autobanDialogVisible']) {
-    const start = src.indexOf(`v-model="${model}"`)
-    if (start < 0) return false
-    const end = src.indexOf('</el-dialog>', start)
-    const body = src.slice(start, end)
-    if (!body.includes('<DialogHeader') || !body.includes('<el-table') || body.includes('<el-form-item')) return false
-  }
-  return src.includes('queueRuntime?: { waiting: number') && src.includes('autobanRuntime?: { active: number; today: number')
+  return src.includes(`<QueueLiveDialog v-if="entry.key === 'waitingRoom'" v-model="queueDialogVisible" />`)
+    && src.includes('<AutobanBansDialog v-model="autobanDialogVisible" />')
+    && src.includes('<RecidivismDialog v-model="recidivismDialogVisible"')
+    && !src.includes('<el-dialog') && !src.includes('<el-form-item')
 }
 
 test('partitionPreviewActions：混合 direct 正确分两组，全部 direct 缺省（旧后端）全进 direct 不折叠', () => {
@@ -103,12 +98,12 @@ test('groupPreviewNotices：3 站点 6 条 unsupported_site 合并为 1 行；cu
   assert.equal(many[0]!.count, 60)
 })
 
-test('ScenarioRulesDialog：1 个搜索框、选中组驱动右侧列表、左行点击选中、StatusTag 新标', () => {
+test('ScenarioRulesDialog：1 个搜索框、左行选中与复选解耦、无假新标、全局搜索', () => {
   const src = code(RULES_DIALOG)
   assert.ok(hasRulesLinkage(src), '规则弹框必须满足左组右规则联动、单一搜索框与 StatusTag 新标')
   // 初始化优先 params.attack_types，其次 levelDefaults.attack_types，最后固定组全集
-  assert.match(src, /props\.levelDefaults\?\.attack_types/)
-  assert.match(src, /\[\.\.\.SCENARIO_ATTACK_TYPE_CODES\]/)
+  assert.match(src, /levelDefaults\?\.attack_types/)
+  assert.match(src, /recommended\.length > 0 \? recommended : \[\.\.\.allFixedCodes\]/)
   // 判别自检：旧的平铺全部启用组 + 重复搜索框 + 自绘灰边框徽标形态必须判红
   const legacy = src
     .replace('const displayedRules = computed(() =>', 'const visibleRules = computed(() =>')
@@ -121,15 +116,19 @@ test('ScenarioRulesDialog：1 个搜索框、选中组驱动右侧列表、左�
 
 test('ScenarioCard：queueRuntime / autobanRuntime props、两个带 DialogHeader 的只读弹框、无 el-form-item', () => {
   const src = code(CARD)
-  assert.ok(cardDialogsValid(src), '卡片两个运行明细弹框结构须合规')
+  assert.ok(cardDialogsValid(src), '卡片挂载共享只读运行弹框且无内嵌表单/裸弹框')
+  for (const shared of ['src/components/security/QueueLiveDialog.vue', 'src/components/security/AutobanBansDialog.vue']) {
+    const sh = code(shared)
+    assert.ok(sh.includes('<DialogHeader') && sh.includes('<el-table') && !sh.includes('<el-form-item'), `${shared} 必须带 DialogHeader 与表格且无 el-form-item`)
+  }
   assert.match(src, /withDefaults\(defineProps</)
-  assert.match(src, /\{ queueRuntime: null, autobanRuntime: null \}/)
+  assert.ok(src.includes('queueRuntime: null') && src.includes('autobanRuntime: null'))
   assert.match(src, /entry\.key === 'waitingRoom' && queueRuntime/)
   assert.match(src, /entry\.key === 'autoban' && autobanRuntime/)
   assert.match(src, /t\('app\.security\.scenarios\.card\.autobanSummary', \{ active: autobanRuntime\.active, today: autobanRuntime\.today \}\)/)
   assert.doesNotMatch(src, /<el-drawer\b/)
   // 判别自检：弹框里塞 el-form-item 必须判红
-  const polluted = src.replace('</el-table>', '</el-table><el-form-item />')
+  const polluted = src.replace(`<QueueLiveDialog v-if="entry.key === 'waitingRoom'" v-model="queueDialogVisible" />`, '<el-form-item />')
   assert.equal(cardDialogsValid(polluted), false)
 })
 
@@ -147,15 +146,29 @@ test('ScenarioApplyDialog：分层与合并走纯函数，syncExpanded 默认 fa
   assert.doesNotMatch(src, /<el-form\b|<el-card\b|<el-drawer\b/)
 })
 
-test('/tmp/i18n-fe2.json 词条清单：键前缀合规、zh/en 参数一致、无直角引号', () => {
-  const raw = JSON.parse(readFileSync('/tmp/i18n-fe2.json', 'utf8')) as Record<string, { zh: string; en: string }>
-  const entries = Object.entries(raw)
-  assert.ok(entries.length >= 15)
-  for (const [key, pair] of entries) {
-    assert.ok(key.startsWith('app.security.scenarios.'), key)
-    assert.doesNotMatch(pair.zh, /[「」]/, `${key} zh 不得有直角引号`)
-    const paramsOf = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
-    assert.deepEqual(paramsOf(pair.zh), paramsOf(pair.en), `${key} 双语参数须一致`)
+test('预览与运行弹框新词条已入运行时 locale：zh/en 成对、参数一致、无直角引号', async () => {
+  const { i18n } = await import('../src/i18n/index.ts')
+  const msgs = i18n.global.messages.value as Record<string, Record<string, unknown>>
+  const get = (loc: string, path: string): string => {
+    let cur: unknown = msgs[loc]
+    for (const seg of path.split('.')) cur = (cur as Record<string, unknown> | undefined)?.[seg]
+    return typeof cur === 'string' ? cur : ''
+  }
+  const keys = [
+    'app.security.scenarios.card.queueStatsLine',
+    'app.security.scenarios.card.recidivismEntry',
+    'app.security.scenarios.runtime.queueTitle',
+    'app.security.scenarios.runtime.banTitle',
+    'app.security.scenarios.runtime.queueAdmitted',
+    'app.security.scenarios.runtime.queueRejected',
+    'app.security.scenarios.runtime.processTotalNote',
+  ]
+  for (const k of keys) {
+    const zh = get('zh-CN', k), en = get('en', k)
+    assert.ok(zh !== '' && en !== '', `词条缺失: ${k}`)
+    assert.doesNotMatch(zh, /[「」]/)
+    const paramsOf = (v: string) => [...v.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
+    assert.deepEqual(paramsOf(zh), paramsOf(en), `${k} 双语参数一致`)
   }
 })
 
@@ -166,7 +179,7 @@ test('收口E：规则弹框只有唯一搜索输入框（取消勾选即按 ID 
   assert.ok(!d.includes('<el-form-item'), '规则弹框主体不再放独立 el-form-item 表单行')
   assert.ok(d.includes('rules.searchOrExcludePh'), '右栏唯一搜索框使用明确提示词条（搜索 ID/描述，取消勾选即排除）')
   assert.ok(d.includes('byId') && d.includes('cleanCrsRuleMsg'), '通过索引 byId 的原始 msg 非空过滤无 msg 的 PL 跳过控制规则')
-  assert.ok(d.includes('addScenarioExcludedRuleIds') && d.includes('setRuleExcluded'), '取消勾选单条仍经 addScenarioExcludedRuleIds 写 excluded_rule_ids（保留按 ID 排除能力）')
+  assert.ok(d.includes('addScenarioExcludedRuleIds') && d.includes('onRuleToggle'), '取消勾选单条仍经 onRuleToggle/addScenarioExcludedRuleIds 写 excluded_rule_ids（保留按 ID 排除能力）')
   // 判别自检：塞回顶部排除下拉则被判据识别
   assert.ok((d + '<el-select v-model="excludedModel" />').includes('excludedModel'))
 })

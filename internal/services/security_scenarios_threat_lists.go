@@ -1,8 +1,6 @@
 package services
 
 import (
-	"encoding/json"
-
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
 )
@@ -76,43 +74,4 @@ func ScenarioThreatIntelListOptions() []ScenarioThreatListOption {
 		})
 	}
 	return out
-}
-
-// threatAllowRefsNonEmpty 判定 allow（仅放行名单内）模式的最终引用是否至少能放行一个地址：
-// 直接查库内条目（用户/场景名单）、威胁源同步条数与 Lazy 同步条数，不读 .iplist 磁盘文件
-// ——文件未同步或读取失败不该让预览/应用整批报错。
-func threatAllowRefsNonEmpty(ids []int64) bool {
-	if db.DB == nil || len(ids) == 0 {
-		return false
-	}
-	threatSources := map[string]string{} // 名单名 -> 威胁源稳定码
-	for _, sl := range db.ThreatSystemLists() {
-		threatSources[sl.Name] = sl.Source
-	}
-	lazyNames := map[string]bool{}
-	for _, sl := range db.CommercialSystemLists() {
-		lazyNames[sl.Name] = true
-	}
-	lazyCounts := CommercialTierEntryCounts()
-	for _, id := range ids {
-		var raw, name string
-		var system int
-		if err := db.DB.QueryRow(`SELECT COALESCE(entries,'[]'), COALESCE(system,0), COALESCE(name,'') FROM security_ip_lists WHERE id=?`, id).Scan(&raw, &system, &name); err != nil {
-			continue
-		}
-		var entries []models.IPListEntry
-		if json.Unmarshal([]byte(raw), &entries) == nil && len(entries) > 0 {
-			return true
-		}
-		if source, ok := threatSources[name]; ok && system == 1 {
-			var count int
-			if err := db.DB.QueryRow(`SELECT COALESCE(entry_count,0) FROM security_threat_sources WHERE name=?`, source).Scan(&count); err == nil && count > 0 {
-				return true
-			}
-		}
-		if lazyNames[name] && lazyCounts[name] > 0 {
-			return true
-		}
-	}
-	return false
 }

@@ -46,7 +46,8 @@ test('DS-SN-10 卡片摘要行（三轮紧凑卡）：规则摘要并入摘要�
   // 规则摘要短语在卡内生成并与配置摘要合并（summaryText 单源）。
   assert.match(card, /t\('app\.security\.scenarios\.rules\.summary', \{ groups: props\.ruleSummary\.groups, rules: props\.ruleSummary\.rules \}\)/, '摘要行显示组数与条数')
   // 摘要行三段：配置摘要 + 规则摘要 + 拦截页段（2026-12-28 用户裁定：卡片显示用了哪个拦截页与拦截方式）。
-  assert.match(card, /\[props\.configSummary, rulesText\.value, scenarioBlockPagePart\(props\.state\?\.block_page\)\]/, '摘要行 = 配置摘要 + 规则摘要 + 拦截页段')
+  assert.match(card, /\[props\.configSummary, rulesText\.value\]/, '摘要行 = 配置摘要 + 规则摘要')
+  assert.match(card, /props\.actionSummary/, '处置与拦截信息在独立 actionSummary 行展示')
   // 数字由页面的纯函数按当前意图实时算出并传入卡片（规则索引是页面级单例），卡片不自己拼数字。
   assert.match(page, /scenarioRulesSummary\(/, '摘要数字经 scenarioRulesSummary 计算')
   assert.match(page, /:rule-summary="ruleSummaryOf\(entry\.key\)"/, '摘要经 prop 传给卡片')
@@ -60,22 +61,22 @@ test('DS-SN-10 卡片摘要行（三轮紧凑卡）：规则摘要并入摘要�
 test('DS-SN-10 场景规则弹框：规则组复选、规则清单单条排除、按规则 ID 排除', () => {
   const dialog = code(DIALOG)
   // 规则组：复选框清单（默认全选）
-  assert.match(dialog, /<el-checkbox[\s\S]*?scenario-rules-group/, '规则组复选')
+  assert.match(dialog, /<el-checkbox[\s\S]*?scenario-rules-group-check/, '规则组复选')
   // 规则清单：每条一个复选框，显示规则 ID 与说明（说明取规则索引自带的截断版，全文供悬停）
   assert.match(dialog, /v-for="rule in [\s\S]*?scenario-rules-rule-id">\{\{ rule\.id \}\}/, '规则清单显示规则 ID')
   assert.match(dialog, /scenario-rules-rule-msg" :title="rule\.fullLabel">\{\{ rule\.label \}\}/, '规则清单显示规则说明')
   // 单条排除：取消勾选 = 加入排除清单
-  assert.match(dialog, /:model-value="!work\.excluded_rule_ids\.includes\(rule\.id\)"[\s\S]*?@change="setRuleExcluded\(rule\.id, \$event !== true\)"/, '取消勾选即排除该条')
+  assert.match(dialog, /:model-value="isRuleEffectiveOn\(rule\)"[\s\S]*?@change="onRuleToggle\(rule, \$event === true\)"/, '按实际生效状态勾选，取消勾选经 onRuleToggle 排除该条')
   // 按规则 ID 排除：唯一搜索框按 ID 检索 + 取消勾选该条排除（取消勾选经 setRuleExcluded 走纯函数过滤）
   assert.doesNotMatch(dialog, /excludedModel/, '不再保留独立重复排除下拉（统一由唯一搜索框 + 取消勾选完成）')
-  assert.match(dialog, /setRuleExcluded[\s\S]{0,200}addScenarioExcludedRuleIds/, '排除写入经 addScenarioExcludedRuleIds 过滤（拒收初始化规则、去重）')
+  assert.match(dialog, /addScenarioExcludedRuleIds/, '排除写入经 addScenarioExcludedRuleIds 过滤（拒收初始化规则、去重）')
   assert.doesNotMatch(dialog, /<el-tag\b/, '不直用标签（DS-TG：标签唯一实现）')
   // 初始化规则不可排除：输入 901 开头的 ID 不进清单（后端硬拒）
   assert.match(dialog, /isInitRuleId/, '初始化规则过滤')
   // 判别自检：去掉规则组复选的 class，同一判据必须判红（只动这一处，不波及后面的规则清单）
-  const noGroups = dialog.replace('class="scenario-rules-group"', 'class="scenario-rules-group-x"')
+  const noGroups = dialog.replaceAll('class="scenario-rules-group-check"', 'class="scenario-rules-group-x"')
   assert.notEqual(noGroups, dialog, '合成须真的改动了模板')
-  assert.doesNotMatch(noGroups, /<el-checkbox[\s\S]*?scenario-rules-group"/)
+  assert.doesNotMatch(noGroups, /class="scenario-rules-group-check"/)
 })
 
 test('DS-SN-10 默认全选：零值意图 = 全部选中；规则库新增的组与规则自动视为选中', () => {
@@ -129,7 +130,8 @@ test('DS-SN-10 只改本地意图：弹框保存写 intent.params，不调写接
   const calling = apply.replace('intent.value.params[rulesKey.value] = ', 'await applySecurityScenarios(intent.value, false); void ')
   assert.match(calling, /applySecurityScenarios/)
   const dialog = code(DIALOG)
-  assert.match(dialog, /emit\('save-rules', \{ attack_types: \[\.\.\.work\.value\.attack_types\], excluded_rule_ids: \[\.\.\.work\.value\.excluded_rule_ids\], excluded_categories: \[\.\.\.work\.value\.excluded_categories\] \}\)/, '弹框只 emit 三键（攻击类型/排除规则/新分类排除）的副本')
+  assert.match(dialog, /emit\('save-rules', merged\)/, '弹框只 emit 合并后的参数副本对象')
+  assert.match(dialog, /const merged[^=]*= \{ \.\.\.\(props\.params\)/, '合并基于 props.params 不丢其它场景设置')
   assert.doesNotMatch(dialog, /applySecurityScenarios|resetSecurityScenario/, '弹框不调写接口')
 })
 

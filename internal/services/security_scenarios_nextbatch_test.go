@@ -499,14 +499,14 @@ func TestScenarioCustomizedTagDrivenByParamsReversible(t *testing.T) {
 		t.Fatalf("参数改回当前档推荐值后参数自定义必须消除: pc=%v", pc)
 	}
 
-	// 3. 非档位业务参数偏离默认（cc trigger_action=queue vs 默认 challenge）也算参数自定义，回到默认即消除。
+	// 3. levelParamsOnly：非档位业务参数偏离默认（cc trigger_action=queue vs 默认 challenge）不计入档位参数自定义。
 	intent2 := models.DefaultSecurityScenarioIntent()
 	intent2.Params[models.SecurityScenarioCC] = json.RawMessage(`{"trigger_action":"queue"}`)
 	if err := SaveSecurityScenarioIntent(intent2, 1); err != nil {
 		t.Fatal(err)
 	}
-	if _, pc := findCustomized(t, models.SecurityScenarioCC); !pc {
-		t.Fatalf("非档位业务参数偏离默认应计入自定义")
+	if _, pc := findCustomized(t, models.SecurityScenarioCC); pc {
+		t.Fatalf("非档位业务参数偏离默认不应计入档位参数自定义（levelParamsOnly）")
 	}
 	intent2.Params[models.SecurityScenarioCC] = json.RawMessage(`{"trigger_action":"challenge","human_verify_type":"slider"}`)
 	if err := SaveSecurityScenarioIntent(intent2, 1); err != nil {
@@ -529,7 +529,7 @@ func TestScenarioCustomizedTagDrivenByParamsReversible(t *testing.T) {
 	if err := SaveSecurityScenarioIntent(intent3, 1); err != nil {
 		t.Fatal(err)
 	}
-	if _, pc := findCustomized(t, models.SecurityScenarioTrustedProxy); !pc {
-		t.Fatalf("strict 显式覆盖为不同于全局现状的值应判自定义")
+	if _, pc := findCustomized(t, models.SecurityScenarioTrustedProxy); pc {
+		t.Fatalf("trustedProxy 无档位参数，strict 变化不应判 params_customized（levelParamsOnly）")
 	}
 }

@@ -2718,7 +2718,7 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 				RequestBodyMaxSizeMB:           r.RequestBodyMaxSizeMB,
 				UpstreamKeepaliveTimeout:       r.UpstreamKeepaliveTimeout,
 				ServerTokensHidden:             r.ServerTokensHidden,
-				ResponseHeaders:                responseHeaderValuesForRule(securityCtx, r.CaddyID),
+				ResponseHeaders:                responseHeaderValuesForSite(securityCtx, r.CaddyID, r.Protocol == "http" && r.EnableTLS),
 				NTLMCompatible:                 r.NTLMCompatible,
 				UpstreamForceHTTP1:             r.UpstreamForceHTTP1,
 				ForwardAuthEnabled:             r.ForwardAuthEnabled,
@@ -2858,7 +2858,7 @@ func generateCaddyConfigWithCertSource(store, certSource caddyConfigStore, rules
 		errorRouteInputs := make([]errorRouteRuleInput, 0, len(rules))
 		for _, ru := range rules {
 			errorRouteInputs = append(errorRouteInputs, errorRouteRuleInput{
-				caddyID: ru.rule.CaddyID, domain: ru.rule.Domain, headers: responseHeaderValuesForRule(securityCtx, ru.rule.CaddyID),
+				caddyID: ru.rule.CaddyID, domain: ru.rule.Domain, headers: responseHeaderValuesForSite(securityCtx, ru.rule.CaddyID, ru.rule.Protocol == "http" && ru.rule.EnableTLS),
 			})
 		}
 		serverErrorRoutes, err := buildServerErrorRoutes(errorRouteInputs, securityCtx)
@@ -3812,6 +3812,18 @@ func responseHeaderValuesForRule(ctx *securityPolicyContext, ruleCaddyID string)
 		return &values
 	}
 	return nil
+}
+
+// responseHeaderValuesForSite 按站点 TLS 状态组装响应安全头：未启用 TLS 的站点只关闭 HSTS
+// （HSTS 在非 HTTPS 响应上无意义），保留 X-Content-Type-Options / CSP 等其余安全头正常下发。
+func responseHeaderValuesForSite(ctx *securityPolicyContext, ruleCaddyID string, enableTLS bool) *models.SecurityHeaderValues {
+	values := responseHeaderValuesForRule(ctx, ruleCaddyID)
+	if values == nil || enableTLS {
+		return values
+	}
+	copied := *values
+	copied.HSTSEnabled = 0
+	return &copied
 }
 
 func resolveServerTokensHidden(rule SingleRuleConfig) bool {

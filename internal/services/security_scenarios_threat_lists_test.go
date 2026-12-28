@@ -202,8 +202,13 @@ func TestScenarioThreatIntelParamsAndExtras(t *testing.T) {
 	if _, err := db.DB.Exec(`UPDATE security_threat_sources SET entry_count=0`); err != nil {
 		t.Fatal(err)
 	}
+	// acl_mode 键已不再消费（固定 deny），即便残留任意值也忽略不报错且策略恒为 deny。
+	legacyACL := models.DefaultSecurityScenarioIntent()
+	legacyACL.Params[models.SecurityScenarioThreatIntel] = json.RawMessage(`{"acl_mode":"permit"}`)
+	if _, err := ApplySecurityScenarios(legacyACL, true, 7); err != nil {
+		t.Fatalf("残留 acl_mode 不应触发参数错误: %v", err)
+	}
 	for name, p := range map[string]map[string]any{
-		"非法acl_mode":   {"acl_mode": "permit"},
 		"非法拦截方式":       {"block_response_mode": "xml"},
 		"非法list_refs值": {"list_refs": []int64{-3}},
 	} {

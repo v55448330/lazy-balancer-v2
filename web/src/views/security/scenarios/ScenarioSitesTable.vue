@@ -53,7 +53,7 @@
               :model-value="row.scale"
               size="small"
               class="site-scale-select"
-              :disabled="!canWrite"
+              :disabled="!canWrite || row.protocol === 'tcp'"
               :aria-label="t('app.security.scenarios.sites.colScale')"
               @update:model-value="emit('scale', row as SecurityScenarioSite, String($event))"
             >
@@ -137,7 +137,7 @@ const protocolFilter = ref<'all' | 'http' | 'tcp'>('all')
 const onlyExcluded = ref(false)
 const filteredSites = computed(() => filterScenarioSites(props.sites, search.value, protocolFilter.value, onlyExcluded.value, props.excludedKeys))
 const currentPage = ref(1)
-const pageSize = ref(50)
+const pageSize = ref(20)
 const { pagedItems: pagedSites } = useClampedPagination(filteredSites, currentPage, pageSize)
 // 筛选变化回第 1 页（否则停在一个可能已不存在的页码上）。
 watch([search, protocolFilter, onlyExcluded], () => {

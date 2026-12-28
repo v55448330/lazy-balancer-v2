@@ -129,7 +129,7 @@ test('DS-SN-5 确定只写该场景参数对象：按 settings 键收集并归�
   assert.match(saveBody, /if \(levelKeys\.includes\(key\)\) continue/, 'settings 循环跳过档位键防二次写入')
   // 归一化：路径前缀以 / 开头（登录路径与 CC 路径豁免同口径）、条数与状态码限界（上限常量声明于脚本前部）
   assert.match(saveBody, /key === 'exempt_paths'\) params\.exempt_paths = draft\.exempt_paths\.map\(\(item\) => item\.trim\(\)\)\.filter\(\(item\) => item\.startsWith\('\/'\)\)/)
-  assert.match(saveBody, /key === 'block_page'\) params\.block_page = draft\.block_page/)
+  assert.match(saveBody, /key === 'block_page'\)[\s\S]{0,120}params\.block_page = draft\.block_page/)
   // 信任地址：场景不再提供「引用名单」入口，confirmSettings 不收集该键；存量参数经基线透传（见 DS-SN-5/18）。
   assert.doesNotMatch(saveBody, /trust_list_refs/, '场景不再收集引用名单')
   assert.match(saveBody, /startsWith\('\/'\)/)
@@ -147,10 +147,20 @@ test('DS-SN-5 条目表（DS-TB 面）：弹性列逐列登记、行内 small �
   assert.match(dialog, /<el-table class="ds-table scenario-entries-table" :data="draft\.entries" stripe>/)
   // 弹性列 = 路径前缀（min-width 200）；其余按内容固定宽（前缀 200 弹性 +
   // 130/112/112/150/110/80 固定 = 固定合计 694）
-  assert.match(dialog, /<el-table-column :label="t\('app\.security\.scenarios\.settings\.entry\.prefix'\)" min-width="200">/)
-  for (const width of ['130', '112', '112', '150', '110', '80']) {
-    assert.ok(code(DIALOG).includes(`width="${width}"`), `条目表固定列宽 ${width} 缺失`)
+  const entriesStart = dialog.indexOf('scenario-entries-table')
+  const entriesEnd = dialog.indexOf('</el-table>', entriesStart)
+  const tableBlock = dialog.slice(entriesStart, entriesEnd)
+  assert.match(tableBlock, /min-width="156"/, '路径前缀弹性列 min-width=156')
+  const widths = ['100', '104', '104', '120', '104', '84']
+  for (const width of widths) {
+    assert.ok(tableBlock.includes(`width="${width}"`), `条目表固定列宽 ${width} 缺失`)
   }
+  // 零横滚预算：静态宽合计 616 + 前缀 min-width 156 = 772 ≤ 弹框正文可用宽（约 800）
+  const sum = widths.reduce((a, b) => a + Number(b), 0) + 156
+  assert.ok(sum <= 790, `条目表总宽预算 ${sum} 超出弹框可用宽`)
+  assert.ok(tableBlock.includes('width: 100% !important') || code(DIALOG).includes('.scenario-entry-number'), '表内数字控件 100% 列宽不被裁')
+  assert.ok(dialog.indexOf('settings.note.entries') < entriesStart, '条目表说明挂在分区标题下、表格上方，不夹在表与按钮之间')
+  assert.match(dialog, /class="scenario-entry-toolbar"/, '添加条目按钮在表尾独立工具条')
   // 操作列 .row-actions + small link 按钮（DS-TB-8/14）
   assert.match(dialog, /<div class="row-actions">\s*<el-button size="small" link type="danger" @click="removeEntry\(\$index\)">/)
   // 行内控件 small；添加条目按钮受 50 条上限约束
@@ -201,7 +211,7 @@ test('DS-SN-5 单页分区（推翻旧页签）：无 el-tabs/activeStep、单 e
   assert.doesNotMatch(dialog, /activeStep|visibleSteps|scenario-settings-tabs/, '不得残留页签状态')
   assert.doesNotMatch(dialog, /class="scenario-settings-nav"/, '左导航已退役')
   assert.equal((dialog.match(/<el-form /g) ?? []).length, 1, '单页分区内仍只有一个 el-form')
-  assert.match(dialog, /<el-radio-group :model-value="draftLevel" @update:model-value="onLevelChange">/, '强度档位选择')
+  assert.match(dialog, /<el-radio-group :model-value="isLevelCustom \? 'custom' : draftLevel" @update:model-value="onLevelChange">/, '强度档位选择（含自定义展示态）')
   assert.match(dialog, /<el-radio-group v-model="draftMode">/, '处置模式选择在弹框')
   assert.match(dialog, /<el-radio-button v-for="modeOption in SCENARIO_MODES" :key="modeOption" :value="modeOption">\{\{ scenarioModeLabel\(modeOption\) \}\}<\/el-radio-button>/)
   assert.match(dialog, /emit\('save', params, draftLevel\.value \|\| props\.level, draftMode\.value\)/, '确定时把模式回传给页面')

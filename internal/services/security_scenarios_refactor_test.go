@@ -50,9 +50,13 @@ func TestBlockPageCatalogSettings(t *testing.T) {
 		models.SecurityScenarioWebAttack:      true,
 		models.SecurityScenarioDataLeak:       true,
 		models.SecurityScenarioSensitiveFiles: true,
+		models.SecurityScenarioHotlink:        true,
+		models.SecurityScenarioCSRF:           true,
 		models.SecurityScenarioGeo:            true,
 		models.SecurityScenarioThreatIntel:    true,
 		models.SecurityScenarioPathRateLimit:  true,
+		models.SecurityScenarioLoginProtect:   true,
+		models.SecurityScenarioErrorRateLimit: true,
 		models.SecurityScenarioVirtualPatch:   true,
 	}
 	for key := range want {
@@ -67,16 +71,16 @@ func TestBlockPageCatalogSettings(t *testing.T) {
 			t.Fatalf("%s 缺少 block_page 设置键", key)
 		}
 	}
-	for _, key := range scenarioFamilyKeys {
-		// cc 不再携带自由拦截页（缺省按动作与验证方式匹配内置页）；分路径
-		// 限流与 CC 共用家族行、按裁定显式带拦截页；其余成员不带。
-		if key == models.SecurityScenarioCC || key == models.SecurityScenarioPathRateLimit {
-			continue
-		}
+	// cc 共享行拦截页归 cc 自身；等待室动作是排队无独立拦截页下拉；路径规则场景各有
+	// 自己的 block_page 设置（经 scenarioPathRule.block_page_html 下发，不改共享行页）。
+	for _, key := range []string{models.SecurityScenarioCC, models.SecurityScenarioWaitingRoom} {
 		entry, _ := SecurityScenarioCatalogByKey(key)
+		if key == models.SecurityScenarioCC {
+			continue // cc 自身 Settings 仍保留 block_page（动作页缺省 + 可选覆盖）
+		}
 		for _, s := range entry.Settings {
 			if s == ScenarioSettingBlockPage {
-				t.Fatalf("CC 家族成员 %s 不应携带 block_page（四条 CC 行的拦截页归 cc 场景）", key)
+				t.Fatalf("场景 %s 不应携带 block_page", key)
 			}
 		}
 	}

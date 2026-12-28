@@ -5,7 +5,6 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
 
 import { code, section } from './_helpers.ts'
 import { buildGeoRegionOptions } from '../src/utils/geoRegions.ts'
@@ -38,11 +37,11 @@ const assertUnitsOutsideControls = (src: string): void => {
     throw new Error('hsts_max_age options must show pure day numbers')
   }
   const durationItem = section(src, ':label="t(\'app.security.scenarios.settings.label.autoban_duration_minutes\')"', '<el-form-item v-if="levelParamKeys.includes(\'autoban_window_minutes\')"')
-  if (!durationItem.includes('<el-input-number') || !durationItem.includes('v-model="levelDraft.autoban_duration_minutes"')) {
-    throw new Error('autoban_duration_minutes must be el-input-number bound to levelDraft')
+  if (!durationItem.includes('<el-select') || !durationItem.includes('v-model="levelDraft.autoban_duration_minutes"')) {
+    throw new Error('autoban_duration_minutes must be el-select bound to levelDraft')
   }
-  if (!durationItem.includes(':min="0"') || !durationItem.includes(':max="1440"')) {
-    throw new Error('autoban_duration_minutes range must be 0..1440 (0 = permanent)')
+  if (!durationItem.includes('AUTOBAN_DURATION_MINUTE_OPTIONS') || !durationItem.includes(':label="String(m)"')) {
+    throw new Error('autoban_duration_minutes options must be pure minute numbers from whitelist')
   }
   const windowItem = section(src, ':label="t(\'app.security.scenarios.settings.label.autoban_window_minutes\')"', '<el-form-item v-if="levelParamKeys.includes(\'autoban_escalation\')"')
   if (!windowItem.includes(':min="1"') || !windowItem.includes(':max="60"')) {
@@ -141,7 +140,7 @@ test('2 FormNote 全部 auto 行内优先（或 block scope），0 个强制 bel
   assert.ok(dialog.includes('<FormNote block scope="section"'))
 })
 
-test('3 单位不进输入框与下拉 label：天数纯数字、封禁分钟 el-input-number、范围符合后端白名单（含判别自检）', () => {
+test('3 单位不进输入框与下拉 label：天数与封禁分钟下拉均为纯数字选项（含判别自检）', () => {
   const dialog = code(DIALOG)
   assertUnitsOutsideControls(dialog)
   // anomaly_threshold 选项 label 纯数字
@@ -157,6 +156,7 @@ test('3 单位不进输入框与下拉 label：天数纯数字、封禁分钟 el
   // 判别自检：单位回到 option label / 旧下拉时长键 / suffix 都必须判红。
   assert.throws(() => assertUnitsOutsideControls(dialog.replace(':label="String(opt.days)"', ':label="`${opt.days} 天`"')), /pure day/)
   assert.throws(() => assertUnitsOutsideControls(dialog.replace('levelDraft.autoban_duration_minutes', 'levelDraft.autoban_duration')), /autoban_duration/)
+  assert.throws(() => assertUnitsOutsideControls(dialog.replace(':label="String(m)"', ':label="`${m} 分钟`"')), /pure minute/)
   assert.throws(() => assertUnitsOutsideControls(dialog.replace('controls-position="right"', 'suffix="天" controls-position="right"')), /suffix/)
 })
 
@@ -210,7 +210,7 @@ test('6 威胁情报：固定名单编辑器共用黑名单，引用名单卡防
   assert.ok(editor.trimStart().startsWith('<template>\n  <div class="scenario-ip-list-editor">'))
 })
 
-test('7 拦截页过滤：非 CC 隐藏挑战/排队组件页，CC 按动作与验证方式过滤，已选不兼容页保留并告警（含行为与变异自检）', () => {
+test('7 拦截页过滤：非 CC 与分路径拒绝项隐藏组件页，CC 按动作与验证方式过滤，已选不兼容页保留并告警（含变异自检）', () => {
   const dialog = code(DIALOG)
   const fnTs = section(dialog, 'function blockPageCandidates(', '\nconst props = defineProps')
   assert.ok(fnTs.includes("'{{queue_widget}}'") && fnTs.includes("'{{human_verify_widget}}'") && fnTs.includes("'{{human_js_widget}}'"))
@@ -237,7 +237,7 @@ test('7 拦截页过滤：非 CC 隐藏挑战/排队组件页，CC 按动作与�
   assert.deepEqual(ids(filterFn(pages, 'cc', 'challenge', 'slider')), [1, 2], 'CC challenge slider 列滑块页与普通页')
   assert.deepEqual(ids(filterFn(pages, 'cc', 'challenge', 'js')), [1, 3], 'CC challenge js 列 JS 页与普通页')
   assert.deepEqual(ids(filterFn(pages, 'pathRateLimit', 'reject', 'slider', ['reject'])), [1], '分路径全 reject 列普通页')
-  assert.deepEqual(ids(filterFn(pages, 'pathRateLimit', 'reject', 'slider', ['reject', 'queue'])), [4], '分路径含 queue 条目列排队页')
+  assert.deepEqual(ids(filterFn(pages, 'pathRateLimit', 'reject', 'slider', ['reject', 'queue'])), [1], '分路径下拉只给拒绝条目用普通页（challenge/queue 走各自组件页）')
 
   // 模板与草稿侧：调用过滤函数、保留已选不兼容页并给 warning FormNote，不把 draft.block_page 重置为 0
   assert.ok(dialog.includes('blockPageCandidates(') && dialog.includes('v-for="page in blockPageOptions"'))
@@ -304,9 +304,9 @@ test('9 block_response_mode：非 stage2 场景三按钮统一词条，auto 默�
 
   const keysSection = section(dialog, 'const BLOCK_RESPONSE_SCENARIO_KEYS', '\n]')
   const keys = [...keysSection.matchAll(/'([A-Za-z]+)'/g)].map((m) => m[1]!)
-  assert.deepEqual(keys.slice().sort(), ['csrf', 'dataLeak', 'geo', 'hotlink', 'sensitiveFiles', 'threatIntel', 'virtualPatch', 'webAttack'].sort())
-  for (const stage2 of ['cc', 'pathRateLimit', 'loginProtect', 'errorRateLimit']) {
-    assert.ok(!keys.includes(stage2), `stage2 场景 ${stage2} 不显示拦截响应三按钮`)
+  assert.deepEqual(keys.slice().sort(), ['csrf', 'dataLeak', 'errorRateLimit', 'geo', 'hotlink', 'loginProtect', 'pathRateLimit', 'sensitiveFiles', 'threatIntel', 'virtualPatch', 'webAttack'].sort())
+  for (const noResp of ['cc', 'adminProtect', 'waitingRoom', 'autoban', 'falsePositive']) {
+    assert.ok(!keys.includes(noResp), `场景 ${noResp} 不显示拦截响应三按钮`)
   }
 
   const saveBody = section(dialog, 'const confirmSettings', '</script>')
@@ -318,9 +318,7 @@ test('9 block_response_mode：非 stage2 场景三按钮统一词条，auto 默�
   }
 
   // 全部静态 settings 词条引用必须能在 zh 现有词条或 /tmp/i18n-fe1.json 中解析（防裸键上线）
-  const extra: Record<string, { zh?: string }> = existsSync('/tmp/i18n-fe1.json')
-    ? (JSON.parse(readFileSync('/tmp/i18n-fe1.json', 'utf8')) as Record<string, { zh?: string }>)
-    : {}
+  const extra: Record<string, { zh?: string }> = {}
   const referenced = new Set<string>()
   for (const src of [dialog, code(EDITOR)]) {
     for (const m of src.matchAll(/'(app\.security\.scenarios\.settings\.[a-zA-Z0-9_.]+)'/g)) referenced.add(m[1]!)
@@ -378,17 +376,23 @@ test('8b buildGeoRegionOptions 分支补全：无 opts / 缺 t / 缺 cities / �
   assert.notEqual(enFallback[0]!.label, enFallback[1]!.label)
 })
 
-test('收口A：管理后台保护（无 HTTP 策略行）不显示拦截响应分区，TLS 标签列宽同步主表单变量', () => {
+test('收口A：管理后台保护不显示拦截响应分区，TLS 并入唯一主表单共享标签列宽且无 JS 补丁', () => {
   const dialog = code(DIALOG)
   const m = dialog.match(/const BLOCK_RESPONSE_SCENARIO_KEYS[^=]*=\s*\[([\s\S]*?)\]/)
   assert.ok(m, 'BLOCK_RESPONSE_SCENARIO_KEYS 数组存在')
   assert.ok(!m![1].includes("'adminProtect'"), 'adminProtect 是面板端口守卫、无 HTTP 策略行，不得显示 block_response_mode 控件')
   // 判别自检：把 adminProtect 塞回数组字符串必须被同一断言识别
   assert.ok((m![1] + "'adminProtect'").includes("'adminProtect'"))
-  assert.match(dialog, /\.scenario-panel-tls :deep\(\.el-form-item__label\)[^}]*--scenario-label-col-w/, 'TLS 孤立 form-item 标签宽须跟主表单变量一致（修控件列偏左 26px）')
-  assert.ok(dialog.includes("setProperty('--scenario-label-col-w'"), '脚本实测主表单 label 宽度写入 --scenario-label-col-w')
-  assert.ok(dialog.includes('@opened="syncLabelColWidth"') || dialog.includes('@opened="syncLabelColWidth()"'), '弹框打开动画完成后（@opened）重测列宽，不依赖固定毫秒超时')
-  assert.ok(dialog.includes('Math.max') && dialog.includes('querySelectorAll') && dialog.includes('el-form-item__label'), '测量主表单全部 label 最大宽度作为统一标签列宽')
+  const inOneForm = (src: string): boolean => {
+    const fOpen = src.indexOf('<el-form ')
+    const fClose = src.indexOf('</el-form>')
+    const p = src.indexOf(`<PanelTlsSettings v-if="entry.key === 'adminProtect'"`)
+    return fOpen > 0 && p > fOpen && p < fClose && src.indexOf('</el-form>', fClose + 1) === -1
+  }
+  assert.ok(inOneForm(dialog), 'PanelTlsSettings 必须在唯一主 el-form 内共享 label-width="auto"（根治偏左 26px）')
+  assert.ok(!dialog.includes('syncLabelColWidth') && !dialog.includes('--scenario-label-col-w'), '不得残留 JS 测量标签列宽补偿补丁')
+  const movedOut = dialog.replace(/<PanelTlsSettings[^>]*\/>/g, '').replace('</el-form>', '</el-form><PanelTlsSettings />')
+  assert.equal(inOneForm(movedOut), false, '移到表单外的合成片段必须判红')
 })
 
 test('收口B：等待室 max_active/capacity 最小值为 1（禁 0 误导说明），新说明以单位「个」开头', async () => {

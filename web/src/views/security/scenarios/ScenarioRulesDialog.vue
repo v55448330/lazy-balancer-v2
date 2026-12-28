@@ -4,29 +4,46 @@
       <DialogHeader :icon="List" :title="t('app.security.scenarios.rules.dialogTitle', { name: scenarioNameLabel(scenarioKey) })" tone="primary" />
     </template>
 
-
-    <!-- 左：规则组清单（复选启停 + 点击行选中查看组）。右：当前选中组的规则（搜索时跨启用组匹配），每条可单独排除。 -->
+    <!-- 左：规则组清单（上方固定规则组，下方扩展分类；复选框只启停、点行只选中查看，彻底解耦）。
+         右：选中组规则；搜索非空时跨全部组（含未启用组）匹配，勾选未启用组的规则会开启所属组并提示。 -->
     <div class="scenario-rules-body">
       <div class="scenario-rules-groups">
         <div class="scenario-rules-col-title">{{ t('app.security.scenarios.rules.groupsColumn') }}</div>
         <div class="scenario-rules-groups-scroll">
           <div
-            v-for="group in allGroups"
+            v-for="group in groups"
             :key="group.code"
             class="scenario-rules-group-row"
             :class="{ 'is-active': selectedGroupCode === group.code }"
             @click="selectedGroupCode = group.code"
           >
             <el-checkbox
-              class="scenario-rules-group"
+              class="scenario-rules-group-check"
               :model-value="group.enabled"
+              :aria-label="crsCategoryLabel(group.code)"
               @click.stop
-              @change="setGroupEnabled(group.code, $event === true, group.isNew)"
-            >
-              <span class="scenario-rules-group-name">{{ crsCategoryLabel(group.code) }}</span>
-              <StatusTag v-if="group.isNew" tone="primary" disable-transitions>{{ t('app.security.scenarios.rules.newBadge') }}</StatusTag>
-              <span class="scenario-rules-group-count">{{ group.rules.length }}</span>
-            </el-checkbox>
+              @change="setGroupEnabled(group, $event === true)"
+            ></el-checkbox>
+            <span class="scenario-rules-group-name">{{ crsCategoryLabel(group.code) }}</span>
+            <span class="scenario-rules-group-count">{{ group.rules.length }}</span>
+          </div>
+          <div v-if="extraGroups.length > 0" class="scenario-rules-subheader">{{ t('app.security.scenarios.rules.extraGroupsSubheader') }}</div>
+          <div
+            v-for="group in extraGroups"
+            :key="group.code"
+            class="scenario-rules-group-row"
+            :class="{ 'is-active': selectedGroupCode === group.code }"
+            @click="selectedGroupCode = group.code"
+          >
+            <el-checkbox
+              class="scenario-rules-group-check"
+              :model-value="group.enabled"
+              :aria-label="crsCategoryLabel(group.code)"
+              @click.stop
+              @change="setGroupEnabled(group, $event === true)"
+            ></el-checkbox>
+            <span class="scenario-rules-group-name">{{ crsCategoryLabel(group.code) }}</span>
+            <span class="scenario-rules-group-count">{{ group.rules.length }}</span>
           </div>
         </div>
       </div>
@@ -44,11 +61,12 @@
               v-for="rule in displayedRules"
               :key="rule.id"
               class="scenario-rules-rule"
-              :model-value="!work.excluded_rule_ids.includes(rule.id)"
-              @change="setRuleExcluded(rule.id, $event !== true)"
+              :model-value="isRuleEffectiveOn(rule)"
+              @change="onRuleToggle(rule, $event === true)"
             >
               <span class="scenario-rules-rule-id">{{ rule.id }}</span>
               <span class="scenario-rules-rule-msg" :title="rule.fullLabel">{{ rule.label }}</span>
+              <span v-if="searchQuery.trim() !== ''" class="scenario-rules-rule-group">{{ rule.groupName }}</span>
             </el-checkbox>
           </template>
         </div>
@@ -64,11 +82,12 @@
 </template>
 
 <script setup lang="ts">
-// 场景规则弹框（DS-SN-10）：场景是主线，规则挂在场景下面。编辑在本地工作副本上进行，
-// 「确定」才 emit 给页面写意图（DS-SN-3：不调写接口）。存储只记「启用的组 / 新分类关闭清单」与
-// 「排除的规则 ID」——attack_types 为空表示全部启用（与后端同口径）。
+// 场景规则弹框（DS-SN-10 修订）：编辑在本地工作副本上进行，「确定」才 emit save-rules（DS-SN-3）。
+// work.attack_types 始终代表本地勾选的固定组集合；attackTypesTouched / excludedCategoriesTouched 只控制
+// confirm 是否把对应数组写回（未动保持 params 原值 = 继续跟档）。勾选未启用组的规则会自动开启所属组并提示。
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { toast } from '@/utils/feedback'
 import { List } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
@@ -85,6 +104,87 @@ import {
   scenarioExtraCategoryCodes,
   type ScenarioRuleParams,
 } from './scenarioVocabulary.ts'
+
+type RuleWork = { attack_types: string[]; excluded_rule_ids: string[]; excluded_categories: string[] }
+interface ScenarioRuleToggleResult extends RuleWork { autoEnabledGroup: boolean }
+interface ScenarioRuleDisplayItem { id: string; label: string; fullLabel: string; groupCode: string; groupName: string }
+interface ScenarioRuleGroupItem { code: string; isExtra: boolean; enabled: boolean; rules: Array<{ id: string; label: string; fullLabel: string }> }
+
+function buildInitialRulesWork(params: ScenarioRuleParams, levelDefaults: Record<string, unknown> | undefined, allFixedCodes: readonly string[]): RuleWork {
+  const savedTypes = params.attack_types
+  const recommendedTypes = levelDefaults?.attack_types
+  const recommended = Array.isArray(recommendedTypes) && recommendedTypes.length > 0
+    ? recommendedTypes.filter((code): code is string => typeof code === 'string')
+    : []
+  const initialTypes = Array.isArray(savedTypes) && savedTypes.length > 0
+    ? savedTypes.filter((code): code is string => typeof code === 'string')
+    : (recommended.length > 0 ? recommended : [...allFixedCodes])
+  const levelExcluded = levelDefaults?.excluded_categories
+  const excludedCategories = Array.isArray(params.excluded_categories)
+    ? [...params.excluded_categories]
+    : Array.isArray(levelExcluded)
+      ? levelExcluded.filter((code): code is string => typeof code === 'string')
+      : []
+  return {
+    attack_types: [...initialTypes],
+    excluded_rule_ids: [...(params.excluded_rule_ids ?? [])],
+    excluded_categories: excludedCategories,
+  }
+}
+
+function applyScenarioGroupToggle(current: RuleWork, code: string, isExtra: boolean, on: boolean): RuleWork {
+  if (isExtra) {
+    const excludedCategories = on
+      ? current.excluded_categories.filter((c) => c !== code)
+      : (current.excluded_categories.includes(code) ? [...current.excluded_categories] : [...current.excluded_categories, code])
+    return { attack_types: [...current.attack_types], excluded_rule_ids: [...current.excluded_rule_ids], excluded_categories: excludedCategories }
+  }
+  const attackTypes = on
+    ? (current.attack_types.includes(code) ? [...current.attack_types] : [...current.attack_types, code])
+    : current.attack_types.filter((c) => c !== code)
+  return { attack_types: attackTypes, excluded_rule_ids: [...current.excluded_rule_ids], excluded_categories: [...current.excluded_categories] }
+}
+
+function applyScenarioRuleToggle(current: RuleWork, group: { code: string; isExtra: boolean; enabled: boolean }, ruleId: string, checked: boolean): ScenarioRuleToggleResult {
+  if (!checked) {
+    const excludedRuleIds = group.enabled ? addScenarioExcludedRuleIds(current.excluded_rule_ids, [ruleId]) : [...current.excluded_rule_ids]
+    return { attack_types: [...current.attack_types], excluded_categories: [...current.excluded_categories], excluded_rule_ids: excludedRuleIds, autoEnabledGroup: false }
+  }
+  const excludedRuleIds = removeScenarioExcludedRuleId(current.excluded_rule_ids, ruleId)
+  if (group.enabled) {
+    return { attack_types: [...current.attack_types], excluded_categories: [...current.excluded_categories], excluded_rule_ids: excludedRuleIds, autoEnabledGroup: false }
+  }
+  if (group.isExtra) {
+    return {
+      attack_types: [...current.attack_types],
+      excluded_categories: current.excluded_categories.filter((c) => c !== group.code),
+      excluded_rule_ids: excludedRuleIds,
+      autoEnabledGroup: true,
+    }
+  }
+  return {
+    attack_types: current.attack_types.includes(group.code) ? [...current.attack_types] : [...current.attack_types, group.code],
+    excluded_categories: [...current.excluded_categories],
+    excluded_rule_ids: excludedRuleIds,
+    autoEnabledGroup: true,
+  }
+}
+
+function filterRulesForDisplay(groupList: readonly ScenarioRuleGroupItem[], query: string, selectedCode: string, groupLabelOf: (code: string) => string): ScenarioRuleDisplayItem[] {
+  const q = query.trim().toLowerCase()
+  if (q !== '') {
+    return groupList.flatMap((group) => {
+      const groupName = groupLabelOf(group.code)
+      return group.rules
+        .filter((rule) => rule.id.toLowerCase().includes(q) || rule.label.toLowerCase().includes(q) || rule.fullLabel.toLowerCase().includes(q))
+        .map((rule) => ({ id: rule.id, label: rule.label, fullLabel: rule.fullLabel, groupCode: group.code, groupName }))
+    })
+  }
+  const selected = groupList.find((group) => group.code === selectedCode)
+  if (!selected) return []
+  const groupName = groupLabelOf(selected.code)
+  return selected.rules.map((rule) => ({ id: rule.id, label: rule.label, fullLabel: rule.fullLabel, groupCode: selected.code, groupName }))
+}
 
 const props = defineProps<{
   visible: boolean
@@ -106,9 +206,9 @@ const { t } = useI18n()
 const directory = useCrsRuleIndex()
 const index = directory.options
 
-// 工作副本：attack_types 为空 = 全部启用（与后端同口径）；excluded_rule_ids = 单条排除。
-type RuleWork = { attack_types: string[]; excluded_rule_ids: string[]; excluded_categories: string[] }
 const work = ref<RuleWork>({ attack_types: [], excluded_rule_ids: [], excluded_categories: [] })
+const attackTypesTouched = ref(false)
+const excludedCategoriesTouched = ref(false)
 const searchQuery = ref('')
 const selectedGroupCode = ref('')
 
@@ -117,33 +217,25 @@ const selectedGroupCode = ref('')
 const hasRuleMsg = (id: string): boolean => cleanCrsRuleMsg(directory.byId.value.get(id)?.msg ?? '') !== ''
 const listableRules = (code: string) => index.value.filter((rule) => rule.category === code && !isInitRuleId(rule.id) && hasRuleMsg(rule.id))
 
-// 只展示请求方向评估组里的规则；初始化规则（901xxx）后端硬拒排除，不出现在清单里。
-const groups = computed(() =>
-  SCENARIO_ATTACK_TYPE_CODES.map((code) => {
-    const rules = listableRules(code)
-    const enabled = work.value.attack_types.length === 0 || work.value.attack_types.includes(code)
-    return { code, rules, enabled }
-  }).filter((group) => group.rules.length > 0),
+const groups = computed<ScenarioRuleGroupItem[]>(() =>
+  SCENARIO_ATTACK_TYPE_CODES.map((code) => ({
+    code,
+    isExtra: false,
+    rules: listableRules(code),
+    enabled: work.value.attack_types.includes(code),
+  })).filter((group) => group.rules.length > 0),
 )
-const extraGroups = computed(() =>
-  scenarioExtraCategoryCodes(index.value.map((r) => r.category)).map((code) => {
-    const rules = listableRules(code)
-    return { code, rules, enabled: !work.value.excluded_categories.includes(code), isNew: true }
-  }).filter((group) => group.rules.length > 0),
+const extraGroups = computed<ScenarioRuleGroupItem[]>(() =>
+  scenarioExtraCategoryCodes(index.value.map((r) => r.category)).map((code) => ({
+    code,
+    isExtra: true,
+    rules: listableRules(code),
+    enabled: !work.value.excluded_categories.includes(code),
+  })).filter((group) => group.rules.length > 0),
 )
-const allGroups = computed(() => [...groups.value.map((g) => ({ ...g, isNew: false })), ...extraGroups.value])
+const allGroups = computed<ScenarioRuleGroupItem[]>(() => [...groups.value, ...extraGroups.value])
 
-// 搜索非空 → 所有启用组内匹配 ID / 标题全文；搜索为空 → 只看选中组（组被关掉启停也照常显示）。
-const displayedRules = computed(() => {
-  const query = searchQuery.value.trim().toLowerCase()
-  if (query !== '') {
-    return allGroups.value
-      .filter((group) => group.enabled)
-      .flatMap((group) => group.rules)
-      .filter((rule) => rule.id.toLowerCase().includes(query) || rule.label.toLowerCase().includes(query) || rule.fullLabel.toLowerCase().includes(query))
-  }
-  return allGroups.value.find((group) => group.code === selectedGroupCode.value)?.rules ?? []
-})
+const displayedRules = computed(() => filterRulesForDisplay(allGroups.value, searchQuery.value, selectedGroupCode.value, crsCategoryLabel))
 const selectedGroupDisabled = computed(() => {
   const group = allGroups.value.find((item) => item.code === selectedGroupCode.value)
   return group !== undefined && !group.enabled
@@ -154,19 +246,22 @@ const rightColumnTitle = computed(() => {
   return group ? `${crsCategoryLabel(group.code)} · ${group.rules.length}` : t('app.security.scenarios.rules.rulesColumn')
 })
 
+const isGroupWorkEnabled = (group: { code: string; isExtra: boolean }): boolean =>
+  group.isExtra ? !work.value.excluded_categories.includes(group.code) : work.value.attack_types.includes(group.code)
+
+const isRuleEffectiveOn = (rule: { id: string; groupCode: string }): boolean => {
+  const group = allGroups.value.find((item) => item.code === rule.groupCode)
+  return group !== undefined && isGroupWorkEnabled(group) && !work.value.excluded_rule_ids.includes(rule.id)
+}
+
 const loading = directory.loading
 watch(
   () => props.visible,
   (open) => {
     if (!open) return
-    const savedTypes = props.params.attack_types
-    const recommendedTypes = props.levelDefaults?.attack_types
-    const initialTypes = Array.isArray(savedTypes) && savedTypes.length > 0
-      ? [...savedTypes]
-      : Array.isArray(recommendedTypes) && recommendedTypes.length > 0 && recommendedTypes.every((code): code is string => typeof code === 'string')
-        ? [...recommendedTypes]
-        : [...SCENARIO_ATTACK_TYPE_CODES]
-    work.value = { attack_types: initialTypes, excluded_rule_ids: [...(props.params.excluded_rule_ids ?? [])], excluded_categories: [...(props.params.excluded_categories ?? [])] } satisfies RuleWork
+    work.value = buildInitialRulesWork(props.params, props.levelDefaults, SCENARIO_ATTACK_TYPE_CODES)
+    attackTypesTouched.value = false
+    excludedCategoriesTouched.value = false
     searchQuery.value = ''
     selectedGroupCode.value = allGroups.value[0]?.code ?? ''
     void directory.ensureForDialog(issueCrsIndexSession())
@@ -179,25 +274,35 @@ watch(allGroups, (list) => {
   if (!list.some((group) => group.code === selectedGroupCode.value)) selectedGroupCode.value = list[0]?.code ?? ''
 })
 
-const setGroupEnabled = (code: string, on: boolean, isExtra = false): void => {
-  if (isExtra) {
-    work.value.excluded_categories = on ? work.value.excluded_categories.filter((c) => c !== code) : (work.value.excluded_categories.includes(code) ? work.value.excluded_categories : [...work.value.excluded_categories, code])
-    return
-  }
-  const all = SCENARIO_ATTACK_TYPE_CODES
-  // 存储只记启用的组；「全部启用」存空清单。从全选里关掉一组时，先把其余组显式写出来。
-  const current = work.value.attack_types.length === 0 ? [...all] : [...work.value.attack_types]
-  work.value.attack_types = on ? (current.includes(code) ? current : [...current, code]) : current.filter((c) => c !== code)
-  // 全部又都启用 → 回到空清单（规则库新增的组才会自动视为选中）。
-  if (work.value.attack_types.length === all.length) work.value.attack_types = []
+const setGroupEnabled = (group: { code: string; isExtra: boolean }, on: boolean): void => {
+  work.value = applyScenarioGroupToggle(work.value, group.code, group.isExtra, on)
+  if (group.isExtra) excludedCategoriesTouched.value = true
+  else attackTypesTouched.value = true
 }
 
-const setRuleExcluded = (id: string, excluded: boolean): void => {
-  work.value.excluded_rule_ids = excluded ? addScenarioExcludedRuleIds(work.value.excluded_rule_ids, [id]) : removeScenarioExcludedRuleId(work.value.excluded_rule_ids, id)
+const onRuleToggle = (rule: { id: string; groupCode: string }, checked: boolean): void => {
+  const group = allGroups.value.find((item) => item.code === rule.groupCode)
+  if (!group) return
+  const groupEnabled = isGroupWorkEnabled(group)
+  if (!checked && !groupEnabled) return
+  const next = applyScenarioRuleToggle(work.value, { code: group.code, isExtra: group.isExtra, enabled: groupEnabled }, rule.id, checked)
+  work.value = { attack_types: next.attack_types, excluded_categories: next.excluded_categories, excluded_rule_ids: next.excluded_rule_ids }
+  if (next.autoEnabledGroup) {
+    if (group.isExtra) excludedCategoriesTouched.value = true
+    else attackTypesTouched.value = true
+    toast.info(t('app.security.scenarios.rules.groupAutoEnabledHint', { group: crsCategoryLabel(group.code) }))
+  }
 }
 
 const confirmRules = (): void => {
-  emit('save-rules', { attack_types: [...work.value.attack_types], excluded_rule_ids: [...work.value.excluded_rule_ids], excluded_categories: [...work.value.excluded_categories] })
+  if (attackTypesTouched.value && work.value.attack_types.length === 0) {
+    toast.warning(t('app.security.scenarios.rules.atLeastOneGroup'))
+    return
+  }
+  const merged: ScenarioRuleParams & Record<string, unknown> = { ...(props.params), excluded_rule_ids: [...work.value.excluded_rule_ids] }
+  if (attackTypesTouched.value) merged.attack_types = [...work.value.attack_types]
+  if (excludedCategoriesTouched.value) merged.excluded_categories = [...work.value.excluded_categories]
+  emit('save-rules', merged)
   emit('update:visible', false)
 }
 </script>
@@ -209,18 +314,19 @@ const confirmRules = (): void => {
 .scenario-rules-col-title-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); }
 .scenario-rules-groups-scroll, .scenario-rules-list-scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .scenario-rules-list-scroll { display: flex; flex-direction: column; gap: var(--sp-2); }
-.scenario-rules-group-row { display: flex; align-items: center; padding: var(--sp-6) var(--sp-8); min-height: var(--control-h); cursor: pointer; border-radius: 0; }
+.scenario-rules-subheader { font-size: var(--fs-caption); color: var(--text-secondary); padding: var(--sp-4) var(--sp-8); }
+.scenario-rules-group-row { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-6) var(--sp-8); min-height: var(--control-h); cursor: pointer; border-radius: 0; }
 .scenario-rules-group-row:hover { background: var(--surface-hover); }
 .scenario-rules-group-row.is-active { background: var(--el-color-primary-light-9, var(--surface-hover)); }
-.scenario-rules-group { width: 100%; min-height: var(--control-h); height: auto; margin-right: 0; }
-.scenario-rules-group :deep(.el-checkbox__label) { display: flex; flex: 1; min-width: 0; align-items: center; gap: var(--sp-4); }
+.scenario-rules-group-check { flex: none; margin-right: 0; }
 .scenario-rules-group-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.scenario-rules-group-count { color: var(--text-secondary); margin-left: var(--sp-8); font-variant-numeric: tabular-nums; }
+.scenario-rules-group-count { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 /* 规则行：去掉 .el-checkbox 默认的 margin-right（纵向列表每行多出 30px 会产生横向滚动条）。 */
 .scenario-rules-rule { width: 100%; min-height: var(--control-h); height: auto; margin-right: 0; }
 .scenario-rules-rule :deep(.el-checkbox__label) { display: flex; flex: 1; min-width: 0; align-items: baseline; gap: var(--sp-8); white-space: normal; }
 .scenario-rules-rule-id { color: var(--text-primary); min-width: 64px; font-variant-numeric: tabular-nums; flex: none; }
 .scenario-rules-rule-msg { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 auto; }
+.scenario-rules-rule-group { flex: none; font-size: var(--fs-caption); color: var(--text-secondary); }
 .scenario-rules-list-state { min-height: 120px; }
 .scenario-rules-search { margin-bottom: var(--sp-4); flex: none; }
 </style>

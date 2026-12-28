@@ -1092,7 +1092,7 @@ func GetIP2RegionProvinceList() []string {
 // treeCacheRevision 地域树缓存修订号——规范化规则（映射/别名/结构）变更时
 // 递增，旧缓存据此判定过期重建。ASCII 残留探测只能发现「缓存里有脏数据」，
 // 发现不了「该有而没有」的条目（如前整段被丢的 新疆/乌鲁木齐市）。
-const treeCacheRevision = "r27" // 海外分支收集国家名（Countries）——旧缓存静默缺国名集，必须重建
+const treeCacheRevision = "r28" // r27→r28：一级省限 34 省白名单、国家归一与中文映射补齐，旧磁盘缓存一律重建
 
 // normalizeIP2Province 选项树侧省列规范化——单源 geoipnames.ProvinceForTree
 // （下沉：此前与 caddygeoip.normalizeProvince 是两份手工镜像，
@@ -1224,6 +1224,9 @@ func regionTreeFromXDB(path string) *IP2RegionRegionTree {
 			if rawProv != "" && rawProv != "0" && rawProv[0] < 0x80 {
 				droppedASCIIProvinces++
 			}
+			continue
+		}
+		if !geoipnames.IsCanonicalProvince(prov) {
 			continue
 		}
 		provinces[prov] = true
@@ -1470,6 +1473,11 @@ func staleRegionTreeCache(path string) bool {
 		return true
 	}
 	if tree.Revision != treeCacheRevision {
+		return true
+	}
+	// 省白名单与国家归一/中文映射卫生：旧缓存中残留的误置省列市名（广州/武汉）、
+	// 未折叠中文国名（印度）或未收录英文国名一律判过期，触发全量重扫重建。
+	if !geoipnames.IsRegionTreeClean(tree.Provinces, tree.Countries) {
 		return true
 	}
 	for _, prov := range tree.Provinces {

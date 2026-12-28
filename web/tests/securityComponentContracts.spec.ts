@@ -7,7 +7,7 @@ test('IP 快捷添加统一走共享写入链，只有完成时才收起目标�
   const page = code('src/views/security/IPLocationAction.vue')
   const execute = member(page, 'const executeAdd = async')
   assert.match(execute, /joinSpecificList\(/, '名单分支必须复用 useIpListAdd 的共享包装')
-  assert.match(execute, /ensureListAndJoin\(/, '自动建单分支继续复用信任关联组合子')
+  assert.doesNotMatch(execute, /ensureListAndJoin|target\.policyId/, '已裁定不再自动建单并关联策略，只允许加入已存在名单')
   assert.doesNotMatch(execute, /request\.post<[^>]+>\(`\/security\/ip-lists\/\$\{target\.listId\}\/ips`/, '弹框不得保留第二份名单 POST')
   // done 分支按花括号配对取块：无界 `[\s\S]*` 能从 if 头匹配到块外的收起语句
   // （取消/失败路径照样收起面板也恒绿）。收起必须发生在 done 块内。
