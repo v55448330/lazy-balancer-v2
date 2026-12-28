@@ -947,6 +947,7 @@ export default {
     "summary": {
      "threatLists": "{n} lists", "fpCats": "Excluding {n} types", "sfCats": "{n} file types", "hstsDays": "HSTS {days}d", "hstsOff": "HSTS off",
      "tpEntries": "{n} CIDRs",
+     "scaleFollow": "Quota & queue follow scale",
              "trustAddrCount": "{n} addresses",
              "allowedAddrs": "{n} allowed IPs",
              "adminProtectBase": "Path & access guard",

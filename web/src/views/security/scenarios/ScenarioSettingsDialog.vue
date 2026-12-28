@@ -1011,6 +1011,7 @@ const confirmSettings = async (): Promise<void> => {
   const cur = props.currentParams ?? {}
   const levelKeys = levelParamKeys.value
   for (const k of levelKeys) delete params[k]
+  for (const k of levelKeys) delete params[k]
   if (props.entry.key === 'responseHeaders') { delete params.hsts; delete params.csp }
 
   for (const key of props.entry.settings) {

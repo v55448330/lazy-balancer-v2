@@ -536,13 +536,14 @@ export const scenarioConfigSummaryParts = (key: string, params: Record<string, u
     if (typeof opts?.trustEntryCount === 'number' && opts.trustEntryCount > 0) parts.push(summaryText('tpEntries', { n: opts.trustEntryCount }))
     parts.push(p.strict === true ? summaryText('tpStrict') : summaryText('tpNoStrict'))
   }
-  if (key === 'trustSources' && typeof opts?.trustEntryCount === 'number' && opts.trustEntryCount > 0) parts.push(summaryText('trustAddrCount', { n: opts.trustEntryCount }))
+  if (key === 'trustSources' && typeof opts?.trustEntryCount === 'number') parts.push(summaryText('trustAddrCount', { n: opts.trustEntryCount }))
   if (key === 'adminProtect') {
     const addrs = countOf('allowed_addresses')
     parts.push(addrs > 0 ? summaryText('allowedAddrs', { n: addrs }) : summaryText('adminProtectBase'))
   }
   const quota = p.max_active
-  if (typeof quota === 'number') parts.push(summaryText('quota', { n: quota }))
+  if (key === 'waitingRoom' && quota === 0) parts.push(summaryText('scaleFollow'))
+  else if (typeof quota === 'number') parts.push(summaryText('quota', { n: quota }))
   const queue = p.capacity
   if (typeof queue === 'number') parts.push(summaryText('queue', { n: queue }))
   // 地域段：模式 + 地区数（DS-SN-14 摘要短文案，控件词条在设置弹框）。
@@ -1058,4 +1059,29 @@ export const scenarioMergeCustomListRefs = (allSelected: readonly number[], next
     if (Number.isInteger(id) && id > 0 && !builtin.has(id) && !seen.has(id)) { seen.add(id); out.push(id) }
   }
   return out
+}
+
+const localCanon = (v: unknown): string => {
+  if (Array.isArray(v)) return `[${v.map(localCanon).join(',')}]`
+  if (v && typeof v === 'object') return `{${Object.keys(v as Record<string, unknown>).sort().map((k) => `${JSON.stringify(k)}:${localCanon((v as Record<string, unknown>)[k])}`).join(',')}}`
+  return JSON.stringify(v)
+}
+
+/** 本地意图参数自定义判定（与后端 params_customized 同语义）：档位键偏离当前档推荐值或非档位业务键偏离默认即 true。 */
+export const scenarioParamsCustomizedLocal = (
+  params: Record<string, unknown>,
+  levelDefaults: Record<string, unknown>,
+  defaultParams: Record<string, unknown>,
+  levelKeys: string[],
+): boolean => {
+  if (Object.keys(scenarioCommitLevelParams(levelKeys, params, levelDefaults)).length > 0) return true
+  const skip = new Set([...levelKeys, 'ranges', 'hsts', 'csp'])
+  const zeroSet = new Set(['null', 'false', '0', '""', '[]', '{}'])
+  for (const [k, v] of Object.entries(params ?? {})) {
+    if (skip.has(k)) continue
+    const cv = localCanon(v)
+    if (zeroSet.has(cv)) continue
+    if (localCanon(defaultParams?.[k]) !== cv) return true
+  }
+  return false
 }

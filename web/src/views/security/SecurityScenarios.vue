@@ -48,7 +48,7 @@
             v-for="entry in group.entries"
             :key="entry.key"
             :entry="entry"
-            :state="stateOf(entry.key)"
+            :state="cardStateOf(entry.key)"
             :enabled="intent.enabled[entry.key] === true"
             :busy="applying"
             :can-write="canWrite"
@@ -163,6 +163,7 @@ import {
   SCENARIO_RULE_PACK_SCENARIO,
   scenarioTabLabel,
   scenarioConfigSummary,
+  scenarioParamsCustomizedLocal,
   scenarioEffectiveMode,
   scenarioEffectiveLevel,
   setScenarioModeOverride,
@@ -257,6 +258,19 @@ const groupsForTab = computed<{ tab: string; entries: SecurityScenarioCatalogEnt
 })
 
 const stateOf = (key: string) => view.value?.scenarios.find((state) => state.key === key)
+const cardStateOf = (key: string) => {
+  const base = stateOf(key)
+  if (!base) return undefined
+  const cat = view.value?.catalog.find((c) => c.key === key)
+  const ld = view.value?.level_defaults_by_level?.[key]?.[effectiveLevelOf(key)] ?? {}
+  const localCustom = scenarioParamsCustomizedLocal(
+    (intent.value.params[key] ?? {}) as Record<string, unknown>,
+    ld as Record<string, unknown>,
+    (cat?.default_params ?? {}) as Record<string, unknown>,
+    cat?.level_param_keys ?? [],
+  )
+  return { ...base, params_customized: localCustom }
+}
 
 const setEnabled = (key: string, on: boolean): void => {
   intent.value.enabled[key] = on

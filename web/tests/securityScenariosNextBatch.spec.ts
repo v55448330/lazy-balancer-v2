@@ -166,3 +166,17 @@ test('信息防泄漏「拦截阈值」旁附当前档与五档各自推荐数�
   assert.match(s, /anomalyLevelDefaultsNote/, '弹框计算并渲染五档推荐值说明 anomalyLevelDefaultsNote')
   assert.ok(s.includes('thresholdRangeNote') && s.includes('anomalyLevelDefaultsNote'), '说明含数值越低越严格与五档推荐值')
 })
+
+test('切回推荐档位保存时先删旧档位覆盖键；本地参数即时驱动「自定义」标签（实测修复）', () => {
+  const s = settingsSrc()
+  assert.match(s, /for \(const k of levelKeys\) delete params\[k\]/, 'confirmSettings 必须先删除 level_param_keys 旧覆盖键再写回偏离项')
+  const fn = (vocab as Record<string, unknown>).scenarioParamsCustomizedLocal as ((p: Record<string, unknown>, ld: Record<string, unknown>, def: Record<string, unknown>, keys: string[]) => boolean) | undefined
+  assert.equal(typeof fn, 'function', '词汇层须提供 scenarioParamsCustomizedLocal 纯函数')
+  assert.equal(fn!({ hsts_enabled: false }, { hsts_enabled: true }, {}, ['hsts_enabled']), true, '档位参数偏离当前档推荐值即自定义')
+  assert.equal(fn!({ hsts_enabled: true }, { hsts_enabled: true }, {}, ['hsts_enabled']), false, '等于当前档推荐值不算自定义（切回标准即恢复）')
+  assert.equal(fn!({}, { hsts_enabled: true }, {}, ['hsts_enabled']), false, '无参数时不自定义')
+  assert.equal(fn!({ trigger_action: 'queue' }, {}, { trigger_action: 'challenge' }, ['cc_multiplier']), true, '非档位业务参数偏离默认也算自定义')
+  assert.equal(fn!({ block_page: 0, ranges: ['10.0.0.0/8'] }, {}, {}, []), false, '继承默认零值与退役 ranges 键不触发本地自定义')
+  // 卡片标签改由本地参数即时计算结果驱动（SecurityScenarios 传本地判定的 state）
+  assert.match(pageSrc(), /cardStateOf/, '页面提供 cardStateOf 把本地参数自定义结果并入卡片 state')
+})
