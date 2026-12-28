@@ -128,7 +128,7 @@
           <div class="trg-kv">
             <span class="k">{{ t('common.app.views.trigDetail.description') }}</span>
             <span v-if="crsIndexLoading">{{ t('common.app.views.trigDetail.loading') }}</span>
-            <template v-else-if="crsEntry">{{ crsEntry.msg || t('common.app.views.trigDetail.noDescription') }}</template>
+            <template v-else-if="crsEntry">{{ crsEntry.msg ? crsRuleMsgDisplay(crsEntry.msg) : t('common.app.views.trigDetail.noDescription') }}</template>
             <template v-else>—</template>
           </div>
           <div class="trg-kv">
@@ -137,7 +137,7 @@
             <template v-else-if="crsEntry">{{ crsEntry.file }} · {{ crsCategoryLabel(crsEntry.category) }}</template>
             <template v-else>—</template>
           </div>
-          <div class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.ruleMessage') }}</span><span>{{ row?.rule_msg || '—' }}</span></div>
+          <div class="trg-kv"><span class="k">{{ t('common.app.views.trigDetail.ruleMessage') }}</span><span>{{ row?.rule_msg ? crsRuleMsgDisplay(row.rule_msg) : '—' }}</span></div>
           <div v-if="!crsIndexLoading && !crsEntry" class="info-note-bar" style="margin-top: var(--form-note-gap)">
             <span class="info-note-desc">{{ crsIndexReady
               ? t('common.app.views.trigDetail.crsRemovedNote')
@@ -216,6 +216,7 @@ import { parseIPList, parseRefIds, createIpMatcher, triggerStageFamily, customRu
 import type { SecurityStagePolicy } from '@/utils/securityStages'
 import { normalizeCrsGroups } from '@/utils/crsGroups'
 import { issueCrsIndexSession, useCrsRuleIndex } from '@/composables/useCrsRuleIndex'
+import { crsRuleMsgDisplay } from '@/utils/crsRuleMsg'
 import { activateOnce } from '@/utils/keyboardActivate'
 import { useCountryNamesCn, countryLabel } from '@/composables/useCountryNamesCn'
 import type { APIResponse } from '@/types'
@@ -436,7 +437,7 @@ const heroHitSource = computed(() => {
       return trustNames ? t('common.app.views.trigDetail.heroTrustLists', { lists: trustNames }) : t('common.app.views.trigDetail.heroTrustInline')
     }
     case 'waf-crs':
-      return t('common.app.views.trigDetail.heroCrsRule', { id: ev.rule_triggered }) + (crsEntry.value?.msg ? ` · ${crsEntry.value.msg}` : '')
+      return t('common.app.views.trigDetail.heroCrsRule', { id: ev.rule_triggered }) + (crsEntry.value?.msg ? ` · ${crsRuleMsgDisplay(crsEntry.value.msg)}` : '')
     case 'waf-custom':
       return customRule.value
         ? t('common.app.views.trigDetail.heroCustomRule', { name: customRule.value.name })

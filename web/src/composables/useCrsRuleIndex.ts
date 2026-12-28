@@ -5,6 +5,7 @@ import { normalizeStringEntries } from '@/utils/securityStages'
 import { createSessionSingleFlight } from '@/utils/sessionSingleFlight'
 import { tSafe as t } from '../i18n/tSafe.ts'
 import { crsCategoryLabel } from '@/utils/crsCategories.ts'
+import { cleanCrsRuleMsg, crsRuleMsgDisplay } from '@/utils/crsRuleMsg.ts'
 import type { APIResponse } from '@/types'
 
 /** CRS 规则索引条目（GET /security/crs/rule-index）——rules 由后端按 id 升序返回 */
@@ -24,7 +25,6 @@ interface CrsRuleIndexData {
 }
 
 /** msg 清洗：去换行/制表、连续空白折叠为单个空格（索引来源为 CRS 注释，偶含换行与缩进） */
-const cleanCrsMsg = (msg: string): string => msg.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim()
 
 /** 两行选项主行 label 的截断上限（超长 msg 截断 + …，全文经 title 悬浮展示） */
 const CRS_RULE_LABEL_MAX_CHARS = 48
@@ -42,10 +42,10 @@ interface CrsRuleLabelView {
  * >48 字符截断 + …，fullLabel 保留全文供悬浮。
  */
 export const crsRuleLabelView = (entry: Pick<CrsRuleIndexEntry, 'msg' | 'category'>): CrsRuleLabelView => {
-  const fromMsg = cleanCrsMsg(entry.msg)
+  const fromMsg = crsRuleMsgDisplay(entry.msg)
   // msg 为空时 fallback 到分类:接 crsCategoryLabel 映射(en 显示英文分类;
   // 911 系列等无 msg 规则此前裸用 zh 分类,排除目标下拉 en 下出现「方法限制」)
-  const base = fromMsg !== '' ? fromMsg : cleanCrsMsg(crsCategoryLabel(entry.category))
+  const base = fromMsg !== '' ? fromMsg : cleanCrsRuleMsg(crsCategoryLabel(entry.category))
   const fullLabel = base !== '' ? base : t('common.app.views.crsIndex.noDescription')
   return {
     label: fullLabel.length > CRS_RULE_LABEL_MAX_CHARS ? `${fullLabel.slice(0, CRS_RULE_LABEL_MAX_CHARS)}…` : fullLabel,
@@ -248,8 +248,8 @@ export const filterCrsDirectorySuggestions = (
   const out: CrsDirectorySuggestion[] = []
   for (const entry of entries) {
     if (isInitRuleId(entry.id)) continue
-    const msg = cleanCrsMsg(entry.msg)
-    if (!entry.id.startsWith(q) && !msg.toLowerCase().includes(q)) continue
+    const msg = cleanCrsRuleMsg(entry.msg)
+    if (!entry.id.startsWith(q) && !msg.toLowerCase().includes(q) && !crsRuleMsgDisplay(msg).includes(query.trim())) continue
     const view = crsRuleLabelView({ msg, category: entry.category ?? '' })
     out.push({ value: entry.id, label: view.label, file: entry.file, fullMsg: view.fullLabel })
     if (out.length >= limit) break

@@ -247,8 +247,8 @@
                  WAF（CRS=详情+快捷排除弹框；自定义=规则详情弹框）/ 请求体异常（纯文本） -->
             <AccessibleLink v-if="stageCategory(row as SecurityEvent) === 'waf'" type="primary" @click="openTriggerDetail(row as SecurityEvent)">WAF</AccessibleLink>
             <AccessibleLink v-else-if="['acl', 'crawler', 'trust', 'human'].includes(stageCategory(row as SecurityEvent))" type="primary" @click="openTriggerDetail(row as SecurityEvent)">{{ stageLabel(row as SecurityEvent) }}</AccessibleLink>
-            <el-tooltip v-else-if="showTriggeredMsg(row as SecurityEvent)" :content="row.rule_msg" placement="top" :show-after="200" :trigger="['hover', 'focus']">
-              <span class="cell-tip" tabindex="0" :aria-label="row.rule_msg">{{ stageLabel(row as SecurityEvent) }}</span>
+            <el-tooltip v-else-if="showTriggeredMsg(row as SecurityEvent)" :content="crsRuleMsgDisplay(row.rule_msg)" placement="top" :show-after="200" :trigger="['hover', 'focus']">
+              <span class="cell-tip" tabindex="0" :aria-label="crsRuleMsgDisplay(row.rule_msg)">{{ stageLabel(row as SecurityEvent) }}</span>
             </el-tooltip>
             <span v-else>{{ stageLabel(row as SecurityEvent) }}</span>
           </template>
@@ -596,6 +596,7 @@
 
 <script setup lang="ts">
 import TablePager from '@/components/common/TablePager.vue'
+import { crsRuleMsgDisplay } from '@/utils/crsRuleMsg'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

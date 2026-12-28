@@ -261,7 +261,7 @@
       </div>
       <FormNote v-if="ruleLookupState === 'notfound'" hint-layout="below" tone="warning" :text="t('common.app.views.secRules.ruleDialog.ruleIdNotFound', { id: ruleIdQuery.trim() })" />
       <DialogSectionHeader :title="lookedUpRule ? t('common.app.views.secRules.ruleDialog.ruleIdSection', { id: lookedUpRule.id }) : t('common.app.views.secRules.ruleDialog.previewContentSection')" />
-      <FormNote v-if="lookedUpRule" hint-layout="below" :text="`${lookedUpRule.msg} · ${lookedUpRule.file}`" />
+      <FormNote v-if="lookedUpRule" hint-layout="below" :text="`${crsRuleMsgDisplay(lookedUpRule.msg)} · ${lookedUpRule.file}`" />
       <div v-if="lookedUpRule" class="dialog-panel dialog-panel--flush"><SyntaxHighlight :content="lookedUpRule.raw" language="apacheconf" /></div>
       <div v-else v-loading="loadingContent" class="dialog-panel dialog-panel--flush"><SyntaxHighlight :content="currentContent" language="apacheconf" /></div>
     </el-dialog>
@@ -737,6 +737,7 @@ import TablePager from '@/components/common/TablePager.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { ref, onMounted, onUnmounted, computed, watch, h } from 'vue'
 import { ipListCategoryLabel } from '@/utils/ipListCategoryLabel'
+import { crsRuleMsgDisplay } from '@/utils/crsRuleMsg'
 import FormNote from '@/components/common/FormNote.vue'
 import { crsCategoryLabel } from '@/utils/crsCategories'
 import { useI18n } from 'vue-i18n'

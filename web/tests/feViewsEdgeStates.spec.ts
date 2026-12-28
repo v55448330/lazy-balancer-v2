@@ -250,8 +250,8 @@ test('关联规则 drill-down 与触发明细 tooltip 键盘可达', () => {
   assert.doesNotMatch(policies, /role="button" tabindex="0" :aria-label="`关联规则/, '不得回流无激活行为的假按钮')
 
   const events = code('src/views/security/SecurityEvents.vue')
-  assert.match(events, /:content="row\.rule_msg" placement="top" :show-after="200" :trigger="\['hover', 'focus'\]"/)
-  assert.match(events, /class="cell-tip" tabindex="0" :aria-label="row\.rule_msg"/)
+  assert.match(events, /:content="crsRuleMsgDisplay\(row\.rule_msg\)" placement="top" :show-after="200" :trigger="\['hover', 'focus'\]"/)
+  assert.match(events, /class="cell-tip" tabindex="0" :aria-label="crsRuleMsgDisplay\(row\.rule_msg\)"/)
   assert.match(events, /\.cell-tip:focus-visible/)
 })
 
