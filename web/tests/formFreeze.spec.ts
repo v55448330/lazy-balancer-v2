@@ -34,8 +34,6 @@ test('Caddy 全局配置卡：整卡 formFrozen（Caddy 应用可达数秒）', 
   assert.match(page, /<ProxyTimeoutFields[^>]*:disabled="formFrozen"/)
   const card = section(page, '<el-form label-position="left" label-width="auto" :model="settings"', '</el-form>')
   assert.doesNotMatch(card, /:disabled="isReadOnly"/)
-  // 存为地址列表弹框同样在保存中冻结
-  assert.match(page, /<el-form [^>]*@submit\.prevent[^>]*:disabled="savingList"/)
 })
 
 test('免费证书：ACME 卡与 DNS 配置弹框在保存中冻结', () => {

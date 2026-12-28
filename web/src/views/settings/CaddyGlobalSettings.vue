@@ -2,7 +2,6 @@
   <SectionCard :class="$attrs.class" :title="t('app.settings.caddy.title')">
     <template #icon><el-icon><Setting /></el-icon></template>
 
-    <!-- 英文标签最长 24 字符（Trusted proxy ...）→ 144 档（§26-6） -->
     <!-- 页级设置卡内容栅格（§27.29.6）：说明较长的表单用 --notes 档，保证说明与控件
          同一行、不被压成窄柱；分区标题横跨整行并作为功能区域分隔线。 -->
     <el-form label-position="left" label-width="auto" :model="settings" class="caddy-form page-form settings-grid settings-grid--notes" :disabled="formFrozen">
@@ -52,102 +51,6 @@
 
       <DialogSectionHeader :title="t('app.settings.caddy.proxy.title')" />
       <ProxyTimeoutFields :value="settings" :inherit-label="t('app.settings.caddy.proxy.caddyDefault')" :disabled="formFrozen" show-suggested @update="updateProxyTimeout" />
-
-      <DialogSectionHeader :title="t('app.settings.caddy.headers.title')" />
-      <el-form-item label="Server Tokens">
-        <el-switch v-model="settings.server_tokens_hidden" :disabled="formFrozen" :active-text="t('app.settings.caddy.on')" :inactive-text="t('app.settings.caddy.off')" />
-        <FormNote :text="t('app.settings.caddy.headers.hideServerHint')" />
-      </el-form-item>
-
-      <DialogSectionHeader :title="t('app.settings.caddy.security.title')" />
-      <el-form-item :label="t('app.settings.caddy.trust.title')">
-        <el-switch v-model="settings.trusted_proxy_enabled" :disabled="formFrozen" :active-text="t('app.settings.caddy.on')" :inactive-text="t('app.settings.caddy.off')" />
-        <FormNote block scope="field"><p>{{ t('app.settings.caddy.trust.desc') }}</p></FormNote>
-      </el-form-item>
-      <template v-if="settings.trusted_proxy_enabled">
-        <el-form-item :label="t('app.settings.caddy.trust.ranges')">
-          <div class="trusted-inline-row">
-            <el-select
-              v-model="trustedRanges"
-              multiple
-              filterable
-              allow-create
-              default-first-option
-              :disabled="formFrozen"
-              :placeholder="t('app.settings.caddy.trust.rangesPlaceholder')"
-              class="trusted-field"
-            />
-            <el-button size="default"
-              v-if="!isReadOnly"
-              link
-              type="primary"
-              class="trusted-save-list-btn"
-              :disabled="formFrozen || trustedRanges.length === 0"
-              @click="openSaveListDialog"
-            >{{ t('app.settings.caddy.trust.saveAsListBtn') }}</el-button>
-          </div>
-          <FormNote v-if="trustedRangesError" :text="trustedRangesError" tone="error" />
-          <FormNote block scope="field"><p>{{ t('app.settings.caddy.trust.headersAcceptedHint') }}{{ trustedPresetRangesDoc }}</p></FormNote>
-        </el-form-item>
-        <div v-if="ipListsLoadError" class="info-note-bar">
-          <span class="info-note-desc">{{ t('app.settings.caddy.trust.listLoadWarn') }}</span>
-          <el-button size="small" type="primary" plain :loading="ipListsLoading" @click="fetchIpLists">{{ t('app.settings.caddy.trust.reloadBtn') }}</el-button>
-        </div>
-        <el-form-item :label="t('app.settings.caddy.trust.referencedList')">
-          <el-select
-            v-model="trustedRangeRefs"
-            multiple
-            filterable
-            :disabled="formFrozen"
-            :placeholder="t('app.settings.caddy.trust.referencedListPlaceholder')"
-            class="trusted-field"
->
-            <el-option v-for="l in customIpLists" :key="l.id" :label="t('app.settings.caddy.trust.listOptionLabel', { name: l.name, count: l.entry_count })" :value="l.id" />
-          </el-select>
-          <FormNote v-if="trustedTotalError" :text="trustedTotalError" tone="error" />
-          <FormNote v-else-if="trustedTotalWarning" :text="trustedTotalWarning" tone="warning" />
-          <FormNote v-if="trustedReferencedRangesError" :text="trustedReferencedRangesError" tone="error" />
-          <div v-if="refListEntriesRetryIds.length" class="info-note-bar">
-            <span class="info-note-desc">{{ t('app.settings.caddy.trust.refListLoadFailHint', { count: refListEntriesRetryIds.length }) }}</span>
-            <el-button size="small" type="primary" plain @click="retryRefListEntries">{{ t('app.settings.caddy.trust.reloadEntriesBtn') }}</el-button>
-          </div>
-          <FormNote :text="t('app.settings.caddy.trust.mergedEffectHint', { total: trustedRangesTotalCount, cap: TRUSTED_PROXY_MAX_TOTAL_ENTRIES })" />
-        </el-form-item>
-        <el-form-item :label="t('app.settings.caddy.trust.headersLabel')">
-          <el-select
-            :model-value="trustedHeaders"
-            multiple
-            filterable
-            allow-create
-            default-first-option
-            :disabled="formFrozen"
-            :placeholder="t('app.settings.caddy.trust.headersEmptyHint')"
-            class="trusted-field"
-            @update:model-value="onTrustedHeadersEdit"
-          />
-          <FormNote v-if="trustedHeadersError" :text="trustedHeadersError" tone="error" />
-          <FormNote block scope="field"><p>{{ t('app.settings.caddy.trust.presetOrderHint') }}{{ trustedPresetNote }}</p></FormNote>
-        </el-form-item>
-        <el-form-item :label="t('app.settings.caddy.trust.presetFillLabel')">
-          <el-select
-            v-model="trustedPresetKey"
-            :disabled="formFrozen"
-            :placeholder="t('app.settings.caddy.trust.presetFillBtn')"
-            clearable
-            class="trusted-preset-field"
-            @change="applyTrustedPreset"
->
-            <el-option v-for="preset in CDN_PRESETS" :key="preset.label" :label="preset.label" :value="preset.label" />
-          </el-select>
-          <FormNote :text="t('app.settings.caddy.trust.presetFillHint')" />
-        </el-form-item>
-        <el-form-item :label="t('app.settings.caddy.trust.strictMode')">
-          <el-switch v-model="settings.trusted_proxy_strict" :disabled="formFrozen" :active-text="t('app.settings.caddy.on')" :inactive-text="t('app.settings.caddy.off')" />
-          <el-tooltip :show-after="200" :content="t('app.settings.caddy.trust.strictOffWarn')" placement="top">
-            <FormNote :text="t('app.settings.caddy.trust.strictHint')" />
-          </el-tooltip>
-        </el-form-item>
-      </template>
 
       <DialogSectionHeader :title="t('app.settings.caddy.accessLog.title')" />
       <el-form-item :label="t('app.settings.caddy.accessLog.customFormat')">
@@ -224,41 +127,10 @@
     </template>
   </el-dialog>
 
-  <el-dialog
-    v-model="saveListDialogVisible"
-    width="min(480px, 94vw)"
-    append-to-body
-    :close-on-click-modal="false"
-    :close-on-press-escape="!savingList"
-    :show-close="!savingList"
-   class="dlg-form">
-    <template #header>
-      <DialogHeader :icon="Tickets" :title="t('app.settings.caddy.list.title')" :subtitle="t('app.settings.caddy.list.subtitle')" />
-    </template>
-    <el-form label-position="left" label-width="auto" @submit.prevent :disabled="savingList">
-      <el-form-item :label="t('app.settings.caddy.list.source')" for="caddy-trusted-source-static">
-        <input type="text" id="caddy-trusted-source-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
-        <span>{{ t('app.settings.caddy.trust.currentInlineRanges', { count: trustedRanges.length }) }}</span>
-      </el-form-item>
-      <el-form-item :label="t('app.settings.caddy.list.name')" required>
-        <el-input v-model="saveListForm.name" :placeholder="t('app.settings.caddy.list.name')" maxlength="50" show-word-limit style="width: var(--form-control-w-mid)" />
-      </el-form-item>
-      <el-form-item :label="t('app.settings.caddy.list.category')">
-        <el-select v-model="saveListForm.category" allow-create filterable default-first-option :placeholder="t('app.settings.caddy.list.categoryPlaceholder')" style="width: var(--form-control-w-mid)">
-          <el-option v-for="c in IP_LIST_CATEGORIES" :key="c" :label="ipListCategoryLocalized(c)" :value="c" />
-        </el-select>
-      </el-form-item>
-    </el-form>
-    <template #footer>
-      <el-button size="default" @click="saveListDialogVisible = false" :disabled="savingList">{{ t('app.settings.caddy.actions.cancel') }}</el-button>
-      <el-button size="default" type="primary" :loading="savingList" @click="confirmSaveAsList">{{ t('app.settings.caddy.list.createAndUseBtn') }}</el-button>
-    </template>
-  </el-dialog>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ipListCategoryLabel } from '@/utils/ipListCategoryLabel'
 import { useI18n } from 'vue-i18n'
 import { ElMessageBox } from 'element-plus'
 import { RefreshRight, Setting, Tickets, View } from '@element-plus/icons-vue'
@@ -273,20 +145,17 @@ import { useSettingsFormTracker } from '@/composables/useSettingsDraft'
 import { ansiToHtml } from '@/utils/ansi'
 import { request, mfaAwareSuccess } from '@/utils/api'
 import { isConfigUnchanged } from '@/utils/saveResult'
-import { accessLogFormatOnToggle, CDN_PRESETS, DEFAULT_ACCESS_LOG_FORMAT } from '@/utils/caddyDefaults'
+import { accessLogFormatOnToggle, DEFAULT_ACCESS_LOG_FORMAT } from '@/utils/caddyDefaults'
 import { buildCaddyConfigPayload } from '@/utils/caddyConfigPayload'
 import { numberOr } from '@/utils/configValues'
-import { TRUSTED_PROXY_MAX_TOTAL_ENTRIES, trustedProxyExpansion, trustedProxyHeadersError, trustedProxyRangesError, trustedProxyReferencedRangesError, trustedProxyTotalError, trustedProxyTotalWarning } from '@/utils/trustedProxyRanges'
-import type { TrustedProxyReferencedEntries } from '@/utils/trustedProxyRanges'
-import { IP_LIST_CATEGORIES, parseIPList, parseRefIds } from '@/utils/securityStages'
-import type { APIResponse, ProxyTimeoutConfig } from '@/types'
+import type { ProxyTimeoutConfig } from '@/types'
 import ProxyTimeoutFields from '@/components/rules/ProxyTimeoutFields.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import { toast } from '@/utils/feedback'
 
 defineOptions({ inheritAttrs: false })
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 
 type CaddySettingsConfig = ProxyTimeoutConfig & {
   caddy_log_level: string
@@ -296,15 +165,8 @@ type CaddySettingsConfig = ProxyTimeoutConfig & {
   http_write_timeout: number
   http_idle_timeout: number
   upstream_keepalive_timeout: number
-  server_tokens_hidden: boolean
   access_log_json: boolean
   access_log_format: string
-  // v2.3.x 受信代理（CDN 真实 IP）；range_refs 为引用列表 id 的 JSON 数组文本
-  trusted_proxy_enabled: boolean
-  trusted_proxy_ranges: string
-  trusted_proxy_range_refs: string
-  trusted_proxy_headers: string
-  trusted_proxy_strict: boolean
 }
 
 type ConfigPreviewResponse = {
@@ -315,8 +177,9 @@ type ConfigPreviewResponse = {
   }
 }
 
-// 与后端 internal/handlers/config_changes.go 的 caddy 键集合保持一致的唯一来源；
-// 新增 caddy 全局键时只需在此常量与卡片表单各加一处，payload 自动覆盖。
+// 设置页保存键集（子集 ⊆ 后端 config_changes.go 的 caddy 键集合）：受信代理五键
+// 与 Server Tokens 键的管理已并入安全场景，不再从本页发出——键集若保留，
+// 本页保存其它项时会以共享模型值覆盖场景写入的受信代理配置。
 const CADDY_CONFIG_KEYS = [
   'caddy_log_level',
   'caddy_log_size_mb',
@@ -325,14 +188,8 @@ const CADDY_CONFIG_KEYS = [
   'http_write_timeout',
   'http_idle_timeout',
   'upstream_keepalive_timeout',
-  'server_tokens_hidden',
   'access_log_json',
   'access_log_format',
-  'trusted_proxy_enabled',
-  'trusted_proxy_ranges',
-  'trusted_proxy_range_refs',
-  'trusted_proxy_headers',
-  'trusted_proxy_strict',
   'proxy_dial_timeout',
   'proxy_response_header_timeout',
   'proxy_read_timeout',
@@ -363,38 +220,6 @@ const saving = ref(false)
 // 静默覆盖（口径与 BasicSettings/策略向导一致）。
 const formFrozen = computed(() => isReadOnly.value || saving.value)
 
-// —— 受信代理（CDN 真实 IP，v2.3.x）：settings 携 JSON 文本，表单用数组代理 ——
-const trustedRanges = ref<string[]>([])
-const trustedHeaders = ref<string[]>([])
-// 引用地址列表（2026-10-12）：id 数组 ↔ trusted_proxy_range_refs JSON 文本
-const trustedRangeRefs = ref<number[]>([])
-const trustedPresetKey = ref('')
-const trustedPresetNote = computed(() => CDN_PRESETS.find(p => p.label === trustedPresetKey.value)?.note || '')
-const trustedPresetRangesDoc = computed(() => {
-  const doc = CDN_PRESETS.find(p => p.label === trustedPresetKey.value)?.rangesDoc
-  return doc ? t('app.settings.caddy.list.docLink', { doc }) : ''
-})
-
-// JSON 数组文本解析统一走 utils/securityStages（parseIPList/parseRefIds 单源，
-// 原文件内 parseTrustedList/parseTrustedRefIds 与其逐字重复）。
-
-// settings（外部回填/加载）→ 表单数组
-watch(() => [settings.value.trusted_proxy_ranges, settings.value.trusted_proxy_headers, settings.value.trusted_proxy_range_refs], ([ranges, headers, refs]) => {
-  trustedRanges.value = parseIPList(ranges)
-  trustedHeaders.value = parseIPList(headers)
-  trustedRangeRefs.value = parseRefIds(refs)
-}, { immediate: true })
-// 留档：表单数组回写会规范化存量 JSON 文本（空项/空白/非规范缩进），而后端
-// 变更检测按原始字符串比较，因此带外非规范文本可能在无关保存时触发变更确认。
-// 正常 UI 写入始终是该 JSON.stringify 形态，无用户可感知差异；若要彻底消除，
-// 应把后端变更检测改为解析后比较，或前端在未编辑本节时不回写。
-// 表单数组 → settings（保存载荷经 CADDY_CONFIG_KEYS 拾取 JSON 文本）
-watch(trustedRanges, (list) => { settings.value.trusted_proxy_ranges = JSON.stringify(list) })
-watch(trustedHeaders, (list) => { settings.value.trusted_proxy_headers = JSON.stringify(list) })
-watch(trustedRangeRefs, (ids) => { settings.value.trusted_proxy_range_refs = JSON.stringify(ids) })
-
-// 仅 DOM change 代表用户显式切换：v-model 回填（含 true+空格式）不触发此处理器，
-// 不能用 format 是否同变猜测来源。显式开启填默认模板，显式关闭清空隐藏残留值。
 const onAccessLogJsonToggle = (enabled: string | number | boolean): void => {
   if (formFrozen.value) return
   settings.value.access_log_format = accessLogFormatOnToggle(enabled === true)
@@ -419,22 +244,9 @@ const accessLogFormatOverLimit = computed(() =>
   accessLogFormatUsage.value.bytes > ACCESS_LOG_FORMAT_MAX_BYTES || accessLogFormatUsage.value.lines > ACCESS_LOG_FORMAT_MAX_LINES,
 )
 
-const onTrustedHeadersEdit = (values: string[]): void => {
-  trustedPresetKey.value = ''
-  trustedHeaders.value = values
-}
-
-const applyTrustedPreset = (label: string): void => {
-  const preset = CDN_PRESETS.find(p => p.label === label)
-  if (!preset) return
-  trustedHeaders.value = [...preset.headers]
-}
-
 // —— 未保存改动判定（侧栏切页与 beforeunload 守卫共读） ——
-// 表单值全部落在父级共享 settings（受信代理数组经上方 watch 回写 JSON 文本）；
-// 基线=最近一次服务端确认值，由父级回填版本（revision）驱动，重挂载时
-// initSaved 不覆盖既有基线。本块必须放在受信代理回写 watch 之后：基线快照要在
-// 归一化落回 settings 之后取，否则存量非规范 JSON 会被误判成未保存编辑。
+// 表单值全部落在父级共享 settings；基线=最近一次服务端确认值，由父级回填
+// 版本（revision）驱动，重挂载时 initSaved 不覆盖既有基线。
 const formTracker = useSettingsFormTracker('caddy')
 const formSnapshot = (): string => JSON.stringify(CADDY_CONFIG_KEYS.map((key) => settings.value[key]))
 const dirty = computed(() => formTracker.isDirty(formSnapshot()))
@@ -445,192 +257,6 @@ onMounted(() => {
 })
 defineExpose({ dirty })
 
-// —— 引用地址列表选项（与策略侧引用选择器同数据源；仅非内置名单） ——
-interface TrustedIpListOption { id: number; name: string; entry_count: number; system?: boolean }
-const ipLists = ref<TrustedIpListOption[]>([])
-// 辅助端点失败必须显性化且可重试（与 Rules 页辅助数据横幅同口径）：下拉变空
-// 不等于未配置，且已引用列表的条目数会按 0 汇总——静默会让用户误判引用丢失。
-const ipListsLoadError = ref(false)
-const ipListsLoading = ref(false)
-const customIpLists = computed(() => ipLists.value.filter((l) => !l.system))
-const fetchIpLists = async (): Promise<void> => {
-  ipListsLoading.value = true
-  try {
-    const res = await request.get<APIResponse<TrustedIpListOption[]>>('/security/ip-lists', { silent: true })
-    ipLists.value = res.data || []
-    ipListsLoadError.value = false
-    // 名单目录刷新成功 → 条目缓存一并失效（名单可能已被他处编辑）
-    invalidateRefListEntries()
-  } catch {
-    ipLists.value = []
-    ipListsLoadError.value = true
-  } finally {
-    ipListsLoading.value = false
-  }
-}
-onMounted(() => { void fetchIpLists() })
-
-// 引用名单条目缓存：总量门与后端同口径（规范化前缀并集），只拿 entry_count
-// 无法识别「同一网段既内联又列在名单里」的重叠，会误拒实际展开规模未超限的
-// 合法配置。条目按 id 惰性拉取一次（null=拉取失败/未返回，总量门退回条数估算）。
-interface TrustedIpListDetail { id: number; entries?: { value: string }[] }
-const refListEntries = ref<Record<number, string[] | null>>({})
-// 拉取失败的引用 id：失败不写缓存键（下次 watch 触发可重试），但必须让用户
-// 看到「合计 N 条」里有哪几个列表是按条数估算的，并提供一键重试——否则某份
-// 名单条目接口瞬时失败后，本页再无重拉入口，只能改选引用或刷新整页。
-const refListEntriesFailed = ref<Record<number, boolean>>({})
-// 拉取在途集合：id → 发起时的缓存世代。世代不符（失效后被在途请求覆盖）
-// 时既挡住重排，也让旧响应的收尾不去删除新一代的在途标记。
-const refListEntriesLoading = new Map<number, number>()
-// 缓存世代：invalidateRefListEntries 自增。失效前发出的详情请求不得把旧条目
-// 写回缓存（会让「合计 N 条」与超限提示长期基于旧快照），也不得清失败标记。
-let refEntryGeneration = 0
-// 会话内缓存失效：名单可能在别处被编辑/删除，重新拉取名单目录成功时
-// 一并清空条目缓存并重排当前引用（否则「合计」用旧条目直到整页刷新）。
-const invalidateRefListEntries = (): void => {
-  refEntryGeneration++
-  refListEntries.value = {}
-  refListEntriesFailed.value = {}
-  // 旧世代的在途标记一并作废：否则重排的拉取会被「已在途」判据跳过，
-  // 反而只有那次旧响应能落库（正是本条要消除的短路）。
-  refListEntriesLoading.clear()
-  refEntryQueue.length = 0
-  for (const id of trustedRangeRefs.value) scheduleRefListEntries(id)
-}
-const fetchRefListEntries = async (id: number): Promise<void> => {
-  if (id in refListEntries.value || refListEntriesLoading.has(id)) return
-  const generation = refEntryGeneration
-  refListEntriesLoading.set(id, generation)
-  try {
-    const res = await request.get<APIResponse<TrustedIpListDetail>>(`/security/ip-lists/${id}`, { silent: true })
-    // 世代已推进=本次响应属于作废的缓存：不写回、不动失败标记。
-    if (generation !== refEntryGeneration) return
-    refListEntries.value = {
-      ...refListEntries.value,
-      [id]: (res.data?.entries ?? []).map((entry) => String(entry.value ?? '')).filter((value) => value.trim() !== ''),
-    }
-    if (refListEntriesFailed.value[id]) {
-      const next = { ...refListEntriesFailed.value }
-      delete next[id]
-      refListEntriesFailed.value = next
-    }
-  } catch {
-    if (generation !== refEntryGeneration) return
-    // 失败保持未知：总量门降级为提示且不硬拦（估算无法去重），保存由后端兜底
-    refListEntriesFailed.value = { ...refListEntriesFailed.value, [id]: true }
-  } finally {
-    if (refListEntriesLoading.get(id) === generation) refListEntriesLoading.delete(id)
-  }
-}
-// 引用条目无上限并行 fan-out 会在进入设置页时同时打 N 个详情请求
-// （每份最多数千条），限并发 2 并去重排队。
-const REF_ENTRY_FETCH_CONCURRENCY = 2
-const refEntryQueue: number[] = []
-let refEntryActive = 0
-const drainRefEntryQueue = (): void => {
-  while (refEntryActive < REF_ENTRY_FETCH_CONCURRENCY && refEntryQueue.length > 0) {
-    const id = refEntryQueue.shift() as number
-    if (id in refListEntries.value || refListEntriesLoading.has(id)) continue
-    refEntryActive++
-    void fetchRefListEntries(id).finally(() => {
-      refEntryActive--
-      drainRefEntryQueue()
-    })
-  }
-}
-const scheduleRefListEntries = (id: number): void => {
-  if (id in refListEntries.value || refListEntriesLoading.has(id) || refEntryQueue.includes(id)) return
-  refEntryQueue.push(id)
-  drainRefEntryQueue()
-}
-watch(trustedRangeRefs, (ids) => {
-  for (const id of ids) scheduleRefListEntries(id)
-}, { immediate: true })
-
-/** 条目未加载成功的引用 id（用于提示与重试入口）。 */
-const refListEntriesRetryIds = computed(() => trustedRangeRefs.value.filter((id) => refListEntriesFailed.value[id]))
-const retryRefListEntries = (): void => {
-  const ids = refListEntriesRetryIds.value
-  for (const id of ids) {
-    const next = { ...refListEntriesFailed.value }
-    delete next[id]
-    refListEntriesFailed.value = next
-  }
-  for (const id of ids) scheduleRefListEntries(id)
-}
-
-type NamedTrustedProxyReferenced = TrustedProxyReferencedEntries & { readonly name: string }
-const referencedLists = computed<NamedTrustedProxyReferenced[]>(() => trustedRangeRefs.value.map((id) => ({
-  name: ipLists.value.find((l) => l.id === id)?.name ?? t('app.settings.caddy.list.listId', { id }),
-  values: refListEntries.value[id] ?? null,
-  entryCount: ipLists.value.find((l) => l.id === id)?.entry_count ?? 0,
-})))
-const trustedExpansion = computed(() => trustedProxyExpansion(trustedRanges.value, referencedLists.value))
-// 合计展示与判据同源：并集（重叠网段只计一次），而非把内联条数与名单条数相加
-const trustedRangesTotalCount = computed(() => trustedExpansion.value.union)
-// 行内校验：非法/过宽条目进入表单即标红（判据单源 utils/trustedProxyRanges，
-// 与后端 services.TrustedProxy* / normalizeTrustedProxyRanges 对表）——
-// 原实现只在预览/PUT 时被整组拒绝，用户只拿到一次 toast 且无法定位是哪一条。
-const trustedRangesError = computed(() => trustedProxyRangesError(trustedRanges.value))
-// 请求头与总量同源判据：条数 ≤8（后端按小写去重后判定）/ 字符集与「内联 ∪ 引用展开」
-// ≤2000（后端去重前缀并集口径）——未知条目按条数估算，只在已知超限时拦。
-const trustedHeadersError = computed(() => trustedProxyHeadersError(trustedHeaders.value))
-const trustedTotalError = computed(() => trustedProxyTotalError(trustedRanges.value, referencedLists.value))
-// 非阻断提示：估算合计越限但无法证明真实并集超限（含未加载条目时重叠无法去重）
-// ——不拦保存，由后端按去重后的网段集合兜底判定。
-const trustedTotalWarning = computed(() => trustedProxyTotalWarning(trustedRanges.value, referencedLists.value))
-// 引用名单条目同样套用最小前缀/全空间判据（后端对引用条目也执行这两道门），
-// 未加载名单不参与以免把未知当非法；错误按名单名点名，用户可直接定位。
-const trustedReferencedRangesError = computed(() => trustedProxyReferencedRangesError(referencedLists.value))
-
-// —— 存为列表：内联网段一键建名单并转为引用（镜像策略侧「提取为列表」） ——
-const saveListDialogVisible = ref(false)
-// category 默认取库值 zh 码(IP_LIST_CATEGORIES[1])——存储契约
-  // =zh 分类码,en 下 t() 译文入库会破坏策略侧分类匹配;name 为自由文本保持 t()。
-  const saveListForm = ref({ name: t('app.settings.caddy.trust.saveAsListDefaultName'), category: IP_LIST_CATEGORIES[1] })
-// 分类 en 本地化:单源 utils/ipListCategoryLabel(三份同构收敛)
-const ipListCategoryLocalized = (c: string): string => {
-  if (locale.value !== 'en') return c
-  return ipListCategoryLabel(c)
-}
-const savingList = ref(false)
-const openSaveListDialog = (): void => {
-  saveListForm.value = { name: t('app.settings.caddy.trust.saveAsListDefaultName'), category: IP_LIST_CATEGORIES[1] }
-  saveListDialogVisible.value = true
-}
-const confirmSaveAsList = async (): Promise<void> => {
-  // 创建名单是写操作——弹框打开期间角色/节点模式变化时函数级拦截。
-  if (isReadOnly.value || savingList.value) return
-  const name = saveListForm.value.name.trim()
-  if (!name) { toast.warning(t('app.settings.caddy.list.nameRequired')); return }
-  if (name.length > 50) { toast.warning(t('app.settings.caddy.list.nameTooLong')); return }
-  if (saveListForm.value.category.length > 32) { toast.warning(t('app.settings.caddy.list.categoryTooLong')); return }
-  const sourceEntries = trustedRanges.value.map((value) => value.trim()).filter((value) => value !== '')
-  if (sourceEntries.length === 0) { toast.warning(t('app.settings.caddy.list.emptyRanges')); return }
-  savingList.value = true
-  try {
-    const res = await request.post<APIResponse<{ id: number }>>('/security/ip-lists', {
-      name,
-      description: '',
-      category: saveListForm.value.category.trim(),
-      // entries 与其余名单字段同口径：JSON 数组文本（后端 Entries 为 string）
-      entries: JSON.stringify(sourceEntries.map((value) => ({ value, remark: t('app.settings.caddy.trust.saveAsListDefaultName') }))),
-    })
-    const newId = res.data?.id
-    if (!newId) throw new Error(t('app.settings.caddy.list.createMissingId'))
-    // 交换语义：新建列表 → 并入 refs → 清空内联（合并生效集不变）；
-    // 配置不在此保存——用户点「保存」才提交（PUT /config 落库并重载）
-    trustedRangeRefs.value = [...new Set([...trustedRangeRefs.value, newId])]
-    trustedRanges.value = []
-    saveListDialogVisible.value = false
-    // 刷新选项缓存：选择器与「合计 N 条」立即反映新列表
-    await fetchIpLists()
-    mfaAwareSuccess(t('app.settings.caddy.list.created', { name }))
-  } catch (error: unknown) {
-    // 409 重名 / 400 条目非法已由全局拦截器 toast，这里仅记录避免 unhandled rejection
-    console.error('Failed to save trusted ranges as IP list:', error)
-  } finally { savingList.value = false }
-}
 const reloading = ref(false)
 const logDialogVisible = ref(false)
 const logContent = ref('')
@@ -683,32 +309,6 @@ const handleSave = async (): Promise<void> => {
     return
   }
   if (isReadOnly.value || saving.value) return
-  // 行内校验只在开关开启时生效：关闭态保存由后端把网段/引用名单/请求头归一为
-  // 空数组，隐藏的存量值不参与校验。
-  if (settings.value.trusted_proxy_enabled) {
-    // 非法/过宽网段在表单内即拦下（后端 PUT/preview 同样拒绝，但不点名具体条目）
-    if (trustedRangesError.value) {
-      toast.warning(trustedRangesError.value)
-      return
-    }
-    // 引用名单条目与内联网段同判据（最小前缀/全空间），保存前一并拦下
-    if (trustedReferencedRangesError.value) {
-      toast.warning(trustedReferencedRangesError.value)
-      return
-    }
-    // 请求头（条数/字符集）与「内联 + 引用展开」总量同源同门
-    if (trustedHeadersError.value) {
-      toast.warning(trustedHeadersError.value)
-      return
-    }
-    if (trustedTotalError.value) {
-      toast.warning(trustedTotalError.value)
-      return
-    }
-    // 估算合计越限但无法证明真实并集超限（引用条目未加载，重叠未去重）：
-    // 提示后继续保存，判定以后端去重后的集合为准——前端不得以估算否掉合法配置。
-    if (trustedTotalWarning.value) toast.warning(trustedTotalWarning.value)
-  }
   saving.value = true
   try {
     // 显式白名单：settings 是与 BasicSettings 共享的同一对象，全量展开会把
@@ -817,12 +417,6 @@ onUnmounted(() => logTail.stop())
 <style scoped>
 .caddy-form { width: 100%; }
 .number-input { width: var(--form-control-w-short); } /* 数字输入统一 160（§27.35；旧 120 与其它页 160 不一致） */
-.trusted-field { width: 100%; max-width: 560px; }
-/* 内联网段行：选择器 + 「存为列表」链接钮（镜像策略侧 acl-inline-row 形态） */
-.trusted-inline-row { display: flex; align-items: flex-start; gap: 8px; width: 100%; max-width: 560px; }
-.trusted-inline-row .trusted-field { flex: 1; max-width: none; }
-.trusted-save-list-btn { flex-shrink: 0; margin-top: 4px; }
-.trusted-preset-field { width: var(--form-control-w-mid); } /* 一般单选下拉 = 中档 320（§27.35） */
 .format-field { width: 100%; min-width: 0; }
 /* 格式规模实时计数：默认弱化展示，超限转警示色（令牌 --danger） */
 .format-usage { font-size: var(--fs-note); line-height: 1; color: var(--text-secondary); font-variant-numeric: tabular-nums; }

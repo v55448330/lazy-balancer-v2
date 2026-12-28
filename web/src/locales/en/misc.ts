@@ -165,7 +165,6 @@ export default {
       "headerMergedNote": ", duplicates merged",
       "headerLimit": "At most {max} entries ({unique} after dedup{merged})",
       "headersUnavailable": "Trusted proxy headers unusable: {details}",
-      "refEntryProblem": "Referenced list \"{name}\": {value} ({error})",
       "estimateNote": "; {unresolved} entries estimated by count (referenced lists not loaded, overlapping ranges not deduped)",
       "totalExceeded": "Total trusted ranges exceed the {max} limit ({union} after dedup: {inline} inline + {ref} referenced expansion; overlapping ranges counted once{estimate}). Shrink inline ranges or reference fewer lists",
       "softTotalWarn": "Trusted ranges total about {union}, possibly over the {max} limit ({inline} inline + {ref} referenced; {unresolved} entries come from lists not yet loaded, estimated by count and not deduped). You can still save — the server makes the final call on the deduped set"

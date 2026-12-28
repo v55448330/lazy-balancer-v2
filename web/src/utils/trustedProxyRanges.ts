@@ -55,8 +55,8 @@ const MIN_PREFIX_BITS_MESSAGE = t('common.app.trustedProxy.minPrefixMessage', {
 /**
  * 单条目校验：返回空串=通过，否则为可直接展示的原因。
  * 裸 IP 视为 /32 或 /128，宽度恒合法。
- * 模块内实现细节：对外只暴露整列入口（trustedProxyRangesError /
- * trustedProxyReferencedRangesError）——绕过条数门直连单条校验的面不该存在。
+ * 模块内实现细节：对外只暴露整列入口（trustedProxyRangesError）——
+ * 绕过条数门直连单条校验的面不该存在。
  */
 const trustedProxyRangeError = (rawValue: string): string => {
   const value = rawValue.trim()
@@ -141,30 +141,11 @@ export const trustedProxyHeadersError = (values: readonly string[]): string => {
  * 非阻断提示（`trustedProxyTotalWarning`），由后端去重判定兜底——前端不得以
  * 估算数字否掉后端会接受的配置。
  */
-export interface TrustedProxyReferencedEntries {
+interface TrustedProxyReferencedEntries {
   /** 名单条目原文；null = 尚未拉取或拉取失败（按 entryCount 计入且无法去重）。 */
   readonly values: readonly string[] | null
   /** 列表条数缓存（/security/ip-lists 的 entry_count）；values 已知时忽略。 */
   readonly entryCount: number
-}
-
-/**
- * 引用名单条目的行内校验：与内联网段复用同一 `trustedProxyRangeError`
- * （最小 /8、/29 与全空间形态，含 v4-mapped 归一），并按名单名逐项点名。
- * 未加载/加载失败的名单不参与（保存由后端兜底），避免把未知当非法。
- */
-export const trustedProxyReferencedRangesError = (
-  referenced: readonly (TrustedProxyReferencedEntries & { readonly name: string })[],
-): string => {
-  const problems: string[] = []
-  for (const ref of referenced) {
-    if (ref.values === null) continue
-    for (const value of ref.values) {
-      const error = trustedProxyRangeError(value)
-      if (error) problems.push(t('common.app.trustedProxy.refEntryProblem', { name: ref.name, value: value.trim() || t('common.app.trustedProxy.emptyPlaceholder'), error }))
-    }
-  }
-  return problems.length === 0 ? '' : t('common.app.trustedProxy.rangesUnavailable', { details: problems.join('；') })
 }
 
 /** 展开规模（并集口径）。referenced 含与内联重叠的键，与后端错误文案同构。 */

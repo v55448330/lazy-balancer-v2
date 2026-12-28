@@ -1,9 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { code, openTags, section, source } from './_helpers.ts'
+import { code, section, source } from './_helpers.ts'
 import * as configValues from '../src/utils/configValues.ts'
-import * as trustedProxyRanges from '../src/utils/trustedProxyRanges.ts'
 
 const basic = () => code('src/views/settings/BasicSettings.vue')
 const caddy = () => code('src/views/settings/CaddyGlobalSettings.vue')
@@ -138,42 +137,6 @@ test('Caddy numeric clear operations produce numbers instead of null payload val
     assert.match(save, new RegExp(`${field}: numberOr\\(settings\\.value\\.${field}, 0\\)`), `${field} must normalize a cleared input`)
   }
   assert.match(save, /caddy_log_size_mb: numberOr/)
-})
-
-test('trusted proxy text normalization writeback has an explicit legacy caveat（文档钉）', () => {
-  const page = source('src/views/settings/CaddyGlobalSettings.vue')
-  assert.match(page, /留档：表单数组回写会规范化存量 JSON 文本/)
-  assert.match(page, /带外非规范文本可能在无关保存时触发变更确认/)
-})
-
-test('referenced trusted-proxy lists reuse range validation and name invalid entries', () => {
-  const { trustedProxyReferencedRangesError } = trustedProxyRanges
-  assert.equal(typeof trustedProxyReferencedRangesError, 'function')
-  assert.equal(trustedProxyReferencedRangesError([{ name: 'CDN', values: ['203.0.113.0/24'], entryCount: 1 }]), '')
-  assert.equal(trustedProxyReferencedRangesError([{ name: 'pending', values: null, entryCount: 1 }]), '')
-  const message = trustedProxyReferencedRangesError([{ name: 'bad CDN', values: ['0.0.0.0/0', '10.0.0.0/4'], entryCount: 2 }])
-  assert.match(message, /bad CDN/)
-  assert.match(message, /0\.0\.0\.0\/0/)
-  assert.match(message, /10\.0\.0\.0\/4/)
-  const page = caddy()
-  assert.match(page, /const trustedReferencedRangesError = computed\(\(\) => trustedProxyReferencedRangesError\(referencedLists\.value\)\)/)
-  assert.match(page, /v-if="trustedReferencedRangesError"/)
-  assert.match(section(page, 'const handleSave = async', 'const preview = await request.post'), /if \(trustedReferencedRangesError\.value\)/)
-})
-
-test('manual trusted-header edits detach the selected CDN preset', () => {
-  const page = caddy()
-  // 先脱钩预设、后回写头列表（顺序是契约，单行形态与右侧字面不是）。
-  const edit = section(page, 'const onTrustedHeadersEdit = ', 'const applyTrustedPreset')
-  const detachAt = /trustedPresetKey\.value = ['"]{2}/.exec(edit)?.index ?? -1
-  const writeAt = /trustedHeaders\.value\s*=/.exec(edit)?.index ?? -1
-  assert.ok(detachAt >= 0, '手动编辑必须清空预设选择')
-  assert.ok(writeAt > detachAt, '清预设必须先于回写头列表（否则预设会被重新套用）')
-  // 无界通配跨元素匹配：@update 事件挪到别的 el-select 也恒绿。
-  // 双属性必须同在一个开标签内（按开标签属性集判定）。
-  const trustedSelect = openTags(page, 'el-select').find((tag) => tag.includes(':model-value="trustedHeaders"'))
-  assert.ok(trustedSelect, '缺可信头选择器')
-  assert.match(trustedSelect, /@update:model-value="onTrustedHeadersEdit"/, '手动编辑事件必须接在同一选择器上')
 })
 
 // 清空 el-input-number 回写 null：此前按 0 提交，而写侧门 cert_expiry_days 1-365、

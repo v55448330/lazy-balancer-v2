@@ -4,8 +4,6 @@ export default {
     "settings": {
       "caddy": {
         "title": "Caddy global settings",
-        "on": "On",
-        "off": "Off",
         "log": {
           "title": "Runtime logs",
           "level": "Log level",
@@ -31,40 +29,6 @@ export default {
         "proxy": {
           "title": "Proxy timeouts",
           "caddyDefault": "Caddy default"
-        },
-        "headers": {
-          "title": "Response headers",
-          "hideServerHint": "Hide the Server response header to reduce fingerprinting"
-        },
-        "security": {
-          "title": "Security protections"
-        },
-        "trust": {
-          "title": "Trusted proxies",
-          "desc": "Enable when a CDN or front proxy is in front; lists, geo and CC protection judge by the real client IP",
-          "ranges": "Trusted ranges",
-          "rangesPlaceholder": "Paste the CDN's origin ranges (CIDR), per its official published list",
-          "saveAsListBtn": "Save as list",
-          "saveAsListDefaultName": "Trusted proxy ranges",
-          "listLoadWarn": "Failed to load Address lists: an empty \"referenced lists\" dropdown ≠ unconfigured, and the \"total N\" below also excludes entries from referenced lists",
-          "reloadBtn": "Reload",
-          "referencedList": "Referenced lists",
-          "referencedListPlaceholder": "Choose an Address list to reference",
-          "listOptionLabel": "{name} ({count} entries)",
-          "reloadEntriesBtn": "Reload entries",
-          "headersLabel": "Request headers",
-          "headersEmptyHint": "Leave empty = X-Forwarded-For only",
-          "presetFillLabel": "Preset fill",
-          "presetFillBtn": "Fill from CDN",
-          "presetFillHint": "Fills the recommended request headers above for the selected CDN; an input aid only — leaves everything else untouched",
-          "presetOrderHint": "Priority follows the order: the CDN's authoritative headers are placed first. ",
-          "strictMode": "Strict mode",
-          "strictOffWarn": "When off, the left-most value is taken and can be spoofed; disabling is not recommended",
-          "strictHint": "Takes the right-most trusted value; disabling is only for special proxy chains",
-          "headersAcceptedHint": "Only requests from these ranges have their headers trusted; with no matched range, all headers are ignored (min /8 and /29). ",
-          "refListLoadFailHint": "Failed to load entries for {count} referenced list(s). Totals are estimated from record counts (overlaps not deduplicated); saving fails if a list was deleted; the server uses the deduplicated count",
-          "mergedEffectHint": "Reusable lists from \"Rule sets → Address lists\" are referenced; their entries merge with the inline ranges above (total {total}, cap {cap})",
-          "currentInlineRanges": "Current inline ranges ({count})"
         },
         "accessLog": {
           "title": "Access logs",
@@ -99,23 +63,6 @@ export default {
           "refreshBtn": "Refresh",
           "loadFail": "Failed to load logs; retrying automatically (showing last content)",
           "closeBtn": "Close"
-        },
-        "list": {
-          "title": "Save as Address list",
-          "subtitle": "Turn inline ranges into a reusable shared Address list",
-          "source": "Source",
-          "name": "List name",
-          "category": "Category",
-          "categoryPlaceholder": "Choose or enter a category",
-          "createAndUseBtn": "Create & reference",
-          "nameRequired": "Enter a list name",
-          "nameTooLong": "List name must be at most 50 characters",
-          "categoryTooLong": "Category must be at most 32 characters",
-          "emptyRanges": "No inline ranges to save",
-          "createMissingId": "List creation response is missing an id",
-          "docLink": "Official ranges: {doc}",
-          "listId": "List #{id}",
-          "created": "Created list \"{name}\" and switched to a reference; inline ranges cleared (semantics unchanged) — takes effect after saving the config"
         },
         "messages": {
           "configNotLoaded": "Configuration not loaded yet; saving is unavailable",

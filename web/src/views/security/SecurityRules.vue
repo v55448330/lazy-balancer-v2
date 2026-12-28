@@ -34,6 +34,16 @@
       </template>
     </el-alert>
 
+    <!-- 规则库 / 地址库更新后的失效引用对账：有失效才出现；点开抽屉逐条列出并给跳转。 -->
+    <el-alert v-if="staleTotal > 0" type="warning" :closable="false" show-icon class="polling-error-alert stale-banner" data-testid="stale-reconcile-banner">
+      <template #title>
+        <div class="polling-error-title">
+          <span>{{ t('common.app.views.secRules.stale.title') }} · {{ t('common.app.views.secRules.stale.count', { crs: stale.crs.length, geo: stale.geo.length }) }}</span>
+          <el-button size="default" link type="primary" @click="staleVisible = true">{{ t('common.app.views.secRules.stale.view') }}</el-button>
+        </div>
+      </template>
+    </el-alert>
+
     <el-card class="ds-card">
       <!-- tab 头与工具同行（DS-FT-13 同款，2026-11-30 约定：搜索框/按钮放 tab 切换同行，
            节省页面高度；按钮小尺寸）；tab 内容按 activeTab 用 v-show 分块渲染在下一行。 -->
@@ -701,6 +711,25 @@
     />
 
   </div>
+  <!-- 失效引用清单弹框：按来源分组（防护策略 / 场景 / 地域），每行引用方 + 条目 + 后果说明。 -->
+  <el-dialog v-model="staleVisible" width="min(640px, 94vw)" class="dlg-form stale-dialog" append-to-body data-testid="stale-reconcile-dialog">
+    <DialogHeader :icon="WarningFilled" :title="t('common.app.views.secRules.stale.title')" />
+    <div v-if="staleTotal === 0" class="stale-empty">{{ t('common.app.views.secRules.stale.empty') }}</div>
+    <template v-for="group in staleGroups" :key="group.key">
+      <div v-if="group.rows.length > 0" class="stale-group">
+        <div class="stale-group-title">{{ group.title }}</div>
+        <div class="stale-group-effect">{{ group.effect }}</div>
+        <div v-for="row in group.rows" :key="group.key + row.name" class="stale-row">
+          <span class="stale-row-name">{{ row.name }}</span>
+          <span class="stale-row-entries">{{ row.entries.join('、') }}</span>
+        </div>
+      </div>
+    </template>
+    <template #footer>
+      <el-button size="default" @click="staleVisible = false">{{ t('common.app.views.secRules.common.close') }}</el-button>
+      <el-button v-if="staleTotal > 0" size="default" type="primary" @click="authStore.setCurrentPage('security-policies')">{{ t('common.app.views.secRules.stale.goPolicies') }}</el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <script setup lang="ts">
@@ -758,6 +787,7 @@ import {
 } from '@/utils/customRuleSetConditions'
 import { saveBlob } from '@/utils/download'
 import { useAuthStore } from '@/stores/auth'
+import { scenarioNameLabel } from '@/views/security/scenarios/scenarioVocabulary'
 
 import { useClampedPagination } from '@/composables/useClampedPagination'
 import { useLibUpdateDialog } from '@/composables/useLibUpdateDialog'
@@ -1975,6 +2005,29 @@ const onRulesSizeChange = () => { page.value = 1; fetchRules() }
 // 乱序响应守卫：翻页/搜索快速切换时，慢响应晚到不得覆盖当前页
 let rulesRequestSeq = 0
 const rulesLoadError = ref(false)
+// 规则库 / 地址库失效引用（结构化对账，只读）：{ crs: [{source,name,stale}], geo: [{entry,policies}] }。
+interface StaleRef { source: string; name: string; stale: string[] }
+interface StaleGeoRef { entry: string; policies: string[] }
+const stale = ref<{ crs: StaleRef[]; geo: StaleGeoRef[] }>({ crs: [], geo: [] })
+const staleVisible = ref(false)
+const staleTotal = computed(() => stale.value.crs.length + stale.value.geo.length)
+const fetchStaleReconcile = async (): Promise<void> => {
+  try {
+    const res = await request.get<APIResponse<{ crs: StaleRef[]; geo: StaleGeoRef[] }>>('/security/reconcile/stale', { silent: true })
+    stale.value = { crs: res.data?.crs ?? [], geo: res.data?.geo ?? [] }
+  } catch {
+    stale.value = { crs: [], geo: [] }
+  }
+}
+// 抽屉按来源分三组：防护策略（crs policy）/ 场景（crs scenario，名经词条）/ 地域（geo）。
+const staleGroups = computed(() => {
+  const s = 'common.app.views.secRules.stale.'
+  return [
+    { key: 'policy', title: t(`${s}crsPolicy`), effect: t(`${s}effectPolicy`), rows: stale.value.crs.filter((r) => r.source === 'policy').map((r) => ({ name: r.name, entries: r.stale })) },
+    { key: 'scenario', title: t(`${s}crsScenario`), effect: t(`${s}effectScenario`), rows: stale.value.crs.filter((r) => r.source === 'scenario').map((r) => ({ name: scenarioNameLabel(r.name), entries: r.stale })) },
+    { key: 'geo', title: t(`${s}geo`), effect: t(`${s}effectGeo`), rows: stale.value.geo.map((r) => ({ name: r.policies.join('、'), entries: [r.entry] })) },
+  ]
+})
 const fetchRules = async () => {
   const requestSeq = ++rulesRequestSeq
   loadingRules.value = true
@@ -2332,7 +2385,7 @@ onMounted(() => {
     activeTab.value = urlTab
   }
   if (query.has(DEEP_LINK_PARAMS.securityRulesTab)) window.history.replaceState(null, '', window.location.pathname)
-  fetchCRS(); fetchIP2RegionInfo(); fetchRules(); fetchCustomRules(); fetchUsers(); fetchIpLists(); fetchThreatLib(); fetchCrawlerLib()
+  fetchStaleReconcile(); fetchCRS(); fetchIP2RegionInfo(); fetchRules(); fetchCustomRules(); fetchUsers(); fetchIpLists(); fetchThreatLib(); fetchCrawlerLib()
   void ensureScheduleTz() // Lazy 威胁库弹框常驻本页：排程编辑器需要时区
   libraryRefreshTimer = createVisibilityIntervals({ intervals: [{ tick: refreshLibraryInfo, ms: 60_000 }] })
   libraryRefreshTimer.start()
@@ -2436,6 +2489,15 @@ onUnmounted(() => {
 .lib-summary { color: var(--text-secondary); font-size: var(--fs-note); font-weight: 400; }
 /* 规则 ID 查找行（弹框顶部）：输入 + 按钮 + 未找到提示同行。 */
 .rules-rule-lookup { display: flex; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-12); }
+.stale-dialog { --el-dialog-padding-primary: var(--sp-20); }
+.stale-banner .polling-error-title { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); }
+.stale-group { margin-bottom: var(--sp-16); }
+.stale-group-title { font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); }
+.stale-group-effect { font-size: var(--fs-caption); color: var(--text-secondary); margin: var(--sp-4) 0 var(--sp-8); }
+.stale-row { display: flex; gap: var(--sp-8); padding: var(--sp-6) 0; border-top: 1px solid var(--border-subtle); font-size: var(--fs-caption); }
+.stale-row-name { flex: none; max-width: 45%; color: var(--text-primary); overflow-wrap: anywhere; }
+.stale-row-entries { flex: 1; min-width: 0; color: var(--warning); overflow-wrap: anywhere; }
+.stale-empty { color: var(--text-secondary); font-size: var(--fs-caption); }
 </style>
 
 <!-- el-tooltip popper 挂载到 body，scoped 样式无法命中，单独非 scoped 块 -->

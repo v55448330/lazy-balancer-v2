@@ -860,6 +860,21 @@ export default {
     'updatedCount': '已更新 {count} 条规则的绑定',
   },
   'secRules': {
+    'stale': {
+      'title': '有已配置的引用不在当前库中',
+      'count': '{crs} 处规则引用、{geo} 处地域引用需要处理',
+      'view': '查看清单',
+      'crsPolicy': '防护策略引用的规则已不在当前规则库',
+      'crsScenario': '场景排除的规则已不在当前规则库',
+      'geo': '地域规则引用的地区已不在当前地址库',
+      'effectPolicy': '该部分保护不再生效；排除的规则恢复拦截',
+      'effectScenario': '这些规则恢复拦截',
+      'effectGeo': '该地区不再匹配（仅允许模式下名单外会被拦截）',
+      'goPolicies': '去安全策略',
+      'empty': '没有需要处理的引用',
+      'source': '引用方',
+      'entries': '条目'
+    },
     'common': {
       'actions': '操作',
       'cancel': '取消',

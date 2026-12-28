@@ -94,8 +94,9 @@ type CertificateConfig = Pick<GlobalConfigData,
 >
 // 设置页不渲染/不上送 audit_log_size_mb（安全事件审计文件是 IPC 兜底缓存，
 // 轮转阈值用库默认值，页面不再暴露该项）——从共享模型类型里排除，避免为
-// 一个不渲染的字段维护默认值与回填。
-type SettingsConfig = Omit<GlobalConfigData, keyof CertificateConfig | 'audit_log_size_mb'>
+// 一个不渲染的字段维护默认值与回填。受信代理五键与 Server Tokens 键同理：
+// 管理已并入安全场景，页面不渲染、不回填、不上送。
+type SettingsConfig = Omit<GlobalConfigData, keyof CertificateConfig | 'audit_log_size_mb' | 'server_tokens_hidden' | 'trusted_proxy_enabled' | 'trusted_proxy_ranges' | 'trusted_proxy_range_refs' | 'trusted_proxy_headers' | 'trusted_proxy_strict'>
 
 const settings = ref<SettingsConfig>({
   log_level: 'info',
@@ -113,7 +114,6 @@ const settings = ref<SettingsConfig>({
   proxy_stream_timeout: 0,
   proxy_flush_interval: 0,
   proxy_stream_close_delay: 0,
-  server_tokens_hidden: false,
   task_log_size_mb: 10,
   runtime_log_size_mb: 100,
   access_log_json: false,
@@ -124,11 +124,6 @@ const settings = ref<SettingsConfig>({
   security_events_retention_days: 90,
   threat_traffic_sample_n: -1,
   security_events_row_cap: 1_000_000,
-  trusted_proxy_enabled: false,
-  trusted_proxy_ranges: '[]',
-  trusted_proxy_range_refs: '[]',
-  trusted_proxy_headers: '[]',
-  trusted_proxy_strict: true,
   audit_retention_months: 3,
   notification_delivery_retention_days: 30,
   jwt_expire_minutes: 20,
@@ -217,16 +212,9 @@ const applyCaddyKeys = (data: ConfigPayload) => {
   settings.value.proxy_stream_timeout = data.proxy_stream_timeout ?? 0
   settings.value.proxy_flush_interval = data.proxy_flush_interval ?? 0
   settings.value.proxy_stream_close_delay = data.proxy_stream_close_delay ?? 0
-  settings.value.server_tokens_hidden = data.server_tokens_hidden ?? false
   settings.value.access_log_json = data.access_log_json ?? false
   // 空格式需双向一致：DB 为空时 UI 同步清空，避免旧模板被下次保存写回 DB
   settings.value.access_log_format = data.access_log_format ?? ''
-  // v2.3.x 受信代理（CDN 真实 IP）
-  settings.value.trusted_proxy_enabled = data.trusted_proxy_enabled ?? false
-  settings.value.trusted_proxy_ranges = data.trusted_proxy_ranges ?? '[]'
-  settings.value.trusted_proxy_range_refs = data.trusted_proxy_range_refs ?? '[]'
-  settings.value.trusted_proxy_headers = data.trusted_proxy_headers ?? '[]'
-  settings.value.trusted_proxy_strict = data.trusted_proxy_strict ?? true
   // 大屏本站坐标/视觉模式/安全事件保留/流量采样归基础卡（见 applyBasicKeys）——
   // Caddy 卡保存不得回写这些字段，否则覆盖基础卡未保存的编辑。
 }

@@ -69,7 +69,7 @@ test('自定义 JSON 前端默认关闭，只有显式用户开关才改写格�
   assert.equal(accessLogFormatOnToggle(false), '', '显式关闭清空隐藏格式')
   const card = code('src/views/settings/CaddyGlobalSettings.vue')
   assert.match(card, /v-model="settings\.access_log_json"[^>]*@change="onAccessLogJsonToggle"/)
-  const handler = section(card, 'const onAccessLogJsonToggle', 'const onTrustedHeadersEdit')
+  const handler = section(card, 'const onAccessLogJsonToggle', 'const ACCESS_LOG_FORMAT_MAX_BYTES')
   assert.match(handler, /accessLogFormatOnToggle\(enabled === true\)/)
   assert.doesNotMatch(card, /watch\(\s*\(\) => (?:\[)?settings\.value\.access_log_json/, '配置回填不得经 watcher 猜测显式开关来源')
 })

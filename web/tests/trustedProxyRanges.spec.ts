@@ -21,8 +21,6 @@ import {
   trustedProxyTotalWarning,
 } from '../src/utils/trustedProxyRanges.ts'
 import { repoCode, section, code } from './_helpers.ts'
-import { tSafe } from '../src/i18n/tSafe.ts'
-import { i18n } from '../src/i18n/index.ts'
 
 // 单条校验（range/header）与并集键已收敛为模块私有：经整列对外入口间接断言。
 // 汇总文案形如 `受信网段不可用：<原文>（<原因>）`——原因自身可含全角括号
@@ -124,18 +122,6 @@ test('跨栈对表：Go 侧判据与前端常量同值', () => {
   assert.equal(TRUSTED_PROXY_MIN_PREFIX_BITS.ipv4, 8)
   assert.equal(TRUSTED_PROXY_MIN_PREFIX_BITS.ipv6, 29)
   assert.equal(TRUSTED_PROXY_MAX_INLINE_ENTRIES, 64)
-})
-
-test('组件接线：行内标红 + 保存门（不再等到 PUT 才被整组拒绝）', () => {
-  const card = code('src/views/settings/CaddyGlobalSettings.vue')
-  assert.match(card, /const trustedRangesError = computed\(\(\) => trustedProxyRangesError\(trustedRanges\.value\)\)/)
-  assert.match(card, /v-if="trustedRangesError"/, '非法条目必须就地呈现')
-  const save = section(card, 'const handleSave = async', 'const preview = await request.post')
-  assert.match(save, /if \(trustedRangesError\.value\)/)
-  assert.ok(
-    save.indexOf('trustedRangesError.value') < save.indexOf('buildCaddyConfigPayload'),
-    '校验必须早于载荷组装与任何写请求',
-  )
 })
 
 // —— 请求头：条数 ≤8、字符集（后端 normalizeTrustedProxyHeaders 逐条对齐） ——
@@ -280,63 +266,3 @@ test('跨栈对表：请求头与总量判据与 Go 侧同值', () => {
   assert.equal(TRUSTED_PROXY_MAX_TOTAL_ENTRIES, 2000)
 })
 
-test('组件接线：请求头与总量行内提示 + 保存门', () => {
-  const card = code('src/views/settings/CaddyGlobalSettings.vue')
-  assert.match(card, /const trustedHeadersError = computed\(\(\) => trustedProxyHeadersError\(trustedHeaders\.value\)\)/)
-  assert.match(card, /const trustedTotalError = computed\(\(\) => trustedProxyTotalError\(trustedRanges\.value, /)
-  assert.match(card, /const trustedTotalWarning = computed\(\(\) => trustedProxyTotalWarning\(trustedRanges\.value, /, '估算越限提示须就地呈现')
-  assert.match(card, /const trustedExpansion = computed\(\(\) => trustedProxyExpansion\(trustedRanges\.value, /)
-  assert.match(card, /request\.get<APIResponse<TrustedIpListDetail>>\(`\/security\/ip-lists\/\$\{id\}`, \{ silent: true \}\)/, '总量门须拉取引用名单条目以去重')
-  assert.match(card, /interface TrustedIpListDetail \{[^}]*id:\s*number/, '详情载荷必须携带 id')
-  assert.ok(card.includes('entries?: { value: string }[]'), '条目形状须与 GET /security/ip-lists/:id 对齐')
-  assert.match(card, /v-if="trustedHeadersError"/, '非法请求头必须就地呈现')
-  assert.match(card, /v-if="trustedTotalError"/, '合计超限必须就地呈现')
-  assert.match(card, /v-else-if="trustedTotalWarning"/, '估算越限必须就地呈现且与硬错误互斥')
-  assert.match(card, /v-if="refListEntriesRetryIds\.length"/, '条目加载失败须可见')
-  assert.match(card, /app\.settings\.caddy\.trust\.reloadEntriesBtn/, '条目加载失败必须给出一键重试入口（不得只让用户刷新整页）')
-  assert.match(card, /app\.settings\.caddy\.trust\.mergedEffectHint/, '展示上限与判据常量同源')
-  const save = section(card, 'const handleSave = async', 'const preview = await request.post')
-  const headersIdx = save.indexOf('trustedHeadersError.value')
-  const errorIdx = save.indexOf('trustedTotalError.value')
-  const payloadIdx = save.indexOf('buildCaddyConfigPayload')
-  assert.ok(headersIdx > 0, '保存门必须拦非法请求头')
-  assert.ok(errorIdx > 0, '保存门必须拦总量超限')
-  assert.ok(errorIdx < payloadIdx, '校验必须早于载荷组装与任何写请求')
-  // 估算越限只提示不 return：硬门之后紧跟 saving 置位，两者之间不能再有 return。
-  // 首尾标记都必须**先证明存在**：indexOf 缺 marker 返回 -1，`save.slice(warnIdx, -1)`
-  // 会退化成「从提示到末尾全部内容」，负断言恒真空转（估算提示被提前 return 掉
-  // 也判绿）。方向断言保证窗口是 [提示, 置位) 而不是被写反的空窗。
-  const warnIdx = save.indexOf('trustedTotalWarning.value')
-  const savingIdx = save.indexOf('saving.value = true')
-  assert.ok(warnIdx > errorIdx, '提示在硬门之后')
-  assert.ok(savingIdx > warnIdx, '终点标记（saving 置位）必须存在且在提示之后（缺失时负断言会空转）')
-  const between = save.slice(warnIdx, savingIdx)
-  assert.doesNotMatch(between, /\breturn\b/, '估算越限不得拦保存（判定权在后端）')
-})
-
-// —— 存为列表：默认名/备注消费键必须真实存在（裸键落库回归钉） ——
-// 三消费点（弹框初值/重开重置/条目 remark）曾消费 basic.map 域不存在的键，
-// vue-i18n missingWarn:false 返回键路径本身——不改名创建则列表名与 remark
-// 以裸键文本落库。此钉消费键存在性 + 返回文案 + 三消费点同键。
-test('存为列表默认名：消费键存在且返回文案，三消费点同键（zh/en 双语）', () => {
-  const key = 'app.settings.caddy.trust.saveAsListDefaultName'
-  const card = code('src/views/settings/CaddyGlobalSettings.vue')
-  const hits = card.match(/t\('app\.settings\.caddy\.trust\.saveAsListDefaultName'\)/g) ?? []
-  assert.equal(hits.length, 3, '三消费点（初值/重开/remark）必须同走 caddy.trust 真实键')
-  assert.doesNotMatch(card, /basic\.map\.saveAsListDefaultName/, 'basic.map 域无此键，消费即裸键落库')
-  const messages = i18n.global.messages.value as Record<string, Record<string, unknown>>
-  const texts: Record<string, string> = { 'zh-CN': '受信代理网段', en: 'Trusted proxy ranges' }
-  for (const loc of ['zh-CN', 'en'] as const) {
-    i18n.global.locale.value = loc
-    const got = tSafe(key)
-    assert.notEqual(got, key, `${loc}: 消费键必须存在（不得裸键回显）`)
-    assert.equal(got, texts[loc], `${loc}: 默认名文案与母本逐字一致`)
-  }
-  i18n.global.locale.value = 'zh-CN'
-  // 合并树键存在性守卫（运行期挂载树，非第二份合并实现）
-  for (const loc of ['zh-CN', 'en'] as const) {
-    const tree = messages[loc].app as Record<string, unknown>
-    const node = key.slice(4).split('.').reduce<unknown>((acc, seg) => (acc as Record<string, unknown> | undefined)?.[seg], tree)
-    assert.equal(typeof node, 'string', `${loc}: 合并树必须含 ${key}`)
-  }
-})

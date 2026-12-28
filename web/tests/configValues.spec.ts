@@ -64,10 +64,12 @@ test('编辑态 0 原样携带（不夹紧）——写侧拒绝由后端负责�
   assert.match(vue, /v-model="seRowCap"[^>]*:min="1"/, '行数上限控件下限必须为 1')
 })
 
-// Caddy 全局配置保存键集与后端审计归因映射必须同集——两侧此前仅靠人工
-// 核对（22 键），漂移会静默改变保存载荷覆盖面/审计归因段落。
+// Caddy 全局配置保存键集与后端审计归因映射对表——受信代理五键与 Server Tokens
+// 键的管理已并入安全场景：页面键集不再含这六键（否则设置页保存其它项时会把
+// 共享模型里的值发出去，覆盖场景写入的受信代理配置）；后端审计归因映射保留
+// 六键，供场景应用等其它写点归因。
 // 期望键集独立冻结：两侧都从生产声明派生时，单个键被删在左右两侧同时消失、
-// deepEqual 仍绿（整体删空的空集已由下面的长度下限挡住）。
+// deepEqual 仍绿。
 const FROZEN_CADDY_CONFIG_KEYS = [
   'access_log_format',
   'access_log_json',
@@ -84,16 +86,18 @@ const FROZEN_CADDY_CONFIG_KEYS = [
   'proxy_stream_timeout',
   'proxy_write_timeout',
   'request_body_max_size_mb',
+  'upstream_keepalive_timeout',
+] as const
+const BACKEND_ONLY_CADDY_KEYS = [
   'server_tokens_hidden',
   'trusted_proxy_enabled',
   'trusted_proxy_headers',
   'trusted_proxy_range_refs',
   'trusted_proxy_ranges',
   'trusted_proxy_strict',
-  'upstream_keepalive_timeout',
 ] as const
 
-test('CADDY_CONFIG_KEYS ⇄ ConfigFieldSections「Caddy配置」键集一致', () => {
+test('CADDY_CONFIG_KEYS：页面键集冻结且不含已并入场景的六键，后端归因映射保留六键', () => {
   const vue = code('src/views/settings/CaddyGlobalSettings.vue')
   const keysBlock = section(vue, 'const CADDY_CONFIG_KEYS = [', '] as const')
   const frontend = [...keysBlock.matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1])
@@ -101,7 +105,10 @@ test('CADDY_CONFIG_KEYS ⇄ ConfigFieldSections「Caddy配置」键集一致', (
   const mapBlock = section(go, 'var ConfigFieldSections = map[string]string{', '\n}\n')
   const backend = [...mapBlock.matchAll(/"([a-z0-9_]+)":\s*"Caddy配置"/g)].map((m) => m[1])
   assert.deepEqual([...frontend].sort(), [...FROZEN_CADDY_CONFIG_KEYS], '前端保存键集漂移（冻结清单为独立期望）')
-  assert.deepEqual([...backend].sort(), [...FROZEN_CADDY_CONFIG_KEYS], '后端审计归因键集漂移（冻结清单为独立期望）')
+  assert.deepEqual([...backend].sort(), [...FROZEN_CADDY_CONFIG_KEYS, ...BACKEND_ONLY_CADDY_KEYS].sort(), '后端审计归因键集漂移（冻结清单为独立期望）')
+  for (const key of BACKEND_ONLY_CADDY_KEYS) {
+    assert.ok(!frontend.includes(key), `已并入场景的 ${key} 不得再从设置页发出`)
+  }
 })
 
 test('展示默认值与后端 db.go 常量同源（跨栈钉）', () => {

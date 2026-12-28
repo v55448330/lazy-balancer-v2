@@ -4,8 +4,6 @@ export default {
     "settings": {
       "caddy": {
         "title": "Caddy 全局配置",
-        "on": "开启",
-        "off": "关闭",
         "log": {
           "title": "运行日志",
           "level": "日志级别",
@@ -31,40 +29,6 @@ export default {
         "proxy": {
           "title": "代理超时",
           "caddyDefault": "Caddy 默认"
-        },
-        "headers": {
-          "title": "响应头",
-          "hideServerHint": "隐藏响应 Server 头，减少指纹暴露"
-        },
-        "security": {
-          "title": "安全防护"
-        },
-        "trust": {
-          "title": "受信代理",
-          "desc": "CDN/前置代理回源时开启，按真实客户端 IP 判定名单/地域/CC 防护",
-          "ranges": "受信网段",
-          "rangesPlaceholder": "粘贴该 CDN 回源网段（CIDR），以官方公布为准",
-          "saveAsListBtn": "存为列表",
-          "saveAsListDefaultName": "受信代理网段",
-          "listLoadWarn": "地址列表加载失败：“引用地址列表”下拉为空≠未配置，下方“合计 N 条”也未计入已引用名单的条目",
-          "reloadBtn": "重新加载",
-          "referencedList": "引用地址列表",
-          "referencedListPlaceholder": "选择要引用的地址列表",
-          "listOptionLabel": "{name}（{count} 条）",
-          "reloadEntriesBtn": "重新加载名单条目",
-          "headersLabel": "请求头",
-          "headersEmptyHint": "留空 = 仅 X-Forwarded-For",
-          "presetFillLabel": "预设填充",
-          "presetFillBtn": "按 CDN 填充请求头",
-          "presetFillHint": "按所选 CDN 一键填充上方“请求头”推荐值；仅辅助输入，不影响已填内容以外的配置",
-          "presetOrderHint": "按顺序优先取：把该 CDN 保证覆盖的权威头放最前。",
-          "strictMode": "严格模式",
-          "strictOffWarn": "关闭后按最左值取 IP，可被伪造，不建议关闭",
-          "strictHint": "严格取“最右可信”值；关闭仅用于特殊代理链",
-          "headersAcceptedHint": "仅这些网段发来的请求头会被采信；未配对网段时所有头一律被忽略（最小 /8 与 /29）。",
-          "refListLoadFailHint": "{count} 个引用名单的条目未加载成功，“合计”条数按名单记录数估算（重叠网段未去重）；若名单已被删除，保存会被拒绝；服务端以去重后结果为准",
-          "mergedEffectHint": "引用“规则集 → 地址列表”中的可复用名单，条目与上方内联网段合并生效（合计 {total} 条，上限 {cap}）",
-          "currentInlineRanges": "当前内联网段（{count} 条）"
         },
         "accessLog": {
           "title": "访问日志",
@@ -99,23 +63,6 @@ export default {
           "refreshBtn": "刷新",
           "loadFail": "日志加载失败，自动重试中（当前展示上一次内容）",
           "closeBtn": "关闭"
-        },
-        "list": {
-          "title": "存为地址列表",
-          "subtitle": "内联网段转为可复用的共享 IP 列表",
-          "source": "来源",
-          "name": "列表名称",
-          "category": "分类",
-          "categoryPlaceholder": "选择或输入分类",
-          "createAndUseBtn": "创建并引用",
-          "nameRequired": "请输入列表名称",
-          "nameTooLong": "列表名称不能超过 50 字符",
-          "categoryTooLong": "分类不能超过 32 字符",
-          "emptyRanges": "内联网段为空，无需存为列表",
-          "createMissingId": "创建列表响应缺少 id",
-          "docLink": "官方网段：{doc}",
-          "listId": "列表 #{id}",
-          "created": "已创建列表“{name}”并转为引用，内联网段已清空（语义不变），保存配置后生效"
         },
         "messages": {
           "configNotLoaded": "配置尚未加载完成，暂不能保存",

@@ -861,6 +861,21 @@ export default {
     'updatedCount': 'Updated bindings for {count} rules',
   },
   'secRules': {
+    'stale': {
+      'title': 'Some configured references are no longer in the current libraries',
+      'count': '{crs} rule reference(s) and {geo} region reference(s) need attention',
+      'view': 'View list',
+      'crsPolicy': 'Rules referenced by protection policies are no longer in the rule set',
+      'crsScenario': 'Rules excluded by scenarios are no longer in the rule set',
+      'geo': 'Regions referenced by region rules are no longer in the address database',
+      'effectPolicy': 'That part of the protection no longer applies; excluded rules block again',
+      'effectScenario': 'These rules block again',
+      'effectGeo': 'The region no longer matches (allow-only mode blocks everything outside the list)',
+      'goPolicies': 'Go to policies',
+      'empty': 'Nothing to handle',
+      'source': 'Referenced by',
+      'entries': 'Entries'
+    },
     'common': {
       'actions': 'Actions',
       'cancel': 'Cancel',

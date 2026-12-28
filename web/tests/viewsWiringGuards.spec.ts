@@ -506,8 +506,6 @@ test('各写函数入口自带只读/在途守卫（纵深防御）', () => {
   const restore = code('src/components/settings/RestoreFlowDialog.vue')
   assert.match(restore, /:disabled="!preview\?\.valid \|\| sections\.length === 0 \|\| validating \|\| disabled"/, '确认导入按钮必须含未校验与节点模式门')
   assert.ok(code('src/locales/zh/restore.ts').includes('confirmImportBtn'), '确认导入文案必须在共享 restore 词条中')
-  const caddy = code('src/views/settings/CaddyGlobalSettings.vue')
-  assert.match(section(caddy, 'const confirmSaveAsList = async', '\nconst '), /if \(isReadOnly\.value \|\| savingList\.value\) return/)
   const free = code('src/views/settings/FreeCertificates.vue')
   assert.match(section(free, 'const saveCAProvider = async', '\nconst '), /if \(isReadOnly\.value \|\| savingCA\.value\) return/)
   assert.match(section(free, 'const saveConfig = async', '\nconst '), /if \(isReadOnly\.value \|\| savingConfig\.value\) return/)
