@@ -3865,7 +3865,7 @@ func responseSecurityHeadersHandlerWithTiming(rule SingleRuleConfig, hideServer 
 		response["set"] = set
 	}
 	if hideServer {
-		response["delete"] = []string{"Server"}
+		response["delete"] = []string{"Server", "X-Powered-By"}
 	}
 	return map[string]interface{}{"handler": "headers", "response": response}, nil
 }

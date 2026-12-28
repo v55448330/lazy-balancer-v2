@@ -213,7 +213,7 @@ func TestScenarioTrustedProxyHeadersParamLands(t *testing.T) {
 	}
 }
 
-// 批次确认单 5：管理后台保护直接管理两项面板开关（mfa_write_guard / mfa_lockout_enabled），关闭也生效。
+// 管理后台保护在场景开启时管理两项面板开关（mfa_write_guard / mfa_lockout_enabled）；关闭场景回退关闭。
 func TestScenarioAdminProtectManagesPanelSwitches(t *testing.T) {
 	scenarioTestEnv(t)
 	_, _ = db.DB.Exec(`UPDATE global_config SET mfa_write_guard=1, mfa_lockout_enabled=0 WHERE id=1`)

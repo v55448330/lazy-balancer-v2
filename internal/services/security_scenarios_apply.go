@@ -1873,45 +1873,45 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 			plan.trustedProxy = &want
 		}
 	}
-	// 信息防泄漏「隐藏标识」：场景启用、显式给参或显式选档时按档位生效值（含手改覆盖）与全局列对齐。
-	dlExplicit := intent.Enabled[models.SecurityScenarioDataLeak] || intent.LevelOverrides[models.SecurityScenarioDataLeak] != ""
-	if rawDL, okDL := intent.Params[models.SecurityScenarioDataLeak]; okDL && len(rawDL) > 0 {
-		var mDL map[string]json.RawMessage
-		if json.Unmarshal(rawDL, &mDL) == nil {
-			if _, hasH := mDL["hide_server_tokens"]; hasH {
-				dlExplicit = true
-			}
-		}
-	}
-	if dlExplicit {
-		if effDL, errDL := scenarioLevelParamsEffective(intent, models.SecurityScenarioDataLeak); errDL == nil {
-			if want, okB := effDL["hide_server_tokens"].(bool); okB {
-				var cur bool
-				if err := db.DB.QueryRow(`SELECT COALESCE(server_tokens_hidden,0) FROM global_config WHERE id=1`).Scan(&cur); err == nil && cur != want {
-					plan.serverTokens = &want
+	// 信息防泄漏「隐藏标识」：严格随场景开关双向生效。开启时按档位生效值与手改覆盖写全局列；
+	// 关闭时强制写回 false，不保留历史全局值或显式参数。
+	{
+		want := false
+		if intent.Enabled[models.SecurityScenarioDataLeak] {
+			if effDL, errDL := scenarioLevelParamsEffective(intent, models.SecurityScenarioDataLeak); errDL == nil {
+				if b, okB := effDL["hide_server_tokens"].(bool); okB {
+					want = b
 				}
 			}
 		}
+		var cur bool
+		if err := db.DB.QueryRow(`SELECT COALESCE(server_tokens_hidden,0) FROM global_config WHERE id=1`).Scan(&cur); err == nil && cur != want {
+			plan.serverTokens = &want
+		}
 	}
-	// 管理后台保护迁移的面板开关：意图显式给出优先，缺省取全局现状；与现状不同入计划（关闭也生效）。
+	// 管理后台保护的面板开关（MFA 写验证、登录失败锁定）：严格随场景开关。
+	// 场景开启时按意图显式参数优先、缺省取当前全局值；场景关闭时两项强制回退关闭。
 	{
-		mw, ml := true, false
+		mw, ml := false, false
 		if pg, err := loadScenarioPanelGuard(); err == nil && pg != nil {
 			mw, ml = pg.MFAWriteGuard, pg.MFALockoutEnabled
 		}
 		curMW, curML := mw, ml
-		wantMW, wantML := curMW, curML
-		if raw, okP := intent.Params[models.SecurityScenarioAdminProtect]; okP && len(raw) > 0 {
-			var p struct {
-				MFAWriteGuard     *bool `json:"mfa_write_guard"`
-				MFALockoutEnabled *bool `json:"mfa_lockout_enabled"`
-			}
-			if json.Unmarshal(raw, &p) == nil {
-				if p.MFAWriteGuard != nil {
-					wantMW = *p.MFAWriteGuard
+		wantMW, wantML := false, false
+		if intent.Enabled[models.SecurityScenarioAdminProtect] {
+			wantMW, wantML = curMW, curML
+			if raw, okP := intent.Params[models.SecurityScenarioAdminProtect]; okP && len(raw) > 0 {
+				var p struct {
+					MFAWriteGuard     *bool `json:"mfa_write_guard"`
+					MFALockoutEnabled *bool `json:"mfa_lockout_enabled"`
 				}
-				if p.MFALockoutEnabled != nil {
-					wantML = *p.MFALockoutEnabled
+				if json.Unmarshal(raw, &p) == nil {
+					if p.MFAWriteGuard != nil {
+						wantMW = *p.MFAWriteGuard
+					}
+					if p.MFALockoutEnabled != nil {
+						wantML = *p.MFALockoutEnabled
+					}
 				}
 			}
 		}

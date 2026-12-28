@@ -313,7 +313,6 @@
           </el-select>
           <FormNote :text="t('app.security.scenarios.settings.note.tp_headers')" />
         </el-form-item>
-        <PanelTlsSettings v-if="entry.key === 'adminProtect'" ref="panelTlsRef" />
       </div>
 
       <!-- 分路径限流条目表：说明挂分区标题下，表内控件 100% 填格零横滚，工具条在表尾。 -->
@@ -473,7 +472,6 @@ import { Setting } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
-import PanelTlsSettings from '@/components/security/PanelTlsSettings.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import ScenarioIpListEditor from './ScenarioIpListEditor.vue'
 import { buildGeoRegionOptions, toGeoCascaderModel, fromGeoCascaderModel, OVERSEAS_SENTINEL } from '@/utils/geoRegions.ts'
@@ -635,7 +633,6 @@ const emit = defineEmits<{
 const { t, locale } = useI18n()
 const mfaScopeVisible = ref(false)
 const mfaScopeJoin = (arr: string[]): string => arr.join(locale.value === 'en' ? ', ' : '、')
-const panelTlsRef = ref<InstanceType<typeof PanelTlsSettings> | null>(null)
 const settingsScrollRef = ref<HTMLElement | null>(null)
 const trustEditorRef = ref<InstanceType<typeof ScenarioIpListEditor> | null>(null)
 const blacklistEditorRef = ref<InstanceType<typeof ScenarioIpListEditor> | null>(null)
@@ -1029,10 +1026,6 @@ const confirmSettings = async (): Promise<void> => {
   if (has('regions') && draft.geo_mode === 'allow' && draft.regions.length === 0) {
     toast.warning(t('app.security.scenarios.settings.note.geoAllowEmptyRegions'))
     return
-  }
-  if (props.entry.key === 'adminProtect' && panelTlsRef.value) {
-    const tlsOk = await panelTlsRef.value.saveIfDirty()
-    if (!tlsOk) return
   }
   const params: Record<string, unknown> = { ...(props.params ?? {}) }
   const cur = props.currentParams ?? {}

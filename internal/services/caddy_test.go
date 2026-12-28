@@ -974,7 +974,7 @@ func TestGenerateSingleRuleCaddyConfig_serverTokensHiddenDefersServerHeaderDelet
 	headersOps := mustMap(t, handlers[headersIndex], "headers handler")
 	response := mustMap(t, headersOps["response"], "headers response ops")
 	assertEqual(t, response["deferred"], true)
-	assertEqual(t, response["delete"], []string{"Server"})
+	assertEqual(t, response["delete"], []string{"Server", "X-Powered-By"})
 }
 
 func TestGenerateCaddyConfig_skipsRulesWithoutUpstreams(t *testing.T) {
@@ -2321,7 +2321,7 @@ func TestGenerateCaddyConfig_globalServerTokensHiddenEmitsDeleteHandler(t *testi
 				}
 				response := mustMap(t, handler["response"], "headers response ops")
 				if response["deferred"] == true {
-					if deletes, ok := response["delete"].([]string); ok && len(deletes) == 1 && deletes[0] == "Server" {
+					if deletes, ok := response["delete"].([]string); ok && len(deletes) > 0 && deletes[0] == "Server" {
 						return true
 					}
 				}

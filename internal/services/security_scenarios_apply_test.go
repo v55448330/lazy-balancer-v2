@@ -1383,9 +1383,8 @@ func TestSecurityScenarioApplyTrustedProxyRepairsCorruptPassthroughColumns(t *te
 	}
 }
 
-// 响应安全头并入「隐藏服务器标识」（原全局设置页响应头分区的开关）：场景参数
-// hide_server_tokens 显式给出时写 global_config.server_tokens_hidden；未给出不动全局列
-// （避免打开弹框点确定就翻转全局）。动作清单可见。
+// 隐藏服务器标识随信息防泄漏场景开关与档位参数生效：开启时写 global_config.server_tokens_hidden，
+// 参数缺省按当前档位推荐值；动作清单可见（关闭场景回退 false 由开关门控测试覆盖）。
 func TestSecurityScenarioApplyDataLeakHideServerTokens(t *testing.T) {
 	scenarioTestEnv(t)
 	seedScenarioSite(t, 1, "lb_a", "https", "a.test")
@@ -1427,7 +1426,7 @@ func TestSecurityScenarioApplyDataLeakHideServerTokens(t *testing.T) {
 	if read() {
 		t.Fatal("显式关必须置假")
 	}
-	// 回归：参数缺省不动全局列（先置真，再去掉参数应用，应仍为真）。
+	// 场景保持开启时参数缺省按标准档推荐（开）对齐。
 	if _, err := db.DB.Exec(`UPDATE global_config SET server_tokens_hidden=1 WHERE id=1`); err != nil {
 		t.Fatalf("seed: %v", err)
 	}

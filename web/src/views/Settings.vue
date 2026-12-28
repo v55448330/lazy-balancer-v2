@@ -39,6 +39,15 @@
           />
         </template>
       </BasicSettings>
+      <SectionCard class="panel-tls-basic-card" :title="t('app.settings.basic.tls.cardTitle')">
+        <template #icon><el-icon><Lock /></el-icon></template>
+        <template #actions>
+          <el-button type="primary" size="default" :disabled="!configLoaded" @click="savePanelTls">{{ t('app.settings.caddy.actions.save') }}</el-button>
+        </template>
+        <el-form label-position="left" label-width="auto" class="panel-tls-basic-form">
+          <PanelTlsSettings ref="panelTlsRef" />
+        </el-form>
+      </SectionCard>
     </div>
     <ClusterSettings
       v-else-if="activeTab === 'cluster'"
@@ -62,7 +71,9 @@ import { normalizeTrafficSampleN } from '@/utils/threatFlowRules'
 import { displaySecurityEventsRetentionDays, displaySecurityEventsRowCap, displayThreatScreenMode } from '@/utils/configValues'
 import { settingsTabConsumesConfig, settingsTabDesc, settingsTabOfPage, settingsTabTitle, type SettingsTabId } from '@/utils/settingsPages'
 import { useAuthStore } from '@/stores/auth'
-import { Setting } from '@element-plus/icons-vue'
+import { Setting, Lock } from '@element-plus/icons-vue'
+import SectionCard from '@/components/common/SectionCard.vue'
+import PanelTlsSettings from '@/components/security/PanelTlsSettings.vue'
 import BasicSettings from './settings/BasicSettings.vue'
 import CaddyGlobalSettings from './settings/CaddyGlobalSettings.vue'
 import ClusterSettings from './settings/ClusterSettings.vue'
@@ -79,6 +90,12 @@ const authStore = useAuthStore()
 // BasicSettings+CaddyGlobalSettings（闪烁 + 发出 /system/info、/config、
 // /admin-tls、/security/ip-lists 等请求后随即卸载）。
 const activeTab = ref<SettingsTabId>(settingsTabOfPage(authStore.currentPage) ?? 'basic')
+
+// 面板 HTTPS 是平台运行配置，独立于场景开关在系统设置里显式保存。
+const panelTlsRef = ref<InstanceType<typeof PanelTlsSettings> | null>(null)
+const savePanelTls = async (): Promise<void> => {
+  await panelTlsRef.value?.saveIfDirty()
+}
 
 // /config 契约单一事实源迁至 types/index.ts（GlobalConfigData）——
 // 两块设置卡各持互斥子集，这里按卡片分组做派生别名，不再复制字段清单。
@@ -347,6 +364,7 @@ onUnmounted(() => {
 }
 .basic-settings-grid > * { min-width: 0; }
 .basic-settings-caddy-card { min-width: 0; }
+.panel-tls-basic-card { grid-column: 1 / -1; min-width: 0; }
 @media (max-width: 1280px) {
   .basic-settings-grid {
     grid-template-columns: minmax(0, 1fr);

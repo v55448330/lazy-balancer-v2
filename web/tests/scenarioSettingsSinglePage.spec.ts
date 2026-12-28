@@ -165,8 +165,9 @@ test('4 max_active/capacity 真实绑 levelDraft 渲染，confirmSettings 先删
   const dialog = code(DIALOG)
   assertLevelParamsSavedViaLevelKeys(dialog)
   const saveBody = section(dialog, 'const confirmSettings', '</script>')
-  // 保留基线展开与 async + PanelTlsSettings 保存前置
-  assert.match(saveBody, /const confirmSettings = async \(\): Promise<void> => \{[\s\S]*panelTlsRef\.value\.saveIfDirty\(\)[\s\S]*const params: Record<string, unknown> = \{ \.\.\.\(props\.params \?\? \{\}\) \}/)
+  // 面板 TLS 已移至系统设置独立保存：场景弹框确定只收集场景参数，不再调 /admin-tls
+  assert.match(saveBody, /const confirmSettings = async \(\): Promise<void> => \{[\s\S]*const params: Record<string, unknown> = \{ \.\.\.\(props\.params \?\? \{\}\) \}/)
+  assert.doesNotMatch(saveBody, /saveIfDirty|panelTlsRef/, '场景弹框不得绕过场景应用直接保存面板 TLS')
   // 旧死分支已清：不再有 draft.status_codes / draft.window_sec 覆盖或永远不可达分支
   for (const dead of ['draft.status_codes', 'draft.window_sec', 'draft.max_requests', 'draft.autoban_threshold', "key === 'autoban_duration'", "key === 'max_active'", "key === 'status_codes'"]) {
     assert.ok(!saveBody.includes(dead), `confirmSettings 不应残留死分支 ${dead}`)
@@ -384,16 +385,12 @@ test('收口A：管理后台保护不显示拦截响应分区，TLS 并入唯一
   assert.ok(!m![1].includes("'adminProtect'"), 'adminProtect 是面板端口守卫、无 HTTP 策略行，不得显示 block_response_mode 控件')
   // 判别自检：把 adminProtect 塞回数组字符串必须被同一断言识别
   assert.ok((m![1] + "'adminProtect'").includes("'adminProtect'"))
-  const inOneForm = (src: string): boolean => {
-    const fOpen = src.indexOf('<el-form ')
-    const fClose = src.indexOf('</el-form>')
-    const p = src.indexOf(`<PanelTlsSettings v-if="entry.key === 'adminProtect'"`)
-    return fOpen > 0 && p > fOpen && p < fClose && src.indexOf('</el-form>', fClose + 1) === -1
-  }
-  assert.ok(inOneForm(dialog), 'PanelTlsSettings 必须在唯一主 el-form 内共享 label-width="auto"（根治偏左 26px）')
+  // 面板 TLS 已迁至系统设置独立卡片（Settings.vue），场景弹框内不得再出现 PanelTlsSettings
+  assert.ok(!dialog.includes('PanelTlsSettings'), '场景弹框不得内嵌 PanelTlsSettings（TLS 移至系统设置独立管理）')
   assert.ok(!dialog.includes('syncLabelColWidth') && !dialog.includes('--scenario-label-col-w'), '不得残留 JS 测量标签列宽补偿补丁')
-  const movedOut = dialog.replace(/<PanelTlsSettings[^>]*\/>/g, '').replace('</el-form>', '</el-form><PanelTlsSettings />')
-  assert.equal(inOneForm(movedOut), false, '移到表单外的合成片段必须判红')
+  const settingsPage = code('src/views/Settings.vue')
+  assert.match(settingsPage, /<SectionCard[^>]*panel-tls-basic-card[\s\S]*<el-form label-position="left" label-width="auto"[\s\S]*<PanelTlsSettings/, 'Settings.vue 必须用独立 SectionCard + el-form 承载 PanelTlsSettings')
+  assert.match(settingsPage, /panelTlsRef\.value\?\.saveIfDirty\(\)/, 'Settings.vue 必须提供显式保存入口调用 saveIfDirty')
 })
 
 test('收口B：等待室 max_active/capacity 最小值为 1（禁 0 误导说明），新说明以单位「个」开头', async () => {

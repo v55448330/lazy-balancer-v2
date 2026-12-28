@@ -333,7 +333,7 @@ const configSummaryOf = (key: string): string => {
   const hstsOpt = (view.value?.hsts_max_age_options ?? []).find((o) => o.seconds === hstsSec)
   const base = scenarioConfigSummary(key, summaryParams, levelRowOf(key), { hstsDays: hstsOpt?.days, trustEntryCount: stateOf(key)?.trust_entry_count })
   if (key === 'dataLeak') {
-    const on = summaryParams.hide_server_tokens === true
+    const on = intent.value.enabled.dataLeak === true && summaryParams.hide_server_tokens === true
     const st = on ? t('app.security.scenarios.card.onShort') : t('app.security.scenarios.card.offShort')
     const seg = `${t('app.security.scenarios.settings.label.hide_server_tokens')} ${st}`
     return base ? `${base} · ${seg}` : seg

@@ -731,7 +731,8 @@ export default {
           "crowdConsentReopen": "The threat data-sharing consent must be accepted before turning this on"
         },
         "tls": {
-          "forceLabel": "Force HTTPS",
+          "cardTitle": "Panel HTTPS",
+                    "forceLabel": "Force HTTPS",
           "configBtn": "Configure certificate",
           "readFailUntrusted": "Failed to load config — the toggle shown is not trustworthy",
           "stagedNote": "Staged; takes effect after saving below",

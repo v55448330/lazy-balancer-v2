@@ -1,0 +1,126 @@
+package services
+
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+
+	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/models"
+)
+
+// TestScenarioSwitchGating_dataLeakHideTokensFollowSwitch 验证隐藏标识严格随信息防泄漏场景开关：
+// 开启时按档位与手改覆盖生效；关闭时写回关闭，不残留历史全局值或场景参数。
+func TestScenarioSwitchGating_dataLeakHideTokensFollowSwitch(t *testing.T) {
+	scenarioTestEnv(t)
+	readGlobal := func() bool {
+		var v bool
+		if err := db.DB.QueryRow(`SELECT COALESCE(server_tokens_hidden,0) FROM global_config WHERE id=1`).Scan(&v); err != nil {
+			t.Fatalf("read server_tokens_hidden: %v", err)
+		}
+		return v
+	}
+	applyDL := func(enabled bool, params string, levelOv string) {
+		intent := models.DefaultSecurityScenarioIntent()
+		intent.Enabled[models.SecurityScenarioDataLeak] = enabled
+		if params != "" {
+			intent.Params[models.SecurityScenarioDataLeak] = json.RawMessage(params)
+		}
+		if levelOv != "" {
+			intent.LevelOverrides[models.SecurityScenarioDataLeak] = levelOv
+		}
+		if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
+			t.Fatalf("apply dataLeak(enabled=%v): %v", enabled, err)
+		}
+	}
+
+	// Given 场景开启且手改开启隐藏标识，When 应用，Then 全局列开启。
+	applyDL(true, `{"hide_server_tokens":true}`, "")
+	if !readGlobal() {
+		t.Fatal("开启场景并开启隐藏标识后全局列应为 true")
+	}
+	// When 关闭场景开关但参数里仍带显式 true，Then 全局列必须回退 false（开关优先于参数）。
+	applyDL(false, `{"hide_server_tokens":true}`, "")
+	if readGlobal() {
+		t.Fatal("场景关闭时不得因参数显式 true 继续开启全局隐藏标识")
+	}
+	// Given 全局列已为 true，When 场景关闭且带非空档位覆盖，Then 仍回退 false。
+	if _, err := db.DB.Exec(`UPDATE global_config SET server_tokens_hidden=1 WHERE id=1`); err != nil {
+		t.Fatalf("seed global: %v", err)
+	}
+	applyDL(false, `{}`, "standard")
+	if readGlobal() {
+		t.Fatal("场景关闭时非空 level_overrides 不得把全局隐藏标识对齐为开启")
+	}
+	// Given 全局列为 true 且意图无参数，When 直接关闭场景并应用，Then 同样回退 false（先开后关最常见顺序）。
+	if _, err := db.DB.Exec(`UPDATE global_config SET server_tokens_hidden=1 WHERE id=1`); err != nil {
+		t.Fatalf("seed global 2: %v", err)
+	}
+	applyDL(false, "", "")
+	if readGlobal() {
+		t.Fatal("关闭已生效的信息防泄漏场景后隐藏标识必须写回 false")
+	}
+}
+
+// TestScenarioSwitchGating_adminProtectSwitchesFollowSwitch 验证管理后台保护的
+// 允许地址、MFA 写验证与登录失败锁定严格随场景开关：关场景三项全停。
+func TestScenarioSwitchGating_adminProtectSwitchesFollowSwitch(t *testing.T) {
+	scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_admin_g", "https", "admin-g.test")
+	readGlobal := func() (int, int) {
+		var mw, ml int
+		if err := db.DB.QueryRow(`SELECT COALESCE(mfa_write_guard,0), COALESCE(mfa_lockout_enabled,0) FROM global_config WHERE id=1`).Scan(&mw, &ml); err != nil {
+			t.Fatalf("read panel switches: %v", err)
+		}
+		return mw, ml
+	}
+	applyAP := func(enabled bool, params string) {
+		intent := models.DefaultSecurityScenarioIntent()
+		intent.Enabled[models.SecurityScenarioAdminProtect] = enabled
+		if params != "" {
+			intent.Params[models.SecurityScenarioAdminProtect] = json.RawMessage(params)
+		}
+		if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
+			t.Fatalf("apply adminProtect(enabled=%v): %v", enabled, err)
+		}
+	}
+
+	// Given 场景关闭，When 弹框草稿显式带 true 参数并应用，Then 两个全局列都不得写入开启。
+	applyAP(false, `{"allowed_addresses":["10.0.0.0/8"],"mfa_write_guard":true,"mfa_lockout_enabled":true}`)
+	if mw, ml := readGlobal(); mw != 0 || ml != 0 {
+		t.Fatalf("场景关闭时不得写入面板开关，实际 mw=%d ml=%d", mw, ml)
+	}
+	if CurrentPanelGuardSnapshot().Enabled {
+		t.Fatal("场景关闭时面板守卫 Enabled 必须为 false")
+	}
+
+	// Given 场景开启且开启两个开关，When 应用，Then 持久层开启。
+	applyAP(true, `{"allowed_addresses":["10.0.0.0/8"],"mfa_write_guard":true,"mfa_lockout_enabled":true}`)
+	if mw, ml := readGlobal(); mw != 1 || ml != 1 {
+		t.Fatalf("场景开启且参数为 true 时应生效，实际 mw=%d ml=%d", mw, ml)
+	}
+
+	// When 关闭场景且不重复传开关参数，Then 已生效的两个全局开关必须被收回为 0（覆盖真实使用顺序）。
+	applyAP(false, `{"allowed_addresses":["10.0.0.0/8"]}`)
+	if mw, ml := readGlobal(); mw != 0 || ml != 0 {
+		t.Fatalf("关闭已生效的管理后台保护场景后两个面板开关必须回退 0，实际 mw=%d ml=%d", mw, ml)
+	}
+}
+
+// TestScenarioSwitchGating_caddyDeletesServerAndPoweredBy 验证隐藏标识的引擎配置同时删除
+// Server 与 X-Powered-By 两个指纹响应头。
+func TestScenarioSwitchGating_caddyDeletesServerAndPoweredBy(t *testing.T) {
+	h, err := responseSecurityHeadersHandler(SingleRuleConfig{CaddyID: "lb_tokens_test"}, true)
+	if err != nil {
+		t.Fatalf("build headers handler: %v", err)
+	}
+	if h == nil {
+		t.Fatal("hideServer=true 时必须生成 headers handler")
+	}
+	resp, _ := h["response"].(map[string]interface{})
+	got, _ := resp["delete"].([]string)
+	want := []string{"Server", "X-Powered-By"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("隐藏标识删除响应头 = %#v, want %#v", got, want)
+	}
+}

@@ -731,7 +731,8 @@ export default {
           "crowdConsentReopen": "需要先同意《威胁数据共享授权》才能开启"
         },
         "tls": {
-          "forceLabel": "强制加密",
+          "cardTitle": "面板 HTTPS",
+                    "forceLabel": "强制加密",
           "configBtn": "配置证书",
           "readFailUntrusted": "配置读取失败，显示的开关不可信",
           "stagedNote": "已暂存，点击下方保存后生效",

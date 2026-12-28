@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode"
 
+	"lazy-balancer-v2/internal/atomicfile"
 	"lazy-balancer-v2/internal/db"
 )
 
@@ -178,11 +179,7 @@ func FetchAndCacheCRSI18nZh(ctx context.Context, cloudBaseURL, crsVersion string
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return 0, err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0644); err != nil {
-		return 0, err
-	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := atomicfile.WriteAtomic(path, data, 0o644); err != nil {
 		return 0, err
 	}
 	crsI18nMu.Lock()

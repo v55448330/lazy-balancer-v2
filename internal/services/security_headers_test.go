@@ -61,7 +61,7 @@ func TestGenerateSingleRuleCaddyConfig_securityHeadersDeferredMergeAndEngine(t *
 		response := mustMap(t, handler["response"], "response ops")
 		assertEqual(t, response["deferred"], true)
 		if _, ok := response["delete"]; ok {
-			assertEqual(t, response["delete"], []string{"Server"})
+			assertEqual(t, response["delete"], []string{"Server", "X-Powered-By"})
 			sawServer = true
 			continue
 		}

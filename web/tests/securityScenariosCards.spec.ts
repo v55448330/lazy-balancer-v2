@@ -199,7 +199,8 @@ test('管理后台保护（2026-12-28 真迁移裁定）：卡上不再放 panel
   for (const key of ['mfa_write_guard', 'mfa_lockout_enabled', 'allowed_addresses']) {
     assert.match(dialog, new RegExp(`has\\('${key}'\\)`), `弹框必须含 ${key} 控件`)
   }
-  assert.match(dialog, /PanelTlsSettings/, '弹框必须内嵌面板 HTTPS 与证书配置')
+  assert.doesNotMatch(dialog, /PanelTlsSettings/, '面板 HTTPS 移至系统设置独立管理，不在场景弹框内嵌')
+  assert.match(code('src/views/Settings.vue'), /<PanelTlsSettings/, '系统设置页必须挂载 PanelTlsSettings 独立管理')
 })
 test('受信代理网段是场景拥有的固定名单条目（与信任地址同形）：弹框复用条目编辑器，不再有网段多选框', () => {
   const dialog = code('src/views/security/scenarios/ScenarioSettingsDialog.vue')
