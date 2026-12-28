@@ -48,6 +48,7 @@ var DefaultCatalogPresetIdentities = []DefaultCatalogPresetIdentity{
 	{"信任名单地址列表", DefaultCatalogPresetKindList, "default_preset.trustList"},
 	{"手动黑名单地址列表", DefaultCatalogPresetKindList, "default_preset.manualBlacklistList"},
 	{"受信代理地址列表", DefaultCatalogPresetKindList, "default_preset.trustedProxyList"},
+	{"威胁情报额外地址列表", DefaultCatalogPresetKindList, "default_preset.threatExtraList"},
 	// 阶段策略（security_policies，is_default_policy=1）
 	{"信任名单", DefaultCatalogPresetKindPolicy, "default_preset.trust"},
 	{"威胁情报拦截", DefaultCatalogPresetKindPolicy, "default_preset.threatIntel"},
@@ -58,7 +59,7 @@ var DefaultCatalogPresetIdentities = []DefaultCatalogPresetIdentity{
 	{"WAF 请求防护", DefaultCatalogPresetKindPolicy, "default_preset.wafRequest"},
 	{"WAF 响应防护", DefaultCatalogPresetKindPolicy, "default_preset.wafResponse"},
 	{"基础响应安全头", DefaultCatalogPresetKindPolicy, "default_preset.responseHeaders"},
-	// 内置系统名单（security_ip_lists，system=1；策略 refs "sys:<名>"）
+	// 内置系统名单（security_ip_lists，system=1；策略 refs 按数字 id 引用）
 	{"中科大恶意 IP 名单（USTC）", DefaultCatalogPresetKindSystemList, "default_preset.systemUstc"},
 	{"FireHOL Level 1 综合黑名单", DefaultCatalogPresetKindSystemList, "default_preset.systemFirehol"},
 	{"Emerging Threats 失陷主机名单", DefaultCatalogPresetKindSystemList, "default_preset.systemEt"},
@@ -68,7 +69,7 @@ var DefaultCatalogPresetIdentities = []DefaultCatalogPresetIdentity{
 	// system=1；名单行在首次成功同步时创建；名字=商业名单种子产出）
 	{"Lazy 地址库（一级）", DefaultCatalogPresetKindSystemList, "default_preset.lazyAddressTier1"},
 	{"Lazy 地址库（二级）", DefaultCatalogPresetKindSystemList, "default_preset.lazyAddressTier2"},
-	// 云端集中纳管下发的名单（security_ip_lists，system=1；策略 refs "sys:<名>"）
+	// 云端集中纳管下发的名单（security_ip_lists，system=1；策略 refs 按数字 id 引用）
 	{"云端下发黑名单", DefaultCatalogPresetKindCloudList, "default_preset.cloudBlacklist"},
 	{"云端下发白名单", DefaultCatalogPresetKindCloudList, "default_preset.cloudWhitelist"},
 	// 内置爬虫地址库名单（v2.3.8，system=1；名字=引擎注册表产出）

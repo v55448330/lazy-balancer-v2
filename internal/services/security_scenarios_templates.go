@@ -1430,24 +1430,84 @@ func scenarioInjectWaitingRoom(family []models.SecurityPolicy, strength Security
 // 引用）；观察档无只记录形态，不下发拦截开关（名单引用保留、ACL 关）。
 // 拦截页设置项缺省=内置默认页，可按 block_page 覆盖。
 func scenarioThreatIntelTemplate(intent models.SecurityScenarioIntent) (models.SecurityPolicy, error) {
-	p := scenarioBasePolicy(db.SecurityScenarioPolicyNameThreatIntel, models.PolicyTypeStage1)
-	if scenarioObservationModeFor(intent, models.SecurityScenarioThreatIntel) {
-		refs, _ := json.Marshal(db.ThreatSystemListRefKeys())
-		p.IPACLListRefs = string(refs)
-		return p, nil
+	const key = models.SecurityScenarioThreatIntel
+	refs, _, aclMode, respMode, err := scenarioThreatIntelParams(intent)
+	if err != nil {
+		return models.SecurityPolicy{}, err
 	}
-	p.IPACLEnabled = true
-	p.IPACLMode = "deny"
-	// sys: 引用取内置威胁名单单源（threatlists.go），禁止第二份字面量。
-	refs, _ := json.Marshal(db.ThreatSystemListRefKeys())
-	p.IPACLListRefs = string(refs)
+	p := scenarioBasePolicy(db.SecurityScenarioPolicyNameThreatIntel, models.PolicyTypeStage1)
+	encoded, err := json.Marshal(refs)
+	if err != nil {
+		return p, err
+	}
+	// refs 为数字名单 id 数组；缺省（[]）由应用层按计划解析成全部社区名单 id 后填入。
+	p.IPACLListRefs = string(encoded)
+	p.BlockResponseMode = respMode
 	p.BlockPageID = models.BlockPageDefaultID
-	if page, set, err := scenarioBlockPageParam(intent, models.SecurityScenarioThreatIntel); err != nil {
+	if page, set, err := scenarioBlockPageParam(intent, key); err != nil {
 		return p, err
 	} else if set {
 		p.BlockPageID = page
 	}
+	// 观察档无只记录形态：不下发拦截开关与拦截模式（名单引用与响应方式保留）。
+	p.IPACLEnabled = !scenarioObservationModeFor(intent, key)
+	if p.IPACLEnabled {
+		p.IPACLMode = aclMode
+	}
 	return p, nil
+}
+
+// scenarioThreatIntelParams 解析威胁情报业务参数：list_refs（显式给定时为数字名单
+// id 数组，>0 且去重）、acl_mode（deny 仅拦截名单内 / allow 仅放行名单内）、
+// block_response_mode（auto/html/json）。非法值一律拒绝，不写进策略。
+func scenarioThreatIntelParams(intent models.SecurityScenarioIntent) (refs []int64, explicit bool, aclMode, respMode string, err error) {
+	const key = models.SecurityScenarioThreatIntel
+	aclMode, respMode = "deny", "auto"
+	raw, ok := intent.Params[key]
+	if !ok || len(raw) == 0 {
+		return []int64{}, false, aclMode, respMode, nil
+	}
+	var params struct {
+		ListRefs          []int64 `json:"list_refs"`
+		ACLMode           string  `json:"acl_mode"`
+		BlockResponseMode string  `json:"block_response_mode"`
+	}
+	if e := json.Unmarshal(raw, &params); e != nil {
+		return nil, false, "", "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+	}
+	if params.ListRefs != nil {
+		explicit = true
+		seen := map[int64]bool{}
+		for _, id := range params.ListRefs {
+			if id <= 0 {
+				return nil, false, "", "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+			}
+			if !seen[id] {
+				seen[id] = true
+				refs = append(refs, id)
+			}
+		}
+		if refs == nil {
+			refs = []int64{}
+		}
+	}
+	switch params.ACLMode {
+	case "", "deny":
+		aclMode = "deny"
+	case "allow":
+		aclMode = "allow"
+	default:
+		return nil, false, "", "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+	}
+	switch params.BlockResponseMode {
+	case "", "auto":
+		respMode = "auto"
+	case "html", "json":
+		respMode = params.BlockResponseMode
+	default:
+		return nil, false, "", "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+	}
+	return refs, explicit, aclMode, respMode, nil
 }
 
 // scenarioGeoTemplate 地域访问：两种模式——拦截所选（deny，缺省，地区默认海外）/
@@ -1529,15 +1589,14 @@ func scenarioListLinkageTemplates(threatObs, autobanObs bool) []models.SecurityP
 	if !threatObs {
 		blacklist.IPACLEnabled = true
 		blacklist.IPACLMode = "deny"
-		blacklist.IPACLListRefs = `["manual_blacklist"]`
+		blacklist.IPACLListRefs = "[]" // 数字名单 id 由应用层解析注入
 		blacklist.BlockPageID = models.BlockPageDefaultID
 	}
 	autoban := scenarioBasePolicy(db.SecurityScenarioPolicyNameAutobanLinkage, models.PolicyTypeStage1)
 	if !autobanObs {
 		autoban.IPACLEnabled = true
 		autoban.IPACLMode = "deny"
-		refs, _ := json.Marshal([]string{db.SystemListRefKey(db.AutobanPresetListName)})
-		autoban.IPACLListRefs = string(refs)
+		autoban.IPACLListRefs = "[]" // 数字名单 id 由应用层解析注入
 		autoban.BlockPageID = models.BlockPageDefaultID
 	}
 	return []models.SecurityPolicy{blacklist, autoban}

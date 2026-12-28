@@ -7,7 +7,6 @@ package handlers
 import (
 	"fmt"
 	"net/http"
-	"strings"
 	"sync"
 	"testing"
 
@@ -66,11 +65,6 @@ func TestIPListHotPath_publishesNotify(t *testing.T) {
 func TestSystemListNames_singleSourceAcrossPackages(t *testing.T) {
 	if db.AutobanPresetListName != services.AutobanPresetListName {
 		t.Fatalf("自动封禁名单名漂移: db=%q services=%q", db.AutobanPresetListName, services.AutobanPresetListName)
-	}
-	for _, key := range db.ThreatSystemListRefKeys() {
-		if !strings.HasPrefix(key, "sys:") {
-			t.Fatalf("威胁名单引用键缺 sys: 前缀: %q", key)
-		}
 	}
 }
 

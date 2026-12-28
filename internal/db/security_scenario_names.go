@@ -27,7 +27,11 @@ const (
 	DefaultTrustListSeedName = "信任名单地址列表"
 	// DefaultTrustedProxyListSeedName 内置受信代理名单（与信任地址同形：场景拥有、
 	// 禁删；用户在场景弹框直接编辑条目，apply 只保证存在并把 id 写进引用）。
-	DefaultTrustedProxyListSeedName           = "受信代理地址列表"
+	DefaultTrustedProxyListSeedName = "受信代理地址列表"
+	// DefaultManualBlacklistListSeedName 手动黑名单名单（用户可维护条目；场景应用保证存在并写数字 id 引用）。
+	DefaultManualBlacklistListSeedName = "手动黑名单地址列表"
+	// DefaultThreatExtraListSeedName 威胁情报场景的额外地址名单（场景拥有、禁删，条目在场景弹框直接编辑）。
+	DefaultThreatExtraListSeedName            = "威胁情报额外地址列表"
 	SecurityScenarioPolicyNameManualBlacklist = "手动黑名单"
 	SecurityScenarioPolicyNameAutobanLinkage  = "自动封禁联动"
 

@@ -581,6 +581,22 @@ func commercialTierEmpty(source string) bool {
 // 分级的名单文件存在（或该分级按空集读取——最近一次同步就是空集）。库内状态仍在而文件
 // 不在（waf 目录未持久化、还原剥离了付费内容的备份）时返回 false：这种节点不得把名单
 // 当成已有数据可引用。
+// CommercialIPListAvailability 商业 IP 名单（Lazy 地址库）的可引用状态单源：handler 的
+// 引用目录与威胁情报场景共用同一判定（授权 / 已同步且文件在位 / 云服务或内存盘可用性）。
+func CommercialIPListAvailability() (licensed, installed bool, blockedReason string) {
+	licensed = entitlement.FeatureEnabled(entitlement.FeatureCommercialIP)
+	if feed, err := CommercialIPFeedState(); err == nil {
+		installed = feed.Version != "" && feed.SyncedAt != "" && CommercialIPFeedDataPresent()
+	}
+	switch {
+	case licensed && installed && !CloudServicesUsable():
+		blockedReason = CommercialAddressBlockedCloudServicesOff
+	case licensed && installed && !CommercialAddressStorageReady():
+		blockedReason = CommercialAddressBlockedRAMDiskMissing
+	}
+	return licensed, installed, blockedReason
+}
+
 func CommercialIPFeedDataPresent() bool {
 	state, err := CommercialIPFeedState()
 	if err != nil || state.SyncedAt == "" {

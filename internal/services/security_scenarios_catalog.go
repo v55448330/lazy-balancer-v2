@@ -65,6 +65,9 @@ const (
 	ScenarioSettingSensitiveCategories     = "sf_categories"          // sensitiveFiles：拦截类别清单（缺省全部）
 	ScenarioSettingTrustedProxyRanges      = "tp_ranges"              // trustedProxy：受信网段（内联 + 引用名单）
 	ScenarioSettingTrustedProxyStrict      = "tp_strict"              // trustedProxy：严格模式（只信任受信代理传来的 XFF）
+	ScenarioSettingThreatListRefs          = "list_refs"              // threatIntel：勾选的名单数字 id（缺省=全部社区威胁名单）
+	ScenarioSettingThreatACLMode           = "acl_mode"               // threatIntel：仅拦截名单内（deny）/仅放行名单内（allow）
+	ScenarioSettingBlockResponseMode       = "block_response_mode"    // 通用：拦截响应形态（auto/html/json）
 )
 
 // SecurityScenarioCatalogEntry 目录条目：一个场景的稳定事实。
@@ -154,7 +157,8 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 		Settings: []string{ScenarioSettingAutobanThreshold, ScenarioSettingAutobanDuration}, SupportsTCP: true,
 		HasStrength: true},
 	{Key: models.SecurityScenarioThreatIntel, Tab: models.SecurityScenarioTabAccess, DefaultOn: true, HasCard: true,
-		Produces: []string{SecurityScenarioProduceAccessControl}, Settings: []string{ScenarioSettingBlockPage}, SupportsTCP: true},
+		Produces: []string{SecurityScenarioProduceAccessControl},
+		Settings: []string{ScenarioSettingThreatListRefs, ScenarioSettingThreatACLMode, ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage}, SupportsTCP: true},
 	{Key: models.SecurityScenarioGeo, Tab: models.SecurityScenarioTabAccess, DefaultOn: false, HasCard: true,
 		Produces:    []string{SecurityScenarioProduceAccessControl},
 		Settings:    []string{ScenarioSettingRegions, ScenarioSettingGeoMode, ScenarioSettingCrawlerExempt, ScenarioSettingCrawlerEngines, ScenarioSettingBlockPage},
@@ -259,7 +263,9 @@ func SecurityScenarioDefaultParams(scenarioKey string) (json.RawMessage, bool) {
 	case models.SecurityScenarioFalsePositive:
 		return marshal(map[string]any{"categories": []string{"non_ascii_body", "sql_char_anomaly"}}), true
 	case models.SecurityScenarioTrustedProxy:
-		return marshal(map[string]any{"ranges": []string{}, "strict": false}), true
+		return marshal(map[string]any{"strict": false}), true
+	case models.SecurityScenarioThreatIntel:
+		return marshal(map[string]any{"acl_mode": "deny", "block_response_mode": "auto", "block_page": models.BlockPageDefaultID}), true
 	case models.SecurityScenarioSensitiveFiles:
 		return marshal(map[string]any{"categories": []string{"version_control", "env", "htpasswd", "key_dirs", "editor", "dump", "exposed_entry"}}), true
 	case models.SecurityScenarioErrorRateLimit:

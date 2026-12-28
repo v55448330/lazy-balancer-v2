@@ -49,18 +49,8 @@ func (h *Handlers) ListBuiltinThreatLists(c *gin.Context) {
 		})
 	}
 	status := entitlement.CurrentStatus()
-	licensed := entitlement.FeatureEnabled(entitlement.FeatureCommercialIP)
-	installed := feed.Version != "" && feed.SyncedAt != "" && services.CommercialIPFeedDataPresent()
-	// 有授权、有数据，但内存盘未挂载：名单暂时不能引用——下发语言无关的原因标识，
-	// 展示文案归前端词条。
-	blockedReason := ""
-	switch {
-	case licensed && installed && !services.CloudServicesUsable():
-		// 有授权、有数据，但本节点关闭了云服务：已安装的地址库不再进入策略。
-		blockedReason = services.CommercialAddressBlockedCloudServicesOff
-	case licensed && installed && !services.CommercialAddressStorageReady():
-		blockedReason = services.CommercialAddressBlockedRAMDiskMissing
-	}
+	// 可用性判定走 services 单源（与场景威胁名单选项同一口径）；展示文案归前端词条。
+	licensed, installed, blockedReason := services.CommercialIPListAvailability()
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
 		"professional":   status.Active && status.Edition == "pro",
 		"licensed":       licensed,

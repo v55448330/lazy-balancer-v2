@@ -465,8 +465,8 @@ func TestSecurityScenarioTemplatesAccess(t *testing.T) {
 	if ti[0].PolicyType != models.PolicyTypeStage1 || !ti[0].IPACLEnabled || ti[0].IPACLMode != "deny" {
 		t.Fatalf("威胁情报策略形态不符: %+v", ti[0])
 	}
-	if ti[0].IPACLListRefs != marshalStrings(db.ThreatSystemListRefKeys()) {
-		t.Fatalf("威胁名单引用应取内置单源: %s", ti[0].IPACLListRefs)
+	if ti[0].IPACLListRefs != marshalInts([]int64{}) {
+		t.Fatalf("模板 refs 应为数字空数组（内置名单数字 id 由应用层解析注入）: %s", ti[0].IPACLListRefs)
 	}
 	if ti[0].BlockPageID != models.BlockPageDefaultID {
 		t.Fatalf("威胁情报拦截页=%d", ti[0].BlockPageID)
@@ -496,10 +496,10 @@ func TestSecurityScenarioTemplatesAccess(t *testing.T) {
 	if err != nil || len(links) != 2 {
 		t.Fatalf("listLinkage 应产出 2 条: %v", err)
 	}
-	if links[0].Name != db.SecurityScenarioPolicyNameManualBlacklist || links[0].IPACLListRefs != marshalStrings([]string{"manual_blacklist"}) {
+	if links[0].Name != db.SecurityScenarioPolicyNameManualBlacklist || links[0].IPACLListRefs != marshalInts([]int64{}) {
 		t.Fatalf("手动黑名单策略形态不符: %+v", links[0])
 	}
-	if links[1].Name != db.SecurityScenarioPolicyNameAutobanLinkage || links[1].IPACLListRefs != marshalStrings([]string{db.SystemListRefKey(db.AutobanPresetListName)}) {
+	if links[1].Name != db.SecurityScenarioPolicyNameAutobanLinkage || links[1].IPACLListRefs != marshalInts([]int64{}) {
 		t.Fatalf("自动封禁联动策略形态不符: %+v", links[1])
 	}
 

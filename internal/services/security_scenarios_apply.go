@@ -815,9 +815,13 @@ type scenarioPlan struct {
 	trustedProxy    *TrustedProxyConfig
 	// serverTokens 响应安全头并入的「隐藏服务器标识」：显式给出且与全局列不同时非 nil。
 	serverTokens *bool
-	saveIntent   *models.SecurityScenarioIntent
-	conflicts    []SecurityScenarioNotice
-	actions      []SecurityScenarioAction
+	// 名单类引用的计划期解析 id（0 = 库内尚无行，执行期补建后注入）。
+	threatExtraListID int64
+	manualListID      int64
+	autobanListID     int64
+	saveIntent        *models.SecurityScenarioIntent
+	conflicts         []SecurityScenarioNotice
+	actions           []SecurityScenarioAction
 	// 计划期辅助：新建行引用表（name→write）与绑定去重键。
 	writeByName map[string]*scenarioPlanPolicyWrite // scenarioKey+"\x00"+name
 	bindKeys    map[string]bool
@@ -1431,6 +1435,87 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		if known == 0 {
 			return nil, &ValidationError{Key: "security.scenarioBlockPageInvalid", Args: []any{page}}
 		}
+	}
+
+	// 名单引用一律写数字名单 id（渲染层 parseIPListRefsChecked 只认 []int64）。
+	// 在 planScenarioPolicyWrites 之前写进 templatesByKey，托管哈希按最终形态计算。
+	threatOptions := ScenarioThreatIntelListOptions()
+	lazyAllIDs := map[int64]bool{}
+	lazySelectableIDs := map[int64]bool{}
+	communityThreatIDs := make([]int64, 0, 4)
+	for _, o := range threatOptions {
+		if o.ListID <= 0 {
+			continue
+		}
+		if o.Lazy {
+			lazyAllIDs[o.ListID] = true
+			if o.Selectable {
+				lazySelectableIDs[o.ListID] = true
+			}
+		} else {
+			communityThreatIDs = append(communityThreatIDs, o.ListID)
+		}
+	}
+	knownListIDs := map[int64]bool{}
+	if rows, qerr := db.DB.Query(`SELECT id FROM security_ip_lists`); qerr == nil {
+		for rows.Next() {
+			var id int64
+			if rows.Scan(&id) == nil {
+				knownListIDs[id] = true
+			}
+		}
+		rows.Close()
+	}
+	plan.threatExtraListID = lookupIPListIDByName(db.DefaultThreatExtraListSeedName)
+	if list, ok := templatesByKey[models.SecurityScenarioThreatIntel]; ok {
+		selected, explicit, _, _, err := scenarioThreatIntelParams(intent)
+		if err != nil {
+			return nil, err
+		}
+		base := selected
+		if !explicit {
+			base = communityThreatIDs
+		}
+		filtered := make([]int64, 0, len(base)+1)
+		seen := map[int64]bool{}
+		for _, id := range base {
+			// 未授权/不可用的 Lazy 名单与已不存在的名单不写入引用。
+			if id <= 0 || seen[id] || !knownListIDs[id] || (lazyAllIDs[id] && !lazySelectableIDs[id]) {
+				continue
+			}
+			seen[id] = true
+			filtered = append(filtered, id)
+		}
+		if plan.threatExtraListID > 0 && !seen[plan.threatExtraListID] {
+			filtered = append(filtered, plan.threatExtraListID)
+		}
+		for i := range list {
+			encoded, _ := json.Marshal(filtered)
+			list[i].IPACLListRefs = string(encoded)
+			// allow + 空名单对引擎是恒拒全部来源：宁可拒收配置也不能把站点关死。
+			// 判空按名单实际条目数（引用空名单展开后仍是空集），不数引用个数。
+			if list[i].IPACLEnabled && list[i].IPACLMode == "allow" {
+				if !threatAllowRefsNonEmpty(filtered) {
+					return nil, &ValidationError{Key: "security.scenarioThreatAllowEmpty"}
+				}
+			}
+		}
+		templatesByKey[models.SecurityScenarioThreatIntel] = list
+	}
+	plan.manualListID = lookupIPListIDByName(db.DefaultManualBlacklistListSeedName)
+	plan.autobanListID = lookupIPListIDByName(db.AutobanPresetListName)
+	if list, ok := templatesByKey[models.SecurityScenarioListLinkage]; ok {
+		for i := range list {
+			switch list[i].Name {
+			case db.SecurityScenarioPolicyNameManualBlacklist:
+				refs, _ := mergeNumericListRefs(list[i].IPACLListRefs, plan.manualListID)
+				list[i].IPACLListRefs = refs
+			case db.SecurityScenarioPolicyNameAutobanLinkage:
+				refs, _ := mergeNumericListRefs(list[i].IPACLListRefs, plan.autobanListID)
+				list[i].IPACLListRefs = refs
+			}
+		}
+		templatesByKey[models.SecurityScenarioListLinkage] = list
 	}
 
 	// 信任地址：内置信任名单 id 先行（既有行直接注入模板；新建行执行期回填）。
@@ -2152,6 +2237,16 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 			}
 		}
 	}
+	// 名单联动 / 威胁情报的内置名单 id：计划期未解析到的行在事务内补建，注入后重算托管哈希。
+	manualListID := plan.manualListID
+	autobanListID := plan.autobanListID
+	extraThreatListID := plan.threatExtraListID
+	ensureListsForWritesTx(tx, plan.policyWrites, updatedBy, &manualListID, &autobanListID, &extraThreatListID)
+	for _, w := range plan.policyWrites {
+		if mergeRefsIntoWrite(w, manualListID, autobanListID, extraThreatListID) && w.managedHash != "" {
+			w.managedHash = SecurityScenarioManagedHash(w.scenarioKey, w.policy)
+		}
+	}
 	// 策略行（adminProtect 新建名单注入在写入前完成）。
 	for _, w := range plan.policyWrites {
 		if w.listInject {
@@ -2262,6 +2357,102 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 		}
 	}
 	return nil
+}
+
+// lookupIPListIDByName 按名单名取首行 id（与名单身份单源同名；不存在/读取出错返回 0）。
+func lookupIPListIDByName(name string) int64 {
+	if db.DB == nil {
+		return 0
+	}
+	var id int64
+	if err := db.DB.QueryRow(`SELECT id FROM security_ip_lists WHERE name=? ORDER BY id ASC LIMIT 1`, name).Scan(&id); err != nil {
+		return 0
+	}
+	return id
+}
+
+// mergeNumericListRefs 把 ids 并入数字 refs JSON（去重保序、忽略 <=0），返回新 JSON 与是否变化。
+func mergeNumericListRefs(raw string, ids ...int64) (string, bool) {
+	var refs []int64
+	_ = json.Unmarshal([]byte(raw), &refs)
+	out := make([]int64, 0, len(refs)+len(ids))
+	seen := map[int64]bool{}
+	for _, id := range refs {
+		if id > 0 && !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	for _, id := range ids {
+		if id > 0 && !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	enc, _ := json.Marshal(out)
+	return string(enc), string(enc) != raw
+}
+
+// defaultThreatExtraListCategory 威胁/手动名单的类别（与默认目录种子同值）。
+const defaultThreatExtraListCategory = "黑名单"
+
+// ensureListsForWritesTx 对涉及名单联动/威胁情报的策略写入，保证其内置名单行存在并回填 id。
+func ensureListsForWritesTx(tx *sql.Tx, writes []*scenarioPlanPolicyWrite, updatedBy int64, manualID, autobanID, extraID *int64) {
+	needManual, needAutoban, needExtra := false, false, false
+	for _, w := range writes {
+		switch w.scenarioKey {
+		case models.SecurityScenarioThreatIntel:
+			needExtra = true
+		case models.SecurityScenarioListLinkage:
+			if w.policy.Name == db.SecurityScenarioPolicyNameManualBlacklist {
+				needManual = true
+			}
+			if w.policy.Name == db.SecurityScenarioPolicyNameAutobanLinkage {
+				needAutoban = true
+			}
+		}
+	}
+	if *manualID <= 0 && needManual {
+		if id, err := ensureScenarioOwnedList(tx, db.DefaultManualBlacklistListSeedName, defaultThreatExtraListCategory, updatedBy, models.SecurityScenarioListLinkage); err == nil {
+			*manualID = id
+		}
+	}
+	if *autobanID <= 0 && needAutoban {
+		*autobanID = lookupIPListIDByName(db.AutobanPresetListName)
+	}
+	if *extraID <= 0 && needExtra {
+		if id, err := ensureScenarioOwnedList(tx, db.DefaultThreatExtraListSeedName, defaultThreatExtraListCategory, updatedBy, models.SecurityScenarioThreatIntel); err == nil {
+			*extraID = id
+		}
+	}
+}
+
+// mergeRefsIntoWrite 执行期把补建后的名单 id 并入对应写入行的数字 refs（已含则不重复）。
+func mergeRefsIntoWrite(w *scenarioPlanPolicyWrite, manualID, autobanID, extraID int64) bool {
+	switch w.scenarioKey {
+	case models.SecurityScenarioThreatIntel:
+		next, changed := mergeNumericListRefs(w.policy.IPACLListRefs, extraID)
+		if changed {
+			w.policy.IPACLListRefs = next
+		}
+		return changed
+	case models.SecurityScenarioListLinkage:
+		if w.policy.Name == db.SecurityScenarioPolicyNameManualBlacklist {
+			next, changed := mergeNumericListRefs(w.policy.IPACLListRefs, manualID)
+			if changed {
+				w.policy.IPACLListRefs = next
+			}
+			return changed
+		}
+		if w.policy.Name == db.SecurityScenarioPolicyNameAutobanLinkage {
+			next, changed := mergeNumericListRefs(w.policy.IPACLListRefs, autobanID)
+			if changed {
+				w.policy.IPACLListRefs = next
+			}
+			return changed
+		}
+	}
+	return false
 }
 
 // ensureScenarioOwnedList 保证场景拥有的内置名单存在并归属该场景（禁删门的依据），

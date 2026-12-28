@@ -58,24 +58,13 @@ func TestBackfillDefaultPolicyMarkers_marksOnlySeedDescPrefix(t *testing.T) {
 }
 
 // 种子契约：CRS 组剔除基础设施组 49/59、组数文案与列表
-// 一致；CC 种子启用会话异常检测；sys: 引用取单源名单名。
+// 一致；CC 种子启用会话异常检测。策略 refs 由场景应用写数字名单 id，
+// 种子不再存字符串引用键。
 func TestDefaultPolicySeeds_contract(t *testing.T) {
-	threatNames := ThreatSystemLists()
-	threatRefs := ThreatSystemListRefKeys()
-	if len(threatRefs) != len(threatNames) {
-		t.Fatalf("threat refs=%d names=%d", len(threatRefs), len(threatNames))
-	}
-	for i, ref := range threatRefs {
-		if want := "sys:" + threatNames[i].Name; ref != want {
-			t.Fatalf("threat ref[%d]=%q want %q", i, ref, want)
-		}
-	}
-	var threatSeed, ccSeed, reqCRS, respCRS *defaultPolicySeed
+	var ccSeed, reqCRS, respCRS *defaultPolicySeed
 	for i := range defaultPolicySeeds {
 		sd := &defaultPolicySeeds[i]
 		switch sd.name {
-		case "威胁情报拦截":
-			threatSeed = sd
 		case "基础 CC 防护":
 			ccSeed = sd
 		case "WAF 请求防护":
@@ -84,28 +73,8 @@ func TestDefaultPolicySeeds_contract(t *testing.T) {
 			respCRS = sd
 		}
 	}
-	if threatSeed == nil || ccSeed == nil || reqCRS == nil || respCRS == nil {
+	if ccSeed == nil || reqCRS == nil || respCRS == nil {
 		t.Fatal("默认策略种子缺失")
-	}
-	if strings.Join(threatSeed.ipACLRefKeys, ",") != strings.Join(threatRefs, ",") {
-		t.Fatalf("威胁情报策略 refs=%v want 单源 %v", threatSeed.ipACLRefKeys, threatRefs)
-	}
-	for _, ref := range threatSeed.ipACLRefKeys {
-		if !strings.HasPrefix(ref, "sys:") {
-			t.Fatalf("威胁情报引用缺 sys: 前缀: %q", ref)
-		}
-	}
-	autobanRef := "sys:" + AutobanPresetListName
-	foundAutoban := false
-	for _, sd := range defaultPolicySeeds {
-		for _, ref := range sd.ipACLRefKeys {
-			if ref == autobanRef {
-				foundAutoban = true
-			}
-		}
-	}
-	if !foundAutoban {
-		t.Fatalf("自动封禁联动策略缺少单源引用 %q", autobanRef)
 	}
 	if ccSeed.ccSessionAnomaly != 1 {
 		t.Fatalf("基础 CC 防护 ccSessionAnomaly=%d want 1（文案宣称多 UA 触发）", ccSeed.ccSessionAnomaly)

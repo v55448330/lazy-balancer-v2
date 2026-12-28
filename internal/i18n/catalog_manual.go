@@ -99,6 +99,7 @@ func init() {
 	Register("security.scenarioModeInvalid", "处置模式 %q 无效")
 	Register("security.scenarioKeyUnknown", "未知场景 %q")
 	Register("security.scenarioParamInvalid", "场景 %q 的参数无效：请检查各设置项取值范围")
+	Register("security.scenarioThreatAllowEmpty", "仅放行名单内模式至少选择一个非空名单或添加额外地址，否则将拦截全部来源")
 	Register("security.scenarioScaleUnknown", "未知规模档 %q")
 	Register("security.scenarioOriginInvalid", "允许来源无效：来源不能为空，且不得包含会破坏规则形态的字符")
 	Register("security.scenarioSiteInvalid", "站点 #%v 缺少主域名")

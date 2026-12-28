@@ -54,7 +54,7 @@ var scenarioViewContractKeys = map[string][]string{
 	"strength":                      {"level", "waf_anomaly_threshold", "request_groups", "autoban_enabled", "autoban_profile", "cc_multiplier", "login_failures", "waiting_room_multiplier", "autoban_threshold", "autoban_duration", "autoban_escalation", "autoban_counting", "error_rate_codes", "error_rate_count"},
 	"strength_levels[]":             {"level", "waf_anomaly_threshold", "request_groups", "autoban_enabled", "autoban_profile", "cc_multiplier", "login_failures", "waiting_room_multiplier", "autoban_threshold", "autoban_duration", "autoban_escalation", "autoban_counting", "error_rate_codes", "error_rate_count"},
 	"scales[]":                      {"key", "window", "min_requests", "rps_limit", "ratio_4xx", "count_4xx", "ua_threshold", "session_anomaly", "max_active", "queue_capacity", "queue_ttl_minutes"},
-	"scenarios[]":                   {"key", "enabled", "customized", "params_customized", "policy_ids", "site_count", "site_total", "site_in_scope", "scale_effective", "headers_effective", "block_page", "panel_guard"},
+	"scenarios[]":                   {"key", "enabled", "customized", "params_customized", "policy_ids", "site_count", "site_total", "site_in_scope", "scale_effective", "headers_effective", "block_page", "panel_guard", "threat_lists"},
 	"scenarios[].block_page":        {"id", "name", "content_type", "response_mode"},
 	"scenarios[].panel_guard":       {"mfa_write_guard", "mfa_lockout_enabled", "admin_tls_enabled"},
 	"scenarios[].scale_effective[]": {"window", "min_requests", "rps_limit", "ratio_4xx", "count_4xx", "ua_threshold", "session_anomaly", "max_active", "queue_capacity", "queue_ttl_minutes"},

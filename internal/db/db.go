@@ -7388,10 +7388,8 @@ type defaultPolicySeed struct {
 	content              string
 	mode                 string
 	ipWLEnabled          int
-	ipWLRefKeys          []string
 	ipACLEnabled         int
 	ipACLMode            string
-	ipACLRefKeys         []string // 用户列表 key；"sys:名字" 前缀解析系统名单
 	geoipMode            string
 	geoipCountries       string
 	crsGroups            string
@@ -7407,34 +7405,34 @@ type defaultPolicySeed struct {
 
 var defaultIPListSeeds = []DefaultCatalogList{
 	{Key: "trust", Name: "信任名单地址列表", Desc: "[默认规则] 内网/可信 IP 网段；可在安全事件页点 IP 经快捷弹框快速添加/移除；由“信任名单”策略引用", Category: "内网"},
-	{Key: "manual_blacklist", Name: "手动黑名单地址列表", Desc: "[默认规则] 手动维护的拒绝 IP/网段；可在安全事件页点 IP 经快捷弹框快速添加/移除；由“手动黑名单”策略引用", Category: "黑名单"},
+	{Key: "manual_blacklist", Name: DefaultManualBlacklistListSeedName, Desc: "[默认规则] 手动维护的拒绝 IP/网段；可在安全事件页点 IP 经快捷弹框快速添加/移除；由“手动黑名单”策略引用", Category: "黑名单"},
 	{Key: "trusted_proxy", Name: DefaultTrustedProxyListSeedName, Desc: "[场景] 受信代理网段（CDN / 反向代理出口）；由“受信代理”场景拥有，在场景设置里直接编辑", Category: "内网"},
+	{Key: "threat_extra", Name: DefaultThreatExtraListSeedName, Desc: "[场景] 威胁情报额外拦截地址；由“威胁情报拦截”场景拥有，在场景设置里直接编辑", Category: "黑名单"},
 }
 
 var defaultPolicySeeds = []defaultPolicySeed{
 	{
 		name: "信任名单", content: "名单内 IP 直通上游，跳过全部安全阶段", desc: "[默认规则] 引用“信任名单地址列表”，名单内 IP 跳过全部安全阶段；地址可经安全事件页 IP 快捷弹框快速添加/移除",
 		ptype: "stage0", mode: "off", scenarioKey: models.SecurityScenarioTrustSources,
-		ipWLEnabled: 1, ipWLRefKeys: []string{"trust"},
+		ipWLEnabled: 1,
 	},
 	{
 		name: "威胁情报拦截", content: "命中威胁名单 IP 即拒绝（403）", desc: "[默认规则] 拒绝内置威胁情报名单（中科大/FireHOL/ET/NetAPI 失陷主机）中的已知恶意 IP；威胁库可经规则集页面更新",
 		ptype: "stage1", mode: "off", scenarioKey: models.SecurityScenarioThreatIntel,
 		ipACLEnabled: 1, ipACLMode: "deny",
 		// sys: 引用取内置威胁名单单源（threatlists.go），禁止第二份字面量。
-		ipACLRefKeys: ThreatSystemListRefKeys(),
-		blockPageID:  1, // 内置默认拦截页；无页时被拦截请求只剩 Caddy 默认 403 空响应
+		blockPageID: 1, // 内置默认拦截页；无页时被拦截请求只剩 Caddy 默认 403 空响应
 	},
 	{
 		name: "手动黑名单", content: "命中名单 IP/网段即拒绝（403）", desc: "[默认规则] 引用“手动黑名单地址列表”，手动添加需封禁的 IP/网段；地址可经安全事件页 IP 快捷弹框快速添加/移除",
 		ptype: "stage1", mode: "off", scenarioKey: models.SecurityScenarioListLinkage,
-		ipACLEnabled: 1, ipACLMode: "deny", ipACLRefKeys: []string{"manual_blacklist"},
+		ipACLEnabled: 1, ipACLMode: "deny",
 		blockPageID: 1,
 	},
 	{
 		name: "自动封禁联动", content: "命中自动封禁名单即拒绝（403）", desc: "[默认规则] 引用“自动封禁名单”，自动封禁触发的 IP 由本策略拦截；需在安全事件页手动开启自动封禁功能后生效",
 		ptype: "stage1", mode: "off", scenarioKey: models.SecurityScenarioListLinkage,
-		ipACLEnabled: 1, ipACLMode: "deny", ipACLRefKeys: []string{SystemListRefKey(AutobanPresetListName)},
+		ipACLEnabled: 1, ipACLMode: "deny",
 		blockPageID: 1,
 	},
 	{

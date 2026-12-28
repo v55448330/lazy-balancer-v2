@@ -129,7 +129,8 @@ type SecurityScenarioStatus struct {
 	BlockPage SecurityScenarioBlockPageEffective `json:"block_page"`
 	// PanelGuard 管理后台保护卡并入显示的「安全与访问」三项事实（只读，开关仍在基础
 	// 设置页）；仅 adminProtect 非零。
-	PanelGuard SecurityScenarioPanelGuardFacts `json:"panel_guard"`
+	PanelGuard  SecurityScenarioPanelGuardFacts `json:"panel_guard"`
+	ThreatLists []ScenarioThreatListOption      `json:"threat_lists"`
 }
 
 // SecurityScenarioPanelGuardFacts 面板安全三项事实（并入显示用，不在此改）。
@@ -624,6 +625,7 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 	if panelGuardErr != nil {
 		panelGuard = nil
 	}
+	threatListOptions := ScenarioThreatIntelListOptions()
 	scenarios := make([]SecurityScenarioStatus, 0, len(securityScenarioCatalog))
 	for _, entry := range securityScenarioCatalog {
 		key := entry.Key
@@ -647,6 +649,9 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 		}
 		if key == models.SecurityScenarioAdminProtect && panelGuard != nil {
 			status.PanelGuard = *panelGuard
+		}
+		if key == models.SecurityScenarioThreatIntel {
+			status.ThreatLists = threatListOptions
 		}
 		status.SiteTotal = len(state.sites)
 		status.SiteInScope = len(inScope)
