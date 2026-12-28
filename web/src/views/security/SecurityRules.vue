@@ -244,8 +244,16 @@
       <template #header>
         <DialogHeader :icon="Notebook" :title="t('common.app.views.secRules.ruleDialog.previewTitle')" :subtitle="currentFilename" />
       </template>
-      <DialogSectionHeader :title="t('common.app.views.secRules.ruleDialog.previewContentSection')" />
-      <div v-loading="loadingContent" class="dialog-panel dialog-panel--flush"><SyntaxHighlight :content="currentContent" language="apacheconf" /></div>
+      <!-- 按规则 ID 查看该条原文（索引条目带 raw）；清空即回到整个文件视图。 -->
+      <div class="rules-rule-lookup">
+        <el-input v-model="ruleIdQuery" clearable style="width: var(--form-control-w-short)" :placeholder="t('common.app.views.secRules.ruleDialog.ruleIdPlaceholder')" :aria-label="t('common.app.views.secRules.ruleDialog.ruleIdPlaceholder')" @keyup.enter="ruleLookup" @clear="ruleLookup" />
+        <el-button size="small" type="primary" plain @click="ruleLookup">{{ t('common.app.views.secRules.ruleDialog.ruleIdLookup') }}</el-button>
+      </div>
+      <FormNote v-if="ruleLookupState === 'notfound'" hint-layout="below" tone="warning" :text="t('common.app.views.secRules.ruleDialog.ruleIdNotFound', { id: ruleIdQuery.trim() })" />
+      <DialogSectionHeader :title="lookedUpRule ? t('common.app.views.secRules.ruleDialog.ruleIdSection', { id: lookedUpRule.id }) : t('common.app.views.secRules.ruleDialog.previewContentSection')" />
+      <FormNote v-if="lookedUpRule" hint-layout="below" :text="`${lookedUpRule.msg} · ${lookedUpRule.file}`" />
+      <div v-if="lookedUpRule" class="dialog-panel dialog-panel--flush"><SyntaxHighlight :content="lookedUpRule.raw" language="apacheconf" /></div>
+      <div v-else v-loading="loadingContent" class="dialog-panel dialog-panel--flush"><SyntaxHighlight :content="currentContent" language="apacheconf" /></div>
     </el-dialog>
 
     <!-- 自定义规则编辑：条件行 + 动作（复合编辑 → 960 档；顶边全局 6vh） -->
@@ -753,6 +761,7 @@ import { useAuthStore } from '@/stores/auth'
 
 import { useClampedPagination } from '@/composables/useClampedPagination'
 import { useLibUpdateDialog } from '@/composables/useLibUpdateDialog'
+import { issueCrsIndexSession, useCrsRuleIndex } from '@/composables/useCrsRuleIndex'
 import { createVisibilityIntervals } from '@/composables/useVisibilityIntervals'
 import type { APIResponse, UserListItem } from '@/types'
 import PageHeader from '@/components/common/PageHeader.vue'
@@ -1108,6 +1117,7 @@ const threatSourceRowsOf = (sources: ThreatSource[], library: SourceFlagLibrary)
 })
 const threatSourceRows = computed<RuleLibSourceRow[]>(() => threatSourceRowsOf(threatSources.value, 'threat'))
 const crawlerSourceRows = computed<RuleLibSourceRow[]>(() => threatSourceRowsOf(crawlerSources.value, 'crawler'))
+interface CrsRuleLookupEntry { id: string; msg: string; file: string; raw: string }
 interface CRSRuleFile { filename: string; category: string; size: number; updated_at: string }
 interface CustomRuleCondition { target: string; operator: string; pattern: string; header_name?: string; ip_list_ids?: number[]; negate?: boolean }
 // 规则列表条件摘要（2026-11-30 约定）：列里只放「目标 + 匹配方式」（如“User-Agent 正则匹配”
@@ -2025,9 +2035,35 @@ const fetchUsers = async () => {
 }
 
 let ruleContentSeq = 0
+/** 按规则 ID 查看原文：输入 ID 回车 → 取索引（已带 raw）显示该条；清空回到文件视图。 */
+const ruleIdQuery = ref('')
+const ruleLookupState = ref<'' | 'notfound'>('')
+const lookedUpRule = ref<CrsRuleLookupEntry | null>(null)
+const { byId: crsIndexById, ensureForDialog: ensureCrsIndex } = useCrsRuleIndex()
+const ruleLookup = async (): Promise<void> => {
+  const id = ruleIdQuery.value.trim()
+  if (id === '') {
+    lookedUpRule.value = null
+    ruleLookupState.value = ''
+    return
+  }
+  await ensureCrsIndex(issueCrsIndexSession())
+  const entry = crsIndexById.value.get(id)
+  if (!entry) {
+    ruleLookupState.value = 'notfound'
+    lookedUpRule.value = null
+    return
+  }
+  ruleLookupState.value = ''
+  lookedUpRule.value = { id: entry.id, msg: entry.msg, file: entry.file, raw: entry.raw ?? '' }
+}
+
 const openRuleContent = async (row: CRSRuleFile) => {
   // 乱序响应守卫：只有最新一次打开的文件才允许写入标题与内容，避免旧响应覆盖新文件
   const requestSeq = ++ruleContentSeq
+  ruleIdQuery.value = ''
+  lookedUpRule.value = null
+  ruleLookupState.value = ''
   currentFilename.value = row.filename
   contentDialogVisible.value = true
   loadingContent.value = true
@@ -2398,6 +2434,8 @@ onUnmounted(() => {
 .lib-summary-warn-text { color: var(--el-color-danger-dark-2); font-weight: 600; font-size: var(--fs-note); margin-left: 4px; }
 
 .lib-summary { color: var(--text-secondary); font-size: var(--fs-note); font-weight: 400; }
+/* 规则 ID 查找行（弹框顶部）：输入 + 按钮 + 未找到提示同行。 */
+.rules-rule-lookup { display: flex; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-12); }
 </style>
 
 <!-- el-tooltip popper 挂载到 body，scoped 样式无法命中，单独非 scoped 块 -->

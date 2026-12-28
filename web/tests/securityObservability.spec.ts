@@ -359,3 +359,16 @@ test('叫法统一｜规则集页签名：防护规则 / 地址列表（裁定 2
     assert.equal(t('common.app.views.secRules.ipTab.tabIpLists'), lists, `${locale} 地址列表页签名`)
   }
 })
+
+test('规则集防护规则：可按规则 ID 查看该条原文（索引条目带 raw；弹框有 ID 输入与单条原文视图）', () => {
+  const page = code('src/views/security/SecurityRules.vue')
+  const comp = code('src/composables/useCrsRuleIndex.ts')
+  // 索引条目类型带 raw（后端 parseCRSRuleFileContent 产出）。
+  assert.match(comp, /readonly raw\??: string/, '索引条目必须声明 raw')
+  // 弹框：按 ID 查 + 单条原文视图 + 文件视图切换。
+  assert.match(page, /ruleIdQuery/, '弹框有规则 ID 输入')
+  assert.match(page, /ruleLookup/, '按 ID 查找逻辑')
+  assert.match(page, /SyntaxHighlight :content="lookedUpRule\.raw"/, '单条原文走同一高亮组件')
+  // 判别自检：旧形态（只有整文件原文）对同一判据必须红。
+  assert.doesNotMatch('<el-dialog><SyntaxHighlight :content="currentContent" language="apacheconf" /></el-dialog>', /ruleIdQuery/)
+})

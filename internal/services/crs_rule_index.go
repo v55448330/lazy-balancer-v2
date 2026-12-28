@@ -41,6 +41,9 @@ type CRSRuleIndexEntry struct {
 	Msg      string `json:"msg"`
 	File     string `json:"file"`
 	Category string `json:"category"`
+	// Raw 该条规则的 SecRule 原文（指令块本身，含续行；不含前导注释 / 空行），
+	// 规则集页点击条目时展示。解析产物字段，不入库。
+	Raw string `json:"raw,omitempty"`
 }
 
 // CRSRuleIndex 是一次解析产物：版本行值 + 按 id 升序的规则列表。
@@ -388,7 +391,7 @@ func parseCRSRuleFileContent(content string) []CRSRuleIndexEntry {
 		if idMatch == nil {
 			return
 		}
-		out = append(out, CRSRuleIndexEntry{ID: idMatch[1], Msg: extractCRSRuleMsg(text)})
+		out = append(out, CRSRuleIndexEntry{ID: idMatch[1], Msg: extractCRSRuleMsg(text), Raw: strings.TrimRight(text, "\n")})
 	}
 	for _, line := range strings.Split(content, "\n") {
 		trimmed := strings.TrimSpace(line)
@@ -559,6 +562,7 @@ func buildCRSRuleIndex(version string) *CRSRuleIndex {
 				Msg:      raw.Msg,
 				File:     entry.Name(),
 				Category: CategorizeCRSFile(entry.Name()),
+				Raw:      raw.Raw,
 			})
 		}
 	}

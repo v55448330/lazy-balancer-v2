@@ -13,6 +13,8 @@ interface CrsRuleIndexEntry {
   readonly msg: string
   readonly file: string
   readonly category: string
+  /** 该条 SecRule 原文（后端解析产物；规则集页按 ID 查看用）。 */
+  readonly raw?: string
 }
 
 // 响应还带 version（CRS 规则集版本号），前端零消费（版本展示走 /security/crs/status
