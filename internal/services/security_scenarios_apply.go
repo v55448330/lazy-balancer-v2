@@ -90,6 +90,7 @@ type SecurityScenarioAction struct {
 	PolicyID int64  `json:"policy_id"`
 	SiteID   int    `json:"site_id"`
 	Name     string `json:"name"`
+	Direct   bool   `json:"direct"`
 }
 
 // SecurityScenarioApplyResult 应用结果：dry_run=true 时 Applied/Reloaded 恒
@@ -816,6 +817,9 @@ type scenarioPlan struct {
 	// 计划期辅助：新建行引用表（name→write）与绑定去重键。
 	writeByName map[string]*scenarioPlanPolicyWrite // scenarioKey+"\x00"+name
 	bindKeys    map[string]bool
+	intentNow   models.SecurityScenarioIntent
+	intentPrev  models.SecurityScenarioIntent
+	neverSaved  bool
 }
 
 // notice 追加提示（同 code+scenario+site+policy 去重）。
@@ -858,6 +862,7 @@ func (op *scenarioPlanBindingOp) dedupeKey() string {
 // 自动封禁 → 意图；新建行 policy_id 恒 0——预览与实做逐项一致，稳定身份=
 // scenario+name）。
 func (p *scenarioPlan) finalizeActions() {
+	changed := scenarioChangedScenarioKeys(p.intentNow, p.intentPrev)
 	p.actions = make([]SecurityScenarioAction, 0,
 		len(p.policyWrites)+len(p.bindingOps)+3)
 	for _, w := range p.policyWrites {
@@ -882,7 +887,15 @@ func (p *scenarioPlan) finalizeActions() {
 		p.actions = append(p.actions, SecurityScenarioAction{Op: ScenarioActionSetPanelGuard, Scenario: models.SecurityScenarioAdminProtect})
 	}
 	if p.saveIntent != nil {
-		p.actions = append(p.actions, SecurityScenarioAction{Op: ScenarioActionSaveIntent})
+		p.actions = append(p.actions, SecurityScenarioAction{Op: ScenarioActionSaveIntent, Direct: true})
+	}
+	for i := range p.actions {
+		a := &p.actions[i]
+		if p.neverSaved || a.Op == ScenarioActionSaveIntent || a.Scenario == "" {
+			a.Direct = true
+			continue
+		}
+		a.Direct = scenarioActionDirectFor(changed, a.Scenario)
 	}
 }
 
@@ -1372,7 +1385,7 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		return nil, err
 	}
 	effective := scenarioEffectiveEnabled(intent)
-	plan := &scenarioPlan{bindKeys: map[string]bool{}}
+	plan := &scenarioPlan{bindKeys: map[string]bool{}, intentNow: intent, intentPrev: state.intent, neverSaved: state.neverWrittenIntent}
 
 	// 全局策略模板：构建即校验（mode/强度/参数在此报错）。需要建行的场景 =
 	// 全局启用 ∪ 任一范围内站点强制启用（站点级覆盖，scenarioSiteEnabledFor）。
@@ -1481,8 +1494,9 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 			seen[id] = true
 			filtered = append(filtered, id)
 		}
-		if plan.threatExtraListID > 0 && !seen[plan.threatExtraListID] {
-			filtered = append(filtered, plan.threatExtraListID)
+		manualBLID := lookupIPListIDByName(db.DefaultManualBlacklistListSeedName)
+		if manualBLID > 0 && !seen[manualBLID] {
+			filtered = append(filtered, manualBLID)
 		}
 		for i := range list {
 			encoded, _ := json.Marshal(filtered)
@@ -1605,7 +1619,13 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 					plan.notice(ScenarioNoticeSiteDomainChanged, models.SecurityScenarioHotlink, site.ID, int64(row.ID), row.Name)
 				}
 				if SecurityScenarioIsCustomized(models.SecurityScenarioSiteRule, *row) {
-					plan.notice(ScenarioNoticeCustomizedOverwrite, models.SecurityScenarioHotlink, site.ID, int64(row.ID), row.Name)
+					ownScene := models.SecurityScenarioHotlink
+					hasHot := scenarioSiteRuleHasRule(row, scenarioRuleNameHotlink)
+					hasCSRF := scenarioSiteRuleHasRule(row, scenarioRuleNameCSRF)
+					if hasCSRF && !hasHot {
+						ownScene = models.SecurityScenarioCSRF
+					}
+					plan.notice(ScenarioNoticeCustomizedOverwrite, ownScene, site.ID, int64(row.ID), row.Name)
 				}
 				if !row.Enabled {
 					plan.notice(ScenarioNoticePolicyDisabled, models.SecurityScenarioHotlink, site.ID, int64(row.ID), row.Name)
@@ -1637,8 +1657,9 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		if !scenarioSiteIsTCP(site) {
 			continue
 		}
+		siteEff := scenarioSiteEnabledFor(intent, site.CaddyID, effective)
 		for _, entry := range securityScenarioCatalog {
-			if entry.SupportsTCP || !effective[entry.Key] {
+			if entry.SupportsTCP || !effective[entry.Key] || !siteEff[entry.Key] {
 				continue
 			}
 			plan.notice(ScenarioNoticeUnsupportedSite, entry.Key, site.ID, 0, site.Domain)
@@ -1865,7 +1886,13 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 			}
 		}
 	} else if state.autoban.Enabled {
-		plan.notice(ScenarioNoticeAutobanUntouched, models.SecurityScenarioAutoban, 0, 0, "")
+		// 关闭场景开关 = 禁用全局自动封禁（保留现有阈值等参数只改启用位），
+		// 提交后由 ReconcileAutobanRuntimeAfterConfigReplace 停循环并收尾。
+		prev := state.autoban
+		cfg := prev
+		cfg.Enabled = false
+		plan.autobanPrev = &prev
+		plan.autoban = &cfg
 	}
 
 	// 观察档：无只记录形态的场景不下发拦截配置（模板已按各自生效档产出），
@@ -2261,6 +2288,9 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 	autobanListID := plan.autobanListID
 	extraThreatListID := plan.threatExtraListID
 	ensureListsForWritesTx(tx, plan.policyWrites, updatedBy, &manualListID, &autobanListID, &extraThreatListID)
+	if err := mergeThreatExtraIntoManualTx(tx); err != nil {
+		return err
+	}
 	for _, w := range plan.policyWrites {
 		if mergeRefsIntoWrite(w, manualListID, autobanListID, extraThreatListID) && w.managedHash != "" {
 			w.managedHash = SecurityScenarioManagedHash(w.scenarioKey, w.policy)
@@ -2458,11 +2488,57 @@ func ensureListsForWritesTx(tx *sql.Tx, writes []*scenarioPlanPolicyWrite, updat
 	}
 }
 
+// mergeThreatExtraIntoManualTx 把原「威胁情报额外地址」固定名单的存量条目幂等合并进共享手动黑名单并清空额外名单。
+func mergeThreatExtraIntoManualTx(tx *sql.Tx) error {
+	manualName := db.DefaultManualBlacklistListSeedName
+	extraName := db.DefaultThreatExtraListSeedName
+	var manualRaw, extraRaw string
+	errM := tx.QueryRow(`SELECT COALESCE(entries,'[]') FROM security_ip_lists WHERE name=? ORDER BY id ASC LIMIT 1`, manualName).Scan(&manualRaw)
+	errE := tx.QueryRow(`SELECT COALESCE(entries,'[]') FROM security_ip_lists WHERE name=? ORDER BY id ASC LIMIT 1`, extraName).Scan(&extraRaw)
+	if errM != nil || errE != nil || extraRaw == "[]" || extraRaw == "" {
+		return nil
+	}
+	var manualArr, extraArr []map[string]any
+	if json.Unmarshal([]byte(manualRaw), &manualArr) != nil || json.Unmarshal([]byte(extraRaw), &extraArr) != nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	for _, e := range manualArr {
+		if v, ok := e["value"].(string); ok {
+			seen[v] = true
+		}
+	}
+	added := false
+	for _, e := range extraArr {
+		v, ok := e["value"].(string)
+		if !ok || v == "" || seen[v] {
+			continue
+		}
+		seen[v] = true
+		manualArr = append(manualArr, e)
+		added = true
+	}
+	if !added {
+		return nil
+	}
+	b, err := json.Marshal(manualArr)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE security_ip_lists SET entries=? WHERE name=?`, string(b), manualName); err != nil {
+		return err
+	}
+	_, err = tx.Exec(`UPDATE security_ip_lists SET entries='[]' WHERE name=?`, extraName)
+	return err
+}
+
 // mergeRefsIntoWrite 执行期把补建后的名单 id 并入对应写入行的数字 refs（已含则不重复）。
 func mergeRefsIntoWrite(w *scenarioPlanPolicyWrite, manualID, autobanID, extraID int64) bool {
 	switch w.scenarioKey {
 	case models.SecurityScenarioThreatIntel:
-		next, changed := mergeNumericListRefs(w.policy.IPACLListRefs, extraID)
+		// 共享黑名单（手动黑名单名单，与 IP 快捷弹框同源）必引用；额外地址存量已合并迁入手动名单。
+		next, changed := mergeNumericListRefs(w.policy.IPACLListRefs, manualID)
+		_ = extraID
 		if changed {
 			w.policy.IPACLListRefs = next
 		}
@@ -2827,4 +2903,65 @@ func scenarioSiteForRuleRow(state *scenarioCurrentState, row *models.SecurityPol
 type scenarioPanelGuardValues struct {
 	MFAWriteGuard     bool
 	MFALockoutEnabled bool
+}
+
+func scenarioChangedScenarioKeys(now, prev models.SecurityScenarioIntent) map[string]bool {
+	out := map[string]bool{}
+	for k, v := range now.Enabled {
+		if prevV, has := prev.Enabled[k]; !has || prevV != v {
+			out[k] = true
+		}
+	}
+	for k, v := range now.ModeOverrides {
+		if prev.ModeOverrides[k] != v {
+			out[k] = true
+		}
+	}
+	for k, v := range now.LevelOverrides {
+		if prev.LevelOverrides[k] != v {
+			out[k] = true
+		}
+	}
+	keys := map[string]bool{}
+	for k := range now.Params {
+		keys[k] = true
+	}
+	for k := range prev.Params {
+		keys[k] = true
+	}
+	for k := range keys {
+		if canonicalRawJSON(now.Params[k]) != canonicalRawJSON(prev.Params[k]) {
+			out[k] = true
+		}
+	}
+	skeys := map[string]bool{}
+	for k := range now.Sites {
+		skeys[k] = true
+	}
+	for k := range prev.Sites {
+		skeys[k] = true
+	}
+	for sk := range skeys {
+		if string(now.Sites[sk]) != string(prev.Sites[sk]) {
+			for _, c := range securityScenarioCatalog {
+				out[c.Key] = true
+			}
+		}
+	}
+	return out
+}
+
+func scenarioActionDirectFor(changed map[string]bool, scenarioKey string) bool {
+	if changed[scenarioKey] {
+		return true
+	}
+	switch scenarioKey {
+	case "siteRule":
+		return changed[models.SecurityScenarioHotlink] || changed[models.SecurityScenarioCSRF]
+	case models.SecurityScenarioCC:
+		return changed[models.SecurityScenarioCC] || changed[models.SecurityScenarioPathRateLimit] ||
+			changed[models.SecurityScenarioLoginProtect] || changed[models.SecurityScenarioErrorRateLimit] ||
+			changed[models.SecurityScenarioWaitingRoom]
+	}
+	return false
 }

@@ -1127,19 +1127,32 @@ func TestSecurityScenarioTemplatesResponseHeadersParams(t *testing.T) {
 	}
 }
 
-// 宽松 / 偏宽两档归「基础」：HSTS 关、CSP 关、X-Frame 仍为 SAMEORIGIN（不自动
-// 升到 DENY）；标准 / 偏严 / 严格的行为见 SiteTypeAndLevel 用例。
+// 五档推荐参数逐级不同（HSTS / 有效期 / CSP / X-Frame-Options 跟档推进）；
+// 显式参数优先于档位推荐。宽松档不自动开 HSTS 与 CSP。
 func TestSecurityScenarioTemplatesResponseHeadersLooseLevelsStayBaseline(t *testing.T) {
-	for _, level := range []string{models.SecurityScenarioStrengthRelaxed, models.SecurityScenarioStrengthLenient} {
+	type exp struct {
+		on  bool
+		age int
+		csp string
+		xfo string
+	}
+	want := map[string]exp{
+		models.SecurityScenarioStrengthRelaxed:  {false, 0, models.SecurityHeadersOff, "SAMEORIGIN"},
+		models.SecurityScenarioStrengthLenient:  {true, 604800, models.SecurityHeadersOff, "SAMEORIGIN"},
+		models.SecurityScenarioStrengthStandard: {true, 15552000, models.SecurityHeadersCSPReportOnly, "SAMEORIGIN"},
+		models.SecurityScenarioStrengthStrict:   {true, 31536000, models.SecurityHeadersCSPReportOnly, "DENY"},
+		models.SecurityScenarioStrengthTightest: {true, 63072000, models.SecurityHeadersCSPEnforce, "DENY"},
+	}
+	for lv, w := range want {
 		intent := defaultIntent()
-		intent.LevelOverrides = map[string]string{models.SecurityScenarioResponseHeaders: level}
+		intent.LevelOverrides = map[string]string{models.SecurityScenarioResponseHeaders: lv}
 		policies, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioResponseHeaders, intent)
 		if err != nil {
-			t.Fatalf("档位 %s 构建失败: %v", level, err)
+			t.Fatalf("档位 %s 构建失败: %v", lv, err)
 		}
-		got := policies[0].ResponseHeaderPolicyValues()
-		if got.Headers.HSTSEnabled != 0 || got.Headers.CSPMode != models.SecurityHeadersOff || got.Headers.XFrameOptions != "SAMEORIGIN" {
-			t.Fatalf("档位 %s 不得自动开启 HSTS / CSP 或改 X-Frame: %+v", level, got.Headers)
+		got := policies[0].ResponseHeaderPolicyValues().Headers
+		if (got.HSTSEnabled != 0) != w.on || int(got.HSTSMaxAge) != w.age || got.CSPMode != w.csp || got.XFrameOptions != w.xfo {
+			t.Fatalf("档位 %s 推荐响应头不符: got=%+v want=%+v", lv, got, w)
 		}
 	}
 }
@@ -1184,11 +1197,11 @@ func TestSecurityScenarioTemplatesResponseHeadersSiteTypeAndLevel(t *testing.T) 
 		cspTmpl  string
 	}{
 		{"宽松 → 基础：无 HSTS 无 CSP", models.SecurityScenarioStrengthRelaxed, "general", false, 0, models.SecurityHeadersOff, models.ResponseHeadersCSPTemplateCustom},
-		{"偏宽 → 基础", models.SecurityScenarioStrengthLenient, "general", false, 0, models.SecurityHeadersOff, models.ResponseHeadersCSPTemplateCustom},
+		{"偏宽 → HSTS 7 天、CSP 关", models.SecurityScenarioStrengthLenient, "general", true, 604800, models.SecurityHeadersOff, models.ResponseHeadersCSPTemplateCustom},
 		{"标准 general：HSTS 180 天 + CSP 仅报告", models.SecurityScenarioStrengthStandard, "general", true, 15552000, models.SecurityHeadersCSPReportOnly, models.ResponseHeadersCSPTemplateGeneral},
 		{"标准 static：HSTS 180 天 + CSP 仅报告 static 模板", models.SecurityScenarioStrengthStandard, "static", true, 15552000, models.SecurityHeadersCSPReportOnly, models.ResponseHeadersCSPTemplateStatic},
 		{"标准 api：CSP 仅报告 api 模板", models.SecurityScenarioStrengthStandard, "api", true, 15552000, models.SecurityHeadersCSPReportOnly, models.ResponseHeadersCSPTemplateAPI},
-		{"偏严 → 严格：HSTS 2 年 + CSP 强制", models.SecurityScenarioStrengthStrict, "general", true, 63072000, models.SecurityHeadersCSPEnforce, models.ResponseHeadersCSPTemplateGeneral},
+		{"偏严 → HSTS 1 年 + CSP 报告", models.SecurityScenarioStrengthStrict, "general", true, 31536000, models.SecurityHeadersCSPReportOnly, models.ResponseHeadersCSPTemplateGeneral},
 		{"严格 → 严格：HSTS 2 年 + CSP 强制", models.SecurityScenarioStrengthTightest, "general", true, 63072000, models.SecurityHeadersCSPEnforce, models.ResponseHeadersCSPTemplateGeneral},
 	}
 	for _, tc := range cases {

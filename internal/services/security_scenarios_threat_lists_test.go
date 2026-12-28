@@ -2,6 +2,7 @@ package services
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"lazy-balancer-v2/internal/db"
@@ -67,9 +68,9 @@ func TestScenarioThreatAndLinkageRefsAreNumericIDs(t *testing.T) {
 		return ids, p
 	}
 	threatRefs, threatRow := readRefs("威胁情报拦截")
-	// 默认 = 4 个社区威胁名单 + 场景额外地址名单（初始为空但 id 稳定引用）。
+	// 默认 = 4 个社区威胁名单 + 共享黑名单（手动黑名单地址列表）。
 	if len(threatRefs) != 5 || !threatRow.IPACLEnabled {
-		t.Fatalf("威胁情报 refs = %v (want 4 个社区名单 + 额外名单 = 5 个 id), enabled=%v", threatRefs, threatRow.IPACLEnabled)
+		t.Fatalf("威胁情报 refs = %v (want 4 个社区名单 + 共享黑名单 = 5 个 id), enabled=%v", threatRefs, threatRow.IPACLEnabled)
 	}
 	// 名单列表 id 必须与库里实际威胁名单行 id 一致（不是名字键）。
 	var ustcID int64
@@ -127,7 +128,7 @@ func TestScenarioThreatIntelParamsAndExtras(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 目标：选 2 个社区名单 + 1 个未授权 Lazy → 生效只有 2 个 + 额外地址名单；acl_mode=allow、拦截方式=json。
+	// 目标：选 2 个社区名单 + 1 个未授权 Lazy → 生效社区 2 个 + 共享黑名单；acl_mode 固定 deny（传 allow 也强制 deny）、拦截方式=json。
 	rawParams, _ := json.Marshal(map[string]any{
 		"list_refs":           []int64{id0, id1, lazyID},
 		"acl_mode":            "allow",
@@ -165,8 +166,8 @@ func TestScenarioThreatIntelParamsAndExtras(t *testing.T) {
 	if err != nil {
 		t.Fatalf("refs 非数字数组 %s: %v", refsRaw, err)
 	}
-	if mode != "allow" || respMode != "json" {
-		t.Fatalf("IPACLMode/BlockResponseMode = %s/%s, want allow/json", mode, respMode)
+	if mode != "deny" || respMode != "json" {
+		t.Fatalf("IPACLMode/BlockResponseMode = %s/%s, want deny/json", mode, respMode)
 	}
 	has := func(want int64) bool {
 		for _, id := range refs {
@@ -176,19 +177,32 @@ func TestScenarioThreatIntelParamsAndExtras(t *testing.T) {
 		}
 		return false
 	}
-	if !has(id0) || !has(id1) || has(lazyID) || !has(extraID) {
-		t.Fatalf("refs=%v 应含 [%d %d] 与额外名单 %d，不含未授权 Lazy %d", refs, id0, id1, extraID, lazyID)
+	var manualListID int64
+	if err := db.DB.QueryRow(`SELECT id FROM security_ip_lists WHERE name=?`, db.DefaultManualBlacklistListSeedName).Scan(&manualListID); err != nil || manualListID <= 0 {
+		t.Fatalf("共享黑名单行应存在: id=%d err=%v", manualListID, err)
+	}
+	if !has(id0) || !has(id1) || has(lazyID) || !has(manualListID) {
+		t.Fatalf("refs=%v 应含 [%d %d] 与共享黑名单 %d，不含未授权 Lazy %d", refs, id0, id1, manualListID, lazyID)
+	}
+	// 原额外地址存量条目已幂等迁入共享黑名单
+	var manualEntries string
+	if err := db.DB.QueryRow(`SELECT COALESCE(entries,'[]') FROM security_ip_lists WHERE id=?`, manualListID).Scan(&manualEntries); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(manualEntries, "203.0.113.0/24") {
+		t.Fatalf("额外地址存量条目未迁入共享黑名单: %s", manualEntries)
 	}
 
-	// 畸形 / 危险形状全拒：allow + 空名单（会恒拒所有来源）；非法 acl_mode；非法响应方式；非正数 list id。
-	if _, err := db.DB.Exec(`UPDATE security_ip_lists SET entries='[]' WHERE id=?`, extraID); err != nil {
-		t.Fatal(err)
+	// 原 allow + 空名单不再拒收且强制 deny（不会恒拒所有来源）
+	okAllowEmpty := models.DefaultSecurityScenarioIntent()
+	okAllowEmpty.Params[models.SecurityScenarioThreatIntel] = json.RawMessage(`{"list_refs":[],"acl_mode":"allow"}`)
+	if _, err := ApplySecurityScenarios(okAllowEmpty, false, 7); err != nil {
+		t.Fatalf("acl_mode=allow 空名单在强制 deny 下应可正常应用: %v", err)
 	}
 	if _, err := db.DB.Exec(`UPDATE security_threat_sources SET entry_count=0`); err != nil {
 		t.Fatal(err)
 	}
 	for name, p := range map[string]map[string]any{
-		"allow空名单":     {"list_refs": []int64{}, "acl_mode": "allow"},
 		"非法acl_mode":   {"acl_mode": "permit"},
 		"非法拦截方式":       {"block_response_mode": "xml"},
 		"非法list_refs值": {"list_refs": []int64{-3}},

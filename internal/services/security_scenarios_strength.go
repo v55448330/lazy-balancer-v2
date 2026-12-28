@@ -14,8 +14,6 @@ package services
 // 三档一律用「规则排除」表达（crs_rule_groups 恒留空 = 方向全集，见计划 1a）。
 
 import (
-	"encoding/json"
-
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
 )
@@ -260,22 +258,15 @@ func SecurityScenarioAutobanConfigForIntent(intent models.SecurityScenarioIntent
 		return AutobanConfig{}, err
 	}
 	cfg := SecurityScenarioAutobanTemplate(strength)
-	// 启用 = 执法意图，跟随场景开关：档位表的 AutobanEnabled（宽松档为 false）
-	// 只描述「该档默认推不推荐开」，不得把用户已打开的场景翻成关闭——否则
-	// 打开开关 → 应用 → 开关自己关回去且无提示。
 	cfg.Enabled = scenarioEffectiveEnabled(intent)[models.SecurityScenarioAutoban]
-	if raw, ok := intent.Params[models.SecurityScenarioAutoban]; ok && len(raw) > 0 {
-		var params scenarioAutobanParams
-		if err := json.Unmarshal(raw, &params); err != nil {
-			return AutobanConfig{}, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioAutoban}}
-		}
-		if params.Threshold != nil && *params.Threshold > 0 {
-			cfg.Threshold = *params.Threshold
-		}
-		if params.Duration != nil && *params.Duration != "" {
-			cfg.Duration = *params.Duration
-		}
+	lv, err := scenarioLevelParamsEffective(intent, models.SecurityScenarioAutoban)
+	if err != nil {
+		return AutobanConfig{}, err
 	}
+	cfg.Threshold = lv["autoban_threshold"].(int)
+	cfg.WindowMinutes = lv["autoban_window_minutes"].(int)
+	cfg.Duration = lv["autoban_duration"].(string)
+	cfg.Escalation = lv["autoban_escalation"].(string)
 	if err := ValidateAutobanConfig(cfg); err != nil {
 		return AutobanConfig{}, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioAutoban}}
 	}

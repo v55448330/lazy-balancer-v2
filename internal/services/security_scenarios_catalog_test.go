@@ -94,7 +94,7 @@ func TestSecurityScenarioCatalogEntryFacts(t *testing.T) {
 		{models.SecurityScenarioErrorRateLimit, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceCC}, []string{"status_codes", "window_sec", "max_requests"}, models.SecurityScenarioCC, false},
 		{models.SecurityScenarioWaitingRoom, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceCC}, []string{"max_active", "capacity"}, models.SecurityScenarioCC, false},
 		{models.SecurityScenarioAutoban, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceAutoban}, []string{ScenarioSettingAutobanThreshold, ScenarioSettingAutobanDuration}, "", true},
-		{models.SecurityScenarioThreatIntel, models.SecurityScenarioTabAccess, true, true, []string{SecurityScenarioProduceAccessControl}, []string{"list_refs", "acl_mode", "block_response_mode", "block_page"}, "", true},
+		{models.SecurityScenarioThreatIntel, models.SecurityScenarioTabAccess, true, true, []string{SecurityScenarioProduceAccessControl}, []string{"list_refs", "block_response_mode", "block_page"}, "", true},
 		{models.SecurityScenarioGeo, models.SecurityScenarioTabAccess, false, true, []string{SecurityScenarioProduceAccessControl}, []string{"regions", "mode", "crawler_exempt", "crawler_engines", "block_page"}, "", true},
 		{models.SecurityScenarioAdminProtect, models.SecurityScenarioTabAccess, false, true, []string{SecurityScenarioProducePanelGuard}, []string{"allowed_addresses", "mfa_write_guard", "mfa_lockout_enabled"}, "", false},
 		{models.SecurityScenarioTrustSources, models.SecurityScenarioTabAccess, true, true, []string{SecurityScenarioProduceAccessControl}, []string{"trust_entries"}, "", true},

@@ -164,7 +164,7 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 		HasStrength: true},
 	{Key: models.SecurityScenarioThreatIntel, Tab: models.SecurityScenarioTabAccess, DefaultOn: true, HasCard: true,
 		Produces: []string{SecurityScenarioProduceAccessControl},
-		Settings: []string{ScenarioSettingThreatListRefs, ScenarioSettingThreatACLMode, ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage}, SupportsTCP: true},
+		Settings: []string{ScenarioSettingThreatListRefs, ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage}, SupportsTCP: true},
 	{Key: models.SecurityScenarioGeo, Tab: models.SecurityScenarioTabAccess, DefaultOn: false, HasCard: true,
 		Produces:    []string{SecurityScenarioProduceAccessControl},
 		Settings:    []string{ScenarioSettingRegions, ScenarioSettingGeoMode, ScenarioSettingCrawlerExempt, ScenarioSettingCrawlerEngines, ScenarioSettingBlockPage},
@@ -241,7 +241,7 @@ var hotlinkDefaultProtectedExtensions = []string{
 // SecurityScenarioDefaultParams 返回场景业务参数的默认值（JSON 形状与
 // intent.Params[场景键] 及模板解析一致；前端设置弹框与模板同源）。
 // 未登记参数的场景返回 ok=false。
-func SecurityScenarioDefaultParams(scenarioKey string) (json.RawMessage, bool) {
+func securityScenarioBaseDefaultParams(scenarioKey string) (json.RawMessage, bool) {
 	marshal := func(v any) json.RawMessage {
 		raw, err := json.Marshal(v)
 		if err != nil {
@@ -309,14 +309,43 @@ func SecurityScenarioDefaultParams(scenarioKey string) (json.RawMessage, bool) {
 // scenarioLevelParamKeysByScenario 各场景「档位参数」顶层键清单（弹框切档按此重置、
 // 自定义判定按此比对；非档位业务参数不在此列）。
 var scenarioLevelParamKeysByScenario = map[string][]string{
-	models.SecurityScenarioWebAttack:       {"anomaly_threshold"},
+	models.SecurityScenarioWebAttack:       {"anomaly_threshold", "attack_types"},
 	models.SecurityScenarioDataLeak:        {"anomaly_threshold"},
 	models.SecurityScenarioResponseHeaders: {"hsts_enabled", "hsts_max_age", "csp_mode", "x_frame_options", "x_content_type_options"},
 	models.SecurityScenarioCC:              {"cc_multiplier"},
 	models.SecurityScenarioLoginProtect:    {"login_failures"},
 	models.SecurityScenarioErrorRateLimit:  {"status_codes", "window_sec", "max_requests"},
 	models.SecurityScenarioWaitingRoom:     {"max_active", "capacity"},
-	models.SecurityScenarioAutoban:         {"autoban_threshold", "autoban_duration"},
+	models.SecurityScenarioAutoban:         {"autoban_threshold", "autoban_duration_minutes", "autoban_window_minutes", "autoban_escalation"},
+}
+
+func SecurityScenarioDefaultParams(scenarioKey string) (json.RawMessage, bool) {
+	raw, ok := securityScenarioBaseDefaultParams(scenarioKey)
+	if !ok {
+		return raw, ok
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return raw, true
+	}
+	switch scenarioKey {
+	case models.SecurityScenarioWebAttack, models.SecurityScenarioDataLeak, models.SecurityScenarioSensitiveFiles,
+		models.SecurityScenarioHotlink, models.SecurityScenarioCSRF, models.SecurityScenarioGeo,
+		models.SecurityScenarioThreatIntel, models.SecurityScenarioVirtualPatch:
+		if _, has := m["block_response_mode"]; !has {
+			m["block_response_mode"] = "auto"
+		}
+	case models.SecurityScenarioCC:
+		// 代表基准（企业档）：显式改值覆盖所有规模行，未覆盖按各站点规模基准。
+		m["cc_window_sec"] = 10
+		m["cc_4xx_ratio"] = 80
+		m["cc_ua_threshold"] = 5
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return raw, true
+	}
+	return b, true
 }
 
 func init() {

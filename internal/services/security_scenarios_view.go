@@ -135,6 +135,7 @@ type SecurityScenarioStatus struct {
 	Available         bool                            `json:"available"`
 	UnavailableReason string                          `json:"unavailable_reason"`
 	TrustEntryCount   int                             `json:"trust_entry_count"`
+	BlacklistListID   int64                           `json:"blacklist_list_id"`
 }
 
 // SecurityScenarioPanelGuardFacts 面板安全三项事实（并入显示用，不在此改）。
@@ -762,6 +763,9 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 		status.ParamsCustomized = scenarioParamsCustomized(viewIntent, key)
 		// Customized 保留托管行/参数综合标记供外部覆盖治理消费；前端卡片「自定义」标签读 ParamsCustomized（可逆、随参数恢复）。
 		status.Customized = scenarioCustomizedFromFacts(state, key) || status.ParamsCustomized
+		if key == models.SecurityScenarioThreatIntel {
+			status.BlacklistListID = lookupIPListIDByName(db.DefaultManualBlacklistListSeedName)
+		}
 		if key == models.SecurityScenarioTrustSources {
 			status.TrustEntryCount = loadListEntryCountByName(db.DefaultTrustListSeedName)
 		} else if key == models.SecurityScenarioTrustedProxy {
