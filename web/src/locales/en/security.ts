@@ -2091,7 +2091,7 @@ export default {
       "adminProtect": "Admin panel protection",
       "listLinkage": "List linkage",
       "virtualPatch": "Virtual patch"
-     }
+     }, readonlyEditTip: "Scenario-managed policy is read-only and cannot be saved here; adjust it in Scenario protection"
     },
     "stageName": {
      "s1": "Stage 1",

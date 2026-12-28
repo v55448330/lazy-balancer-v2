@@ -123,7 +123,13 @@
           <template #default="{ row }">
             <!-- DS-SN-8：锁定（未开「允许自定义」）时启用/停用开关不渲染（不是禁用），
                  只读展示当前状态；开了「允许自定义」后恢复开关。 -->
-            <StatusTag v-if="policyLocked(row as PolicySummary)" :tone="boolTone(row.enabled)" disable-transitions>{{ row.enabled ? t('app.security.policies.status.enabled') : t('app.security.policies.status.disabled') }}</StatusTag>
+            <el-switch
+              v-if="policyLocked(row as PolicySummary)"
+              :model-value="row.enabled"
+              class="policy-toggle-switch"
+              disabled
+              :aria-label="t('app.security.policies.action.toggleAria', { name: presetName(row as PolicySummary) })"
+            />
             <el-tooltip v-else :show-after="200" :disabled="!isReadOnly" :content="readOnlyMessage">
               <div>
                 <el-switch
@@ -149,7 +155,7 @@
             <div class="row-actions">
             <!-- DS-SN-8：锁定时编辑/绑定（解绑）不渲染；「复制」只对托管策略出现（复制为自建策略）。 -->
             <el-button v-if="!policyLocked(row as PolicySummary)" size="small" link type="primary" @click="openDialog(row as PolicySummary)">{{ policyTypeOf(row as PolicySummary) === 'mixed' ? t('app.security.policies.action.view') : t('app.security.policies.action.edit') }}</el-button>
-            <el-button v-if="!policyLocked(row as PolicySummary) && policyTypeOf(row as PolicySummary) !== 'mixed'" size="small" link type="primary" :disabled="securityBindingsLoading || securityBindingsFailed || bindRulesOpening" :title="securityBindingsLoading ? t('app.security.policies.bind.loadingTitle') : securityBindingsFailed ? t('app.security.policies.bind.failedTitle') : ''" @click="openBindRulesDialog(row as PolicySummary)">{{ t('app.security.policies.action.bindRules') }}</el-button>
+            <el-button v-if="policyTypeOf(row as PolicySummary) !== 'mixed'" size="small" link type="primary" :disabled="securityBindingsLoading || securityBindingsFailed || bindRulesOpening" :title="securityBindingsLoading ? t('app.security.policies.bind.loadingTitle') : securityBindingsFailed ? t('app.security.policies.bind.failedTitle') : ''" @click="openBindRulesDialog(row as PolicySummary)">{{ t('app.security.policies.action.bindRules') }}</el-button>
             <el-button v-if="!isManagedPolicy(row as PolicySummary) && policyTypeOf(row as PolicySummary) === 'mixed'" size="small" link type="warning" @click="openMigrateDialog(row as PolicySummary)">{{ t('app.security.policies.action.migrate') }}</el-button>
             <!-- 删除/拆分迁移对托管策略一律不渲染：治理门两态都拒绝（删除始终不允许），渲染必得 400。 -->
             <el-button v-if="!isManagedPolicy(row as PolicySummary)" size="small" link type="danger" @click="handleDelete(row as PolicySummary)">{{ t('app.security.policies.common.delete') }}</el-button>
@@ -1095,7 +1101,8 @@
           <el-button size="default" v-if="hasNextStep" type="primary" :disabled="saving" @click="nextStep">
             {{ t('app.security.policies.common.nextStep') }}<el-icon><ArrowRight /></el-icon>
           </el-button>
-          <el-button size="default" v-if="currentStep === WIZARD_STEP.PREVIEW" type="primary" :disabled="isReadOnly" :loading="saving" @click="handleSave">
+          <el-text v-if="editingPolicyLocked" type="info" size="small" style="margin-right: 12px">{{ t('app.security.policies.managed.readonlyEditTip') }}</el-text>
+          <el-button size="default" v-if="currentStep === WIZARD_STEP.PREVIEW" type="primary" :disabled="isReadOnly || editingPolicyLocked" :loading="saving" @click="handleSave">
               <span>{{ t('app.security.policies.common.savePolicy') }}</span><el-icon style="margin-left: 6px;"><Check /></el-icon>
           </el-button>
         </div>
@@ -1206,6 +1213,7 @@
     <SecurityBindingEditor
       v-model="bindRulesVisible"
       mode="policy"
+      :readonly="bindRulesReadonly"
       :policy-id="bindRulesPolicy?.id ?? null"
       :policy-name="bindRulesPolicy ? presetName(bindRulesPolicy) : ''"
       :policies="policies"
@@ -1434,6 +1442,7 @@ const crsExcludedRows = ref<CrsExcludedRow[]>([])
 
 const loading = ref(false)
 const saving = ref(false)
+const editingPolicyLocked = ref(false)
 // 保存中冻结表单与步骤导航：payload 跨多个 await 组装，在途时的编辑会让
 // 「是否生效」取决于编辑落在哪个 await 之后，成功提示也不披露被丢弃的字段。
 const formFrozen = computed(() => isReadOnly.value || saving.value)
@@ -1938,6 +1947,7 @@ const openMigrateFromView = (): void => {
 // ── 行级「绑定规则」（不经编辑器；与规则页「安全」弹框共享 SecurityBindingEditor） ──
 const bindRulesVisible = ref(false)
 const bindRulesPolicy = ref<PolicySummary | null>(null)
+const bindRulesReadonly = ref(false)
 // 数据就绪门（与 Rules.vue 的 securityBindingsLoading/Error 同源）：编辑器语义是
 // 「整集替换/全量重置」，以加载中/失败时的旧快照或空快照打开，会按错误的 delta
 // 提交——界面提示更新成功，实际未被看到的既有绑定仍保留。
@@ -1971,6 +1981,7 @@ const openBindRulesDialog = async (row: PolicySummary): Promise<void> => {
       return
     }
     bindRulesPolicy.value = row
+    bindRulesReadonly.value = policyLocked(row as PolicySummary)
     bindRulesVisible.value = true
   } finally { bindRulesOpening.value = false }
 }
@@ -3454,6 +3465,7 @@ const refreshBlockPages = async (openSeq: number): Promise<boolean> => {
 }
 
 async function openDialog(row?: PolicySummary) {
+  editingPolicyLocked.value = !!row && policyLocked(row)
   // 对话框打开序列号（同 Rules.vue wizardOpenSeq 模式）——
   // 详情 GET 在途期间用户再点"新建策略"或另一行"编辑"，首个返回会覆盖
   // editingId/表单，把保存语义错位成 PUT 到错误策略。
@@ -3861,6 +3873,7 @@ const challengePageMissingWidget = computed<boolean>(() => challengePageNeedsWid
 }))
 
 const handleSave = async () => {
+  if (editingPolicyLocked.value) return
   if (saving.value) return
   if (!form.value.name.trim()) {
     toast.warning(t('app.security.policies.msg.nameRequired'))

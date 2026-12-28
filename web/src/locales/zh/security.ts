@@ -2091,7 +2091,7 @@ export default {
       "adminProtect": "管理后台保护",
       "listLinkage": "名单联动",
       "virtualPatch": "虚拟补丁"
-     }
+     }, readonlyEditTip: "场景托管策略只读，不可在此编辑保存；请前往场景防护调整"
     },
     "stageName": {
      "s1": "阶段 1",

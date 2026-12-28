@@ -236,8 +236,8 @@ test('设计守卫：策略状态列=锁定只读标签或启停开关 / 删除�
   const statusColumn = /<el-table-column :label="t\('app\.security\.policies\.table\.status'\)"[\s\S]*?<\/el-table-column>/.exec(policies)?.[0] ?? ''
   // DS-SN-8：未锁定行=启停开关；锁定（未开「允许自定义」）的托管行=只读状态标签，开关不渲染（不是禁用）。
   assert.match(statusColumn, /<el-switch\s+v-model="row\.enabled"/, '未锁定行直接放启停开关')
-  assert.match(statusColumn, /<StatusTag v-if="policyLocked\(row as PolicySummary\)"/, '锁定行的只读状态标签必须以 policyLocked 为条件')
-  assert.doesNotMatch(statusColumn, /<el-switch[^>]*disabled="policyLocked|v-if="policyLocked[^>]*>\s*<el-switch/, '锁定行不得渲染开关（不是禁用）')
+  assert.match(statusColumn, /<el-switch\s+v-if="policyLocked\(row as PolicySummary\)"[\s\S]*?disabled/, '锁定行必须渲染禁用的开关样式（裁定 2026-12-29）')
+  assert.doesNotMatch(statusColumn, /<StatusTag v-if="policyLocked\(row as PolicySummary\)"/, '锁定行不得再用状态标签替代开关')
   assert.equal([...policies.matchAll(/<el-switch\s+v-model="row\.enabled"/g)].length, 1, '行内启停开关全页只此一个（操作列不得再有）')
   assert.doesNotMatch(policies, /policyListStatus|POLICY_LIST_STATUS_TAG|enabledUnbound/, '“启用 · 未关联规则”复合状态已按约定回退，不得重做（列表已有关联规则数量列）')
   assert.match(policies, /policyDeleteScope\(/, '删除策略的绑定解除数量必须经单源计算')

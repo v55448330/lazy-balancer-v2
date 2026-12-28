@@ -857,7 +857,7 @@ export default {
     'unbindAllLossWaf': '内容防护（WAF：自定义规则 / CRS 规则集）',
     'unbindAllOk': '仍然保存',
     'unbindAllTitle': '保存后不绑定任何安全策略',
-    'updatedCount': '已更新 {count} 条规则的绑定',
+    'updatedCount': '已更新 {count} 条规则的绑定', readonlyBanner: "只读模式：展示该策略当前绑定的规则，场景托管策略请到场景防护调整。", readonlyEmpty: "该策略当前未绑定任何规则。", close: "关闭",
   },
   'secRules': {
     'ruleLookup': {

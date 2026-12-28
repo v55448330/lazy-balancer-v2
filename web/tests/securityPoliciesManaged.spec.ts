@@ -55,8 +55,9 @@ test('DS-SN-8：锁定时编辑与「绑定规则」（解绑面）不渲染', (
   const actionsCol = section(page, `<el-table-column v-if="!isReadOnly" :label="t('app.security.policies.table.actions')"`, '</el-table-column>')
   const editBtn = section(actionsCol, `v-if="!policyLocked(row as PolicySummary)" size="small" link type="primary" @click="openDialog`, '</el-button>')
   assert.ok(editBtn.length > 0, '编辑按钮必须以 !policyLocked 为渲染条件')
-  const bindBtn = section(actionsCol, `v-if="!policyLocked(row as PolicySummary) && policyTypeOf(row as PolicySummary) !== 'mixed'"`, '</el-button>')
-  assert.match(bindBtn, /app\.security\.policies\.action\.bindRules/, '绑定（解绑面）按钮同样以 !policyLocked 为条件')
+  const bindBtn = section(actionsCol, `v-if="policyTypeOf(row as PolicySummary) !== 'mixed'"`, '</el-button>')
+  assert.match(bindBtn, /app\.security\.policies\.action\.bindRules/, '绑定规则按钮对场景托管策略也显示（只读弹框查看）')
+  assert.ok(!bindBtn.includes('!policyLocked'), '绑定规则按钮不再对锁定场景策略隐藏')
   // 不是禁用：编辑按钮不得以 disabled=锁定 形态存在（渲染条件即上）。绑定按钮
   // 自有的加载态 :disabled（绑定快照在途）与此无关，不在此断言面内。
   assert.doesNotMatch(editBtn, /:disabled/, '编辑按钮必须不渲染（不是禁用）')
@@ -72,9 +73,11 @@ test('DS-SN-8：锁定时启用/停用开关不渲染（只读状态标签）；
   const page = code(PAGE)
   const statusCol = section(page, `:label="t('app.security.policies.table.status')"`, '</el-table-column>')
   assert.match(statusCol, /v-if="policyLocked\(row as PolicySummary\)"/, '锁定分支必须存在')
-  const lockedBranch = section(statusCol, '<StatusTag v-if="policyLocked(row as PolicySummary)"', '</StatusTag>')
-  assert.match(lockedBranch, /<StatusTag[^>]*:tone="boolTone\(row\.enabled\)"/, '锁定行只读展示状态（boolTone 单源）')
-  assert.match(statusCol, /v-else/, '未锁定行才渲染开关（v-else 承载既有 el-tooltip+el-switch）')
+  const swAt = statusCol.indexOf('<el-switch')
+  const lockedBranch = statusCol.slice(swAt, statusCol.indexOf('/>', swAt) + 2)
+  assert.match(lockedBranch, /disabled/, '锁定行开关为禁用状态不可修改')
+  assert.match(lockedBranch, /:model-value="row\.enabled"/, '锁定行开关绑定当前启用态')
+  assert.match(statusCol, /v-else/, '未锁定行才渲染可切换开关（v-else 承载既有 el-tooltip+el-switch）')
   // 判别自检：无条件开关（旧行为）必须被拒绝。
   assert.doesNotMatch(
     `<template #default="{ row }"><el-tooltip><el-switch v-model="row.enabled" /></el-tooltip></template>`,

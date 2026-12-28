@@ -42,7 +42,7 @@ test('策略列表状态｜未锁定行是启用开关，锁定行只读标签�
   const column = elementSlice(policies, policies.lastIndexOf('<el-table-column', labelAt), 'el-table-column')
   assert.match(column, /<el-switch\s+v-model="row\.enabled"/, '未锁定行渲染绑定启用态的开关')
   // DS-SN-8：锁定（未开「允许自定义」）的托管行开关不渲染，只读 StatusTag 展示当前状态。
-  assert.match(column, /<StatusTag v-if="policyLocked\(row as PolicySummary\)" :tone="boolTone\(row\.enabled\)"/, '锁定行只读展示启用态')
+  assert.match(column, /<el-switch\s+v-if="policyLocked\(row as PolicySummary\)"[\s\S]*?:model-value="row\.enabled"[\s\S]*?disabled/, '锁定行以禁用开关展示当前状态且不可切换')
   assert.doesNotMatch(column, /rule_count/, '状态列不得按关联规则数改判（关联规则数在独立列）')
   // 行启停开关只此一处：操作列不得再放一个（锁定分支无开关）
   assert.equal((policies.match(/v-model="row\.enabled"/g) ?? []).length, 1, '列表行启停开关只能有一个（状态列）')
@@ -99,7 +99,7 @@ test('策略启停｜状态列开关：加载态、只读禁用并带提示；�
   const statusAt = policies.indexOf(`:label="t('app.security.policies.table.status')"`)
   assert.ok(statusAt > 0, '状态列必须在场')
   const status = elementSlice(policies, policies.lastIndexOf('<el-table-column', statusAt), 'el-table-column')
-  const switchAt = status.indexOf('<el-switch')
+  const switchAt = status.indexOf('<el-switch', status.indexOf('<el-tooltip v-else'))
   assert.ok(switchAt > 0, '状态列必须有启停开关')
   const toggleSwitch = elementSlice(status, switchAt, 'el-switch')
   assert.match(toggleSwitch, /v-model="row\.enabled"/)

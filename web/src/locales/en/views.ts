@@ -858,7 +858,7 @@ export default {
     'unbindAllLossWaf': 'Content protection (WAF: custom rules / CRS rule sets)',
     'unbindAllOk': 'Save anyway',
     'unbindAllTitle': 'Save without any security policy',
-    'updatedCount': 'Updated bindings for {count} rules',
+    'updatedCount': 'Updated bindings for {count} rules', readonlyBanner: "Read-only view of currently bound rules. Adjust scenario-managed policies in Scenario protection.", readonlyEmpty: "This policy has no bound rules.", close: "Close",
   },
   'secRules': {
     'ruleLookup': {

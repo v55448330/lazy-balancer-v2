@@ -73,8 +73,8 @@
       </div>
     </div>
 
-    <!-- 策略侧：规则选择器（复用 rule picker 交互；每行显示当前绑定集合） -->
-    <template v-else>
+    <!-- 策略侧：非只读渲染规则选择器；readonly 渲染只读绑定规则清单 -->
+    <template v-if="mode === 'policy' && !readonly">
       <!-- 空白名单策略：绑定入口与保存入口同口径警示 -->
       <FormNote v-if="currentPolicyEmptyAllow" block tone="warning"><p>{{ t('common.app.views.secBinding.emptyAllowPolicyNote', { policy: policyName ?? '' }) }}</p></FormNote>
       <div class="picker-toolbar">
@@ -140,6 +140,17 @@
         small
         :disabled="saving"
       />
+        </template>
+    <template v-if="mode === 'policy' && readonly">
+      <p class="readonly-banner" role="status">{{ t('common.app.views.secBinding.readonlyBanner') }}</p>
+      <ul v-if="readonlyBoundRules.length > 0" class="readonly-bound-list">
+        <li v-for="rule in readonlyBoundRules" :key="rule.caddy_id" class="readonly-bound-item">
+          <StatusTag v-if="rule.protocol === 'tcp'" tone="info" class="picker-proto-tag" disable-transitions>TCP</StatusTag><StatusTag v-else tone="primary" class="picker-proto-tag" disable-transitions>HTTP</StatusTag>
+          <span class="picker-rule-name">{{ rule.name }}</span>
+          <span class="picker-rule-meta">{{ rule.domain || '-' }}:{{ rule.listen_port }}</span>
+        </li>
+      </ul>
+      <p v-else class="picker-rule-detail readonly-empty">{{ t('common.app.views.secBinding.readonlyEmpty') }}</p>
     </template>
 
     <template #footer>
@@ -149,8 +160,8 @@
         </span>
         <span v-else class="bind-total">{{ t('common.app.views.secBinding.selectedRulesCount', { count: pickerSelected.length }) }}</span>
         <div class="bind-footer-buttons">
-          <el-button size="default" :disabled="saving" @click="emit('update:modelValue', false)">{{ t('common.app.views.secBinding.cancel') }}</el-button>
-          <el-tooltip :show-after="200"
+          <el-button size="default" :disabled="saving" @click="emit('update:modelValue', false)">{{ readonly ? t('common.app.views.secBinding.close') : t('common.app.views.secBinding.cancel') }}</el-button>
+          <el-tooltip v-if="!readonly" :show-after="200"
             :disabled="!(mode === 'rule' && boundMixedPolicies.length > 0)"
             :content="t('common.app.views.secBinding.mixedBlockTooltip')"
             placement="top"
@@ -238,6 +249,7 @@ const { t } = useI18n()
 const props = defineProps<{
   modelValue: boolean
   mode: 'rule' | 'policy'
+  readonly?: boolean
   rule?: BindingEditorRule | null
   policyId?: number | null
   policyName?: string
@@ -300,6 +312,7 @@ const pickerSearch = ref('')
 const pickerProtoFilter = ref<'all' | 'http' | 'tcp'>('http')
 const pickerPage = ref(1)
 const pickerSelected = ref<string[]>([])
+const readonlyBoundRules = computed(() => props.rules.filter((r) => pickerSelected.value.includes(r.caddy_id)))
 
 // 阶段 0/1 放开后 TCP 规则可绑定；含 CC 防护/WAF 特征的策略（stage2/3/混合）对 TCP
 // 不可绑——选择器混列 HTTP/TCP，TCP 形态在 pickerBlockReason 置灰并给行内原因
@@ -535,6 +548,7 @@ const confirmUnbindAll = async (rule: BindingEditorRule): Promise<boolean> => {
   }
 }
 const submit = async (): Promise<void> => {
+  if (props.readonly) return
   if (props.mode === 'rule') {
     const rule = props.rule
     if (!rule) return
@@ -708,3 +722,8 @@ const submit = async (): Promise<void> => {
 .bind-stage-group--readonly { border-style: dashed; }
 .bind-mixed-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 </style>
+
+.readonly-banner { margin: 0 0 var(--sp-8); padding: var(--sp-8) var(--sp-12); background: var(--el-color-primary-light-9, var(--primary-bg)); color: var(--text-regular); font-size: var(--fs-note); border-left: 2px solid var(--primary); }
+.readonly-bound-list { list-style: none; margin: var(--sp-8) 0 0; padding: 0; max-height: 420px; overflow-y: auto; }
+.readonly-bound-item { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-8) var(--sp-12); border-bottom: 1px solid var(--border-subtle); }
+.readonly-empty { margin-top: var(--sp-12); text-align: center; }
