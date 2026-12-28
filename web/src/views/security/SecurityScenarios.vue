@@ -331,7 +331,17 @@ const configSummaryOf = (key: string): string => {
   const summaryParams = summaryParamsOf(key)
   const hstsSec = typeof summaryParams.hsts_max_age === 'number' ? summaryParams.hsts_max_age : 0
   const hstsOpt = (view.value?.hsts_max_age_options ?? []).find((o) => o.seconds === hstsSec)
-  return scenarioConfigSummary(key, summaryParams, levelRowOf(key), { hstsDays: hstsOpt?.days, trustEntryCount: stateOf(key)?.trust_entry_count })
+  const base = scenarioConfigSummary(key, summaryParams, levelRowOf(key), { hstsDays: hstsOpt?.days, trustEntryCount: stateOf(key)?.trust_entry_count })
+  if (key === 'dataLeak') {
+    const on = summaryParams.hide_server_tokens === true
+    const st = on ? t('app.security.scenarios.card.onShort') : t('app.security.scenarios.card.offShort')
+    const seg = `${t('app.security.scenarios.settings.label.hide_server_tokens')} ${st}`
+    return base ? `${base} · ${seg}` : seg
+  }
+  if (key === 'pathRateLimit' && base === '') {
+    return t('app.security.scenarios.summary.rateEntries', { n: 0 })
+  }
+  return base
 }
 
 const GLOBAL_ONLY_SCENARIO_KEYS = ['autoban', 'trustedProxy', 'adminProtect']
@@ -358,23 +368,31 @@ const effectiveBlockPageName = (key: string): string => {
 const actionSummaryOf = (key: string): string => {
   const p = (intent.value.params[key] ?? {}) as Record<string, unknown>
   const cat = view.value?.catalog.find((c) => c.key === key)
-  if (key === 'fpOptimize') return t('app.security.scenarios.card.fpActionShort')
   const parts: string[] = []
-  if (key === 'trustSources' || key === 'trust') {
-    parts.push(t('app.security.scenarios.card.trustActionShort'))
-  } else if (key === 'waitingRoom') {
-    parts.push(scenarioWord('app.security.scenarios.settings.action.queue', 'queue'))
+  if (key === 'falsePositive') return t('app.security.scenarios.card.fpActionShort')
+  if (key === 'responseHeaders') return t('app.security.scenarios.card.respHeaderAction')
+  if (key === 'autoban') return t('app.security.scenarios.card.autobanAction')
+  if (key === 'adminProtect') return t('app.security.scenarios.card.adminProtectAction')
+  if (key === 'trustedProxy') return t('app.security.scenarios.card.trustedProxyAction')
+  if (key === 'trustSources' || key === 'trust') return t('app.security.scenarios.card.trustActionShort')
+  if (key === 'waitingRoom') return scenarioWord('app.security.scenarios.settings.action.queue', 'queue')
+  if (key === 'geo') {
+    const gm = p.mode === 'allow' ? 'modeAllow' : 'modeDeny'
+    parts.push(t(`app.security.policies.geo.${gm}`))
+  } else if (key === 'cc' || key === 'pathRateLimit' || key === 'errorRateLimit') {
+    if (key === 'cc' && typeof p.trigger_action === 'string' && p.trigger_action !== '') {
+      parts.push(scenarioWord(`app.security.scenarios.settings.action.${p.trigger_action}`, p.trigger_action))
+    } else {
+      parts.push(t('app.security.scenarios.card.rateLimitAction'))
+    }
   } else if (cat?.has_mode) {
     parts.push(scenarioModeLabel(effectiveModeOf(key)))
-  } else if (typeof p.trigger_action === 'string' && p.trigger_action !== '') {
-    parts.push(scenarioWord(`app.security.scenarios.settings.action.${p.trigger_action}`, p.trigger_action))
-  } else if (!['trustedProxy', 'adminProtect'].includes(key)) {
+  } else if (key === 'virtualPatch' && p.detection_only === true) {
+    parts.push(scenarioModeLabel('detection'))
+  } else {
     parts.push(scenarioModeLabel('blocking'))
   }
-  if (cat?.has_mode && typeof p.trigger_action === 'string' && p.trigger_action !== '') {
-    parts.push(scenarioWord(`app.security.scenarios.settings.action.${p.trigger_action}`, p.trigger_action))
-  }
-    const hasBlockPageOpt = (cat?.settings.includes('block_page') || key === 'hotlink' || key === 'csrf' || key === 'loginProtect' || key === 'errorRateLimit' || key === 'pathRateLimit') && !isGlobalOnlyScenario(key) && key !== 'fpOptimize'
+  const hasBlockPageOpt = (cat?.settings.includes('block_page') || key === 'hotlink' || key === 'csrf' || key === 'loginProtect' || key === 'errorRateLimit' || key === 'pathRateLimit') && !isGlobalOnlyScenario(key)
   if (hasBlockPageOpt) {
     const respMode = typeof p.block_response_mode === 'string' ? p.block_response_mode : 'auto'
     parts.push(respMode === 'html'

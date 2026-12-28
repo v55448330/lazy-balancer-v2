@@ -678,6 +678,13 @@ export default {
     "tab": { "all": "All scenarios", "protect": "Website protection", "traffic": "Traffic & bans", "access": "Access control" },
     "mode": { "blocking": "Blocking", "detection": "Observe only" },
     "card": {
+      "onShort": "On",
+      "offShort": "Off",
+      "respHeaderAction": "Header hardening",
+      "autobanAction": "Auto ban",
+      "adminProtectAction": "Admin protection",
+      "trustedProxyAction": "Proxy resolution",
+      "rateLimitAction": "Rate limit",
       "respAutoShort": "Adaptive",
       "respHtmlShort": "HTML",
       "respJsonShort": "JSON",

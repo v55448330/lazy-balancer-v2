@@ -32,6 +32,13 @@ test('场景卡处置短标签按真实业务语义生成：拦截/信任/排队
   assert.ok(view.includes("card.trustActionShort"), '信任地址使用信任放行语义标签')
   assert.ok(view.includes("card.fpActionShort"), '常见误报优化使用降低误报语义标签')
   assert.ok(view.includes("scenarioModeLabel('blocking')"), '无 mode 拦截类场景补拦截动作标签而非裸「自动」')
+
+  assert.ok(view.includes("key === 'falsePositive'"), '误报优化按真实 key falsePositive 匹配')
+  assert.ok(!view.includes("'fpOptimize'"), '不得再引用不存在的场景 key fpOptimize')
+  assert.ok(view.includes('respHeaderAction') && view.includes('trustedProxyAction') && view.includes('adminProtectAction'), '响应头/受信代理/后台保护使用各自语义动作标签而非通用拦截')
+  assert.ok(view.includes('rateLimitAction') && view.includes('autobanAction'), '限流/自动封禁使用专属动作标签')
+  assert.ok(view.includes('summaryParams.hide_server_tokens'), '信息防泄漏摘要展示隐藏标识开关生效状态')
+
 })
 
 test('zh/en 卡片短词条成对且无直角引号', async () => {
@@ -39,7 +46,7 @@ test('zh/en 卡片短词条成对且无直角引号', async () => {
   const enMod = await import('../src/locales/en/security.ts')
   const zhCard = ((zhMod.default ?? zhMod) as Record<string, any>).app.security.scenarios.card
   const enCard = ((enMod.default ?? enMod) as Record<string, any>).app.security.scenarios.card
-  for (const k of ['respAutoShort', 'respHtmlShort', 'respJsonShort', 'fpActionShort', 'trustActionShort']) {
+  for (const k of ['respAutoShort', 'respHtmlShort', 'respJsonShort', 'fpActionShort', 'trustActionShort', 'onShort', 'offShort', 'respHeaderAction', 'autobanAction', 'adminProtectAction', 'trustedProxyAction', 'rateLimitAction']) {
     assert.equal(typeof zhCard[k], 'string', `zh card.${k} 存在`)
     assert.equal(typeof enCard[k], 'string', `en card.${k} 存在`)
     assert.ok(!/「|」/.test(zhCard[k]) && !/[\u4e00-\u9fff]/.test(enCard[k]), `${k} 无直角引号且英文无中文`)

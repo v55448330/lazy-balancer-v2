@@ -678,6 +678,13 @@ export default {
     "tab": { "all": "全部场景", "protect": "网站防护", "traffic": "流量与封禁", "access": "访问控制" },
     "mode": { "blocking": "拦截", "detection": "仅观察" },
     "card": {
+      "onShort": "开",
+      "offShort": "关",
+      "respHeaderAction": "响应头加固",
+      "autobanAction": "自动封禁",
+      "adminProtectAction": "后台保护",
+      "trustedProxyAction": "代理解析",
+      "rateLimitAction": "限流",
       "respAutoShort": "自适应",
       "respHtmlShort": "HTML",
       "respJsonShort": "JSON",
