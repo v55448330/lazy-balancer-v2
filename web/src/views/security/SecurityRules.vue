@@ -38,7 +38,7 @@
     <el-alert v-if="staleTotal > 0" type="warning" :closable="false" show-icon class="polling-error-alert stale-banner" data-testid="stale-reconcile-banner">
       <template #title>
         <div class="polling-error-title">
-          <span>{{ t('common.app.views.secRules.stale.title') }} · {{ t('common.app.views.secRules.stale.count', { crs: stale.crs.length, geo: stale.geo.length }) }}</span>
+          <span>{{ t('common.app.views.secRules.stale.title') }} · {{ staleCountText }}</span>
           <el-button size="default" link type="primary" @click="staleVisible = true">{{ t('common.app.views.secRules.stale.view') }}</el-button>
         </div>
       </template>
@@ -2011,6 +2011,14 @@ interface StaleGeoRef { entry: string; policies: string[] }
 const stale = ref<{ crs: StaleRef[]; geo: StaleGeoRef[] }>({ crs: [], geo: [] })
 const staleVisible = ref(false)
 const staleTotal = computed(() => stale.value.crs.length + stale.value.geo.length)
+// 计数只报非零的那类（「0 处地域引用需要处理」是噪音）；两类都有时合并一句。
+const staleCountText = computed(() => {
+  const s = 'common.app.views.secRules.stale.'
+  const crs = stale.value.crs.length
+  const geo = stale.value.geo.length
+  if (crs > 0 && geo > 0) return t(`${s}count`, { crs, geo })
+  return crs > 0 ? t(`${s}countCrs`, { crs }) : t(`${s}countGeo`, { geo })
+})
 const fetchStaleReconcile = async (): Promise<void> => {
   try {
     const res = await request.get<APIResponse<{ crs: StaleRef[]; geo: StaleGeoRef[] }>>('/security/reconcile/stale', { silent: true })

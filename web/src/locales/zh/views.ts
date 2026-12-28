@@ -863,6 +863,8 @@ export default {
     'stale': {
       'title': '有已配置的引用不在当前库中',
       'count': '{crs} 处规则引用、{geo} 处地域引用需要处理',
+      'countCrs': '{crs} 处规则引用需要处理',
+      'countGeo': '{geo} 处地域引用需要处理',
       'view': '查看清单',
       'crsPolicy': '防护策略引用的规则已不在当前规则库',
       'crsScenario': '场景排除的规则已不在当前规则库',

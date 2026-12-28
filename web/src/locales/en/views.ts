@@ -864,6 +864,8 @@ export default {
     'stale': {
       'title': 'Some configured references are no longer in the current libraries',
       'count': '{crs} rule reference(s) and {geo} region reference(s) need attention',
+      'countCrs': '{crs} rule reference(s) need attention',
+      'countGeo': '{geo} region reference(s) need attention',
       'view': 'View list',
       'crsPolicy': 'Rules referenced by protection policies are no longer in the rule set',
       'crsScenario': 'Rules excluded by scenarios are no longer in the rule set',
