@@ -114,6 +114,18 @@ export interface SecurityScenarioState {
   block_page: SecurityScenarioBlockPage
   /** 管理后台保护卡并入显示的「安全与访问」三项事实（只读；仅 adminProtect 非零）。 */
   panel_guard: SecurityScenarioPanelGuard
+  /** 威胁情报「引用哪些名单」的内置名单选项（仅 threatIntel 非空；数字 list_id 写入 list_refs）。 */
+  threat_lists?: ScenarioThreatListOption[] | null
+}
+
+export interface ScenarioThreatListOption {
+  source: string
+  name_key: string
+  list_id: number
+  entry_count: number
+  lazy: boolean
+  selectable: boolean
+  reason: string
 }
 
 /** 面板安全三项事实（并入显示用；开关在基础设置页）。 */

@@ -226,7 +226,7 @@ test('受信代理网段是场景拥有的固定名单条目（与信任地址�
   const vocab = code('src/views/security/scenarios/scenarioVocabulary.ts')
   assert.match(vocab, /trustedProxy: 'default_preset\.trustedProxyList'/, '受信代理名单名键（与后端预置身份清单同源）')
   // 弹框：条目编辑器对受信代理可见（has('tp_ranges') 走 trust_entries 编辑器），旧网段多选框退役。
-  assert.match(dialog, /v-if="has\('trust_entries'\) \|\| has\('tp_ranges'\)"/, '条目编辑器对受信代理可见')
+  assert.match(dialog, /v-if="has\('trust_entries'\) \|\| has\('tp_ranges'\) \|\| has\('list_refs'\)"/, '条目编辑器对受信代理可见')
   assert.doesNotMatch(dialog, /has\('tp_ranges'\)[\s\S]{0,200}v-model="draft\.tp_ranges" multiple/, '旧网段多选框退役')
   // 判别自检：现状（只对 trust_entries 可见）必须红。
   assert.doesNotMatch('<div v-if="has(\'trust_entries\')" v-show="activeStep === \'scope\'">', /has\('tp_ranges'\)/)

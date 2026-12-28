@@ -1840,5 +1840,6 @@
   "mcp.requestUncertainPassword": "\n(This candidate password was system-generated: %s; the password reset may have taken effect—if not, keep using the old password)",
   "security.scenarioBlockPageInvalid": "Block page #%v does not exist or has been deleted",
   "security.scenarioGeoEnginesInvalid": "Unknown crawler engine %q: engine identifiers follow the built-in registry",
-  "security.panelGuardBlocked": "Client address is not on the admin panel allow list"
+  "security.panelGuardBlocked": "Client address is not on the admin panel allow list",
+  "security.scenarioThreatAllowEmpty": "Allow only from listed sources requires at least one non-empty selected list or an extra address; otherwise all sources would be blocked"
 }

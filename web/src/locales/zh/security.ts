@@ -746,6 +746,9 @@ export default {
      "action": { "challenge": "人机验证", "queue": "排队等待", "reject": "拒绝" },
      "label": {
       "tp_strict": "严格模式",
+      "list_refs": "引用名单",
+      "acl_mode": "名单之外",
+      "block_response_mode": "拦截方式",
       "hide_server_tokens": "隐藏标识",
       "siteType": "站点类型",
       "attack_types": "攻击类型",
@@ -776,6 +779,9 @@ export default {
      "note": {
       "max_requests_follow": "留空跟随当前强度档的次数；填写后固定为该值，不再随档位变化。",
      "tp_strict": "只信任受信代理传来的 X-Forwarded-For，忽略其它来源的转发头。",
+     "list_refs": "命中名单中的来源 IP 按当前名单规则处理；内置名单随规则库自动更新。",
+     "acl_mode": "可改为仅放行名单内——改为白名单后名单外来源一律拒绝，请确保至少一个名单非空。",
+     "block_response_mode": "拦截时按什么格式返回：自适应跟随请求类型，或固定 HTML / JSON。",
      "hide_server_tokens": "移除 Server / X-Powered-By 响应头，不暴露服务器软件；这是全局设置，对所有站点生效。",
      "fpNote": "勾选的类别不再拦截：对应的规则从 Web 攻击防护里排除。只在你确认这些流量是正常业务时勾选。",
      "sfNote": "勾选的类别会被拦截：命中这些路径的请求直接拒绝。默认全部勾选。",
@@ -819,6 +825,17 @@ export default {
      "params": "参数调整"
     },
     "headersAdvanced": "高级",
+    "threatProTag": "专业版",
+    "threatListCount": "{count} 条",
+    "aclModeDeny": "仅拦截名单内",
+    "aclModeAllow": "仅放行名单内",
+    "threatExtra": {
+      "sectionTitle": "额外地址",
+      "colAddress": "地址",
+      "empty": "暂无额外地址",
+      "entryPh": "输入 IP 或网段，回车添加",
+      "note": "不在名单里但要额外处理的地址，与名单一起按当前名单规则生效；这里的增删与导入导出立即生效，无需点确定。名单由场景创建，不可删除。"
+    },
     "levelParam": {
      "sectionTitle": "档位参数",
      "maxActive": "名额",
@@ -1752,6 +1769,7 @@ export default {
       "trustList": { "name": "信任名单地址列表", "desc": "[默认规则] 内网/可信 IP 网段；可在安全事件页点 IP 经快捷弹框快速添加/移除；由“信任名单”策略引用" },
       "manualBlacklistList": { "name": "手动黑名单地址列表", "desc": "[默认规则] 手动维护的拒绝 IP/网段；可在安全事件页点 IP 经快捷弹框快速添加/移除；由“手动黑名单”策略引用" },
       "trustedProxyList": { "name": "受信代理地址列表", "desc": "[场景] 受信代理网段（CDN / 反向代理出口）；由“受信代理”场景拥有，在场景设置里直接编辑" },
+      "threatExtraList": { "name": "威胁情报额外地址列表", "desc": "[场景] 威胁情报额外拦截地址；由“威胁情报拦截”场景拥有，在场景设置里直接编辑" },
       "trust": { "name": "信任名单", "desc": "[默认规则] 引用“信任名单地址列表”，名单内 IP 跳过全部安全阶段；地址可经安全事件页 IP 快捷弹框快速添加/移除", "content": "名单内 IP 直通上游，跳过全部安全阶段" },
       "threatIntel": { "name": "威胁情报拦截", "desc": "[默认规则] 拒绝内置威胁情报名单（中科大/FireHOL/ET/NetAPI 失陷主机）中的已知恶意 IP；威胁库可经规则集页面更新", "content": "命中威胁名单 IP 即拒绝（403）" },
       "manualBlacklist": { "name": "手动黑名单", "desc": "[默认规则] 引用“手动黑名单地址列表”，手动添加需封禁的 IP/网段；地址可经安全事件页 IP 快捷弹框快速添加/移除", "content": "命中名单 IP/网段即拒绝（403）" },

@@ -72,8 +72,43 @@
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.human_verify_type')" />
       </el-form-item>
 
+      <!-- 威胁情报（按已批准原型 03/04）：无档位页签的单页 = 名单多选卡 + 高级折叠（名单之外 / 拦截方式 / 拦截页 / 额外地址）。 -->
+      <el-form-item v-if="has('list_refs')" :label="t('app.security.scenarios.settings.label.list_refs')">
+        <div class="scenario-ti-field-body">
+          <el-checkbox-group v-model="draft.list_refs" class="scenario-ti-list-grid">
+            <div v-for="card in threatListCards" :key="card.nameKey || card.listId" class="scenario-ti-item" :class="{ 'is-disabled': card.disabled || card.listId <= 0 }">
+              <div class="scenario-ti-list-row">
+                <el-checkbox :value="card.listId" :disabled="card.disabled || card.listId <= 0">{{ defaultPresetLabel(card.nameKey, 'name', t, card.nameKey) }}</el-checkbox>
+                <span v-if="card.lazy" class="scenario-ti-pro-tag">{{ t('app.security.scenarios.settings.threatProTag') }}</span>
+                <span v-else class="scenario-ti-list-count">{{ t('app.security.scenarios.settings.threatListCount', { count: card.count }) }}</span>
+              </div>
+              <div v-if="card.reasonKey" class="scenario-ti-reason">{{ t(card.reasonKey) }}</div>
+            </div>
+          </el-checkbox-group>
+          <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.list_refs')" />
+        </div>
+      </el-form-item>
+      <div v-if="has('list_refs')" class="scenario-ti-adv-toggle">
+        <el-button size="small" link type="primary" @click="threatAdvOpen = !threatAdvOpen">{{ t('app.security.scenarios.settings.headersAdvanced') }}</el-button>
+      </div>
+      <el-form-item v-if="has('acl_mode')" v-show="threatAdvOpen" :label="t('app.security.scenarios.settings.label.acl_mode')">
+        <el-select v-model="draft.acl_mode" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.acl_mode')">
+          <el-option value="deny" :label="t('app.security.scenarios.settings.aclModeDeny')" />
+          <el-option value="allow" :label="t('app.security.scenarios.settings.aclModeAllow')" />
+        </el-select>
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.acl_mode')" />
+      </el-form-item>
+      <el-form-item v-if="has('block_response_mode')" v-show="threatAdvOpen" :label="t('app.security.scenarios.settings.label.block_response_mode')">
+        <el-select v-model="draft.block_response_mode" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.block_response_mode')">
+          <el-option value="auto" :label="t('app.security.scenarios.blockMode.auto')" />
+          <el-option value="html" :label="t('app.security.scenarios.blockMode.html')" />
+          <el-option value="json" :label="t('app.security.scenarios.blockMode.json')" />
+        </el-select>
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.block_response_mode')" />
+      </el-form-item>
+
       <!-- 拦截页（契约 2026-12-28）：0 = 继承默认，说明带当前默认页名；数据来自拦截页目录，打开时加载。 -->
-      <el-form-item v-if="has('block_page')" v-show="activeStep === 'level'" :label="t('app.security.scenarios.settings.label.block_page')">
+      <el-form-item v-if="has('block_page')" v-show="activeStep === 'level' || (has('list_refs') && threatAdvOpen)" :label="t('app.security.scenarios.settings.label.block_page')">
         <el-select v-model="draft.block_page" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.block_page')">
           <el-option :value="0" :label="t('app.security.scenarios.settings.inheritBlockPage')" />
           <el-option
@@ -287,7 +322,7 @@
     <!-- 信任地址 = 固定名单的条目编辑（裁定 2026-12-28）：内置「信任名单地址列表」强制引用、不可删除，
          用户只编辑它的条目（增删 / 导入 / 导出），不在场景里选引用名单。条目立即生效（走既有名单条目接口），
          不属于意图参数、不走「确定」。 -->
-    <div v-if="has('trust_entries') || has('tp_ranges')" v-show="activeStep === 'scope'">
+    <div v-if="has('trust_entries') || has('tp_ranges') || has('list_refs')" v-show="has('list_refs') ? threatAdvOpen : activeStep === 'scope'">
       <DialogSectionHeader :title="t(`${ownedEditorWords}.sectionTitle`)" />
       <el-table class="ds-table scenario-trust-table" :data="trustEntries" stripe :empty-text="t(`${ownedEditorWords}.empty`)">
         <el-table-column prop="value" :label="t(`${ownedEditorWords}.colAddress`)" min-width="200" />
@@ -332,6 +367,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { hasOwn } from '@/utils/hasOwn'
+import { defaultPresetLabel } from '@/utils/defaultPresets'
 import { Setting } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
@@ -346,6 +382,10 @@ import {
   SCENARIO_MODES,
   SCENARIO_STRENGTH_LEVELS,
   SCENARIO_OWNED_LIST_NAME_KEYS,
+  SCENARIO_OWNED_EDITOR_WORD_PREFIX,
+  scenarioThreatListCards,
+  scenarioThreatDefaultRefs,
+  scenarioThreatSelectionParam,
   SCENARIO_HTTP_METHODS,
   SCENARIO_STATUS_CODE_OPTIONS,
   crawlerEngineOptionLabel,
@@ -367,7 +407,7 @@ import { formatIpListEntryLine, parseIpListEntryLine } from '@/utils/ipListCsv'
 import { computeImportOutcome, IP_LIST_IMPORT_MAX_BYTES } from '@/utils/ipListImport'
 import { saveBlob } from '@/utils/download'
 import { toast } from '@/utils/feedback'
-import type { SecurityScenarioCatalogEntry } from '@/api/securityScenarios'
+import type { SecurityScenarioCatalogEntry, ScenarioThreatListOption } from '@/api/securityScenarios'
 
 /** 拦截页目录条目（GET /security/block-pages；content 供处置动作兼容过滤）。 */
 interface BlockPageOption { id: number; name: string; is_default: boolean; content?: string }
@@ -418,6 +458,9 @@ interface ScenarioSettingsDraft {
   fp_categories: Record<string, boolean>
   sf_categories: Record<string, boolean>
   tp_strict: boolean
+  list_refs: number[]
+  acl_mode: string
+  block_response_mode: string
 }
 
 /** 条目上限（计划第 3 节：路径规则 50 条、单条前缀 1–8 个）。 */
@@ -442,6 +485,8 @@ const props = defineProps<{
   mode: string
   /** 响应安全头推荐值（视图 scenarios[].headers_effective；仅 responseHeaders 非零值）。 */
   headersEffective: ScenarioHeadersEffectiveItem
+  /** 威胁情报「引用哪些名单」选项（视图 scenarios[].threat_lists；仅 threatIntel 非空）。 */
+  threatLists: ScenarioThreatListOption[]
 }>()
 
 const emit = defineEmits<{
@@ -485,7 +530,12 @@ const draft = reactive<ScenarioSettingsDraft>({
   fp_categories: {},
   sf_categories: {},
   tp_strict: false,
+  list_refs: [],
+  acl_mode: 'deny',
+  block_response_mode: 'auto',
 })
+const threatAdvOpen = ref(false)
+const threatListCards = computed(() => scenarioThreatListCards(props.threatLists))
 
 /** 高级折叠（CSP 向导）：默认收起；展开并改过 CSP 才在确定时写 csp 键。 */
 const headersAdvancedOpen = ref<string[]>([])
@@ -568,6 +618,8 @@ const visibleSteps = computed(() => {
   if (hasLevel.value || props.entry.has_mode || props.entry.has_trigger_action) steps.push({ key: 'level', labelKey: 'app.security.scenarios.settings.step.levelAction' })
   if (props.entry.settings.some((key) => stepOf(key) === 'scope')) steps.push({ key: 'scope', labelKey: 'app.security.scenarios.settings.step.scope' })
   if (props.entry.settings.some((key) => stepOf(key) === 'params')) steps.push({ key: 'params', labelKey: 'app.security.scenarios.settings.step.params' })
+  // 只有 block_page 等配置项、没有档位/处置/页签映射项的场景（如 virtualPatch）：兜底给一个内部步，避免正文全隐藏成空弹框。
+  if (steps.length === 0 && props.entry.settings.length > 0 && !props.entry.settings.includes('list_refs')) steps.push({ key: 'level', labelKey: 'app.security.scenarios.settings.step.levelAction' })
   return steps
 })
 // 初值取第一个可见页签（只有配置项、没有档位页的场景直接进配置项页，不再停在不可见的 level）。
@@ -595,7 +647,7 @@ const blockPageIncompatible = computed(() => has('block_page') && draft.block_pa
 const blockPageNoteKey = computed(() => (props.entry.key === 'cc' ? 'block_page_cc' : props.entry.key === 'pathRateLimit' ? 'block_page_path_rate' : 'block_page'))
 
 /** 条目编辑器词条前缀：按场景取（信任地址 / 受信代理各一组；其它场景不渲染编辑器）。 */
-const ownedEditorWords = computed(() => `app.security.scenarios.settings.${props.entry.key === 'trustedProxy' ? 'trustedProxy' : 'trust'}`)
+const ownedEditorWords = computed(() => `app.security.scenarios.settings.${hasOwn(SCENARIO_OWNED_EDITOR_WORD_PREFIX, props.entry.key) ? SCENARIO_OWNED_EDITOR_WORD_PREFIX[props.entry.key] : 'trust'}`)
 const importTrustInput = ref<HTMLInputElement | null>(null)
 const trustListId = ref(0)
 const trustEntries = ref<TrustListEntry[]>([])
@@ -826,6 +878,10 @@ watch(
       draft.fp_categories[cat.key] = chosen ? chosen.includes(cat.key) : cat.default
     }
     draft.tp_strict = params.strict === true
+    draft.list_refs = scenarioThreatDefaultRefs(props.threatLists, params.list_refs)
+    draft.acl_mode = params.acl_mode === 'allow' ? 'allow' : 'deny'
+    draft.block_response_mode = params.block_response_mode === 'html' || params.block_response_mode === 'json' ? params.block_response_mode : 'auto'
+    threatAdvOpen.value = false
     // 敏感文件类别：缺省全部勾选；有参数按参数。
     draft.sf_categories = {}
     const sfChosen = Array.isArray(params.categories) ? (params.categories as string[]) : null
@@ -907,6 +963,13 @@ const confirmSettings = (): void => {
       params.geo_mode = draft.geo_mode
     }
     else if (key === 'block_page') params.block_page = draft.block_page
+    else if (key === 'list_refs') {
+      const next = scenarioThreatSelectionParam(draft.list_refs, props.threatLists)
+      if (next === null) delete params.list_refs
+      else params.list_refs = next
+    }
+    else if (key === 'acl_mode') { if (draft.acl_mode !== 'deny') params.acl_mode = draft.acl_mode; else delete params.acl_mode }
+    else if (key === 'block_response_mode') { if (draft.block_response_mode !== 'auto') params.block_response_mode = draft.block_response_mode; else delete params.block_response_mode }
     else if (key === 'crawler_exempt') params.crawler_exempt = draft.crawler_exempt
     else if (key === 'crawler_engines') params.crawler_engines = [...draft.crawler_engines]
     else if (key === 'exempt_paths') params.exempt_paths = draft.exempt_paths.map((item) => item.trim()).filter((item) => item.startsWith('/'))
@@ -958,6 +1021,15 @@ const confirmSettings = (): void => {
 /* 响应安全头高级折叠（复用自动封禁高级的折叠形态）。 */
 .scenario-headers-advanced :deep(.el-collapse-item__header) { font-size: var(--fs-base); font-weight: 600; }
 .scenario-headers-advanced :deep(.el-collapse-item__content) { padding-bottom: var(--sp-8); }
+.scenario-ti-field-body { width: 100%; }
+.scenario-ti-list-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-8); width: 100%; }
+.scenario-ti-item { border: 1px solid var(--el-border-color-lighter); padding: var(--sp-6) var(--sp-12); }
+.scenario-ti-item.is-disabled { opacity: 0.65; }
+.scenario-ti-list-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); }
+.scenario-ti-list-count { color: var(--text-secondary); }
+.scenario-ti-pro-tag { color: var(--text-secondary); border: 1px solid var(--el-border-color-lighter); padding: 0 var(--sp-6); }
+.scenario-ti-reason { color: var(--text-secondary); margin-top: var(--sp-2); }
+.scenario-ti-adv-toggle { margin: var(--sp-4) 0 var(--sp-8) 0; }
 /* 爬虫引擎多选与开关同行（DS-IN 同行控件间距）。 */
 .scenario-crawler-engines { width: var(--form-control-w-mid); margin-left: var(--sp-12); }
 /* 内置信任名单条目编辑：表格 + 添加行（DS-SN-18）。 */

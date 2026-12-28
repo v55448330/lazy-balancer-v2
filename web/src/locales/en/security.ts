@@ -746,6 +746,9 @@ export default {
      "action": { "challenge": "Challenge", "queue": "Queue", "reject": "Reject" },
      "label": {
       "tp_strict": "Strict mode",
+      "list_refs": "Threat lists",
+      "acl_mode": "Outside lists",
+      "block_response_mode": "Block response",
       "hide_server_tokens": "Hide server signature",
       "siteType": "Site type",
       "attack_types": "Attack types",
@@ -776,6 +779,9 @@ export default {
      "note": {
       "max_requests_follow": "Leave empty to follow the current strength level; a value here is fixed and no longer follows the level.",
      "tp_strict": "Trust X-Forwarded-For only from trusted proxies; ignore forwarding headers from anywhere else.",
+     "list_refs": "Sources in the selected lists follow the rule below; built-in lists update with the threat feed.",
+     "acl_mode": "Can switch to allow only listed sources — everything else is rejected, so make sure at least one list is non-empty.",
+     "block_response_mode": "Format of the block response: follow the request type, or always return HTML or JSON.",
      "hide_server_tokens": "Remove Server / X-Powered-By response headers; this is a global setting and applies to all sites.",
      "fpNote": "Checked categories are no longer blocked: their rules are excluded from Web attack protection. Check only traffic you have confirmed is normal business.",
      "sfNote": "Checked categories are blocked: requests hitting these paths are rejected. All are checked by default.",
@@ -819,6 +825,17 @@ export default {
      "params": "parameters"
     },
     "headersAdvanced": "Advanced",
+    "threatProTag": "Pro",
+    "threatListCount": "{count} entries",
+    "aclModeDeny": "Block listed sources only",
+    "aclModeAllow": "Allow listed sources only",
+    "threatExtra": {
+      "sectionTitle": "Extra addresses",
+      "colAddress": "Address",
+      "empty": "No extra addresses",
+      "entryPh": "Enter an IP or CIDR and press Enter",
+      "note": "Addresses handled alongside the lists under the current mode. Changes and imports apply immediately without Confirm; this list is owned by the scenario and cannot be deleted."
+    },
     "levelParam": {
      "sectionTitle": "Level parameters",
      "maxActive": "Active slots",
@@ -1752,6 +1769,7 @@ export default {
       "trustList": { "name": "Trusted list addresses", "desc": "Default rule: internal/trusted IP ranges; add or remove IPs via the quick dialog on the Security Events page; referenced by the \"Trusted list\" policy" },
       "manualBlacklistList": { "name": "Manual blacklist addresses", "desc": "Default rule: manually maintained blocked IPs/ranges; add or remove IPs via the quick dialog on the Security Events page; referenced by the \"Manual blacklist\" policy" },
       "trustedProxyList": { "name": "Trusted proxy addresses", "desc": "Scenario: trusted proxy ranges (CDN / reverse-proxy egress); owned by the Trusted proxies scenario and edited directly in its settings" },
+      "threatExtraList": { "name": "Threat intel extra addresses", "desc": "Scenario: extra addresses blocked by threat intel; owned by the Threat intel scenario and edited directly in its settings" },
       "trust": { "name": "Trusted list", "desc": "Default rule: references \"Trusted list addresses\"; IPs in the list skip all security stages; addresses are added or removed via the quick IP dialog on the Security Events page", "content": "IPs in the list go straight upstream, skipping all security stages" },
       "threatIntel": { "name": "Threat intel blocking", "desc": "Default rule: blocks known malicious IPs from the built-in threat lists (USTC/FireHOL/ET/NetAPI compromised hosts); threat lists can be updated on the Ruleset page", "content": "Blocks IPs that match the threat lists (403)" },
       "manualBlacklist": { "name": "Manual blacklist", "desc": "Default rule: references \"Manual blacklist addresses\"; manually add IPs/ranges to block; addresses are added or removed via the quick IP dialog on the Security Events page", "content": "Blocks IPs/ranges in the list (403)" },

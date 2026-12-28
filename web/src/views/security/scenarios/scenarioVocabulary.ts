@@ -9,7 +9,7 @@
 import { ccPageCompatible } from '../../../utils/policyPayload.ts'
 import { tSafe } from '../../../i18n/tSafe.ts'
 import { isInitRuleId } from '../../../utils/crsGroups.ts'
-import type { SecurityScenarioIntent, SecurityScenarioScaleEffective, SecurityScenarioStrengthLevel } from '../../../api/securityScenarios.ts'
+import type { SecurityScenarioIntent, SecurityScenarioScaleEffective, SecurityScenarioStrengthLevel, ScenarioThreatListOption } from '../../../api/securityScenarios.ts'
 import { autobanDurationLabel } from '../../../utils/autobanStatus.ts'
 import { hasOwn } from '../../../utils/hasOwn.ts'
 
@@ -322,7 +322,63 @@ export const SCENARIO_TRUST_LIST_NAME_KEY = 'default_preset.trustList'
 export const SCENARIO_OWNED_LIST_NAME_KEYS: Record<string, string> = {
   trustSources: SCENARIO_TRUST_LIST_NAME_KEY,
   trustedProxy: 'default_preset.trustedProxyList',
+  threatIntel: 'default_preset.threatExtraList',
 }
+
+/** 场景条目编辑器词条前缀后缀（弹框内 `${settings}.${prefix}`）：信任地址 / 受信代理 / 威胁情报额外地址。 */
+export const SCENARIO_OWNED_EDITOR_WORD_PREFIX: Record<string, string> = {
+  trustSources: 'trust',
+  trustedProxy: 'trustedProxy',
+  threatIntel: 'threatExtra',
+}
+
+/** Lazy 名单不可用原因码（后端 ScenarioThreatListOption.reason）→ 既有原因词条键（与安全策略页同源）。 */
+export const SCENARIO_LAZY_REASON_KEYS: Record<string, string> = {
+  unlicensed: 'app.security.policies.lazyAddressRefs.optionUnlicensed',
+  cloud_services_off: 'app.security.policies.lazyAddressRefs.optionCloudServicesOff',
+  ram_disk_missing: 'app.security.policies.lazyAddressRefs.optionRamDiskMissing',
+  not_installed: 'app.security.policies.lazyAddressRefs.optionNotInstalled',
+}
+
+export interface ScenarioThreatListCard {
+  listId: number
+  nameKey: string
+  count: number
+  lazy: boolean
+  disabled: boolean
+  reasonKey: string
+}
+
+/** 威胁情报名单卡片模型：可勾选性完全消费后端 selectable/list_id，原因码过 hasOwn 映射（原型键不穿透）。 */
+export const scenarioThreatListCards = (options: readonly ScenarioThreatListOption[]): ScenarioThreatListCard[] =>
+  options.map((o) => {
+    const disabled = o.lazy ? !o.selectable || o.list_id <= 0 : o.list_id <= 0
+    const reasonKey = o.reason === '' ? '' : hasOwn(SCENARIO_LAZY_REASON_KEYS, o.reason) ? SCENARIO_LAZY_REASON_KEYS[o.reason] : SCENARIO_LAZY_REASON_KEYS.not_installed
+    return { listId: o.list_id, nameKey: o.name_key, count: o.entry_count, lazy: o.lazy, disabled, reasonKey }
+  })
+
+/** 勾选态初值/归一：参数未给（非数组）时取全部社区威胁名单 id；显式给出时只保留去重后的正整数 id。 */
+export const scenarioThreatDefaultRefs = (options: readonly ScenarioThreatListOption[], raw?: unknown): number[] => {
+  if (!Array.isArray(raw)) return options.filter((o) => !o.lazy && o.list_id > 0).map((o) => o.list_id)
+  const seen = new Set<number>()
+  const out: number[] = []
+  for (const v of raw) {
+    const id = typeof v === 'number' ? v : Number.NaN
+    if (Number.isInteger(id) && id > 0 && !seen.has(id)) { seen.add(id); out.push(id) }
+  }
+  return out
+}
+
+/** 所选名单是否等于目录默认（4 个社区名单全选）——集合相等与顺序无关。 */
+export const scenarioThreatSelectionIsDefault = (selected: readonly number[], options: readonly ScenarioThreatListOption[]): boolean => {
+  const def = [...scenarioThreatDefaultRefs(options)].sort((a, b) => a - b)
+  const cur = [...new Set(selected)].sort((a, b) => a - b)
+  return cur.length === def.length && cur.every((v, i) => v === def[i])
+}
+
+/** 意图 list_refs 值：等于默认返回 null（回退=删键），否则返回所选数字 id 数组（含显式空数组）。 */
+export const scenarioThreatSelectionParam = (selected: readonly number[], options: readonly ScenarioThreatListOption[]): number[] | null =>
+  scenarioThreatSelectionIsDefault(selected, options) ? null : scenarioThreatDefaultRefs(options, selected)
 
 /** 爬虫豁免引擎注册表（geoipnames 单源镜像，与安全策略页 GeoIP 豁免同源；ID 稳定——后端白名单校验）。
  * nameKey 走策略页既有词条；name 为拉丁字面量（无中文，不需要词条）。 */

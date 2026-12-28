@@ -51,10 +51,10 @@ test('DS-SN-5 字段按目录 settings 渲染：契约键逐一 v-if 守卫', ()
     if (key === 'trust_entries') {
       // 信任地址条目编辑器：独立分区（固定名单，数据走名单 API）；标题走 trust.sectionTitle
       // 受信代理与信任地址共用同一个条目编辑器（场景拥有的固定名单，裁定 DS-SN-18 同形）。
-      assert.match(dialog, /v-if="has\('trust_entries'\) \|\| has\('tp_ranges'\)" v-show="activeStep === 'scope'"/, '条目编辑器按目录键渲染在 scope 页签（信任地址 + 受信代理）')
+      assert.match(dialog, /v-if="has\('trust_entries'\) \|\| has\('tp_ranges'\) \|\| has\('list_refs'\)"/, '条目编辑器按目录键渲染（信任地址 + 受信代理 + 威胁情报额外地址）')
       // 分区标题 / 空态 / 说明按场景取词条（trust.* / trustedProxy.*），两组词条 zh/en 成对。
       assert.ok(dialog.includes(':title="t(`${ownedEditorWords}.sectionTitle`)"'), '条目编辑器标题按场景取词条')
-      assert.ok(dialog.includes("props.entry.key === 'trustedProxy' ? 'trustedProxy' : 'trust'"), '词汇前缀只认信任地址 / 受信代理')
+      assert.ok(dialog.includes('SCENARIO_OWNED_EDITOR_WORD_PREFIX') && code('src/views/security/scenarios/scenarioVocabulary.ts').includes("threatIntel: 'threatExtra'"), '词汇前缀经场景映射表（信任地址 / 受信代理 / 威胁情报额外地址）')
     } else if (key === 'entries') {
       // 条目表独立分区整宽渲染（960 档防横向滚动条）：标签 = 分区标题
       assert.match(dialog, new RegExp(`DialogSectionHeader :title="t\\('app\\.security\\.scenarios\\.settings\\.label\\.${key}'\\)"`), `设置项 ${key} 标签走词条（分区标题）`)
@@ -102,7 +102,7 @@ test('DS-SN-5 表单形态：一个 el-form、左标签自适应、说明 FormNo
   // headersScope（响应安全头范围说明）、siteType（站点类型说明，按选项给一句）、block_page_incompatible
   //（所选拦截页与处置动作不兼容时的警告，与 block_page 说明二选一渲染）与 autoban_override（两个覆盖项
   // 各一条）与 fpNote（误报类别说明）、sfNote（敏感文件类别说明）、tp_ranges / tp_strict（受信代理两条说明）；信任地址已无表单字段（条目编辑器是分区，说明走 block）。
-  assert.equal((dialog.match(/<FormNote hint-layout="below"/g) ?? []).length, SETTING_KEYS.length + 11)
+  assert.equal((dialog.match(/<FormNote hint-layout="below"/g) ?? []).length, SETTING_KEYS.length + 14)
   // 判别自检：label-position=top 的合成表单必须被同一判据判红
   assert.doesNotMatch(dialog, /label-position="top"/)
 })
@@ -209,7 +209,7 @@ test('DS-SN-5 四轮分步：顶部页签（动态，单页不显示页签栏）
   // 处置动作 / 人机验证 / 拦截页归首页签（并入「档位与处置」后不得遗留在已消失的 action 步）
   assert.doesNotMatch(dialog, /activeStep === 'action'/, 'action 步已并入首页签，不得残留')
   assert.match(dialog, /<el-form-item v-if="has\('trigger_action'\)" v-show="activeStep === 'level'"/)
-  assert.match(dialog, /<el-form-item v-if="has\('block_page'\)" v-show="activeStep === 'level'"/)
+  assert.match(dialog, /<el-form-item v-if="has\('block_page'\)" v-show="activeStep === 'level' \|\| \(has\('list_refs'\) && threatAdvOpen\)"/)
   // 档位参数只读块在首页签内容底部；只读行复用表单的 el-form-item 标签栅格，标签列与上方字段同列对齐
   assert.match(dialog, /<el-form-item v-for="row in levelParamRows" :key="row\.labelKey" class="scenario-settings-level-params" :label="t\(row\.labelKey\)">/, '档位参数行 = el-form-item（走表单标签栅格）')
   assert.doesNotMatch(dialog, /\.scenario-settings-level-params \{[^}]*max-width/, '档位参数块不得设宽度上限（值被甩离标签列）')
