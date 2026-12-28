@@ -339,7 +339,7 @@ const configSummaryOf = (key: string): string => {
     return base ? `${base} · ${seg}` : seg
   }
   if (key === 'pathRateLimit' && base === '') {
-    return t('app.security.scenarios.summary.rateEntries', { n: 0 })
+    return t('app.security.scenarios.card.pathRuleCount', { n: 0 })
   }
   return base
 }
@@ -400,7 +400,7 @@ const actionSummaryOf = (key: string): string => {
       : respMode === 'json'
         ? t('app.security.scenarios.card.respJsonShort')
         : t('app.security.scenarios.card.respAutoShort'))
-    parts.push(`${t('app.security.scenarios.settings.label.block_page')}：${effectiveBlockPageName(key)}`)
+    parts.push(`${t('app.security.scenarios.settings.label.block_page')}: ${effectiveBlockPageName(key)}`)
   }
   if (parts.length === 0) parts.push(scenarioModeLabel(effectiveModeOf(key)))
   return parts.join(' · ')

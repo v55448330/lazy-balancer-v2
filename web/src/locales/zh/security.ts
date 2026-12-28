@@ -678,6 +678,7 @@ export default {
     "tab": { "all": "全部场景", "protect": "网站防护", "traffic": "流量与封禁", "access": "访问控制" },
     "mode": { "blocking": "拦截", "detection": "仅观察" },
     "card": {
+      "pathRuleCount": "路径规则 {n} 条",
       "onShort": "开",
       "offShort": "关",
       "respHeaderAction": "响应头加固",

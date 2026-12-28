@@ -678,6 +678,7 @@ export default {
     "tab": { "all": "All scenarios", "protect": "Website protection", "traffic": "Traffic & bans", "access": "Access control" },
     "mode": { "blocking": "Blocking", "detection": "Observe only" },
     "card": {
+      "pathRuleCount": "{n} path rules",
       "onShort": "On",
       "offShort": "Off",
       "respHeaderAction": "Header hardening",
