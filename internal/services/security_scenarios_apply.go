@@ -2469,11 +2469,11 @@ const defaultThreatExtraListCategory = "黑名单"
 
 // ensureListsForWritesTx 对涉及名单联动/威胁情报的策略写入，保证其内置名单行存在并回填 id。
 func ensureListsForWritesTx(tx *sql.Tx, writes []*scenarioPlanPolicyWrite, updatedBy int64, manualID, autobanID, extraID *int64) {
-	needManual, needAutoban, needExtra := false, false, false
+	needManual, needAutoban := false, false
 	for _, w := range writes {
 		switch w.scenarioKey {
 		case models.SecurityScenarioThreatIntel:
-			needExtra = true
+			needManual = true
 		case models.SecurityScenarioListLinkage:
 			if w.policy.Name == db.SecurityScenarioPolicyNameManualBlacklist {
 				needManual = true
@@ -2484,18 +2484,14 @@ func ensureListsForWritesTx(tx *sql.Tx, writes []*scenarioPlanPolicyWrite, updat
 		}
 	}
 	if *manualID <= 0 && needManual {
-		if id, err := ensureScenarioOwnedList(tx, db.DefaultManualBlacklistListSeedName, defaultThreatExtraListCategory, updatedBy, models.SecurityScenarioListLinkage); err == nil {
+		if id, err := ensureScenarioOwnedList(tx, db.DefaultManualBlacklistListSeedName, defaultThreatExtraListCategory, updatedBy, models.SecurityScenarioThreatIntel); err == nil {
 			*manualID = id
 		}
 	}
 	if *autobanID <= 0 && needAutoban {
 		*autobanID = lookupIPListIDByName(db.AutobanPresetListName)
 	}
-	if *extraID <= 0 && needExtra {
-		if id, err := ensureScenarioOwnedList(tx, db.DefaultThreatExtraListSeedName, defaultThreatExtraListCategory, updatedBy, models.SecurityScenarioThreatIntel); err == nil {
-			*extraID = id
-		}
-	}
+	_ = extraID // 已废弃额外地址名单不再补建；存量条目由 mergeThreatExtraIntoManualTx 按名合并
 }
 
 // mergeThreatExtraIntoManualTx 把原「威胁情报额外地址」固定名单的存量条目幂等合并进共享手动黑名单并清空额外名单。
@@ -2573,11 +2569,17 @@ func mergeRefsIntoWrite(w *scenarioPlanPolicyWrite, manualID, autobanID, extraID
 }
 
 // ensureScenarioOwnedList 保证场景拥有的内置名单存在并归属该场景（禁删门的依据），
-// 返回名单 id。名单存在时不改写任何列（条目归用户编辑）。在事务内调用。
+// 返回名单 id。名单存在时不改条目与名称（仅当场景归属为空时回填归属以保禁删门）。在事务内调用。
 func ensureScenarioOwnedList(tx *sql.Tx, name, category string, updatedBy int64, scenarioKey string) (int64, error) {
 	var id int64
-	err := tx.QueryRow(`SELECT id FROM security_ip_lists WHERE name=? ORDER BY id ASC LIMIT 1`, name).Scan(&id)
+	var curKey string
+	err := tx.QueryRow(`SELECT id, COALESCE(scenario_key,'') FROM security_ip_lists WHERE name=? ORDER BY id ASC LIMIT 1`, name).Scan(&id, &curKey)
 	if err == nil {
+		if curKey == "" && scenarioKey != "" {
+			if _, uerr := tx.Exec(`UPDATE security_ip_lists SET scenario_key=? WHERE id=? AND COALESCE(scenario_key,'')=''`, scenarioKey, id); uerr != nil {
+				return 0, fmt.Errorf("回填内置名单归属 %s: %w", name, uerr)
+			}
+		}
 		return id, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {

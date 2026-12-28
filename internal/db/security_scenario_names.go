@@ -74,3 +74,17 @@ func migrateTrustSourcesOwnership() error {
 	}
 	return nil
 }
+
+// migrateThreatSharedBlacklistOwnership 威胁情报场景的黑名单与手动黑名单共用内置
+// 「手动黑名单地址列表」：回填场景归属使其与信任名单一致受场景禁删保护，并在 IP 快捷
+// 弹框黑名单候选显示「场景」标签。已合并清空的旧额外地址名单解除场景归属与分类，
+// 不再出现在快捷黑名单候选；尚有未合并条目的行不动。幂等，可重复执行。
+func migrateThreatSharedBlacklistOwnership() error {
+	if _, err := DB.Exec(`UPDATE security_ip_lists SET scenario_key=? WHERE name=? AND COALESCE(scenario_key,'') IN ('', 'listLinkage')`,
+		models.SecurityScenarioThreatIntel, DefaultManualBlacklistListSeedName); err != nil {
+		return err
+	}
+	_, err := DB.Exec(`UPDATE security_ip_lists SET scenario_key='', category='' WHERE name=? AND COALESCE(entries,'') IN ('', '[]')`,
+		DefaultThreatExtraListSeedName)
+	return err
+}

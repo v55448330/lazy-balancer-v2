@@ -2573,6 +2573,9 @@ func runMigrations() error {
 	if err := migrateTrustSourcesOwnership(); err != nil {
 		return fmt.Errorf("failed to migrate trust sources ownership: %w", err)
 	}
+	if err := migrateThreatSharedBlacklistOwnership(); err != nil {
+		return fmt.Errorf("failed to migrate threat shared blacklist ownership: %w", err)
+	}
 
 	// 同一恢复通道对 users/api_keys/path_rules/cert_jobs 的
 	// created_at 也做 epoch 归一，回填未跟上——修复前已恢复的存量 NULL
