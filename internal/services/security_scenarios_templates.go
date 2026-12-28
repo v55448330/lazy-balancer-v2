@@ -330,6 +330,7 @@ func SecurityScenarioPolicyTemplatesForPacks(scenarioKey string, intent models.S
 type scenarioVirtualPackParams struct {
 	DisabledPacks []string            `json:"disabled_packs"`
 	ExcludedRules map[string][]string `json:"excluded_rules"`
+	DetectionOnly bool                `json:"detection_only"`
 }
 
 // scenarioVirtualPackTemplate 虚拟补丁：一条 custom_only 策略，带「每个已安装库一条
@@ -352,7 +353,7 @@ func scenarioVirtualPackTemplate(intent models.SecurityScenarioIntent, packs []e
 		if disabled[pack.PackID] {
 			continue
 		}
-		sel := entitlement.RulePackSelection{PackID: pack.PackID}
+		sel := entitlement.RulePackSelection{PackID: pack.PackID, DetectionOnly: params.DetectionOnly}
 		known := make(map[string]bool, len(pack.Rules))
 		for _, rule := range pack.Rules {
 			known[rule.RuleID] = true
@@ -376,6 +377,11 @@ func scenarioVirtualPackTemplate(intent models.SecurityScenarioIntent, packs []e
 	p.Mode = "custom_only"
 	p.RulePackRefs = string(refs)
 	p.BlockPageID = models.BlockPageDefaultID
+	bscVP, errBscVP := scenarioBlockStatusCodeParam(intent, models.SecurityScenarioVirtualPatch)
+	if errBscVP != nil {
+		return nil, errBscVP
+	}
+	p.BlockStatusCode = bscVP
 	if page, set, err := scenarioBlockPageParam(intent, models.SecurityScenarioVirtualPatch); err != nil {
 		return nil, err
 	} else if set {
@@ -613,6 +619,16 @@ func scenarioWebAttackTemplate(intent models.SecurityScenarioIntent, strength Se
 	p.AnomalyThreshold = lvWeb["anomaly_threshold"].(int)
 	p.CRSDirection = models.CRSDirectionRequest
 	p.BlockPageID = models.BlockPageDefaultID
+	chkResp, errCR := scenarioBoolParamDefault(intent, models.SecurityScenarioWebAttack, "waf_check_response", false)
+	if errCR != nil {
+		return nil, errCR
+	}
+	p.WAFCheckResponse = chkResp
+	bsc, errBSC := scenarioBlockStatusCodeParam(intent, models.SecurityScenarioWebAttack)
+	if errBSC != nil {
+		return nil, errBSC
+	}
+	p.BlockStatusCode = bsc
 	if page, set, err := scenarioBlockPageParam(intent, models.SecurityScenarioWebAttack); err != nil {
 		return nil, err
 	} else if set {
@@ -664,6 +680,11 @@ func scenarioDataLeakTemplates(intent models.SecurityScenarioIntent, strength Se
 	waf.CRSDirection = models.CRSDirectionResponse
 	waf.WAFCheckResponse = true
 	waf.BlockPageID = models.BlockPageDefaultID
+	bscDL, errBscDL := scenarioBlockStatusCodeParam(intent, models.SecurityScenarioDataLeak)
+	if errBscDL != nil {
+		return nil, errBscDL
+	}
+	waf.BlockStatusCode = bscDL
 	if page, set, err := scenarioBlockPageParam(intent, models.SecurityScenarioDataLeak); err != nil {
 		return nil, err
 	} else if set {
@@ -739,11 +760,13 @@ type SecurityScenarioHeadersEffective struct {
 
 // scenarioHeadersLevelValues 是响应安全头的 5 个扁平档位参数生效值。
 type scenarioHeadersLevelValues struct {
-	HSTSEnabled         bool   `json:"hsts_enabled"`
-	HSTSMaxAgeSec       int    `json:"hsts_max_age"`
-	CSPMode             string `json:"csp_mode"`
-	XFrameOptions       string `json:"x_frame_options"`
-	XContentTypeOptions string `json:"x_content_type_options"`
+	HSTSEnabled           bool   `json:"hsts_enabled"`
+	HSTSMaxAgeSec         int    `json:"hsts_max_age"`
+	CSPMode               string `json:"csp_mode"`
+	XFrameOptions         string `json:"x_frame_options"`
+	XContentTypeOptions   string `json:"x_content_type_options"`
+	HSTSIncludeSubdomains bool   `json:"hsts_include_subdomains"`
+	ReferrerPolicy        string `json:"referrer_policy"`
 }
 
 var scenarioValidCSPModes = map[string]bool{
@@ -787,6 +810,8 @@ func resolveScenarioHeadersLevel(intent models.SecurityScenarioIntent) (scenario
 	vals := scenarioHeadersLevelValues{
 		HSTSEnabled: hstsOn, HSTSMaxAgeSec: maxAgeSec, CSPMode: cspMode,
 		XFrameOptions: xfo, XContentTypeOptions: models.SecurityHeadersNosniff,
+		HSTSIncludeSubdomains: (strength.Level == models.SecurityScenarioStrengthStrict || strength.Level == models.SecurityScenarioStrengthTightest),
+		ReferrerPolicy:        scenarioHeadersReferrerForLevel(strength.Level),
 	}
 	if rawMap != nil {
 		if b, okB := rawBoolField(rawMap, "hsts_enabled"); okB {
@@ -848,14 +873,22 @@ func resolveScenarioHeadersLevel(intent models.SecurityScenarioIntent) (scenario
 	if vals.HSTSEnabled && vals.HSTSMaxAgeSec < 0 {
 		return scenarioHeadersLevelValues{}, "", "", false, "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"hsts_max_age"}}
 	}
-	subdomains := false
-	referrer := "strict-origin-when-cross-origin"
+	subdomains := vals.HSTSIncludeSubdomains
+	referrer := vals.ReferrerPolicy
 	if rawMap != nil {
-		if v, okV := nestedBoolField(rawMap, "hsts", "include_subdomains"); okV {
+		if v, okV := rawBoolField(rawMap, "hsts_include_subdomains"); okV {
+			subdomains = v
+		} else if v, okV := nestedBoolField(rawMap, "hsts", "include_subdomains"); okV {
 			subdomains = v
 		}
-		if v, okV := rawStringField(rawMap, "referrer_policy"); okV && v != "" {
-			referrer = v
+		if rawR, hasR := rawMap["referrer_policy"]; hasR && len(rawR) > 0 && string(rawR) != "null" {
+			v, okV := rawStringField(rawMap, "referrer_policy")
+			if !okV || !scenarioValidReferrerPolicy(v) {
+				return scenarioHeadersLevelValues{}, "", "", false, "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"referrer_policy"}}
+			}
+			if v != "" {
+				referrer = v
+			}
 		}
 	}
 	return vals, site.Template, site.Value, subdomains, referrer, nil
@@ -1286,18 +1319,20 @@ func scenarioSensitiveFilePattern(intent models.SecurityScenarioIntent) (string,
 		chosen[c.Category] = true
 	}
 	if raw, ok := intent.Params[models.SecurityScenarioSensitiveFiles]; ok && len(raw) > 0 {
-		var p struct {
-			Categories []string `json:"categories"`
-		}
-		if err := json.Unmarshal(raw, &p); err != nil {
+		var rawMap map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &rawMap); err != nil {
 			return "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioSensitiveFiles}}
 		}
-		if len(p.Categories) == 0 {
-			return "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"categories"}}
-		}
-		chosen = map[string]bool{}
-		for _, key := range p.Categories {
-			chosen[key] = true
+		if rawCats, hasCats := rawMap["categories"]; hasCats && len(rawCats) > 0 && string(rawCats) != "null" {
+			var cats []string
+			if err := json.Unmarshal(rawCats, &cats); err != nil || len(cats) == 0 {
+				return "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"categories"}}
+			}
+			p := struct{ Categories []string }{Categories: cats}
+			chosen = map[string]bool{}
+			for _, key := range p.Categories {
+				chosen[key] = true
+			}
 		}
 	}
 	parts := make([]string, 0, len(scenarioSensitiveFileCategory))
@@ -1324,6 +1359,11 @@ func scenarioSensitiveFilesTemplate(intent models.SecurityScenarioIntent) ([]mod
 		return nil, err
 	}
 	p := scenarioBasePolicy(db.SecurityScenarioPolicyNameSensitiveFiles, models.PolicyTypeStage3)
+	bscSF, errBscSF := scenarioBlockStatusCodeParam(intent, models.SecurityScenarioSensitiveFiles)
+	if errBscSF != nil {
+		return nil, errBscSF
+	}
+	p.BlockStatusCode = bscSF
 	p.Mode = "custom_only"
 	p.BlockPageID = models.BlockPageDefaultID
 	scenarioApplyObservationCustomPolicy(&p, intent, models.SecurityScenarioSensitiveFiles)
@@ -1478,6 +1518,21 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 		}
 		if ccUA != nil {
 			family[i].CCSessionUAThreshold = *ccUA
+		}
+	}
+	minReqOpt, cnt4xxOpt, qwaitOpt, errX := scenarioCCExtraThresholds(intent)
+	if errX != nil {
+		return nil, errX
+	}
+	for i := range family {
+		if minReqOpt != nil {
+			family[i].CCMinRequests = *minReqOpt
+		}
+		if cnt4xxOpt != nil {
+			family[i].CC4xxCount = *cnt4xxOpt
+		}
+		if qwaitOpt != nil {
+			family[i].CCQueueWaitSec = *qwaitOpt
 		}
 	}
 	// CC 家族四条行都归 cc 场景：观察判定取 cc 的生效档（覆盖优先）。
@@ -1776,6 +1831,11 @@ func scenarioThreatIntelTemplate(intent models.SecurityScenarioIntent) (models.S
 		return models.SecurityPolicy{}, err
 	}
 	p := scenarioBasePolicy(db.SecurityScenarioPolicyNameThreatIntel, models.PolicyTypeStage1)
+	bscTI, errBscTI := scenarioBlockStatusCodeParam(intent, models.SecurityScenarioThreatIntel)
+	if errBscTI != nil {
+		return p, errBscTI
+	}
+	p.BlockStatusCode = bscTI
 	encoded, err := json.Marshal(refs)
 	if err != nil {
 		return p, err
@@ -1876,6 +1936,11 @@ func resolveScenarioGeoMode(raw json.RawMessage) (string, error) {
 // allow 模式下地区清单不得为空：引擎对空名单按恒拒处理，等于把站点关死，写侧拦下。
 func scenarioGeoTemplate(intent models.SecurityScenarioIntent) ([]models.SecurityPolicy, error) {
 	p := scenarioBasePolicy(db.SecurityScenarioPolicyNameGeo, models.PolicyTypeStage1)
+	bscGeo, errBscGeo := scenarioBlockStatusCodeParam(intent, models.SecurityScenarioGeo)
+	if errBscGeo != nil {
+		return nil, errBscGeo
+	}
+	p.BlockStatusCode = bscGeo
 	// 观察档无只记录形态（GeoIP 预检在策略引擎之外）：不下发拦截开关
 	//（爬虫豁免依赖启用形态，观察档一并忽略）。
 	if scenarioObservationModeFor(intent, models.SecurityScenarioGeo) {
@@ -1941,21 +2006,15 @@ func scenarioGeoTemplate(intent models.SecurityScenarioIntent) ([]models.Securit
 // threatObs / autobanObs = 各自场景的生效观察档：观察档不下发拦截开关
 // （名单引用保留、形态不变）。
 func scenarioListLinkageTemplates(threatObs, autobanObs bool) []models.SecurityPolicy {
-	blacklist := scenarioBasePolicy(db.SecurityScenarioPolicyNameManualBlacklist, models.PolicyTypeStage1)
-	if !threatObs {
-		blacklist.IPACLEnabled = true
-		blacklist.IPACLMode = "deny"
-		blacklist.IPACLListRefs = "[]" // 数字名单 id 由应用层解析注入
-		blacklist.BlockPageID = models.BlockPageDefaultID
+	merged := scenarioBasePolicy(db.SecurityScenarioPolicyNameManualBlacklist, models.PolicyTypeStage1)
+	merged.IPACLListRefs = "[]"
+	merged.BlockPageID = models.BlockPageDefaultID
+	// 合并为一条名单 stage1 行：任一来源处于拦截形态即启用拦截，两者同为观察档时仅保留名单引用不拦截。
+	if !threatObs || !autobanObs {
+		merged.IPACLEnabled = true
+		merged.IPACLMode = "deny"
 	}
-	autoban := scenarioBasePolicy(db.SecurityScenarioPolicyNameAutobanLinkage, models.PolicyTypeStage1)
-	if !autobanObs {
-		autoban.IPACLEnabled = true
-		autoban.IPACLMode = "deny"
-		autoban.IPACLListRefs = "[]" // 数字名单 id 由应用层解析注入
-		autoban.BlockPageID = models.BlockPageDefaultID
-	}
-	return []models.SecurityPolicy{blacklist, autoban}
+	return []models.SecurityPolicy{merged}
 }
 
 // scenarioTrustSourcesTemplate 信任地址场景：阶段0信任名单一行（名单内 IP
@@ -1965,11 +2024,13 @@ func scenarioListLinkageTemplates(threatObs, autobanObs bool) []models.SecurityP
 // 不进意图参数。
 func scenarioTrustSourcesTemplate(intent models.SecurityScenarioIntent) ([]models.SecurityPolicy, error) {
 	const key = models.SecurityScenarioTrustSources
+	trustDet := false
 	refs := []int64{}
 	raw, ok := intent.Params[key]
 	if ok && len(raw) > 0 {
 		var params struct {
-			TrustListRefs []int64 `json:"trust_list_refs"`
+			TrustListRefs  []int64 `json:"trust_list_refs"`
+			TrustDetection *bool   `json:"trust_detection"`
 		}
 		if err := json.Unmarshal(raw, &params); err != nil {
 			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
@@ -1981,6 +2042,14 @@ func scenarioTrustSourcesTemplate(intent models.SecurityScenarioIntent) ([]model
 				refs = append(refs, id)
 			}
 		}
+		if params.TrustDetection != nil {
+			trustDet = *params.TrustDetection
+		}
+	}
+	if rawBool, errB := scenarioBoolParamDefault(intent, key, "trust_detection", false); errB == nil {
+		trustDet = rawBool
+	} else {
+		return nil, errB
 	}
 	encoded, err := json.Marshal(refs)
 	if err != nil {
@@ -1988,6 +2057,7 @@ func scenarioTrustSourcesTemplate(intent models.SecurityScenarioIntent) ([]model
 	}
 	p := scenarioBasePolicy(db.SecurityScenarioPolicyNameTrustList, models.PolicyTypeStage0)
 	p.IPWhitelistEnabled = true
+	p.TrustDetection = trustDet
 	p.IPWhitelistRefs = string(encoded)
 	return []models.SecurityPolicy{p}, nil
 }
@@ -2153,6 +2223,19 @@ func SecurityScenarioSiteRuleTemplate(site SecurityScenarioSiteFacts, intent mod
 		}
 	}
 	p.BlockPageID = bpID
+	hpS, _, errHBS := scenarioIntParamFromKey(intent, models.SecurityScenarioHotlink, "block_status_code")
+	_ = hpS
+	_ = errHBS
+	if bscHL, setHL, errHL := scenarioBlockStatusCodeOptional(intent, models.SecurityScenarioHotlink); errHL != nil {
+		return nil, errHL
+	} else if setHL {
+		p.BlockStatusCode = bscHL
+	}
+	if bscCS, setCS, errCS := scenarioBlockStatusCodeOptional(intent, models.SecurityScenarioCSRF); errCS != nil {
+		return nil, errCS
+	} else if setCS {
+		p.BlockStatusCode = bscCS
+	}
 	// 合并行观察形态取主场景（防盗链优先，关则 CSRF）；两规则的动作各按
 	// 自己场景的生效档（逐规则 log/block 可以不同）。
 	primary := models.SecurityScenarioHotlink
@@ -2468,6 +2551,17 @@ func scenarioLevelParamsEffective(intent models.SecurityScenarioIntent, key stri
 			}
 			out["excluded_categories"] = excludedCats
 		}
+		if key == models.SecurityScenarioDataLeak {
+			hide := strength.Level != models.SecurityScenarioStrengthRelaxed && strength.Level != models.SecurityScenarioStrengthLenient
+			if rawH, hasH := m["hide_server_tokens"]; hasH && len(rawH) > 0 && string(rawH) != "null" {
+				var b bool
+				if json.Unmarshal(rawH, &b) != nil {
+					return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"hide_server_tokens"}}
+				}
+				hide = b
+			}
+			out["hide_server_tokens"] = hide
+		}
 	case models.SecurityScenarioResponseHeaders:
 		vals, _, _, _, _, err := resolveScenarioHeadersLevel(intent)
 		if err != nil {
@@ -2478,6 +2572,8 @@ func scenarioLevelParamsEffective(intent models.SecurityScenarioIntent, key stri
 		out["csp_mode"] = vals.CSPMode
 		out["x_frame_options"] = vals.XFrameOptions
 		out["x_content_type_options"] = vals.XContentTypeOptions
+		out["hsts_include_subdomains"] = vals.HSTSIncludeSubdomains
+		out["referrer_policy"] = vals.ReferrerPolicy
 	case models.SecurityScenarioCC:
 		strength, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioCC)
 		if err != nil {
@@ -2966,4 +3062,117 @@ func intentSiteType(intent models.SecurityScenarioIntent) string {
 	}
 	_ = json.Unmarshal(raw, &p)
 	return p.SiteType
+}
+
+func scenarioValidReferrerPolicy(v string) bool {
+	switch v {
+	case "", "off", "strict-origin-when-cross-origin", "no-referrer":
+		return true
+	default:
+		return false
+	}
+}
+
+func scenarioHeadersReferrerForLevel(level string) string {
+	switch level {
+	case models.SecurityScenarioStrengthRelaxed, models.SecurityScenarioStrengthLenient:
+		return "off"
+	case models.SecurityScenarioStrengthStrict:
+		return "strict-origin-when-cross-origin"
+	case models.SecurityScenarioStrengthTightest:
+		return "no-referrer"
+	default:
+		return "strict-origin-when-cross-origin"
+	}
+}
+
+func scenarioBoolParamDefault(intent models.SecurityScenarioIntent, scenarioKey, paramKey string, fallback bool) (bool, error) {
+	raw, ok := intent.Params[scenarioKey]
+	if !ok || len(raw) == 0 {
+		return fallback, nil
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return false, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{scenarioKey}}
+	}
+	b, has := m[paramKey]
+	if !has || len(b) == 0 || string(b) == "null" {
+		return fallback, nil
+	}
+	var v bool
+	if err := json.Unmarshal(b, &v); err != nil {
+		return false, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{paramKey}}
+	}
+	return v, nil
+}
+
+func scenarioIntParamFromKey(intent models.SecurityScenarioIntent, scenarioKey, paramKey string) (int, bool, error) {
+	raw, ok := intent.Params[scenarioKey]
+	if !ok || len(raw) == 0 {
+		return 0, false, nil
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return 0, false, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{scenarioKey}}
+	}
+	b, has := m[paramKey]
+	if !has || len(b) == 0 || string(b) == "null" {
+		return 0, false, nil
+	}
+	n, okN := rawIntField(m, paramKey)
+	if !okN {
+		return 0, false, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{paramKey}}
+	}
+	return n, true, nil
+}
+
+func scenarioBlockStatusCodeOptional(intent models.SecurityScenarioIntent, scenarioKey string) (int, bool, error) {
+	n, set, err := scenarioIntParamFromKey(intent, scenarioKey, "block_status_code")
+	if err != nil {
+		return 0, false, err
+	}
+	if !set {
+		return 0, false, nil
+	}
+	if !ValidBlockStatusCode(n) {
+		return 0, false, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"block_status_code"}}
+	}
+	return n, true, nil
+}
+
+func scenarioBlockStatusCodeParam(intent models.SecurityScenarioIntent, scenarioKey string) (int, error) {
+	n, _, err := scenarioBlockStatusCodeOptional(intent, scenarioKey)
+	return n, err
+}
+
+func scenarioCCExtraThresholds(intent models.SecurityScenarioIntent) (minReq, cnt4xx, qwait *int, err error) {
+	raw, ok := intent.Params[models.SecurityScenarioCC]
+	if !ok || len(raw) == 0 {
+		return nil, nil, nil, nil
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil {
+		return nil, nil, nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioCC}}
+	}
+	parse := func(k string, lo, hi int) (*int, error) {
+		b, has := m[k]
+		if !has || len(b) == 0 || string(b) == "null" {
+			return nil, nil
+		}
+		var n int
+		if json.Unmarshal(b, &n) != nil || n < lo || n > hi {
+			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{k}}
+		}
+		return &n, nil
+	}
+	if minReq, err = parse("cc_min_requests", 0, 100000); err != nil {
+		return nil, nil, nil, err
+	}
+	if cnt4xx, err = parse("cc_4xx_count", 0, 1000000); err != nil {
+		return nil, nil, nil, err
+	}
+	if qwait, err = parse("cc_queue_wait_sec", 0, 300); err != nil {
+		return nil, nil, nil, err
+	}
+	return minReq, cnt4xx, qwait, nil
 }

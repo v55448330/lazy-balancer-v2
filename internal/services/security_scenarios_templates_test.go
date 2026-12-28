@@ -490,17 +490,14 @@ func TestSecurityScenarioTemplatesAccess(t *testing.T) {
 		t.Fatalf("地区设置未生效: %s", geo[0].GeoIPCountries)
 	}
 
-	// 名单联动 = 两行（手动黑名单 / 自动封禁联动）；信任名单 stage0 行归
-	// trustSources 场景独立产出。
+	// 名单联动合并为一条 stage1 名单行（引用手动黑名单与自动封禁名单两库）；
+	// 信任名单 stage0 行归 trustSources 场景独立产出。
 	links, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioListLinkage, defaultIntent())
-	if err != nil || len(links) != 2 {
-		t.Fatalf("listLinkage 应产出 2 条: %v", err)
+	if err != nil || len(links) != 1 {
+		t.Fatalf("listLinkage 应产出 1 条合并行: %v", err)
 	}
 	if links[0].Name != db.SecurityScenarioPolicyNameManualBlacklist || links[0].IPACLListRefs != marshalInts([]int64{}) {
-		t.Fatalf("手动黑名单策略形态不符: %+v", links[0])
-	}
-	if links[1].Name != db.SecurityScenarioPolicyNameAutobanLinkage || links[1].IPACLListRefs != marshalInts([]int64{}) {
-		t.Fatalf("自动封禁联动策略形态不符: %+v", links[1])
+		t.Fatalf("合并名单策略形态不符: %+v", links[0])
 	}
 
 	// 信任地址 = 一条 stage0 信任行；引用=用户引用（内置名单 id 应用层前置注入）。

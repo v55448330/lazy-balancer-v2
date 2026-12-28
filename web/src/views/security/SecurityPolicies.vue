@@ -654,9 +654,11 @@
                 <el-cascader
                   v-model="geoipCountries"
                   :options="regionCascaderOptions"
-                  :props="{ multiple: true, checkStrictly: true, emitPath: false }"
+                  :props="{ multiple: true, checkStrictly: false, emitPath: false }"
                   filterable
                   clearable
+                  collapse-tags
+                  :max-collapse-tags="2"
                   :placeholder="t('app.security.policies.geo.regionPlaceholder')"
                   style="width: 100%"
                 />
@@ -1222,6 +1224,7 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import { ref, onMounted, onUnmounted, computed, watch, h, reactive } from 'vue'
 import { ipListCategoryLabel } from '@/utils/ipListCategoryLabel'
 import { cityEnName } from '@/utils/cityEnNames'
+import { toGeoCascaderModel, fromGeoCascaderModel, OVERSEAS_SENTINEL } from '@/utils/geoRegions'
 import { useI18n } from 'vue-i18n'
 import { Aim, Plus, Lock, InfoFilled, Connection, Odometer, Link, Check, ArrowLeft, ArrowRight, ArrowDown, Search, WarningFilled, Document } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
@@ -3302,7 +3305,7 @@ const previewModel = computed<RuleStageModel>(() => {
     has_ip_control: typeAllowsStage(1) && ((form.value.ip_acl_enabled && aclMergedCount.value > 0) || ipBlacklistSelf.value.length > 0),
     has_geoip: typeAllowsStage(1) && form.value.geoip_enabled && geoipCountries.value.length > 0,
     has_custom_rules: typeAllowsStage(3) && selectedCustomRules.value.length > 0,
-    geoip_countries: JSON.stringify(typeAllowsStage(1) ? geoipCountries.value : []),
+    geoip_countries: JSON.stringify(typeAllowsStage(1) ? fromGeoCascaderModel(geoipCountries.value, regionTree.value.countries || []) : []),
     custom_rules_count: typeAllowsStage(3) ? selectedCustomRules.value.length : 0,
     ip_acl_mode: form.value.ip_acl_mode,
     ip_acl_list: JSON.stringify(ipACLList.value),
@@ -3527,7 +3530,7 @@ async function openDialog(row?: PolicySummary) {
     // 三态开关读真实持久化值（旧数据缺字段回退名单非空派生）
     ipWhitelistEnabled.value = typeof d.ip_whitelist_enabled === 'boolean' ? d.ip_whitelist_enabled : ipWhitelist.value.length > 0
     ipBlacklistSelf.value = parseIPList(d.ip_blacklist)
-    geoipCountries.value = parseIPList(d.geoip_countries)
+    geoipCountries.value = toGeoCascaderModel(parseIPList(d.geoip_countries), regionTree.value.countries || [])
     form.value.geoip_enabled = (d.geoip_mode ?? 'off') !== 'off' && geoipCountries.value.length > 0
       crsRuleGroups.value = normalizeCrsGroups(parseIPList(d.crs_rule_groups))
       initRulePackEditor(d.rule_pack_refs ?? [])
@@ -4298,6 +4301,7 @@ const fetchRegions = async () => {
       countries: res.data?.countries || [],
       country_names_cn: res.data?.country_names_cn || {},
     }
+    if (geoipCountries.value.includes(OVERSEAS_SENTINEL)) geoipCountries.value = toGeoCascaderModel(geoipCountries.value, regionTree.value.countries || [])
     regionsError.value = false
   } catch {
     regionsError.value = true

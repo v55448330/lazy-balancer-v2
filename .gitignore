@@ -10,14 +10,19 @@ data-slave/
 data-qa-master/
 data-qa-slave/
 test-data/
-certs/
-certs-slave/
-logs/
-logs-slave/
-waf/
-waf-slave/
-# Auto backup artifacts (含私钥与凭证明文，绝不入库)
-backup*/
+# 挂载目录锚定仓库根目录（同时忽略同名文件，防误提交后引发用户 git pull 冲突）
+/certs
+/certs-slave/
+/certs-slave
+/logs
+/logs-slave
+/logs-slave/
+/waf
+/waf-slave
+/waf-slave/
+# Auto backup artifacts (含私钥与凭证明文，绝不入库；精确根目录名，不用过宽通配)
+/backup
+/backup/
 
 # Test UI (staging)
 test-ui/

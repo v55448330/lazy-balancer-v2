@@ -85,7 +85,7 @@
 // 场景规则弹框（DS-SN-10 修订）：编辑在本地工作副本上进行，「确定」才 emit save-rules（DS-SN-3）。
 // work.attack_types 始终代表本地勾选的固定组集合；attackTypesTouched / excludedCategoriesTouched 只控制
 // confirm 是否把对应数组写回（未动保持 params 原值 = 继续跟档）。勾选未启用组的规则会自动开启所属组并提示。
-import { computed, ref, watch } from 'vue'
+import {computed, ref, watch, onMounted} from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from '@/utils/feedback'
 import { List } from '@element-plus/icons-vue'
@@ -96,6 +96,8 @@ import { crsCategoryLabel } from '@/utils/crsCategories.ts'
 import { isInitRuleId } from '@/utils/crsGroups.ts'
 import { cleanCrsRuleMsg } from '@/utils/crsRuleMsg.ts'
 import { issueCrsIndexSession, useCrsRuleIndex } from '@/composables/useCrsRuleIndex.ts'
+import { refreshCrsRuleMsgZh } from '@/utils/crsRuleMsg.ts'
+onMounted(() => { void refreshCrsRuleMsgZh() })
 import {
   SCENARIO_ATTACK_TYPE_CODES,
   addScenarioExcludedRuleIds,

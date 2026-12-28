@@ -25,8 +25,8 @@ func TestTrustSourcesCatalogEntry(t *testing.T) {
 		t.Fatalf("trustSources Produces 应为 access_control: %+v", entry.Produces)
 	}
 	// 信任地址 = 固定名单的条目编辑（裁定 2026-12-28：不在场景里选引用名单）。
-	if len(entry.Settings) != 1 || entry.Settings[0] != ScenarioSettingTrustEntries {
-		t.Fatalf("trustSources Settings 应为 [trust_entries]: %+v", entry.Settings)
+	if len(entry.Settings) != 2 || entry.Settings[0] != ScenarioSettingTrustEntries || entry.Settings[1] != ScenarioSettingTrustDetection {
+		t.Fatalf("trustSources Settings 应为 [trust_entries trust_detection]: %+v", entry.Settings)
 	}
 }
 
@@ -289,8 +289,8 @@ func TestCCExemptPaths(t *testing.T) {
 
 func TestListLinkageTemplatesDropTrust(t *testing.T) {
 	rows := scenarioListLinkageTemplates(false, false)
-	if len(rows) != 2 {
-		t.Fatalf("名单联动应只产黑名单+自动封禁联动两行，得到 %d 行", len(rows))
+	if len(rows) != 1 || rows[0].Name != db.SecurityScenarioPolicyNameManualBlacklist {
+		t.Fatalf("名单联动合并后应只产 1 条合并黑名单行，得到 %d 行", len(rows))
 	}
 	for _, row := range rows {
 		if row.Name == db.SecurityScenarioPolicyNameTrustList {

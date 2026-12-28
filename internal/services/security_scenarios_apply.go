@@ -31,6 +31,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 
 	"lazy-balancer-v2/internal/db"
@@ -48,6 +49,8 @@ const (
 	ScenarioNoticePolicyDisabled      = "policy_disabled"
 	ScenarioNoticeAutobanUntouched    = "autoban_untouched"
 	ScenarioNoticeReloadFailed        = "reload_failed"
+	ScenarioNoticeBindLimitReached    = "bind_limit_reached"
+	MaxSecurityBindingsPerRule        = 16
 	ScenarioNoticeObserveNotEnforced  = "observe_mode_not_enforced"
 )
 
@@ -96,11 +99,12 @@ type SecurityScenarioAction struct {
 // SecurityScenarioApplyResult 应用结果：dry_run=true 时 Applied/Reloaded 恒
 // false；实做零动作（幂等重放）时跳过重载、Reloaded=false 且无提示。
 type SecurityScenarioApplyResult struct {
-	DryRun   bool                     `json:"dry_run"`
-	Applied  bool                     `json:"applied"`
-	Reloaded bool                     `json:"reloaded"`
-	Actions  []SecurityScenarioAction `json:"actions"`
-	Notices  []SecurityScenarioNotice `json:"notices"`
+	DryRun      bool                     `json:"dry_run"`
+	Applied     bool                     `json:"applied"`
+	Reloaded    bool                     `json:"reloaded"`
+	Actions     []SecurityScenarioAction `json:"actions"`
+	Notices     []SecurityScenarioNotice `json:"notices"`
+	AuditDetail AuditDetail              `json:"-"`
 }
 
 // securityScenarioReloader 场景应用后的强制重载回调（生产装配
@@ -922,6 +926,7 @@ func (p *scenarioPlan) applyNotices() []SecurityScenarioNotice {
 		ScenarioNoticeCustomizedOverwrite: true,
 		ScenarioNoticeAutobanUntouched:    true,
 		ScenarioNoticeObserveNotEnforced:  true,
+		ScenarioNoticeBindLimitReached:    true,
 	}
 	out := make([]SecurityScenarioNotice, 0, len(p.conflicts))
 	for _, n := range p.conflicts {
@@ -1527,8 +1532,7 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		for i := range list {
 			switch list[i].Name {
 			case db.SecurityScenarioPolicyNameManualBlacklist:
-				refs, _ := mergeNumericListRefs(list[i].IPACLListRefs, plan.manualListID)
-				list[i].IPACLListRefs = refs
+				list[i].IPACLListRefs = mergeSortedNumericListRefs(list[i].IPACLListRefs, plan.manualListID, plan.autobanListID)
 			case db.SecurityScenarioPolicyNameAutobanLinkage:
 				refs, _ := mergeNumericListRefs(list[i].IPACLListRefs, plan.autobanListID)
 				list[i].IPACLListRefs = refs
@@ -1714,6 +1718,52 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 					continue
 				}
 				plan.queueFamilyBinding(state, site, key, target)
+			case key == models.SecurityScenarioListLinkage:
+				// 名单合并行：只绑定合并后的手动黑名单行，解绑同站其它 listLinkage 旧托管行（含旧自动封禁联动行）。
+				var targetRow *models.SecurityPolicy
+				var targetWrite *scenarioPlanPolicyWrite
+				for _, row := range state.rowsByScenario(models.SecurityScenarioListLinkage) {
+					if row.Name == db.SecurityScenarioPolicyNameManualBlacklist && row.Enabled {
+						targetRow = row
+						break
+					}
+				}
+				for _, write := range plan.policyWrites {
+					if write.scenarioKey == models.SecurityScenarioListLinkage && write.policy.Name == db.SecurityScenarioPolicyNameManualBlacklist {
+						targetWrite = write
+						if write.row != nil {
+							targetRow = write.row
+						}
+						break
+					}
+				}
+				targetPID := int64(0)
+				if targetRow != nil {
+					targetPID = int64(targetRow.ID)
+				}
+				if targetWrite != nil && targetWrite.row == nil {
+					targetPID = 0
+				}
+				boundTarget := false
+				for _, b := range state.bindings[site.CaddyID] {
+					if targetPID > 0 && b.PolicyID == targetPID {
+						boundTarget = true
+						continue
+					}
+					if b.ScenarioKey == models.SecurityScenarioListLinkage {
+						plan.queueBinding(&scenarioPlanBindingOp{op: ScenarioActionUnbind, scenario: key, policyID: b.PolicyID, siteID: site.ID, caddyID: site.CaddyID, name: b.Name})
+					}
+				}
+				if !boundTarget && (targetRow != nil || targetWrite != nil) {
+					op := &scenarioPlanBindingOp{op: ScenarioActionBind, scenario: key, policyID: targetPID, siteID: site.ID, caddyID: site.CaddyID}
+					if targetRow != nil {
+						op.name = targetRow.Name
+					} else {
+						op.write = targetWrite
+						op.name = targetWrite.policy.Name
+					}
+					plan.queueBinding(op)
+				}
 			case key == models.SecurityScenarioHotlink || key == models.SecurityScenarioCSRF:
 				row := siteRuleRowBySite[site.ID]
 				write := siteRuleWriteBySite[site.ID]
@@ -1823,11 +1873,24 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 			plan.trustedProxy = &want
 		}
 	}
-	// 信息防泄漏并入「隐藏标识」：params.hide_server_tokens 显式给出且与全局列不同时入计划。
-	if want, ok := scenarioServerTokensParam(intent); ok {
-		var cur bool
-		if err := db.DB.QueryRow(`SELECT COALESCE(server_tokens_hidden,0) FROM global_config WHERE id=1`).Scan(&cur); err == nil && cur != want {
-			plan.serverTokens = &want
+	// 信息防泄漏「隐藏标识」：场景启用、显式给参或显式选档时按档位生效值（含手改覆盖）与全局列对齐。
+	dlExplicit := intent.Enabled[models.SecurityScenarioDataLeak] || intent.LevelOverrides[models.SecurityScenarioDataLeak] != ""
+	if rawDL, okDL := intent.Params[models.SecurityScenarioDataLeak]; okDL && len(rawDL) > 0 {
+		var mDL map[string]json.RawMessage
+		if json.Unmarshal(rawDL, &mDL) == nil {
+			if _, hasH := mDL["hide_server_tokens"]; hasH {
+				dlExplicit = true
+			}
+		}
+	}
+	if dlExplicit {
+		if effDL, errDL := scenarioLevelParamsEffective(intent, models.SecurityScenarioDataLeak); errDL == nil {
+			if want, okB := effDL["hide_server_tokens"].(bool); okB {
+				var cur bool
+				if err := db.DB.QueryRow(`SELECT COALESCE(server_tokens_hidden,0) FROM global_config WHERE id=1`).Scan(&cur); err == nil && cur != want {
+					plan.serverTokens = &want
+				}
+			}
 		}
 	}
 	// 管理后台保护迁移的面板开关：意图显式给出优先，缺省取全局现状；与现状不同入计划（关闭也生效）。
@@ -1933,6 +1996,7 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		plan.notice(ScenarioNoticeLegacyOutdated, row.ScenarioKey, 0, int64(row.ID), row.Name)
 	}
 
+	plan.enforceBindingBudget(state)
 	plan.finalizeActions()
 	return plan, nil
 }
@@ -2337,7 +2401,24 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 			}
 		}
 	}
-	// 绑定（新建行引用回填 id）。
+	// 名单合并后退役旧「自动封禁联动」独立托管行（已解绑，禁用行防止出现在自定义策略列表）。
+	if _, err := tx.Exec(`UPDATE security_policies SET enabled=0 WHERE scenario_key=? AND name=?`, models.SecurityScenarioListLinkage, db.SecurityScenarioPolicyNameAutobanLinkage); err != nil {
+		return fmt.Errorf("退役旧自动封禁联动行: %w", err)
+	}
+	// 绑定（新建行引用回填 id），按安全阶段写稳定递增 rank。
+	policyTypes := map[int64]string{}
+	ptRows, errPT := tx.Query(`SELECT id, COALESCE(policy_type,'') FROM security_policies`)
+	if errPT == nil {
+		for ptRows.Next() {
+			var pid int64
+			var ptype string
+			if ptRows.Scan(&pid, &ptype) == nil {
+				policyTypes[pid] = ptype
+			}
+		}
+		ptRows.Close()
+	}
+	stageRankSeq := map[string]int{}
 	for _, b := range plan.bindingOps {
 		policyID := b.policyID
 		if b.write != nil {
@@ -2348,13 +2429,40 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 		}
 		switch b.op {
 		case ScenarioActionBind:
-			if _, err := tx.Exec(`INSERT OR IGNORE INTO security_policy_bindings (rule_caddy_id, policy_id, rank) VALUES (?, ?, 0)`, b.caddyID, policyID); err != nil {
+			pt := policyTypes[policyID]
+			if b.write != nil && b.write.policy.PolicyType != "" {
+				pt = b.write.policy.PolicyType
+			}
+			stageRankSeq[b.caddyID]++
+			rank := scenarioStageRankBase(pt) + stageRankSeq[b.caddyID]
+			if _, err := tx.Exec(`INSERT OR IGNORE INTO security_policy_bindings (rule_caddy_id, policy_id, rank) VALUES (?, ?, ?)`, b.caddyID, policyID, rank); err != nil {
 				return fmt.Errorf("写入绑定 %s→#%d: %w", b.caddyID, policyID, err)
 			}
 		case ScenarioActionUnbind:
 			if _, err := tx.Exec(`DELETE FROM security_policy_bindings WHERE rule_caddy_id=? AND policy_id=?`, b.caddyID, policyID); err != nil {
 				return fmt.Errorf("删除绑定 %s→#%d: %w", b.caddyID, policyID, err)
 			}
+		}
+	}
+	// 存量托管绑定 rank=0 对齐到阶段基准值（零预览噪音的排序收敛）。
+	zeroRows, errZR := tx.Query(`SELECT b.rule_caddy_id, b.policy_id, COALESCE(p.policy_type,'') FROM security_policy_bindings b JOIN security_policies p ON p.id=b.policy_id WHERE COALESCE(p.scenario_key,'')<>'' AND b.rank=0`)
+	if errZR == nil {
+		type zRow struct {
+			rc, pt string
+			pid    int64
+		}
+		var zlist []zRow
+		for zeroRows.Next() {
+			var z zRow
+			if zeroRows.Scan(&z.rc, &z.pid, &z.pt) == nil {
+				zlist = append(zlist, z)
+			}
+		}
+		zeroRows.Close()
+		zseq := map[string]int{}
+		for _, z := range zlist {
+			zseq[z.rc]++
+			_, _ = tx.Exec(`UPDATE security_policy_bindings SET rank=? WHERE rule_caddy_id=? AND policy_id=? AND rank=0`, scenarioStageRankBase(z.pt)+zseq[z.rc], z.rc, z.pid)
 		}
 	}
 	// 自动封禁（全局配置十列，观察模式=演练态）。
@@ -2470,6 +2578,7 @@ const defaultThreatExtraListCategory = "黑名单"
 // ensureListsForWritesTx 对涉及名单联动/威胁情报的策略写入，保证其内置名单行存在并回填 id。
 func ensureListsForWritesTx(tx *sql.Tx, writes []*scenarioPlanPolicyWrite, updatedBy int64, manualID, autobanID, extraID *int64) {
 	needManual, needAutoban := false, false
+	_ = needAutoban
 	for _, w := range writes {
 		switch w.scenarioKey {
 		case models.SecurityScenarioThreatIntel:
@@ -2487,9 +2596,6 @@ func ensureListsForWritesTx(tx *sql.Tx, writes []*scenarioPlanPolicyWrite, updat
 		if id, err := ensureScenarioOwnedList(tx, db.DefaultManualBlacklistListSeedName, defaultThreatExtraListCategory, updatedBy, models.SecurityScenarioThreatIntel); err == nil {
 			*manualID = id
 		}
-	}
-	if *autobanID <= 0 && needAutoban {
-		*autobanID = lookupIPListIDByName(db.AutobanPresetListName)
 	}
 	_ = extraID // 已废弃额外地址名单不再补建；存量条目由 mergeThreatExtraIntoManualTx 按名合并
 }
@@ -2551,10 +2657,9 @@ func mergeRefsIntoWrite(w *scenarioPlanPolicyWrite, manualID, autobanID, extraID
 		return changed
 	case models.SecurityScenarioListLinkage:
 		if w.policy.Name == db.SecurityScenarioPolicyNameManualBlacklist {
-			next, changed := mergeNumericListRefs(w.policy.IPACLListRefs, manualID)
-			if changed {
-				w.policy.IPACLListRefs = next
-			}
+			next := mergeSortedNumericListRefs(w.policy.IPACLListRefs, manualID, autobanID)
+			changed := next != w.policy.IPACLListRefs
+			w.policy.IPACLListRefs = next
 			return changed
 		}
 		if w.policy.Name == db.SecurityScenarioPolicyNameAutobanLinkage {
@@ -2732,6 +2837,7 @@ func ApplySecurityScenarios(input models.SecurityScenarioIntent, dryRun bool, up
 	CaddyOpLock.Unlock()
 	result.Applied = true
 	finishScenarioApply(plan, result)
+	result.AuditDetail = buildScenarioApplyAuditDetail(state.intent, intent, result)
 	InvalidatePanelGuardCache()
 	return result, nil
 }
@@ -2976,4 +3082,108 @@ func scenarioActionDirectFor(changed map[string]bool, scenarioKey string) bool {
 			changed[models.SecurityScenarioWaitingRoom]
 	}
 	return false
+}
+
+func scenarioStageRankBase(policyType string) int {
+	switch policyType {
+	case models.PolicyTypeStage0:
+		return 1000
+	case models.PolicyTypeStage1:
+		return 2000
+	case models.PolicyTypeStage2:
+		return 3000
+	case models.PolicyTypeStage3:
+		return 4000
+	case models.PolicyTypeResponseHeaders:
+		return 5000
+	default:
+		return 6000
+	}
+}
+
+// enforceBindingBudget 场景绑定与手动自建共享 maxBindingsPerRule 预算：按最终计划态模拟每站点绑定集，
+// 超出上限的新增托管绑定从计划中剔除并发 bind_limit_reached 提示（保留既有绑定不擅自解绑）。
+func (p *scenarioPlan) enforceBindingBudget(state *scenarioCurrentState) {
+	type sitePlanState struct {
+		existing map[int64]bool
+		baseCnt  int
+		dropped  bool
+	}
+	bySite := map[string]*sitePlanState{}
+	siteIDByCaddy := map[string]int{}
+	ensure := func(caddyID string) *sitePlanState {
+		st, ok := bySite[caddyID]
+		if !ok {
+			st = &sitePlanState{existing: map[int64]bool{}}
+			for _, b := range state.bindings[caddyID] {
+				st.existing[b.PolicyID] = true
+			}
+			bySite[caddyID] = st
+		}
+		return st
+	}
+	for _, b := range p.bindingOps {
+		if b.caddyID == "" {
+			continue
+		}
+		st := ensure(b.caddyID)
+		if b.op == ScenarioActionUnbind && b.policyID > 0 {
+			delete(st.existing, b.policyID)
+		}
+		if siteIDByCaddy[b.caddyID] == 0 {
+			siteIDByCaddy[b.caddyID] = b.siteID
+		}
+	}
+	for _, st := range bySite {
+		st.baseCnt = len(st.existing)
+	}
+
+	kept := make([]*scenarioPlanBindingOp, 0, len(p.bindingOps))
+	addedNew := map[string]int{}
+	seenBind := map[string]map[string]bool{}
+	for _, b := range p.bindingOps {
+		if b.op != ScenarioActionBind || b.caddyID == "" {
+			kept = append(kept, b)
+			continue
+		}
+		st := bySite[b.caddyID]
+		keyID := ""
+		if b.write != nil {
+			keyID = fmt.Sprintf("w:%p", b.write)
+		} else {
+			keyID = fmt.Sprintf("p:%d", b.policyID)
+		}
+		if seenBind[b.caddyID] == nil {
+			seenBind[b.caddyID] = map[string]bool{}
+		}
+		if seenBind[b.caddyID][keyID] {
+			continue
+		}
+		seenBind[b.caddyID][keyID] = true
+		// 计算该站点扣除本次 unbind 后已绑定且已保留的总数。
+		curCnt := st.baseCnt + addedNew[b.caddyID]
+		if curCnt >= MaxSecurityBindingsPerRule {
+			st.dropped = true
+			continue
+		}
+		addedNew[b.caddyID]++
+		kept = append(kept, b)
+	}
+	p.bindingOps = kept
+	for caddyID, st := range bySite {
+		if st.dropped {
+			p.notice(ScenarioNoticeBindLimitReached, models.SecurityScenarioListLinkage, siteIDByCaddy[caddyID], 0, fmt.Sprintf("%d/%d", MaxSecurityBindingsPerRule, MaxSecurityBindingsPerRule))
+		}
+	}
+}
+
+// mergeSortedNumericListRefs 合并数字名单 id 并按升序排序输出：名单集合语义与顺序无关，
+// 排序保证计划模板与执行期注入产生完全一致的字符串与托管哈希（幂等）。
+func mergeSortedNumericListRefs(raw string, ids ...int64) string {
+	next, _ := mergeNumericListRefs(raw, ids...)
+	var arr []int64
+	_ = json.Unmarshal([]byte(next), &arr)
+	sort.Slice(arr, func(i, j int) bool { return arr[i] < arr[j] })
+	out, _ := json.Marshal(arr)
+	return string(out)
 }

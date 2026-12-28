@@ -175,9 +175,9 @@ test('DS-SN-16 ⑧：模板里的值必须落库——INSERT 与 UPDATE 都写�
 test('「隐藏服务器标识」归属信息防泄漏场景（2026-12-28 裁定）：弹框有开关、初值取参数或全局现状、变化写参数', () => {
   const src = settings()
   assert.match(goCatalog(), /ScenarioSettingBlockPage, ScenarioSettingHideServerTokens/, '后端目录 dataLeak settings 含 hide_server_tokens')
-  assert.match(src, /has\('hide_server_tokens'\)/, '弹框有隐藏标识开关（v-if 绑 has）')
-  assert.match(src, /draft\.hide_server_tokens = typeof params\.hide_server_tokens === 'boolean'/, '初值取场景参数或全局现状')
+  assert.match(src, /levelParamKeys\.includes\('hide_server_tokens'\)/, '弹框隐藏标识开关由档位参数清单驱动')
+  assert.match(src, /v-model="levelDraft\.hide_server_tokens"/, '隐藏标识开关绑定档位草稿 levelDraft')
   const confirm = section(src, 'const confirmSettings = ', '\n}\n')
-  assert.match(confirm, /writeIfChanged\(params, 'hide_server_tokens', draft\.hide_server_tokens, init\)/, '变化才写参数')
+  assert.match(confirm, /scenarioCommitLevelParams\(levelKeys, levelDraft,/, '隐藏标识随档位参数统一按推荐差值提交')
   assert.doesNotMatch('<el-form-item><ResponseSecurityCSP /></el-form-item>', /hide_server_tokens/)
 })

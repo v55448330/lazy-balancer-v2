@@ -3339,6 +3339,7 @@ func (h *Handlers) DeleteSecurityPolicy(c *gin.Context) {
 // 前端 web/src/utils/securityStages.ts 的 MAX_POLICIES_PER_RULE（SecurityBindingEditor/
 // SecurityPolicies 消费）与 mcpserver setRuleSecurityPoliciesSchema 的 maxItems
 // 为镜像口径，调整时须同步。
+// 与 services.MaxSecurityBindingsPerRule 同值（跨包一致性由 TestMaxBindingsPerRuleMatchesServicesConst 钉住）。
 const maxBindingsPerRule = 16
 
 // maxBatchBindRules 批量绑定端点（POST /security/policies/batch-bind）单次规则

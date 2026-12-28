@@ -101,7 +101,14 @@ func (h *Handlers) ApplySecurityScenarios(c *gin.Context) {
 		return
 	}
 	if !dryRun {
-		recordAudit(c, "更新", "场景防护", services.AuditRawDetail(fmt.Sprintf("应用场景防护：%s", scenarioActionSummary(result))) /* audit-detail raw */)
+		detail := result.AuditDetail
+		if detail.IsZero() {
+			detail = services.AuditTextDetail("audit.scenarioFallbackOps")
+		}
+		recordAudit(c, "更新", "场景防护", detail)
+		if result.Reloaded {
+			recordAudit(c, "重载", "Caddy服务", services.AuditTextDetail("audit.scenarioAutoReload"))
+		}
 		h.publishScenarioEvents(c, result, false)
 	}
 	h.respondScenarioResult(c, result)

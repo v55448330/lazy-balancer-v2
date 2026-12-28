@@ -216,7 +216,7 @@ import { parseIPList, parseRefIds, createIpMatcher, triggerStageFamily, customRu
 import type { SecurityStagePolicy } from '@/utils/securityStages'
 import { normalizeCrsGroups } from '@/utils/crsGroups'
 import { issueCrsIndexSession, useCrsRuleIndex } from '@/composables/useCrsRuleIndex'
-import { crsRuleMsgDisplay } from '@/utils/crsRuleMsg'
+import { crsRuleMsgDisplay, refreshCrsRuleMsgZh } from '@/utils/crsRuleMsg'
 import { activateOnce } from '@/utils/keyboardActivate'
 import { useCountryNamesCn, countryLabel } from '@/composables/useCountryNamesCn'
 import type { APIResponse } from '@/types'
@@ -642,6 +642,7 @@ const entriesCache = ref<Record<number, string[]>>({ ...sharedEntriesCache })
 // 刷新——曾仅 loadAll 重拷，开放窗口滞留旧值）
 let unregisterEntriesCache: (() => void) | null = null
 onMounted(() => {
+  void refreshCrsRuleMsgZh()
   unregisterEntriesCache = subscribeSharedEntriesCache(() => {
     entriesCache.value = { ...sharedEntriesCache }
   })

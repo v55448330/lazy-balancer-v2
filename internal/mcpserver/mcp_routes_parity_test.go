@@ -155,6 +155,7 @@ var mcpUncoveredRoutes = map[string]string{
 	"GET /api/v1/audit-logs/options":            "审计日志页筛选下拉选项（操作人/操作/对象去重值+频次），面板 UI 辅助数据；Agent 直接用 list_audit_logs 的筛选参数查询",
 	"GET /api/v1/logs/stats":                    "9 类日志的存储大小/轮转/保留策略状态，面板日志页展示用；不涉及 Agent 的排障操作路径",
 	"GET /api/v1/security/crs/setup":            "CRS setup.conf 配置文件原文查看，面板 CRS 配置展示用；Agent 排查规则走 get_crs_rule/get_crs_rule_index",
+	"GET /api/v1/security/crs/msg-zh":           "CRS 规则标题中文映射缓存，仅供面板标题展示；Agent 查规则原文走 get_crs_rule / get_crs_rule_index",
 	"GET /api/v1/security/events/count":         "IP 弹框上下文查询(近 N 天单 IP 事件计数),轻量专用端点;MCP 场景用 list_security_events 的 ip 过滤+total 覆盖同等信息",
 	"GET /api/v1/system/tasks/stats-24h-series": "面板“近 24 小时执行”时间序列图专用聚合（task_runs 分小时桶）；Agent 查任务状态用 list_system_tasks/get_system_task_history 覆盖同等信息",
 	// 签名主机升级不是 MCP 主机控制面：状态是面板轮询投影；预检/提交仅管理员

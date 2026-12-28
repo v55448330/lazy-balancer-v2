@@ -93,12 +93,12 @@ test('DS-SN-2 摘要行与操作行常驻：摘要合并、最多两行；按钮
   // 操作行常驻（四轮裁定 ①）：生效站点恒在；设置恒在（模式与档位在弹框）；规则仅规则类且可用；恢复标准仅已自定义。
   assert.match(card, /<div class="scenario-card-actions">/, '操作行独立常驻')
   assert.match(card, /<el-button v-else size="small" link type="primary" :disabled="busy" @click="emit\('open-sites'\)">\{\{ t\('app\.security\.scenarios\.card\.sitesWithCount', \{ n: effectiveCount \?\? state\?\.site_count \?\? 0 \}\) \}\}<\/el-button>/, '生效站点按钮常驻并与本地意图有效站点数同源')
-  assert.match(card, /<el-button size="small" link type="primary" :disabled="busy \|\| !canWrite \|\| proLocked" @click="emit\('open-settings'\)">/, '设置按钮常驻')
+  assert.match(card, /<el-button size="small" type="primary" plain :disabled="busy \|\| !canWrite \|\| proLocked" @click="emit\('open-settings'\)">/, '设置按钮常驻')
   assert.doesNotMatch(card, /v-if="entry\.settings\.length > 0"/, '设置按钮不得按 settings 是否为空隐藏（无参数场景也要能进弹框改模式）')
-  assert.match(card, /<el-button v-if="hasRulesEntry" size="small" link type="primary" :disabled="busy \|\| rulesDisabled \|\| proLocked" @click="emit\('open-rules'\)">/, '规则按钮仅规则类且可用')
+  assert.match(card, /<el-button v-if="hasRulesEntry" size="small" :disabled="busy \|\| rulesDisabled \|\| proLocked" @click="emit\('open-rules'\)">/, '规则按钮仅规则类且可用')
   assert.doesNotMatch(card, /restoreStandard|@click="emit\('reset'\)"/, '卡上不再显示恢复标准按钮（改档位即退出自定义）')
   // 判别自检：把设置按钮重新按 settings 隐藏的合成卡必须被同一判据判红
-  const hidden = card.replace('<el-button size="small" link type="primary" :disabled="busy || !canWrite || proLocked" @click="emit(\'open-settings\')">', '<el-button v-if="entry.settings.length > 0" size="small" link type="primary" :disabled="busy || !canWrite || proLocked" @click="emit(\'open-settings\')">')
+  const hidden = card.replace('<el-button size="small" type="primary" plain :disabled="busy || !canWrite || proLocked" @click="emit(\'open-settings\')">', '<el-button v-if="entry.settings.length > 0" size="small" type="primary" plain :disabled="busy || !canWrite || proLocked" @click="emit(\'open-settings\')">')
   assert.match(hidden, /v-if="entry\.settings\.length > 0"/, '合成代码须真的加回了隐藏条件')
   // 摘要函数是词汇层纯函数：params + 当前强度档 → 一行
   const summary = scenarioConfigSummary('cc', { trigger_action: 'reject', entries: [{}, {}] }, undefined)

@@ -506,7 +506,7 @@ export default {
     'navSecurityBlockPages': '拦截页面',
     'navSecurityEvents': '事件日志',
     'navSecurityOverview': '安全总览',
-    'navSecurityPolicies': '安全策略',
+    'navSecurityPolicies': '自定义策略',
     'navSecurityScenarios': '场景防护',
     'navSecurityRules': '规则集',
     'navUsers': '用户认证',

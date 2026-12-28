@@ -820,6 +820,15 @@ export default {
      "cspTemplate": "CSP 模板",
      "ttl_minutes": "排队时限",
      "scalePreview": "规模预览",
+   "hsts_include_subdomains": "含子域名",
+   "referrer_policy": "来源策略",
+   "block_status_code": "拦截状态码",
+   "trust_detection": "保留检测",
+   "waf_check_response": "响应检查",
+   "detection_only": "仅检测模式",
+   "cc_min_requests": "最小请求",
+   "cc_4xx_count": "4xx 计数",
+   "cc_queue_wait_sec": "排队时长",
    },
      "inheritBlockPage": "继承默认",
      "blockPageMissing": "需 {widget} 组件",
@@ -842,7 +851,7 @@ export default {
      "list_refs": "命中名单中的来源 IP 按当前名单规则处理；内置名单随规则库自动更新。",
 "anomalyLevelDefaults": "各档推荐拦截阈值：{values}",
      "block_response_mode": "拦截时按什么格式返回：自适应跟随请求类型，或固定 HTML / JSON。",
-     "hide_server_tokens": "删除响应头中的 Server 与 X-Powered-By 标识；全局生效，站点规则可单独覆盖，关闭场景不会自动还原。",
+     "hide_server_tokens": "删除响应头中的 Server 与 X-Powered-By 标识；宽松与偏宽档默认关闭，标准及以上档默认开启，可手改（变为自定义），全局生效且关闭场景不会自动还原。",
      "fpNote": "勾选的类别不再拦截：对应的规则从 Web 攻击防护里排除。只在你确认这些流量是正常业务时勾选。",
      "sfNote": "勾选的类别会被拦截：命中这些路径的请求直接拒绝。默认全部勾选。",
       "attack_types": "不勾选 = 启用全部攻击类型检测；勾选后只检测所选类型。",
@@ -899,6 +908,15 @@ export default {
      "block_page_path_rate_reject": "拒绝条目使用此拦截页；挑战/排队动作条目使用对应组件页；继承默认 = 默认拦截页。",
       "scalePreviewFollow": "未手动偏离档位推荐时，各规模按自身基准名额与队列分别生效。",
       "scalePreviewOverride": "手动指定后所有规模的站点统一使用此名额与队列上限；等于档位推荐值时按各站点规模分别计算。",
+    "hsts_include_subdomains": "HSTS 开启时对子域名同时生效。",
+    "referrer_policy": "来源响应头的下发策略。",
+    "block_status_code": "拦截返回的 HTTP 状态码，默认使用 403。",
+    "trust_detection": "开启后只记录安全事件不拦截，默认直通。",
+    "waf_check_response": "同时检查响应内容中的攻击特征。",
+    "detection_only": "开启后规则包只记录命中不拦截。",
+    "cc_min_requests_unit": "个，窗口内达到该请求数参与判定（默认 20）。",
+    "cc_4xx_count_unit": "个，达到该 4xx 次数才计入（0 表示不按次数）。",
+    "cc_queue_wait_sec_unit": "秒，选排队等待时的等待时长（0 为内置默认）。",
     },
     "step": {
      "nav": "设置页签",
@@ -1155,6 +1173,8 @@ export default {
      "autoban_untouched": "自动封禁配置未改动",
      "reload_failed": "配置重载失败",
      "observe_mode_not_enforced": "观察模式下该场景不生效：无法只记录不拦截的场景在观察期不下发拦截配置"
+,
+    "bind_limit_reached": "该站点绑定已达 16 条上限，部分场景策略未绑定，请先解绑不用的自定义策略或调整生效站点。"
     },
     "result": { "success": "成功", "skipped": "跳过", "ineffective": "未生效" },
     "leave": {
@@ -1441,7 +1461,7 @@ export default {
      "testBtn": "策略测试",
      "create": "新建策略",
      "desc": "管理 WAF 防火墙、IP 访问控制、CC 防护与响应安全头策略",
-     "title": "安全策略"
+     "title": "自定义策略（高级）"
     },
     "status": {
      "disabled": "禁用",

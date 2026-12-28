@@ -20,7 +20,8 @@ const assertSinglePageSingleForm = (src: string): void => {
   if (src.includes('<el-tabs') || src.includes('activeStep') || formCount !== 1) {
     throw new Error('dialog must be tab-free single page with exactly one <el-form ')
   }
-  if (!src.includes('<el-form label-position="left" label-width="auto">')) {
+  const openForm = src.match(/<el-form\b[^>]*>/)?.[0] ?? ''
+  if (!openForm.includes('label-position="left"') || !openForm.includes('label-width="auto"')) {
     throw new Error('form must use label-position=left label-width=auto')
   }
 }
@@ -80,7 +81,7 @@ const assertRegionsCascader = (src: string): void => {
   if (!item.includes('<el-cascader') || item.includes('allow-create') || item.includes('<el-select')) {
     throw new Error('regions must use el-cascader without allow-create')
   }
-  if (!item.includes('emitPath: false') || !item.includes('multiple: true') || !item.includes('checkStrictly: true')) {
+  if (!item.includes('emitPath: false') || !item.includes('multiple: true') || !item.includes('checkStrictly: false')) {
     throw new Error('regions cascader must emit flat string values with multiple + checkStrictly')
   }
   if (!src.includes('buildGeoRegionOptions(regionTree.value') || !src.includes("'/security/ip2region/regions'")) {

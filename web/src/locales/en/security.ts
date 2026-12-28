@@ -820,6 +820,15 @@ export default {
      "cspTemplate": "CSP template",
      "ttl_minutes": "Queue TTL",
      "scalePreview": "By scale",
+   "hsts_include_subdomains": "Include subdomains",
+   "referrer_policy": "Referrer policy",
+   "block_status_code": "Block status code",
+   "trust_detection": "Keep logging",
+   "waf_check_response": "Check response",
+   "detection_only": "Detection only",
+   "cc_min_requests": "Min requests",
+   "cc_4xx_count": "4xx count",
+   "cc_queue_wait_sec": "Queue wait",
    },
      "inheritBlockPage": "Inherit default",
      "blockPageMissing": "Requires {widget}",
@@ -842,7 +851,7 @@ export default {
      "list_refs": "Sources in the selected lists follow the rule below; built-in lists update with the threat feed.",
 "anomalyLevelDefaults": "Recommended threshold by level: {values}",
      "block_response_mode": "Format of the block response: follow the request type, or always return HTML or JSON.",
-     "hide_server_tokens": "Removes Server and X-Powered-By response headers. Applies globally, can be overridden per site rule, and is not reverted when the scenario is turned off.",
+     "hide_server_tokens": "Removes Server and X-Powered-By headers. Off by recommendation in Relaxed and Lenient, on from Standard upward; editing marks Custom. Applies globally and is not reverted when the scenario is turned off.",
      "fpNote": "Checked categories are no longer blocked: their rules are excluded from Web attack protection. Check only traffic you have confirmed is normal business.",
      "sfNote": "Checked categories are blocked: requests hitting these paths are rejected. All are checked by default.",
       "attack_types": "Nothing selected = all attack types enabled; selected types only.",
@@ -899,6 +908,15 @@ export default {
      "block_page_path_rate_reject": "Reject entries use this block page; challenge/queue entries use their widget pages. Default = built-in default page.",
       "scalePreviewFollow": "Following level recommendations: each scale uses its own slot and queue baselines.",
       "scalePreviewOverride": "Manual overrides apply the same slot and queue limits to every scale; values equal to level recommendations follow per-scale sizing.",
+    "hsts_include_subdomains": "Applies HSTS to subdomains when HSTS is on.",
+    "referrer_policy": "Referrer-Policy header policy.",
+    "block_status_code": "HTTP status code for blocks; default 403.",
+    "trust_detection": "On: log events only; off: bypass checks.",
+    "waf_check_response": "Inspect response bodies for attacks.",
+    "detection_only": "Log rule pack hits without blocking.",
+    "cc_min_requests_unit": "requests, minimum count in window (default 20).",
+    "cc_4xx_count_unit": "count, 4xx threshold (0 = off).",
+    "cc_queue_wait_sec_unit": "seconds, queue wait duration (0 = default).",
     },
     "step": {
      "nav": "Settings tabs",
@@ -1155,6 +1173,8 @@ export default {
      "autoban_untouched": "Auto-ban configuration untouched",
      "reload_failed": "Reloading failed",
      "observe_mode_not_enforced": "Scenario inactive in observe mode: rules that cannot log-only are not deployed during observation"
+,
+    "bind_limit_reached": "Site policy binding limit (16) reached; some scenario policies were not bound. Unbind unused custom policies or adjust scope."
     },
     "result": { "success": "Success", "skipped": "Skipped", "ineffective": "Not effective" },
     "leave": {
@@ -1441,7 +1461,7 @@ export default {
      "testBtn": "Policy test",
      "create": "New Policy",
      "desc": "Manage WAF, IP access control, CC protection and response security header policies",
-     "title": "Security Policies"
+     "title": "Custom policies (advanced)"
     },
     "status": {
      "disabled": "Disabled",

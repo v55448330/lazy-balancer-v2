@@ -81,27 +81,27 @@ func TestSecurityScenarioCatalogEntryFacts(t *testing.T) {
 		shares   string
 		tcp      bool
 	}{
-		{models.SecurityScenarioWebAttack, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceWAF}, []string{"block_page"}, "", false},
+		{models.SecurityScenarioWebAttack, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceWAF}, []string{"block_page", "waf_check_response", "block_status_code"}, "", false},
 		{models.SecurityScenarioDataLeak, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceWAFResponse}, []string{"block_page", "hide_server_tokens"}, "", false},
 		{models.SecurityScenarioResponseHeaders, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceResponseHeaders}, []string{"site_type"}, "", false},
-		{models.SecurityScenarioSensitiveFiles, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceCustomRules}, []string{"block_page", "sf_categories"}, "", false},
-		{models.SecurityScenarioHotlink, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceSiteRules}, []string{"protected_extensions", "allowed_origins", "block_page"}, "", false},
-		{models.SecurityScenarioCSRF, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceSiteRules}, []string{"methods", "allowed_origins", "block_page"}, "", false},
+		{models.SecurityScenarioSensitiveFiles, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceCustomRules}, []string{"block_page", "sf_categories", "block_status_code"}, "", false},
+		{models.SecurityScenarioHotlink, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceSiteRules}, []string{"protected_extensions", "allowed_origins", "block_page", "block_status_code"}, "", false},
+		{models.SecurityScenarioCSRF, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceSiteRules}, []string{"methods", "allowed_origins", "block_page", "block_status_code"}, "", false},
 		{models.SecurityScenarioFalsePositive, models.SecurityScenarioTabProtect, true, true, []string{SecurityScenarioProduceCRSExclusions}, []string{"fp_categories"}, "", false},
-		{models.SecurityScenarioCC, models.SecurityScenarioTabTraffic, true, true, []string{SecurityScenarioProduceCC}, []string{"trigger_action", "human_verify_type", "exempt_paths", "block_page"}, "", false},
-		{models.SecurityScenarioPathRateLimit, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceCC}, []string{"entries", "block_page"}, models.SecurityScenarioCC, false},
-		{models.SecurityScenarioLoginProtect, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceCC}, []string{"login_paths", "block_page"}, models.SecurityScenarioCC, false},
-		{models.SecurityScenarioErrorRateLimit, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceCC}, []string{"status_codes", "window_sec", "max_requests", "block_page"}, models.SecurityScenarioCC, false},
+		{models.SecurityScenarioCC, models.SecurityScenarioTabTraffic, true, true, []string{SecurityScenarioProduceCC}, []string{"trigger_action", "human_verify_type", "exempt_paths", "block_page", "cc_min_requests", "cc_4xx_count", "cc_queue_wait_sec"}, "", false},
+		{models.SecurityScenarioPathRateLimit, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceCC}, []string{"entries", "block_page", "block_status_code"}, models.SecurityScenarioCC, false},
+		{models.SecurityScenarioLoginProtect, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceCC}, []string{"login_paths", "block_page", "block_status_code"}, models.SecurityScenarioCC, false},
+		{models.SecurityScenarioErrorRateLimit, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceCC}, []string{"status_codes", "window_sec", "max_requests", "block_page", "block_status_code"}, models.SecurityScenarioCC, false},
 		{models.SecurityScenarioWaitingRoom, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceCC}, []string{"max_active", "capacity", "ttl_minutes"}, models.SecurityScenarioCC, false},
 		{models.SecurityScenarioAutoban, models.SecurityScenarioTabTraffic, false, true, []string{SecurityScenarioProduceAutoban}, []string{ScenarioSettingAutobanThreshold, ScenarioSettingAutobanDuration}, "", true},
-		{models.SecurityScenarioThreatIntel, models.SecurityScenarioTabAccess, true, true, []string{SecurityScenarioProduceAccessControl}, []string{"list_refs", "block_response_mode", "block_page"}, "", true},
-		{models.SecurityScenarioGeo, models.SecurityScenarioTabAccess, false, true, []string{SecurityScenarioProduceAccessControl}, []string{"regions", "mode", "crawler_exempt", "crawler_engines", "block_page"}, "", true},
+		{models.SecurityScenarioThreatIntel, models.SecurityScenarioTabAccess, true, true, []string{SecurityScenarioProduceAccessControl}, []string{"list_refs", "block_response_mode", "block_page", "block_status_code"}, "", true},
+		{models.SecurityScenarioGeo, models.SecurityScenarioTabAccess, false, true, []string{SecurityScenarioProduceAccessControl}, []string{"regions", "mode", "crawler_exempt", "crawler_engines", "block_page", "block_status_code"}, "", true},
 		{models.SecurityScenarioAdminProtect, models.SecurityScenarioTabAccess, false, true, []string{SecurityScenarioProducePanelGuard}, []string{"allowed_addresses", "mfa_write_guard", "mfa_lockout_enabled"}, "", false},
-		{models.SecurityScenarioTrustSources, models.SecurityScenarioTabAccess, true, true, []string{SecurityScenarioProduceAccessControl}, []string{"trust_entries"}, "", true},
+		{models.SecurityScenarioTrustSources, models.SecurityScenarioTabAccess, true, true, []string{SecurityScenarioProduceAccessControl}, []string{"trust_entries", "trust_detection"}, "", true},
 		{models.SecurityScenarioTrustedProxy, models.SecurityScenarioTabAccess, false, true, []string{SecurityScenarioProduceTrustedProxy}, []string{"tp_ranges", "tp_strict", "tp_headers"}, "", true},
 		{models.SecurityScenarioListLinkage, "", true, false, []string{SecurityScenarioProduceAccessControl}, nil, "", true},
 		// 默认关：需要专业版授权，无授权时应用层拒绝新打开。
-		{models.SecurityScenarioVirtualPatch, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceRulePacks}, []string{"block_page"}, "", false},
+		{models.SecurityScenarioVirtualPatch, models.SecurityScenarioTabProtect, false, true, []string{SecurityScenarioProduceRulePacks}, []string{"block_page", "detection_only", "block_status_code"}, "", false},
 	}
 	for _, tc := range cases {
 		e, ok := SecurityScenarioCatalogByKey(tc.key)

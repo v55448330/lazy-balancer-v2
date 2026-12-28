@@ -506,7 +506,7 @@ export default {
     'navSecurityBlockPages': 'Block pages',
     'navSecurityEvents': 'Event logs',
     'navSecurityOverview': 'Security overview',
-    'navSecurityPolicies': 'Security policies',
+    'navSecurityPolicies': 'Custom policies',
     'navSecurityScenarios': 'Scenario protection',
     'navSecurityRules': 'Rule sets',
     'navUsers': 'Users & auth',

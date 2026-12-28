@@ -5,7 +5,10 @@
     </template>
 
     <div ref="settingsScrollRef" class="scenario-settings-scroll">
-    <el-form label-position="left" label-width="auto">
+    <el-form label-position="left" label-width="auto" class="scenario-stable-label-form" :style="stableLabelFormStyle">
+      <div ref="labelMeasureRef" class="scenario-label-measure" aria-hidden="true">
+        <span v-for="(txt, idx) in measurableLabels" :key="idx">{{ txt }}</span>
+      </div>
       <!-- 分区 1：档位与处置（强度档位 + 处置模式 + 触发动作 + 跟档可编辑参数） -->
       <div v-if="hasLevelSection" class="scenario-form-section">
         <DialogSectionHeader :title="t('app.security.scenarios.settings.step.levelAction')" />
@@ -142,6 +145,16 @@
             </el-select>
             <FormNote :text="t('app.security.scenarios.settings.note.x_content_type_options')" />
           </el-form-item>
+          <el-form-item v-if="levelParamKeys.includes('hsts_include_subdomains')" :label="t('app.security.scenarios.settings.label.hsts_include_subdomains')">
+            <el-switch v-model="levelDraft.hsts_include_subdomains" />
+            <FormNote :text="t('app.security.scenarios.settings.note.hsts_include_subdomains')" />
+          </el-form-item>
+          <el-form-item v-if="levelParamKeys.includes('referrer_policy')" :label="t('app.security.scenarios.settings.label.referrer_policy')">
+            <el-select v-model="levelDraft.referrer_policy" style="width: var(--form-control-w-mid)">
+              <el-option v-for="opt in ['off', 'strict-origin-when-cross-origin', 'no-referrer']" :key="opt" :value="opt" :label="opt" />
+            </el-select>
+            <FormNote :text="t('app.security.scenarios.settings.note.referrer_policy')" />
+          </el-form-item>
         </template>
 
         <!-- CC 非档位可选业务覆盖：等于 default_params 代表默认值时不写键。 -->
@@ -158,7 +171,19 @@
             <el-input-number v-model="draft.cc_ua_threshold" :min="1" :max="10000" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_ua_threshold_unit')" />
           </el-form-item>
-        </template>
+                  <el-form-item :label="t('app.security.scenarios.settings.label.cc_min_requests')">
+            <el-input-number v-model="draft.cc_min_requests" :min="0" :max="100000" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <FormNote :text="t('app.security.scenarios.settings.note.cc_min_requests_unit')" />
+          </el-form-item>
+          <el-form-item :label="t('app.security.scenarios.settings.label.cc_4xx_count')">
+            <el-input-number v-model="draft.cc_4xx_count" :min="0" :max="1000000" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <FormNote :text="t('app.security.scenarios.settings.note.cc_4xx_count_unit')" />
+          </el-form-item>
+          <el-form-item :label="t('app.security.scenarios.settings.label.cc_queue_wait_sec')">
+            <el-input-number v-model="draft.cc_queue_wait_sec" :min="0" :max="300" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <FormNote :text="t('app.security.scenarios.settings.note.cc_queue_wait_sec_unit')" />
+          </el-form-item>
+</template>
 
         <el-form-item v-if="has('site_type')" :label="t('app.security.scenarios.settings.label.cspTemplate')">
           <el-radio-group v-model="draft.site_type">
@@ -171,9 +196,17 @@
       <!-- 分区 2：防护选项（业务参数、地域级联、管理后台保护、受信代理请求参数） -->
       <div v-if="hasBizSection" class="scenario-form-section">
         <DialogSectionHeader :title="t('app.security.scenarios.settings.section.biz')" />
-        <el-form-item v-if="has('hide_server_tokens')" :label="t('app.security.scenarios.settings.label.hide_server_tokens')">
-          <el-switch v-model="draft.hide_server_tokens" />
+        <el-form-item v-if="levelParamKeys.includes('hide_server_tokens')" :label="t('app.security.scenarios.settings.label.hide_server_tokens')">
+          <el-switch v-model="levelDraft.hide_server_tokens" />
           <FormNote :text="t('app.security.scenarios.settings.note.hide_server_tokens')" />
+        </el-form-item>
+        <el-form-item v-if="has('waf_check_response')" :label="t('app.security.scenarios.settings.label.waf_check_response')">
+          <el-switch v-model="draft.waf_check_response" />
+          <FormNote :text="t('app.security.scenarios.settings.note.waf_check_response')" />
+        </el-form-item>
+        <el-form-item v-if="has('detection_only')" :label="t('app.security.scenarios.settings.label.detection_only')">
+          <el-switch v-model="draft.detection_only" />
+          <FormNote :text="t('app.security.scenarios.settings.note.detection_only')" />
         </el-form-item>
         <el-form-item v-if="has('protected_extensions')" :label="t('app.security.scenarios.settings.label.protected_extensions')">
           <el-select v-model="draft.protected_extensions" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.extensions')" style="width: var(--form-control-w-mid)" />
@@ -225,7 +258,7 @@
           <FormNote :text="t('app.security.scenarios.settings.note.geo_mode')" />
         </el-form-item>
         <el-form-item v-if="has('regions')" :label="t('app.security.scenarios.settings.label.regions')">
-          <el-cascader v-model="draft.regions" :options="regionOptions" :props="{ multiple: true, checkStrictly: true, emitPath: false }" filterable clearable :placeholder="t('app.security.policies.geo.regionPlaceholder')" style="width: var(--form-control-w-mid)" />
+          <el-cascader v-model="draft.regions" :options="regionOptions" :props="{ multiple: true, checkStrictly: false, emitPath: false }" filterable clearable collapse-tags :max-collapse-tags="2" :placeholder="t('app.security.policies.geo.regionPlaceholder')" style="width: var(--form-control-w-mid)" />
           <FormNote :text="t('app.security.scenarios.settings.note.regions_cascader')" />
           <FormNote v-if="regionsLoadFailed" block scope="field" tone="error">
             <p>{{ t('app.security.policies.geo.loadFailed') }} <el-button size="small" link type="primary" @click="loadRegions">{{ t('app.security.scenarios.common.retry') }}</el-button></p>
@@ -244,6 +277,10 @@
             <el-option v-for="engine in SCENARIO_CRAWLER_ENGINE_OPTIONS" :key="engine.id" :value="engine.id" :label="crawlerEngineOptionLabel(engine)" />
           </el-select>
           <FormNote :text="t('app.security.scenarios.settings.note.crawler_exempt')" />
+        </el-form-item>
+        <el-form-item v-if="has('trust_detection')" :label="t('app.security.scenarios.settings.label.trust_detection')">
+          <el-switch v-model="draft.trust_detection" />
+          <FormNote :text="t('app.security.scenarios.settings.note.trust_detection')" />
         </el-form-item>
 
         <el-form-item v-if="has('allowed_addresses')" :label="t('app.security.scenarios.settings.label.allowed_addresses')">
@@ -378,6 +415,13 @@
           </el-radio-group>
           <FormNote :text="t('app.security.scenarios.settings.note.block_response_mode_short')" />
         </el-form-item>
+        <el-form-item v-if="has('block_status_code')" :label="t('app.security.scenarios.settings.label.block_status_code')">
+          <el-select v-model="draft.block_status_code" style="width: var(--form-control-w-short)">
+            <el-option :value="0" label="403" />
+            <el-option v-for="code in [400, 401, 404, 503]" :key="code" :value="code" :label="String(code)" />
+          </el-select>
+          <FormNote :text="t('app.security.scenarios.settings.note.block_status_code')" />
+        </el-form-item>
         <el-form-item v-if="has('block_page')" :label="t('app.security.scenarios.settings.label.block_page')">
           <el-select v-model="draft.block_page" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.block_page')">
             <el-option :value="0" :label="t('app.security.scenarios.settings.inheritBlockPage')" />
@@ -432,7 +476,7 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import PanelTlsSettings from '@/components/security/PanelTlsSettings.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import ScenarioIpListEditor from './ScenarioIpListEditor.vue'
-import { buildGeoRegionOptions } from '@/utils/geoRegions.ts'
+import { buildGeoRegionOptions, toGeoCascaderModel, fromGeoCascaderModel, OVERSEAS_SENTINEL } from '@/utils/geoRegions.ts'
 import type { GeoRegionTree } from '@/utils/geoRegions.ts'
 import { request } from '@/utils/api'
 import { CDN_PRESETS } from '@/utils/caddyDefaults'
@@ -496,7 +540,6 @@ interface ScenarioSettingsDraft {
   block_page: number
   allowed_addresses: string[]
   site_type: string
-  hide_server_tokens: boolean
   fp_categories: Record<string, boolean>
   sf_categories: Record<string, boolean>
   tp_strict: boolean
@@ -505,6 +548,13 @@ interface ScenarioSettingsDraft {
   mfa_lockout_enabled: boolean
   list_refs: number[]
   block_response_mode: string
+  block_status_code: number
+  trust_detection: boolean
+  waf_check_response: boolean
+  detection_only: boolean
+  cc_min_requests: number
+  cc_4xx_count: number
+  cc_queue_wait_sec: number
 }
 
 /** 条目上限：路径规则 50 条、单条前缀 1–8 个。 */
@@ -612,6 +662,63 @@ const levelParamKeys = computed(() => props.entry.level_param_keys ?? [])
 const hasBlockPage = computed(() => has('block_page'))
 const showBlockResponseMode = computed(() => BLOCK_RESPONSE_SCENARIO_KEYS.includes(props.entry.key))
 
+// 条件显隐表单的标签列宽稳定：隐藏量宽器只渲染随场景/档位键变化的可能标签（不含运行草稿值），
+// 一次测出最大标签宽度并经 CSS 变量固定 label 宽度，切换触发动作等条件项时整表不偏移。
+const labelMeasureRef = ref<HTMLElement | null>(null)
+const stableLabelWidthPx = ref(0)
+const LEVEL_PARAM_LABEL_KEYS = new Set([
+  'anomaly_threshold', 'cc_multiplier', 'login_failures', 'status_codes', 'window_sec', 'max_requests',
+  'max_active', 'capacity', 'autoban_threshold', 'autoban_duration_minutes', 'autoban_window_minutes',
+  'autoban_escalation', 'hsts_enabled', 'hsts_max_age', 'csp_mode', 'x_frame_options', 'x_content_type_options',
+  'hsts_include_subdomains', 'referrer_policy', 'hide_server_tokens',
+])
+const MEASURABLE_OTHER_KEYS = [
+  'trigger_action', 'human_verify_type', 'ttl_minutes', 'protected_extensions',
+  'allowed_origins', 'methods', 'login_paths', 'exempt_paths', 'fp_categories', 'sf_categories',
+  'regions', 'crawler_exempt', 'allowed_addresses', 'mfa_write_guard', 'mfa_lockout_enabled',
+  'tp_strict', 'block_page', 'block_status_code', 'trust_detection', 'waf_check_response', 'detection_only',
+]
+const entryScalePreviewVisible = computed(() => props.entry.key === 'waitingRoom')
+const measurableLabels = computed(() => {
+  const out: string[] = []
+  if (hasLevel.value) out.push(t('app.security.scenarios.settings.label.level'))
+  if (props.entry.has_mode) out.push(t('app.security.scenarios.settings.label.mode'))
+  for (const k of LEVEL_PARAM_LABEL_KEYS) {
+    if (!levelParamKeys.value.includes(k)) continue
+    const txt = t(`app.security.scenarios.settings.label.${k}`)
+    if (txt && !txt.startsWith('app.security')) out.push(txt)
+  }
+  for (const k of MEASURABLE_OTHER_KEYS) {
+    if (!has(k)) continue
+    const txt = t(`app.security.scenarios.settings.label.${k}`)
+    if (txt && !txt.startsWith('app.security')) out.push(txt)
+  }
+  if (has('regions')) out.push(t('app.security.scenarios.settings.label.geo_mode'))
+  if (has('tp_headers')) out.push(t('app.security.scenarios.settings.label.tp_preset'))
+  if (props.entry.key === 'cc') {
+    for (const k of ['cc_window_sec', 'cc_4xx_ratio', 'cc_ua_threshold', 'cc_min_requests', 'cc_4xx_count', 'cc_queue_wait_sec']) {
+      out.push(t(`app.security.scenarios.settings.label.${k}`))
+    }
+  }
+  if (entryScalePreviewVisible.value) out.push(t('app.security.scenarios.settings.label.scalePreview'))
+  if (showBlockResponseMode.value) out.push(t('app.security.policies.bp.responseLabel'))
+  return out
+})
+const stableLabelFormStyle = computed(() => (stableLabelWidthPx.value > 0 ? { '--scenario-stable-label-w': `${stableLabelWidthPx.value}px` } : {}))
+const remeasureStableLabels = (): void => {
+  void nextTick(() => {
+    const box = labelMeasureRef.value
+    if (!box) return
+    let maxW = 0
+    box.querySelectorAll('span').forEach((el) => {
+      const w = (el as HTMLElement).getBoundingClientRect().width
+      if (w > maxW) maxW = w
+    })
+    if (maxW > 0) stableLabelWidthPx.value = Math.ceil(maxW) + 16
+  })
+}
+watch([measurableLabels, () => props.visible, locale], remeasureStableLabels, { immediate: true, flush: 'post' })
+
 const hasLevelSection = computed(() => hasLevel.value || props.entry.has_mode || has('trigger_action') || levelParamKeys.value.length > 0 || has('site_type'))
 const BIZ_SECTION_KEYS = [
   'hide_server_tokens', 'protected_extensions', 'allowed_origins', 'methods', 'login_paths', 'exempt_paths',
@@ -645,7 +752,6 @@ const draft = reactive<ScenarioSettingsDraft>({
   block_page: 0,
   allowed_addresses: [],
   site_type: 'general',
-  hide_server_tokens: false,
   fp_categories: {},
   sf_categories: {},
   tp_strict: false,
@@ -654,6 +760,13 @@ const draft = reactive<ScenarioSettingsDraft>({
   mfa_lockout_enabled: false,
   list_refs: [],
   block_response_mode: 'auto',
+  block_status_code: 0,
+  trust_detection: false,
+  waf_check_response: false,
+  detection_only: false,
+  cc_min_requests: 20,
+  cc_4xx_count: 0,
+  cc_queue_wait_sec: 0,
 })
 const threatListCards = computed(() => scenarioThreatListCards(props.threatLists))
 
@@ -662,6 +775,7 @@ const draftLevel = ref(props.level)
 const draftMode = ref(props.mode)
 interface LevelParamsDraft {
   anomaly_threshold?: number
+  hide_server_tokens?: boolean
   cc_multiplier?: number
   login_failures?: number
   autoban_threshold?: number
@@ -675,6 +789,8 @@ interface LevelParamsDraft {
   csp_mode?: string
   x_frame_options?: string
   x_content_type_options?: string
+  hsts_include_subdomains?: boolean
+  referrer_policy?: string
   status_codes?: number[]
   window_sec?: number
   max_requests?: number
@@ -723,6 +839,7 @@ const loadRegions = async (): Promise<void> => {
   try {
     const res = await request.get<APIResponse<GeoRegionTree>>('/security/ip2region/regions', { silent: true })
     regionTree.value = res.data ?? { provinces: [], cities: {} }
+    if (draft.regions.includes(OVERSEAS_SENTINEL)) draft.regions = toGeoCascaderModel(draft.regions, regionTree.value.countries ?? [])
   } catch {
     regionsLoadFailed.value = true
   }
@@ -828,7 +945,15 @@ watch(
     draft.cc_4xx_ratio = asNumber(params.cc_4xx_ratio, defaultValue('cc_4xx_ratio'))
     draft.cc_ua_threshold = asNumber(params.cc_ua_threshold, defaultValue('cc_ua_threshold'))
     draft.ttl_minutes = asNumber(params.ttl_minutes, defaultValue('ttl_minutes'))
-    draft.regions = Array.isArray(params.regions) ? asStringList(params.regions) : asStringList(cur.regions ?? props.entry.default_params?.regions)
+    const rawRegions = Array.isArray(params.regions) ? asStringList(params.regions) : asStringList(cur.regions ?? props.entry.default_params?.regions)
+    draft.regions = toGeoCascaderModel(rawRegions, regionTree.value.countries ?? [])
+    draft.block_status_code = asNumber(params.block_status_code, 0)
+    draft.trust_detection = params.trust_detection === true
+    draft.waf_check_response = params.waf_check_response === true
+    draft.detection_only = params.detection_only === true
+    draft.cc_min_requests = asNumber(params.cc_min_requests, defaultValue('cc_min_requests'))
+    draft.cc_4xx_count = asNumber(params.cc_4xx_count, defaultValue('cc_4xx_count'))
+    draft.cc_queue_wait_sec = asNumber(params.cc_queue_wait_sec, defaultValue('cc_queue_wait_sec'))
     const gm = typeof params.mode === 'string' ? params.mode : (typeof params.geo_mode === 'string' ? params.geo_mode : 'deny')
     draft.geo_mode = gm === 'allow' ? 'allow' : 'deny'
     draft.crawler_exempt = params.crawler_exempt === true
@@ -837,7 +962,6 @@ watch(
     draft.block_page = typeof params.block_page === 'number' && Number.isInteger(params.block_page) && params.block_page >= 0 ? params.block_page : 0
     draft.allowed_addresses = asStringList(params.allowed_addresses)
     draft.site_type = typeof params.site_type === 'string' && params.site_type !== '' ? params.site_type : 'general'
-    draft.hide_server_tokens = typeof params.hide_server_tokens === 'boolean' ? params.hide_server_tokens : cur.hide_server_tokens === true
     draft.tp_strict = typeof params.strict === 'boolean' ? params.strict : cur.strict !== false
     draft.tp_headers = Array.isArray(params.tp_headers) ? asStringList(params.tp_headers) : asStringList(cur.tp_headers)
     draft.mfa_write_guard = typeof params.mfa_write_guard === 'boolean' ? params.mfa_write_guard : cur.mfa_write_guard === true
@@ -937,7 +1061,7 @@ const confirmSettings = async (): Promise<void> => {
     } else if (key === 'login_paths') params.login_paths = draft.login_paths.map((item) => item.trim()).filter((item) => item.startsWith('/'))
     else if (key === 'exempt_paths') params.exempt_paths = draft.exempt_paths.map((item) => item.trim()).filter((item) => item.startsWith('/'))
     else if (key === 'regions') {
-      params.regions = draft.regions.map((item) => item.trim()).filter((item) => item !== '')
+      params.regions = fromGeoCascaderModel(draft.regions, regionTree.value.countries ?? [])
       params.mode = draft.geo_mode
       delete params.geo_mode
     }
@@ -968,6 +1092,10 @@ const confirmSettings = async (): Promise<void> => {
       if (selected.length === sfCategories.value.length) delete params.categories
       else params.categories = selected
     }
+    else if (key === 'block_status_code') writeIfChanged(params, 'block_status_code', draft.block_status_code, 0)
+    else if (key === 'trust_detection') writeIfChanged(params, 'trust_detection', draft.trust_detection, false)
+    else if (key === 'waf_check_response') writeIfChanged(params, 'waf_check_response', draft.waf_check_response, false)
+    else if (key === 'detection_only') writeIfChanged(params, 'detection_only', draft.detection_only, false)
     else if (key === 'tp_strict') {
       const init = typeof cur.strict === 'boolean' ? cur.strict : true
       writeIfChanged(params, 'strict', draft.tp_strict, init)
@@ -982,10 +1110,6 @@ const confirmSettings = async (): Promise<void> => {
     else if (key === 'mfa_lockout_enabled') {
       writeIfChanged(params, 'mfa_lockout_enabled', draft.mfa_lockout_enabled, cur.mfa_lockout_enabled === true)
     }
-    else if (key === 'hide_server_tokens') {
-      const init = cur.hide_server_tokens === true
-      writeIfChanged(params, 'hide_server_tokens', draft.hide_server_tokens, init)
-    }
     else if (key === 'site_type') {
       if (draft.site_type !== 'general') params.site_type = draft.site_type
       else delete params.site_type
@@ -996,7 +1120,7 @@ const confirmSettings = async (): Promise<void> => {
     else delete params.block_response_mode
   }
   if (props.entry.key === 'cc') {
-    for (const key of ['cc_window_sec', 'cc_4xx_ratio', 'cc_ua_threshold'] as const) {
+    for (const key of ['cc_window_sec', 'cc_4xx_ratio', 'cc_ua_threshold', 'cc_min_requests', 'cc_4xx_count', 'cc_queue_wait_sec'] as const) {
       if (draft[key] !== defaultValue(key)) params[key] = draft[key]
       else delete params[key]
     }
@@ -1049,4 +1173,29 @@ const confirmSettings = async (): Promise<void> => {
 .scenario-entries-table :deep(.el-select) { width: 100% !important; max-width: 100%; }
 .scenario-entry-toolbar { display: flex; align-items: center; gap: var(--sp-8); margin-top: var(--sp-8); }
 .scenario-entry-toolbar .el-button { margin-left: 0; }
+</style>
+
+<style scoped>
+.scenario-label-measure {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.scenario-label-measure span {
+  display: inline-block;
+  white-space: nowrap;
+  font-size: inherit;
+  font-weight: inherit;
+}
+.scenario-stable-label-form :deep(.el-form-item__label) {
+  box-sizing: border-box;
+  width: var(--scenario-stable-label-w, auto) !important;
+  min-width: var(--scenario-stable-label-w, auto);
+  flex: 0 0 var(--scenario-stable-label-w, auto);
+}
 </style>

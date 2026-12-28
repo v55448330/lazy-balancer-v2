@@ -53,9 +53,9 @@ test('DS-SN-10 卡片摘要行（三轮紧凑卡）：规则摘要并入摘要�
   assert.match(page, /:rule-summary="ruleSummaryOf\(entry\.key\)"/, '摘要经 prop 传给卡片')
   // 入口只对规则类场景渲染（操作行常驻按钮 v-if=hasRulesEntry；按场景键判定，不按「有没有设置项」）
   assert.match(card, /const isRuleLibrary = computed\(\(\) => SCENARIO_RULE_LIBRARY_SCENARIOS\.includes\(props\.entry\.key\)\)/, '规则类按场景键判定')
-  assert.match(card, /<el-button v-if="hasRulesEntry" size="small" link type="primary" :disabled="busy \|\| rulesDisabled \|\| proLocked" @click="emit\('open-rules'\)">/, '规则入口 = 操作行常驻按钮，仅规则类场景（四轮裁定：主操作不进菜单）')
+  assert.match(card, /<el-button v-if="hasRulesEntry" size="small" :disabled="busy \|\| rulesDisabled \|\| proLocked" @click="emit\('open-rules'\)">/, '规则入口 = 操作行常驻按钮，仅规则类场景（四轮裁定：主操作不进菜单）')
   // 判别自检：去掉 v-if 的合成模板必须被同一判据判红
-  assert.doesNotMatch(card.replace(' v-if="hasRulesEntry" size="small" link type="primary" :disabled="busy || rulesDisabled || proLocked" @click="emit(\'open-rules\')"', ' size="small" link type="primary" :disabled="busy || rulesDisabled || proLocked" @click="emit(\'open-rules\')"'), /v-if="hasRulesEntry" size="small"/)
+  assert.doesNotMatch(card.replace(' v-if="hasRulesEntry" size="small" :disabled="busy || rulesDisabled || proLocked" @click="emit(\'open-rules\')"', ' size="small" :disabled="busy || rulesDisabled || proLocked" @click="emit(\'open-rules\')"'), /v-if="hasRulesEntry" size="small"/)
 })
 
 test('DS-SN-10 场景规则弹框：规则组复选、规则清单单条排除、按规则 ID 排除', () => {

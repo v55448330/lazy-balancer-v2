@@ -597,6 +597,7 @@
 <script setup lang="ts">
 import TablePager from '@/components/common/TablePager.vue'
 import { crsRuleMsgDisplay } from '@/utils/crsRuleMsg'
+import { refreshCrsRuleMsgZh } from '@/utils/crsRuleMsg.ts'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -1408,6 +1409,7 @@ const fetchEvents = async () => {
   }
 }
 onMounted(() => {
+  void refreshCrsRuleMsgZh()
   // 跨页深链交接（策略页「查看自动封禁配置」= 进页打开配置弹框）：消费后
   // replaceState 清除——视图切换走 authStore.currentPage，残留参数会在每次回到
   // 本页时被重新应用（与 SecurityPolicies 的 sp 口径一致）。

@@ -91,16 +91,29 @@ func TestScenarioThreatAndLinkageRefsAreNumericIDs(t *testing.T) {
 	if err := db.DB.QueryRow(`SELECT id FROM security_ip_lists WHERE name=?`, "手动黑名单地址列表").Scan(&manualListID); err != nil || manualListID <= 0 {
 		t.Fatalf("手动黑名单名单行应存在且 id>0: id=%d err=%v", manualListID, err)
 	}
-	if len(manualRefs) != 1 || manualRefs[0] != manualListID {
-		t.Fatalf("手动黑名单 refs = %v, want [%d]", manualRefs, manualListID)
-	}
-	autobanRefs, _ := readRefs("自动封禁联动")
 	var autobanListID int64
 	if err := db.DB.QueryRow(`SELECT id FROM security_ip_lists WHERE name=?`, db.AutobanPresetListName).Scan(&autobanListID); err != nil {
 		t.Fatal(err)
 	}
-	if len(autobanRefs) != 1 || autobanRefs[0] != autobanListID {
-		t.Fatalf("自动封禁联动 refs = %v, want [%d]", autobanRefs, autobanListID)
+	// 合并后名单联动只保留 1 条合并策略行，refs 同时引用手动黑名单与自动封禁两名单。
+	hasManual, hasAutoban := false, false
+	for _, id := range manualRefs {
+		if id == manualListID {
+			hasManual = true
+		}
+		if id == autobanListID {
+			hasAutoban = true
+		}
+	}
+	if !hasManual || !hasAutoban {
+		t.Fatalf("合并名单行 refs = %v, 应同时含手动名单 %d 与自动封禁名单 %d", manualRefs, manualListID, autobanListID)
+	}
+	var legacyLinksBound int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings b JOIN security_policies p ON p.id=b.policy_id WHERE p.name=?`, db.SecurityScenarioPolicyNameAutobanLinkage).Scan(&legacyLinksBound); err != nil {
+		t.Fatal(err)
+	}
+	if legacyLinksBound != 0 {
+		t.Fatalf("旧独立自动封禁联动策略应已解绑退役，仍有 %d 条绑定", legacyLinksBound)
 	}
 	// 幂等：第二次应用零策略更新（不反复改）。
 	res2, err := ApplySecurityScenarios(models.DefaultSecurityScenarioIntent(), false, 7)
