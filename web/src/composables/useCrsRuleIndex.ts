@@ -172,6 +172,7 @@ const indexLoader = createSessionSingleFlight<CrsRuleIndexEntry[]>({
         msg: typeof r.msg === 'string' ? r.msg : '',
         file: typeof r.file === 'string' ? r.file : '',
         category: typeof r.category === 'string' ? r.category : '',
+        raw: typeof r.raw === 'string' ? r.raw : '',
       }))
   },
   apply: (list) => {
