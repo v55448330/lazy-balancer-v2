@@ -200,7 +200,7 @@ test('受信代理场景（访问控制页签，默认关，有卡片，支持 T
   const vocab = code('src/views/security/scenarios/scenarioVocabulary.ts')
   assert.match(vocab, /\{ key: 'trustedProxy', has_card: true, supports_tcp: true \}/)
   const dialog = code('src/views/security/scenarios/ScenarioSettingsDialog.vue')
-  assert.match(dialog, /has\('tp_ranges'\)/, '弹框有受信网段')
+  assert.match(dialog, /has\('tp_ranges'\)/, '受信代理走条目编辑器（目录键 tp_ranges）')
   assert.match(dialog, /has\('tp_strict'\)/, '弹框有严格模式开关')
   const zh = code('src/locales/zh/security.ts')
   const en = code('src/locales/en/security.ts')
@@ -218,4 +218,24 @@ test('管理后台保护卡并入「安全与访问」三项只读状态（并�
   const zh = code('src/locales/zh/security.ts')
   for (const key of ['mfaWriteGuard', 'mfaLockout', 'adminTls']) assert.ok(zh.includes(`"${key}": `), `缺词条 ${key}`)
   assert.ok(zh.includes('"panelGuard": {'), '缺 panelGuard 词条块')
+})
+
+test('受信代理网段是场景拥有的固定名单条目（与信任地址同形）：弹框复用条目编辑器，不再有网段多选框', () => {
+  const dialog = code('src/views/security/scenarios/ScenarioSettingsDialog.vue')
+  // 词汇层：受信代理的名单名键登记（与 trustSources 并列）。
+  const vocab = code('src/views/security/scenarios/scenarioVocabulary.ts')
+  assert.match(vocab, /trustedProxy: 'default_preset\.trustedProxyList'/, '受信代理名单名键（与后端预置身份清单同源）')
+  // 弹框：条目编辑器对受信代理可见（has('tp_ranges') 走 trust_entries 编辑器），旧网段多选框退役。
+  assert.match(dialog, /v-if="has\('trust_entries'\) \|\| has\('tp_ranges'\)"/, '条目编辑器对受信代理可见')
+  assert.doesNotMatch(dialog, /has\('tp_ranges'\)[\s\S]{0,200}v-model="draft\.tp_ranges" multiple/, '旧网段多选框退役')
+  // 判别自检：现状（只对 trust_entries 可见）必须红。
+  assert.doesNotMatch('<div v-if="has(\'trust_entries\')" v-show="activeStep === \'scope\'">', /has\('tp_ranges'\)/)
+})
+
+test('受信代理卡片摘要不读意图 ranges（网段是名单条目，意图里没有）：与信任地址同形，只显示模式', () => {
+  const vocab = code('src/views/security/scenarios/scenarioVocabulary.ts')
+  assert.ok(!vocab.includes("countOf('ranges')"), '摘要不得再读意图 ranges（迁移后恒为空，显示会误导）')
+  assert.ok(vocab.includes("p.strict === true ? summaryText('tpStrict') : summaryText('tpNoStrict')"), '摘要只报模式')
+  // 判别自检：旧形态必须红。
+  assert.ok("const tpRanges = countOf('ranges')".includes("countOf('ranges')"))
 })

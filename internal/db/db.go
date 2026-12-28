@@ -7408,6 +7408,7 @@ type defaultPolicySeed struct {
 var defaultIPListSeeds = []DefaultCatalogList{
 	{Key: "trust", Name: "信任名单地址列表", Desc: "[默认规则] 内网/可信 IP 网段；可在安全事件页点 IP 经快捷弹框快速添加/移除；由“信任名单”策略引用", Category: "内网"},
 	{Key: "manual_blacklist", Name: "手动黑名单地址列表", Desc: "[默认规则] 手动维护的拒绝 IP/网段；可在安全事件页点 IP 经快捷弹框快速添加/移除；由“手动黑名单”策略引用", Category: "黑名单"},
+	{Key: "trusted_proxy", Name: DefaultTrustedProxyListSeedName, Desc: "[场景] 受信代理网段（CDN / 反向代理出口）；由“受信代理”场景拥有，在场景设置里直接编辑", Category: "内网"},
 }
 
 var defaultPolicySeeds = []defaultPolicySeed{

@@ -745,7 +745,6 @@ export default {
      "dialogTitle": "{name}设置",
      "action": { "challenge": "人机验证", "queue": "排队等待", "reject": "拒绝" },
      "label": {
-      "tp_ranges": "受信网段",
       "tp_strict": "严格模式",
       "hide_server_tokens": "隐藏标识",
       "siteType": "站点类型",
@@ -776,7 +775,6 @@ export default {
      "blockPageMissing": "需 {widget} 组件",
      "note": {
       "max_requests_follow": "留空跟随当前强度档的次数；填写后固定为该值，不再随档位变化。",
-     "tp_ranges": "每行一个网段或 IP；只有这些地址转发的请求才读取真实客户端 IP，配错会让封禁 / 地域 / 名单按错误 IP 生效。",
      "tp_strict": "只信任受信代理传来的 X-Forwarded-For，忽略其它来源的转发头。",
      "hide_server_tokens": "移除 Server / X-Powered-By 响应头，不暴露服务器软件；这是全局设置，对所有站点生效。",
      "fpNote": "勾选的类别不再拦截：对应的规则从 Web 攻击防护里排除。只在你确认这些流量是正常业务时勾选。",
@@ -852,6 +850,13 @@ export default {
      "autobanEscalation": "累犯升级",
      "autobanCounting": "计数方式"
      },
+     "trustedProxy": {
+      "sectionTitle": "受信代理地址",
+      "colAddress": "地址",
+      "entryPh": "输入 IP/CIDR 后回车或点添加",
+      "empty": "暂无地址",
+      "note": "固定名单：场景启用即引用、不可删除；这里的增删与导入立即生效，无需点确定。只有这些地址转发的请求才读取真实客户端 IP。"
+     },
      "trust": {
       "sectionTitle": "信任名单地址",
       "colAddress": "地址",
@@ -875,7 +880,6 @@ export default {
       "remove": "删除"
      },
      "ph": {
-      "tp_ranges": "如 10.0.0.0/8，回车添加",
       "attackTypes": "不选 = 全部类型",
       "extensions": "如 .jpg，回车添加",
       "origins": "如 https://cdn.example.com，回车添加",
@@ -889,9 +893,8 @@ export default {
      }
     },
     "summary": {
-     "tpRanges": "{n} 个网段",
      "tpStrict": "严格模式",
-     "tpNoRanges": "未配置网段",
+     "tpNoStrict": "宽松模式",
      "blockPage": "拦截页",
      "triggerAction": "触发动作",
      "rateEntries": "限速 {n} 条",
@@ -1748,6 +1751,7 @@ export default {
      "presets": {
       "trustList": { "name": "信任名单地址列表", "desc": "[默认规则] 内网/可信 IP 网段；可在安全事件页点 IP 经快捷弹框快速添加/移除；由“信任名单”策略引用" },
       "manualBlacklistList": { "name": "手动黑名单地址列表", "desc": "[默认规则] 手动维护的拒绝 IP/网段；可在安全事件页点 IP 经快捷弹框快速添加/移除；由“手动黑名单”策略引用" },
+      "trustedProxyList": { "name": "受信代理地址列表", "desc": "[场景] 受信代理网段（CDN / 反向代理出口）；由“受信代理”场景拥有，在场景设置里直接编辑" },
       "trust": { "name": "信任名单", "desc": "[默认规则] 引用“信任名单地址列表”，名单内 IP 跳过全部安全阶段；地址可经安全事件页 IP 快捷弹框快速添加/移除", "content": "名单内 IP 直通上游，跳过全部安全阶段" },
       "threatIntel": { "name": "威胁情报拦截", "desc": "[默认规则] 拒绝内置威胁情报名单（中科大/FireHOL/ET/NetAPI 失陷主机）中的已知恶意 IP；威胁库可经规则集页面更新", "content": "命中威胁名单 IP 即拒绝（403）" },
       "manualBlacklist": { "name": "手动黑名单", "desc": "[默认规则] 引用“手动黑名单地址列表”，手动添加需封禁的 IP/网段；地址可经安全事件页 IP 快捷弹框快速添加/移除", "content": "命中名单 IP/网段即拒绝（403）" },

@@ -269,20 +269,6 @@
         </el-collapse>
       </div>
 
-      <!-- 受信代理：受信网段（内联 CIDR，回车添加）+ 严格模式。全局配置型场景，确定即随意图保存。 -->
-      <div v-if="has('tp_ranges')" v-show="activeStep === 'scope'">
-        <el-form-item :label="t('app.security.scenarios.settings.label.tp_ranges')">
-          <el-select v-model="draft.tp_ranges" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.tp_ranges')" style="width: var(--form-control-w-long)">
-            <el-option v-for="item in draft.tp_ranges" :key="item" :value="item" :label="item" />
-          </el-select>
-          <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.tp_ranges')" />
-        </el-form-item>
-        <el-form-item v-if="has('tp_strict')" :label="t('app.security.scenarios.settings.label.tp_strict')">
-          <el-switch v-model="draft.tp_strict" />
-          <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.tp_strict')" />
-        </el-form-item>
-      </div>
-
       <!-- 误报优化 / 敏感文件：按类别复选（类别目录来自后端）；前者勾选 = 不再拦，后者勾选 = 拦。 -->
       <div v-if="has('fp_categories')" v-show="activeStep === 'scope'">
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.fpNote')" />
@@ -301,10 +287,10 @@
     <!-- 信任地址 = 固定名单的条目编辑（裁定 2026-12-28）：内置「信任名单地址列表」强制引用、不可删除，
          用户只编辑它的条目（增删 / 导入 / 导出），不在场景里选引用名单。条目立即生效（走既有名单条目接口），
          不属于意图参数、不走「确定」。 -->
-    <div v-if="has('trust_entries')" v-show="activeStep === 'scope'">
-      <DialogSectionHeader :title="t('app.security.scenarios.settings.trust.sectionTitle')" />
-      <el-table class="ds-table scenario-trust-table" :data="trustEntries" stripe :empty-text="t('app.security.scenarios.settings.trust.empty')">
-        <el-table-column prop="value" :label="t('app.security.scenarios.settings.trust.colAddress')" min-width="200" />
+    <div v-if="has('trust_entries') || has('tp_ranges')" v-show="activeStep === 'scope'">
+      <DialogSectionHeader :title="t(`${ownedEditorWords}.sectionTitle`)" />
+      <el-table class="ds-table scenario-trust-table" :data="trustEntries" stripe :empty-text="t(`${ownedEditorWords}.empty`)">
+        <el-table-column prop="value" :label="t(`${ownedEditorWords}.colAddress`)" min-width="200" />
         <el-table-column :label="t('app.security.scenarios.settings.entry.colActions')" width="80">
           <template #default="{ row }">
             <div class="row-actions">
@@ -314,14 +300,22 @@
         </el-table-column>
       </el-table>
       <div class="scenario-trust-add">
-        <el-input v-model="newTrustEntry" style="width: 320px" clearable :placeholder="t('app.security.scenarios.settings.trust.entryPh')" :aria-label="t('app.security.scenarios.settings.trust.entryPh')" @keyup.enter="addTrustEntry" />
+        <el-input v-model="newTrustEntry" style="width: 320px" clearable :placeholder="t(`${ownedEditorWords}.entryPh`)" :aria-label="t(`${ownedEditorWords}.entryPh`)" @keyup.enter="addTrustEntry" />
         <el-button size="small" :loading="trustSaving" :disabled="trustListId === 0" @click="addTrustEntry">{{ t('app.security.scenarios.settings.trust.add') }}</el-button>
         <el-button size="small" :loading="trustSaving" :disabled="trustListId === 0" @click="importTrustInput?.click()">{{ t('app.security.scenarios.settings.trust.import') }}</el-button>
         <input ref="importTrustInput" type="file" accept=".csv,.txt" class="scenario-trust-file" @change="onImportTrustFile" />
         <el-button size="small" :disabled="trustEntries.length === 0" @click="exportTrustEntries">{{ t('app.security.scenarios.settings.trust.export') }}</el-button>
       </div>
-      <FormNote block :text="t('app.security.scenarios.settings.trust.note')" />
+      <FormNote block :text="t(`${ownedEditorWords}.note`)" />
     </div>
+
+      <!-- 受信代理模式（网段在上方的名单条目编辑器里）：严格 = 只信任受信代理传来的转发头。 -->
+      <div v-if="has('tp_strict')" v-show="activeStep === 'scope'">
+        <el-form-item :label="t('app.security.scenarios.settings.label.tp_strict')">
+          <el-switch v-model="draft.tp_strict" />
+          <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.tp_strict')" />
+        </el-form-item>
+      </div>
       </div>
     </div>
 
@@ -351,7 +345,7 @@ import {
   SCENARIO_CRAWLER_ENGINE_OPTIONS,
   SCENARIO_MODES,
   SCENARIO_STRENGTH_LEVELS,
-  SCENARIO_TRUST_LIST_NAME_KEY,
+  SCENARIO_OWNED_LIST_NAME_KEYS,
   SCENARIO_HTTP_METHODS,
   SCENARIO_STATUS_CODE_OPTIONS,
   crawlerEngineOptionLabel,
@@ -423,7 +417,6 @@ interface ScenarioSettingsDraft {
   hide_server_tokens: boolean
   fp_categories: Record<string, boolean>
   sf_categories: Record<string, boolean>
-  tp_ranges: string[]
   tp_strict: boolean
 }
 
@@ -491,7 +484,6 @@ const draft = reactive<ScenarioSettingsDraft>({
   hide_server_tokens: false,
   fp_categories: {},
   sf_categories: {},
-  tp_ranges: [],
   tp_strict: false,
 })
 
@@ -602,6 +594,8 @@ const blockPageRows = computed(() => {
 const blockPageIncompatible = computed(() => has('block_page') && draft.block_page !== 0 && !blockPageRows.value.some((row) => row.page.id === draft.block_page && row.compatible))
 const blockPageNoteKey = computed(() => (props.entry.key === 'cc' ? 'block_page_cc' : props.entry.key === 'pathRateLimit' ? 'block_page_path_rate' : 'block_page'))
 
+/** 条目编辑器词条前缀：按场景取（信任地址 / 受信代理各一组；其它场景不渲染编辑器）。 */
+const ownedEditorWords = computed(() => `app.security.scenarios.settings.${props.entry.key === 'trustedProxy' ? 'trustedProxy' : 'trust'}`)
 const importTrustInput = ref<HTMLInputElement | null>(null)
 const trustListId = ref(0)
 const trustEntries = ref<TrustListEntry[]>([])
@@ -625,7 +619,8 @@ const loadTrustEntries = async (listId: number): Promise<void> => {
 const loadTrustLists = async (): Promise<void> => {
   try {
     const res = await request.get<APIResponse<TrustListOption[]>>('/security/ip-lists', { silent: true })
-    const trust = (res.data ?? []).find((list) => list.name_key === SCENARIO_TRUST_LIST_NAME_KEY)
+    const nameKey = hasOwn(SCENARIO_OWNED_LIST_NAME_KEYS, props.entry.key) ? SCENARIO_OWNED_LIST_NAME_KEYS[props.entry.key] : ''
+    const trust = nameKey === '' ? undefined : (res.data ?? []).find((list) => list.name_key === nameKey)
     trustListId.value = trust?.id ?? 0
     if (trustListId.value > 0) await loadTrustEntries(trustListId.value)
   } catch {
@@ -802,7 +797,7 @@ watch(
     draft.autoban_duration = typeof params.autoban_duration === 'string' && params.autoban_duration !== '' ? params.autoban_duration : ''
     // 弹框数据源：拦截页目录与名单目录按需加载（打开时一次，失败静默退化）。
     if (props.entry.settings.includes('block_page')) void loadBlockPages()
-    if (props.entry.settings.includes('trust_entries')) void loadTrustLists()
+    if (props.entry.settings.includes('trust_entries') || props.entry.settings.includes('tp_ranges')) void loadTrustLists()
     // 响应安全头：显式 csp 参数存在时按参数显示；否则高级折叠里显示的是后端
     // 当前推荐值（与生效参数行同源），否则会出现「生效参数说仅报告、开关却是关」的矛盾。
     const csp = (params.csp ?? {}) as Record<string, unknown>
@@ -830,7 +825,6 @@ watch(
     for (const cat of props.entry.false_positive_categories ?? []) {
       draft.fp_categories[cat.key] = chosen ? chosen.includes(cat.key) : cat.default
     }
-    draft.tp_ranges = asStringList(params.ranges)
     draft.tp_strict = params.strict === true
     // 敏感文件类别：缺省全部勾选；有参数按参数。
     draft.sf_categories = {}
@@ -926,12 +920,6 @@ const confirmSettings = (): void => {
       // 等于目录默认不写键（回退 = 删键）。
       if (isDefault) delete params.categories
       else params.categories = selected
-    }
-    else if (key === 'tp_ranges') {
-      const ranges = draft.tp_ranges.map((item) => item.trim()).filter((item) => item !== '')
-      // 等于目录默认（空清单）不写键。
-      if (ranges.length === 0) delete params.ranges
-      else params.ranges = ranges
     }
     else if (key === 'tp_strict') {
       if (draft.tp_strict) params.strict = true

@@ -1463,8 +1463,18 @@ func TestSecurityScenarioApplyTrustedProxy_managedListSameShapeAsTrustSources(t 
 	if scenarioKey != models.SecurityScenarioTrustedProxy {
 		t.Fatalf("名单应归属 trustedProxy 场景（禁删门依据），got %q", scenarioKey)
 	}
-	if entries != `["10.0.0.0/8","192.168.1.1"]` {
-		t.Fatalf("存量内联网段必须迁进名单，got %s", entries)
+	// 条目格式必须能被渲染层同一解析器读懂（models.IPListEntry 对象数组）——实拍实录：
+	// 写成纯字符串数组时渲染层解析失败、按「名单不存在」贡献零条目，真实 IP 还原静默失效。
+	parsed, perr := parseIPListEntriesStrict(entries)
+	if perr != nil {
+		t.Fatalf("迁移写入的条目格式渲染层无法解析: %v (raw=%s)", perr, entries)
+	}
+	got := make([]string, 0, len(parsed))
+	for _, e := range parsed {
+		got = append(got, e.Value)
+	}
+	if strings.Join(got, ",") != "10.0.0.0/8,192.168.1.1" {
+		t.Fatalf("存量内联网段必须迁进名单，got %v", got)
 	}
 	var refs, inline string
 	if err := db.DB.QueryRow(`SELECT COALESCE(trusted_proxy_range_refs,''), COALESCE(trusted_proxy_ranges,'') FROM global_config WHERE id=1`).Scan(&refs, &inline); err != nil {
@@ -1473,14 +1483,18 @@ func TestSecurityScenarioApplyTrustedProxy_managedListSameShapeAsTrustSources(t 
 	if refs != fmt.Sprintf("[%d]", id) || inline != "[]" {
 		t.Fatalf("全局列应引用名单且内联置空，got refs=%s inline=%s", refs, inline)
 	}
-	// 用户直接编辑名单条目后再应用：条目不被改写（apply 只保证存在）。
-	if _, err := db.DB.Exec(`UPDATE security_ip_lists SET entries='["10.0.0.0/8","172.16.0.0/12"]' WHERE id=?`, id); err != nil {
+	// 用户直接编辑名单条目后再应用：条目不被改写（apply 只保证存在、不碰条目）。
+	want := `[{"value":"10.0.0.0/8"},{"value":"172.16.0.0/12"}]`
+	if _, err := db.DB.Exec(`UPDATE security_ip_lists SET entries=? WHERE id=?`, want, id); err != nil {
 		t.Fatalf("edit: %v", err)
 	}
 	if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
 		t.Fatalf("re-apply: %v", err)
 	}
-	if err := db.DB.QueryRow(`SELECT entries FROM security_ip_lists WHERE id=?`, id).Scan(&entries); err != nil || entries != `["10.0.0.0/8","172.16.0.0/12"]` {
-		t.Fatalf("用户编辑的条目不得被应用改写，got %s (%v)", entries, err)
+	if err := db.DB.QueryRow(`SELECT entries FROM security_ip_lists WHERE id=?`, id).Scan(&entries); err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if entries != want {
+		t.Fatalf("用户编辑的条目不得被应用改写，got %s", entries)
 	}
 }

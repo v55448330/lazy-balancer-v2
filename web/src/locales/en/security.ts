@@ -745,7 +745,6 @@ export default {
      "dialogTitle": "{name} settings",
      "action": { "challenge": "Challenge", "queue": "Queue", "reject": "Reject" },
      "label": {
-      "tp_ranges": "Trusted CIDRs",
       "tp_strict": "Strict mode",
       "hide_server_tokens": "Hide server signature",
       "siteType": "Site type",
@@ -776,7 +775,6 @@ export default {
      "blockPageMissing": "Requires {widget}",
      "note": {
       "max_requests_follow": "Leave empty to follow the current strength level; a value here is fixed and no longer follows the level.",
-     "tp_ranges": "One CIDR or IP per entry; only requests forwarded from these addresses resolve the real client IP. A wrong value makes bans / geo / lists act on the wrong IP.",
      "tp_strict": "Trust X-Forwarded-For only from trusted proxies; ignore forwarding headers from anywhere else.",
      "hide_server_tokens": "Remove Server / X-Powered-By response headers; this is a global setting and applies to all sites.",
      "fpNote": "Checked categories are no longer blocked: their rules are excluded from Web attack protection. Check only traffic you have confirmed is normal business.",
@@ -852,6 +850,13 @@ export default {
      "autobanEscalation": "Repeat escalation",
      "autobanCounting": "Counting mode"
      },
+     "trustedProxy": {
+      "sectionTitle": "Trusted proxy addresses",
+      "colAddress": "Address",
+      "entryPh": "Type an IP/CIDR and press Enter",
+      "empty": "No addresses",
+      "note": "Fixed list: referenced while the scenario is on and cannot be deleted; additions, removals and imports here take effect immediately. Only requests forwarded from these addresses resolve the real client IP."
+     },
      "trust": {
       "sectionTitle": "Trust list addresses",
       "colAddress": "Address",
@@ -875,7 +880,6 @@ export default {
       "remove": "Remove"
      },
      "ph": {
-      "tp_ranges": "e.g. 10.0.0.0/8, Enter to add",
       "attackTypes": "None = all types",
       "extensions": "e.g. .jpg, press Enter",
       "origins": "e.g. https://cdn.example.com, press Enter",
@@ -889,9 +893,8 @@ export default {
      }
     },
     "summary": {
-     "tpRanges": "{n} CIDRs",
      "tpStrict": "Strict mode",
-     "tpNoRanges": "No CIDRs configured",
+     "tpNoStrict": "Lenient mode",
      "blockPage": "Block page",
      "triggerAction": "Action",
      "rateEntries": "{n} rate rules",
@@ -1748,6 +1751,7 @@ export default {
      "presets": {
       "trustList": { "name": "Trusted list addresses", "desc": "Default rule: internal/trusted IP ranges; add or remove IPs via the quick dialog on the Security Events page; referenced by the \"Trusted list\" policy" },
       "manualBlacklistList": { "name": "Manual blacklist addresses", "desc": "Default rule: manually maintained blocked IPs/ranges; add or remove IPs via the quick dialog on the Security Events page; referenced by the \"Manual blacklist\" policy" },
+      "trustedProxyList": { "name": "Trusted proxy addresses", "desc": "Scenario: trusted proxy ranges (CDN / reverse-proxy egress); owned by the Trusted proxies scenario and edited directly in its settings" },
       "trust": { "name": "Trusted list", "desc": "Default rule: references \"Trusted list addresses\"; IPs in the list skip all security stages; addresses are added or removed via the quick IP dialog on the Security Events page", "content": "IPs in the list go straight upstream, skipping all security stages" },
       "threatIntel": { "name": "Threat intel blocking", "desc": "Default rule: blocks known malicious IPs from the built-in threat lists (USTC/FireHOL/ET/NetAPI compromised hosts); threat lists can be updated on the Ruleset page", "content": "Blocks IPs that match the threat lists (403)" },
       "manualBlacklist": { "name": "Manual blacklist", "desc": "Default rule: references \"Manual blacklist addresses\"; manually add IPs/ranges to block; addresses are added or removed via the quick IP dialog on the Security Events page", "content": "Blocks IPs/ranges in the list (403)" },

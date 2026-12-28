@@ -47,6 +47,7 @@ var DefaultCatalogPresetIdentities = []DefaultCatalogPresetIdentity{
 	// 默认地址列表（security_ip_lists，apply 创建，system=0）
 	{"信任名单地址列表", DefaultCatalogPresetKindList, "default_preset.trustList"},
 	{"手动黑名单地址列表", DefaultCatalogPresetKindList, "default_preset.manualBlacklistList"},
+	{"受信代理地址列表", DefaultCatalogPresetKindList, "default_preset.trustedProxyList"},
 	// 阶段策略（security_policies，is_default_policy=1）
 	{"信任名单", DefaultCatalogPresetKindPolicy, "default_preset.trust"},
 	{"威胁情报拦截", DefaultCatalogPresetKindPolicy, "default_preset.threatIntel"},

@@ -167,3 +167,16 @@ test('策略删除/启用确认框里的策略名同样键化（纯展示面）'
   assert.match(POLICIES, /deleteConfirm', \{ name: presetName\(row\) \}/)
   assert.match(POLICIES, /toggleConfirm', \{ action, name: presetName\(row\) \}/)
 })
+
+test('预置身份清单的每个显示键都有 zh/en 词条（含受信代理地址列表）：缺词条 = 英文界面直出中文库名', () => {
+  const go = code('../internal/models/default_presets.go')
+  const keys = [...go.matchAll(/"default_preset\.([A-Za-z]+)"/g)].map((m) => m[1])
+  assert.ok(keys.includes('trustedProxyList'), '身份清单应含 trustedProxyList')
+  for (const locale of ['zh', 'en']) {
+    const src = code(`src/locales/${locale}/security.ts`)
+    const block = section(src, '"presets": {', '\n     }')
+    for (const k of [...new Set(keys)]) {
+      assert.ok(block.includes(`"${k}": {`), `${locale} 缺预置词条 presets.${k}`)
+    }
+  }
+})

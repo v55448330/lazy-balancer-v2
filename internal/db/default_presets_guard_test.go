@@ -69,3 +69,21 @@ func TestDefaultCatalogPresetIdentitiesCoverSeedSources(t *testing.T) {
 		}
 	}
 }
+
+// 受信代理地址列表（场景拥有的固定名单，与信任名单地址列表同形）必须登记预置身份——
+// 否则英文界面直出中文库名。它的播种源在 services（apply 执行期创建），与爬虫 / 云端名单同类。
+func TestDefaultCatalogPresetIdentities_includeTrustedProxyList(t *testing.T) {
+	const name = DefaultTrustedProxyListSeedName
+	for _, identity := range models.DefaultCatalogPresetIdentities {
+		if identity.Name == name {
+			if identity.Kind != models.DefaultCatalogPresetKindList {
+				t.Fatalf("受信代理地址列表身份类别应为 list，got %q", identity.Kind)
+			}
+			if identity.NameKey != models.DefaultCatalogPresetKeyPrefix+"trustedProxyList" {
+				t.Fatalf("显示键应为 default_preset.trustedProxyList，got %q", identity.NameKey)
+			}
+			return
+		}
+	}
+	t.Fatalf("预置身份清单缺 %q（前端按 NameKey 渲染名字，缺登记则英文界面直出中文）", name)
+}

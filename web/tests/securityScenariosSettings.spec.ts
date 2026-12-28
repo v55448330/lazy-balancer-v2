@@ -50,8 +50,11 @@ test('DS-SN-5 字段按目录 settings 渲染：契约键逐一 v-if 守卫', ()
     assert.match(dialog, new RegExp(`v-if="has\\('${key}'\\)`), `设置项 ${key} 必须按目录键 v-if 渲染`)
     if (key === 'trust_entries') {
       // 信任地址条目编辑器：独立分区（固定名单，数据走名单 API）；标题走 trust.sectionTitle
-      assert.match(dialog, /v-if="has\('trust_entries'\)" v-show="activeStep === 'scope'"/, '信任条目编辑器按目录键渲染在 scope 页签')
-      assert.match(dialog, /DialogSectionHeader :title="t\('app\.security\.scenarios\.settings\.trust\.sectionTitle'\)"/, 'trust_entries 标签走分区标题词条')
+      // 受信代理与信任地址共用同一个条目编辑器（场景拥有的固定名单，裁定 DS-SN-18 同形）。
+      assert.match(dialog, /v-if="has\('trust_entries'\) \|\| has\('tp_ranges'\)" v-show="activeStep === 'scope'"/, '条目编辑器按目录键渲染在 scope 页签（信任地址 + 受信代理）')
+      // 分区标题 / 空态 / 说明按场景取词条（trust.* / trustedProxy.*），两组词条 zh/en 成对。
+      assert.ok(dialog.includes(':title="t(`${ownedEditorWords}.sectionTitle`)"'), '条目编辑器标题按场景取词条')
+      assert.ok(dialog.includes("props.entry.key === 'trustedProxy' ? 'trustedProxy' : 'trust'"), '词汇前缀只认信任地址 / 受信代理')
     } else if (key === 'entries') {
       // 条目表独立分区整宽渲染（960 档防横向滚动条）：标签 = 分区标题
       assert.match(dialog, new RegExp(`DialogSectionHeader :title="t\\('app\\.security\\.scenarios\\.settings\\.label\\.${key}'\\)"`), `设置项 ${key} 标签走词条（分区标题）`)
@@ -99,7 +102,7 @@ test('DS-SN-5 表单形态：一个 el-form、左标签自适应、说明 FormNo
   // headersScope（响应安全头范围说明）、siteType（站点类型说明，按选项给一句）、block_page_incompatible
   //（所选拦截页与处置动作不兼容时的警告，与 block_page 说明二选一渲染）与 autoban_override（两个覆盖项
   // 各一条）与 fpNote（误报类别说明）、sfNote（敏感文件类别说明）、tp_ranges / tp_strict（受信代理两条说明）；信任地址已无表单字段（条目编辑器是分区，说明走 block）。
-  assert.equal((dialog.match(/<FormNote hint-layout="below"/g) ?? []).length, SETTING_KEYS.length + 12)
+  assert.equal((dialog.match(/<FormNote hint-layout="below"/g) ?? []).length, SETTING_KEYS.length + 11)
   // 判别自检：label-position=top 的合成表单必须被同一判据判红
   assert.doesNotMatch(dialog, /label-position="top"/)
 })
@@ -107,8 +110,8 @@ test('DS-SN-5 表单形态：一个 el-form、左标签自适应、说明 FormNo
 test('DS-SN-5 确定只写该场景参数对象：按 settings 键收集并归一化', () => {
   const dialog = code(DIALOG)
   const saveBody = dialog.slice(dialog.indexOf('const confirmSettings'), dialog.indexOf('</script>'))
-  // trust_entries 是条目编辑器：条目走名单 API 立即生效，不进意图保存（见 DS-SN-5/18）。
-  for (const key of SETTING_KEYS.filter((k) => k !== 'trust_entries')) {
+  // trust_entries / tp_ranges 是条目编辑器：条目走名单 API 立即生效，不进意图保存（见 DS-SN-5/18）。
+  for (const key of SETTING_KEYS.filter((k) => k !== 'trust_entries' && k !== 'tp_ranges')) {
     assert.match(saveBody, new RegExp(`key === '${key}'`), `保存必须消费目录键 ${key}`)
   }
   // 归一化：路径前缀以 / 开头（登录路径与 CC 路径豁免同口径）、条数与状态码限界（上限常量声明于脚本前部）
@@ -142,8 +145,8 @@ test('DS-SN-5 条目表（DS-TB 面）：弹性列逐列登记、行内 small �
 })
 
 test('DS-SN-5 设置项标签 ≤6 汉字（DS-SN-9 文案面，运行期）', () => {
-  // trust_entries 是条目编辑器（分区标题，非表单字段），没有 label.* 词条。
-  for (const key of SETTING_KEYS.filter((k) => k !== 'trust_entries')) {
+  // trust_entries / tp_ranges 是条目编辑器（分区标题，非表单字段），没有 label.* 词条。
+  for (const key of SETTING_KEYS.filter((k) => k !== 'trust_entries' && k !== 'tp_ranges')) {
     const label = i18n.global.t(`app.security.scenarios.settings.label.${key}`)
     assert.notEqual(label, `app.security.scenarios.settings.label.${key}`, `${key} 标签词条缺失`)
     const hanCount = (label.match(/\p{Script=Han}/gu) ?? []).length
@@ -169,7 +172,8 @@ test('DS-SN-5/18 拦截页下拉与内置信任名单编辑器（契约 2026-12-
   assert.match(dialog, /request\.get<APIResponse<BlockPageOption\[\]>>\('\/security\/block-pages', \{ silent: true \}\)/)
   assert.equal(i18n.global.t('app.security.scenarios.settings.note.block_page', { name: '默认页' }).includes('{name}'), false, '说明词条必须消费 {name}')
   // 信任地址 = 固定名单的条目编辑（裁定 2026-12-28）：不在场景里选引用名单。
-  assert.match(dialog, /SCENARIO_TRUST_LIST_NAME_KEY/, '内置信任名单按稳定码识别')
+  // 名单显示键按场景取（信任地址 / 受信代理），与后端预置身份清单同源；Record 读取过 hasOwn。
+  assert.match(dialog, /hasOwn\(SCENARIO_OWNED_LIST_NAME_KEYS, props\.entry\.key\)/, '内置名单按场景显示键识别（过 hasOwn）')
   assert.doesNotMatch(dialog, /trustRefOptions|v-model="draft\.trust_list_refs"/, '场景里不得再出现「引用名单」选择')
   // 条目立即生效：走既有名单条目接口（增 / 删 / 导入追加），不走「确定」、不写意图
   assert.match(dialog, /request\.post\(`\/security\/ip-lists\/\$\{trustListId\.value\}\/ips`/)

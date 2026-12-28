@@ -2295,15 +2295,17 @@ func migrateInlineRangesIntoList(tx *sql.Tx, listID int64, inline []string) erro
 	if err := tx.QueryRow(`SELECT entries FROM security_ip_lists WHERE id=?`, listID).Scan(&raw); err != nil {
 		return fmt.Errorf("读取内置名单条目: %w", err)
 	}
-	var existing []string
+	// entries 列是 models.IPListEntry 对象数组（渲染层按它严格解析；写成纯字符串数组会让
+	// 整张名单解析失败、按「不存在」贡献零条目——实拍实录）。
+	var existing []models.IPListEntry
 	if raw != "" && json.Unmarshal([]byte(raw), &existing) != nil {
 		existing = nil
 	}
 	seen := make(map[string]struct{}, len(existing)+len(inline))
 	for _, e := range existing {
-		seen[strings.TrimSpace(e)] = struct{}{}
+		seen[strings.TrimSpace(e.Value)] = struct{}{}
 	}
-	merged := append([]string(nil), existing...)
+	merged := append([]models.IPListEntry(nil), existing...)
 	for _, r := range inline {
 		r = strings.TrimSpace(r)
 		if r == "" {
@@ -2313,7 +2315,7 @@ func migrateInlineRangesIntoList(tx *sql.Tx, listID int64, inline []string) erro
 			continue
 		}
 		seen[r] = struct{}{}
-		merged = append(merged, r)
+		merged = append(merged, models.IPListEntry{Value: r})
 	}
 	if len(merged) == len(existing) {
 		return nil

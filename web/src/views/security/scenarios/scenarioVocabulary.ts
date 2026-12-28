@@ -318,6 +318,11 @@ export const scenarioPathRatePageOptions = <T extends { id: number; content?: st
 
 /** 内置信任名单稳定码（defaultPresetIPListKey 产出；DS-SN-18：引用名单多选要排除它自己）。 */
 export const SCENARIO_TRUST_LIST_NAME_KEY = 'default_preset.trustList'
+/** 场景拥有的固定名单的显示键（与后端预置身份清单同源）：信任地址 / 受信代理。 */
+export const SCENARIO_OWNED_LIST_NAME_KEYS: Record<string, string> = {
+  trustSources: SCENARIO_TRUST_LIST_NAME_KEY,
+  trustedProxy: 'default_preset.trustedProxyList',
+}
 
 /** 爬虫豁免引擎注册表（geoipnames 单源镜像，与安全策略页 GeoIP 豁免同源；ID 稳定——后端白名单校验）。
  * nameKey 走策略页既有词条；name 为拉丁字面量（无中文，不需要词条）。 */
@@ -469,11 +474,9 @@ export const scenarioConfigSummaryParts = (key: string, params: Record<string, u
   }
   const refs = countOf('trust_list_refs')
   if (refs > 0) parts.push(summaryText('refs', { n: refs }))
-  // 受信代理：网段数 + 严格模式（全局配置型场景，卡片摘要即它当前的样子）。
-  const tpRanges = countOf('ranges')
+  // 受信代理：网段是场景拥有的名单条目（不进意图，与信任地址同形）；摘要只报模式。
   if (key === 'trustedProxy') {
-    const seg = tpRanges > 0 ? summaryText('tpRanges', { n: tpRanges }) : summaryText('tpNoRanges')
-    parts.push(p.strict === true ? `${seg} · ${summaryText('tpStrict')}` : seg)
+    parts.push(p.strict === true ? summaryText('tpStrict') : summaryText('tpNoStrict'))
   }
   const quota = p.max_active
   if (typeof quota === 'number') parts.push(summaryText('quota', { n: quota }))
