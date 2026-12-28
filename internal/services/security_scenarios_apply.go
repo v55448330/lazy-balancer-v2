@@ -426,6 +426,9 @@ var scenarioObserveNotEnforcedKeys = []string{
 // defaultTrustListCategory 内置信任名单的类别（与默认目录种子同值）。
 const defaultTrustListCategory = "内网"
 
+// defaultTrustedProxyListCategory 内置受信代理名单的类别（与信任名单同类：内网 / 可信来源）。
+const defaultTrustedProxyListCategory = "内网"
+
 // scenarioFamilyKeys CC 家族成员（与 cc 共用四条规模策略；cc 本身不在内）。
 var scenarioFamilyKeys = []string{
 	models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect,
@@ -2228,7 +2231,7 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 		// 与信任地址同形：场景拥有固定名单「受信代理地址列表」（scenario_key 归属、禁删），
 		// 网段是名单条目（用户在弹框直接编辑，走名单接口立即生效）；全局列只引用名单 id。
 		// 内联 ranges 仅用于一次性迁移：存量内联网段（旧全局设置页 / 旧意图）迁进名单后置空。
-		tpListID, err := ensureScenarioOwnedList(tx, db.DefaultTrustedProxyListSeedName, "内网", updatedBy, models.SecurityScenarioTrustedProxy)
+		tpListID, err := ensureScenarioOwnedList(tx, db.DefaultTrustedProxyListSeedName, defaultTrustedProxyListCategory, updatedBy, models.SecurityScenarioTrustedProxy)
 		if err != nil {
 			return err
 		}

@@ -155,3 +155,14 @@ func LogStaleGeoIPEntriesAfterUpdate(tree *IP2RegionRegionTree) {
 			e.Entry, strings.Join(e.Policies, "、")))
 	}
 }
+
+// StaleGeoReferences 地址库失效引用的结构化对账（只读、不写日志）：与
+// LogStaleGeoIPEntriesAfterUpdate 同口径。无失效返回空切片（JSON 为 []）。
+func StaleGeoReferences(tree *IP2RegionRegionTree) []StaleGeoIPEntry {
+	out := []StaleGeoIPEntry{}
+	if tree == nil || db.DB == nil {
+		return out
+	}
+	known, cities := knownGeoSetsFromTree(tree)
+	return append(out, reconcileGeoIPEntriesWithCities(geoIPRefsFromPolicies(), known, cities)...)
+}

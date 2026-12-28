@@ -102,9 +102,70 @@ func LogStaleCRSSelectionsAfterUpdate(index *CRSRuleIndex) {
 // 场景以稳定键入日志（场景名是界面文案，归前端词条）；意图损坏或读取失败时静默——
 // 对账不得让更新失败。
 func logStaleScenarioIntentExclusions(index *CRSRuleIndex) {
+	for _, s := range staleScenarioIntentExclusions(index) {
+		WriteCRSUpdateLog("warn", "reconcile", fmt.Sprintf("场景 %s 排除的规则已不在当前规则库（这些规则恢复拦截），请重新选择：%s",
+			s.key, strings.Join(s.stale, "、")))
+	}
+}
+
+// StaleCRSReference 一处失效引用（结构化对账结果的一条）：引用方（策略名 / 场景键）
+// 与它已不在当前规则库的条目。Source ∈ policy / scenario。
+type StaleCRSReference struct {
+	Source string   `json:"source"`
+	Name   string   `json:"name"`
+	Stale  []string `json:"stale"`
+}
+
+// StaleCRSReferences 规则库失效引用的结构化对账（只读、不写日志）：策略的所选 /
+// 排除 + 已启用场景意图的单条排除。无失效返回空切片（JSON 为 []，前端直接 .length）。
+// 与 LogStaleCRSSelectionsAfterUpdate 同口径——日志行与界面入口指向同一批条目。
+func StaleCRSReferences(index *CRSRuleIndex) []StaleCRSReference {
+	out := []StaleCRSReference{}
+	if index == nil || db.DB == nil {
+		return out
+	}
+	rows, err := db.DB.Query(`SELECT name, crs_rule_groups, crs_excluded_rules FROM security_policies WHERE enabled=1 AND mode != 'off'`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	type ref struct {
+		name             string
+		groups, excluded string
+	}
+	var refs []ref
+	for rows.Next() {
+		var r ref
+		if err := rows.Scan(&r.name, &r.groups, &r.excluded); err != nil {
+			continue
+		}
+		refs = append(refs, r)
+	}
+	for _, r := range refs {
+		stale := StaleCRSTargetsFor(json.RawMessage(r.groups), r.excluded, index)
+		if len(stale.Groups) == 0 && len(stale.Excluded) == 0 {
+			continue
+		}
+		out = append(out, StaleCRSReference{Source: "policy", Name: r.name, Stale: append(append([]string{}, stale.Groups...), stale.Excluded...)})
+	}
+	for _, s := range staleScenarioIntentExclusions(index) {
+		out = append(out, StaleCRSReference{Source: "scenario", Name: s.key, Stale: s.stale})
+	}
+	return out
+}
+
+// staleScenarioIntentExclusions 已启用场景意图里已不在当前规则索引的单条排除。
+func staleScenarioIntentExclusions(index *CRSRuleIndex) []struct {
+	key   string
+	stale []string
+} {
+	var out []struct {
+		key   string
+		stale []string
+	}
 	intent, err := LoadSecurityScenarioIntent()
 	if err != nil {
-		return
+		return out
 	}
 	for _, key := range []string{models.SecurityScenarioWebAttack} {
 		if !intent.Enabled[key] {
@@ -130,10 +191,12 @@ func logStaleScenarioIntentExclusions(index *CRSRuleIndex) {
 			seen[id] = true
 			stale = append(stale, id)
 		}
-		if len(stale) == 0 {
-			continue
+		if len(stale) > 0 {
+			out = append(out, struct {
+				key   string
+				stale []string
+			}{key, stale})
 		}
-		WriteCRSUpdateLog("warn", "reconcile", fmt.Sprintf("场景 %s 排除的规则已不在当前规则库（这些规则恢复拦截），请重新选择：%s",
-			key, strings.Join(stale, "、")))
 	}
+	return out
 }

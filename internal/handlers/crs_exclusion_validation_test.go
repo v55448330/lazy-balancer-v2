@@ -16,6 +16,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/models"
 	"lazy-balancer-v2/internal/services"
 )
 
@@ -290,5 +291,70 @@ func TestValidateCRSExcludedRulesPayload_rejectsInfraGroups(t *testing.T) {
 	legacyPayload := `["942100"]`
 	if err := validateCRSExcludedRulesPayload(&legacyPayload, false); err != nil {
 		t.Fatalf("非基础设施 legacy 排除不得误拒: %v", err)
+	}
+}
+
+// 规则库 / 地址库更新后的失效引用对账（结构化）：规则集页「N 处引用需处理」入口的数据源。
+// 两类来源：crs（策略的所选 / 排除 + 场景意图的单条排除）、geo（策略的 geoip_countries）。
+// 每条带来源 / 引用方名 / 条目清单；无失效时为空数组（前端直接 .length）。
+func TestGetReconcileStale_endpoint(t *testing.T) {
+	useCRSRuleIndexFixture(t)
+	setupSecurityPolicyTestDB(t)
+	gin.SetMode(gin.TestMode)
+	h := &Handlers{}
+	router := gin.New()
+	router.GET("/security/reconcile/stale", h.GetReconcileStale)
+
+	// 策略排除了一条不存在的 CRS 规则；场景意图排除了一条存在的（不应出现）。
+	if _, err := db.DB.Exec(`INSERT INTO security_policies (name, enabled, mode, crs_rule_groups, crs_excluded_rules, policy_type) VALUES ('排除了已消失的规则', 1, 'blocking', '["20"]', '[{"target":"999999","scope":"all"}]', '')`); err != nil {
+		t.Fatal(err)
+	}
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled[models.SecurityScenarioWebAttack] = true
+	intent.Params[models.SecurityScenarioWebAttack] = json.RawMessage(`{"excluded_rule_ids":["920100"]}`)
+	if err := services.SaveSecurityScenarioIntent(intent, 7); err != nil {
+		t.Fatal(err)
+	}
+
+	recorder := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/security/reconcile/stale", nil)
+	router.ServeHTTP(recorder, req)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	var resp struct {
+		Code int `json:"code"`
+		Data struct {
+			CRS []struct {
+				Source string   `json:"source"`
+				Name   string   `json:"name"`
+				Stale  []string `json:"stale"`
+			} `json:"crs"`
+			Geo []struct {
+				Name  string   `json:"name"`
+				Stale []string `json:"stale"`
+			} `json:"geo"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v body=%s", err, recorder.Body.String())
+	}
+	if resp.Code != 0 {
+		t.Fatalf("code=%d", resp.Code)
+	}
+	if resp.Data.Geo == nil {
+		t.Fatalf("geo 无失效时必须是空数组而非 null（前端直接 .length）")
+	}
+	found := false
+	for _, item := range resp.Data.CRS {
+		if item.Source == "policy" && item.Name == "排除了已消失的规则" {
+			found = len(item.Stale) == 1 && item.Stale[0] == "999999"
+		}
+		if item.Source == "scenario" {
+			t.Fatalf("场景只排除了仍存在的规则，不应出现: %+v", item)
+		}
+	}
+	if !found {
+		t.Fatalf("crs 应含策略「排除了已消失的规则」→ [999999]，got %+v", resp.Data.CRS)
 	}
 }
