@@ -1024,9 +1024,11 @@ const confirmSettings = (): void => {
 .scenario-ti-field-body { width: 100%; }
 .scenario-ti-list-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-8); width: 100%; font-size: var(--fs-body); }
 .scenario-ti-item { border: 1px solid var(--el-border-color-lighter); padding: var(--sp-6) var(--sp-12); }
-.scenario-ti-list-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); }
-.scenario-ti-list-count { font-size: var(--fs-note); color: var(--text-secondary); }
-.scenario-ti-pro-tag { font-size: var(--fs-note); color: var(--text-secondary); border: 1px solid var(--el-border-color-lighter); padding: 0 var(--sp-6); }
+.scenario-ti-list-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-8); }
+.scenario-ti-list-row :deep(.el-checkbox) { flex: 1 1 auto; min-width: 0; height: auto; align-items: flex-start; }
+.scenario-ti-list-row :deep(.el-checkbox__label) { white-space: normal; overflow-wrap: anywhere; line-height: 1.4; min-width: 0; }
+.scenario-ti-list-count { flex-shrink: 0; white-space: nowrap; font-size: var(--fs-note); color: var(--text-secondary); }
+.scenario-ti-pro-tag { flex-shrink: 0; white-space: nowrap; font-size: var(--fs-note); color: var(--text-secondary); border: 1px solid var(--el-border-color-lighter); padding: 0 var(--sp-6); }
 .scenario-ti-reason { font-size: var(--fs-note); color: var(--text-secondary); margin-top: var(--sp-2); }
 .scenario-ti-adv-toggle { margin: var(--sp-4) 0 var(--sp-8) 0; }
 /* 爬虫引擎多选与开关同行（DS-IN 同行控件间距）。 */

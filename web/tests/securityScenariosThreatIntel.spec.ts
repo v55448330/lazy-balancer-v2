@@ -93,6 +93,7 @@ test('弹框模板契约：威胁情报引用名单多选卡 + 高级层（名�
   // 无页签场景（如威胁情报）activeStep 必须为 ''，不能回退到隐藏的 'level'（否则高级收起也漏出 block_page）。
   assert.ok(d.includes("activeStep.value = visibleSteps.value[0]?.key ?? ''"), '无可见步时 activeStep 置空串（不漏 level 页签字段）')
   assert.ok(d.includes('font-size: var(--fs-body)'), '名单网格覆盖 el-checkbox-group 的 font-size:0（否则原因/标签 0px 不可见）')
+  assert.ok(d.includes('.scenario-ti-list-row :deep(.el-checkbox__label)') && d.includes('flex-shrink: 0'), '英文长名单名换行收缩、条数/专业版标签不被挤压重叠')
   // 无档位页签时若 settings 非空（如只有 block_page 的 virtualPatch），不得出现空弹框
   assert.ok(d.includes("if (steps.length === 0 && props.entry.settings.length > 0 && !props.entry.settings.includes('list_refs'))"), '仅有配置项的场景兜底可见步（修空弹框）')
 })
