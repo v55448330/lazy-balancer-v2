@@ -946,6 +946,10 @@ export default {
     },
     "summary": {
      "threatLists": "引用 {n} 个名单", "fpCats": "排除 {n} 类", "sfCats": "{n} 类文件", "hstsDays": "HSTS {days} 天", "hstsOff": "HSTS 关闭",
+     "tpEntries": "网段 {n} 条",
+             "trustAddrCount": "地址 {n} 条",
+             "allowedAddrs": "允许 {n} 个地址",
+             "adminProtectBase": "路径与访问保护",
      "tpStrict": "严格模式",
      "tpNoStrict": "宽松模式",
      "blockPage": "拦截页",

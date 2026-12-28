@@ -946,6 +946,10 @@ export default {
     },
     "summary": {
      "threatLists": "{n} lists", "fpCats": "Excluding {n} types", "sfCats": "{n} file types", "hstsDays": "HSTS {days}d", "hstsOff": "HSTS off",
+     "tpEntries": "{n} CIDRs",
+             "trustAddrCount": "{n} addresses",
+             "allowedAddrs": "{n} allowed IPs",
+             "adminProtectBase": "Path & access guard",
      "tpStrict": "Strict mode",
      "tpNoStrict": "Lenient mode",
      "blockPage": "Block page",

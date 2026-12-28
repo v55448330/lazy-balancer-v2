@@ -16,17 +16,17 @@ const rulesSrc = (): string => stripComments(repoFile('src/views/Rules.vue'))
 
 // 1. 卡片状态标签合并：跟档显示档位名、偏离显示「自定义」、无档位跟默认不显示标签。
 test('卡面「档位 / 自定义」合并标签纯函数行为', () => {
-  const fn = (vocab as Record<string, unknown>).scenarioNextCardTag as ((s: { customized?: boolean }, hasS: boolean, level: string) => { kind: string; text: string }) | undefined
+  const fn = (vocab as Record<string, unknown>).scenarioNextCardTag as ((s: { params_customized?: boolean }, hasS: boolean, level: string) => { kind: string; text: string }) | undefined
   assert.equal(typeof fn, 'function', '词汇层须提供 scenarioNextCardTag')
   const prev = i18n.global.locale.value
   i18n.global.locale.value = 'zh-CN'
   try {
-    assert.equal(fn!({ customized: true }, true, 'standard').kind, 'custom')
-    assert.equal(fn!({ customized: true }, true, 'standard').text, '自定义')
-    assert.equal(fn!({ customized: true }, false, 'standard').text, '自定义')
-    assert.equal(fn!({ customized: false }, true, 'standard').kind, 'level')
-    assert.equal(fn!({ customized: false }, true, 'standard').text, '标准')
-    assert.equal(fn!({ customized: false }, false, 'standard').kind, 'none')
+    assert.equal(fn!({ params_customized: true }, true, 'standard').kind, 'custom')
+    assert.equal(fn!({ params_customized: true }, true, 'standard').text, '自定义')
+    assert.equal(fn!({ params_customized: true }, false, 'standard').text, '自定义')
+    assert.equal(fn!({ params_customized: false }, true, 'standard').kind, 'level')
+    assert.equal(fn!({ params_customized: false }, true, 'standard').text, '标准')
+    assert.equal(fn!({ params_customized: false }, false, 'standard').kind, 'none')
   } finally {
     i18n.global.locale.value = prev
   }

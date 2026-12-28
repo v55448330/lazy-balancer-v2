@@ -284,10 +284,10 @@ const configSummaryOf = (key: string): string => {
     merged.list_refs = defaultRefs
   }
   const levelDef = view.value?.level_defaults_by_level?.[key]?.[effectiveLevelOf(key)] ?? {}
-  const summaryParams = key === 'responseHeaders' ? { ...levelDef, ...merged } : merged
+  const summaryParams = (key === 'responseHeaders' || key === 'waitingRoom') ? { ...levelDef, ...merged } : merged
   const hstsSec = typeof summaryParams.hsts_max_age === 'number' ? summaryParams.hsts_max_age : 0
   const hstsOpt = (view.value?.hsts_max_age_options ?? []).find((o) => o.seconds === hstsSec)
-  return scenarioConfigSummary(key, summaryParams, levelRowOf(key), { hstsDays: hstsOpt?.days })
+  return scenarioConfigSummary(key, summaryParams, levelRowOf(key), { hstsDays: hstsOpt?.days, trustEntryCount: stateOf(key)?.trust_entry_count })
 }
 
 const settingsParams = computed(() =>

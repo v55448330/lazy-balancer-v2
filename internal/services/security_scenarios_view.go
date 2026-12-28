@@ -535,8 +535,11 @@ func scenarioFamilyEnabled(effective map[string]bool) bool {
 	return false
 }
 
-// scenarioParamsCustomized 意图参数是否偏离目录默认（紧凑 JSON 比较；缺键或
-// 与默认一致=false）。卡片「自定义」标记的第二来源。
+// scenarioParamsCustomized 场景参数是否偏离推荐/现状（规范化语义比较）：
+//   - 档位参数：先经 normalizeScenarioLevelParamOverrides 删除等于当前档推荐值的键，
+//     规范化后仍存在的档位参数键即为偏离项；
+//   - 非档位业务参数：与目录 default_params 比较（trustedProxy 的 strict/tp_headers 与全局现状列比，
+//     忽略已迁固定名单而不再消费的退役 ranges 键与旧嵌套 hsts/csp 键）。
 func scenarioParamsCustomized(intent models.SecurityScenarioIntent, key string) bool {
 	cp := intent
 	cp.Params = copyIntentParamsMap(intent.Params)
@@ -549,36 +552,56 @@ func scenarioParamsCustomized(intent models.SecurityScenarioIntent, key string) 
 	if json.Unmarshal(raw, &m) != nil {
 		return true
 	}
-	lKeys := []string{}
+	lSet := map[string]bool{}
 	if ce, ok := SecurityScenarioCatalogByKey(key); ok {
-		lKeys = ce.LevelParamKeys
-	}
-	if len(lKeys) > 0 {
-		for _, lk := range lKeys {
+		for _, lk := range ce.LevelParamKeys {
+			lSet[lk] = true
 			if _, has := m[lk]; has {
 				return true
 			}
 		}
-		return false
+	}
+	for _, legacy := range scenarioLevelParamLegacyKeys(key) {
+		lSet[legacy] = true
 	}
 	def, _ := SecurityScenarioDefaultParams(key)
 	var dm map[string]json.RawMessage
 	_ = json.Unmarshal(def, &dm)
-	keys := map[string]bool{}
-	for k := range m {
-		keys[k] = true
+	if dm == nil {
+		dm = map[string]json.RawMessage{}
 	}
-	for k := range dm {
-		keys[k] = true
+	if key == models.SecurityScenarioTrustedProxy {
+		// 严格模式与请求头的默认值单源为全局现状列（与 current_params 同源）。
+		if db.DB != nil {
+			var tpStrict int
+			var tpHeaders string
+			if err := db.DB.QueryRow(`SELECT COALESCE(trusted_proxy_strict,1), COALESCE(trusted_proxy_headers,'[]') FROM global_config WHERE id=1`).Scan(&tpStrict, &tpHeaders); err == nil {
+				b, _ := json.Marshal(tpStrict == 1)
+				dm["strict"] = b
+				var hs []string
+				if json.Unmarshal([]byte(tpHeaders), &hs) == nil {
+					hb, _ := json.Marshal(hs)
+					dm["tp_headers"] = hb
+				}
+			}
+		}
+		lSet["ranges"] = true // 已迁固定名单的退役参数键，模板不再消费
 	}
-	for k := range keys {
-		a := canonicalRawJSON(m[k])
-		b := canonicalRawJSON(dm[k])
-		if a != b {
-			// 意图里显式给空值而默认给非空时才算偏离；意图没有该键而默认有值属于缺省，不算偏离
-			if _, inM := m[k]; inM {
+	for k, v := range m {
+		if lSet[k] {
+			continue
+		}
+		dv, hasDef := dm[k]
+		if !hasDef {
+			// 显式给了空对象/空数组不视为自定义噪声；非空值则算覆盖
+			s := canonicalRawJSON(v)
+			if s != "null" && s != "{}" && s != "[]" && s != `""` && s != "0" && s != "false" {
 				return true
 			}
+			continue
+		}
+		if canonicalRawJSON(v) != canonicalRawJSON(dv) {
+			return true
 		}
 	}
 	return false
@@ -737,9 +760,12 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 			status.UnavailableReason = "pro_required"
 		}
 		status.ParamsCustomized = scenarioParamsCustomized(viewIntent, key)
+		// Customized 保留托管行/参数综合标记供外部覆盖治理消费；前端卡片「自定义」标签读 ParamsCustomized（可逆、随参数恢复）。
 		status.Customized = scenarioCustomizedFromFacts(state, key) || status.ParamsCustomized
 		if key == models.SecurityScenarioTrustSources {
-			status.TrustEntryCount = loadTrustListEntryCount()
+			status.TrustEntryCount = loadListEntryCountByName(db.DefaultTrustListSeedName)
+		} else if key == models.SecurityScenarioTrustedProxy {
+			status.TrustEntryCount = loadListEntryCountByName(db.DefaultTrustedProxyListSeedName)
 		}
 		status.CurrentParams = json.RawMessage("{}")
 		if key == models.SecurityScenarioDataLeak || key == models.SecurityScenarioTrustedProxy || key == models.SecurityScenarioAdminProtect {
@@ -846,12 +872,12 @@ func scenarioCurrentDefaultsJSON(key string, intent models.SecurityScenarioInten
 	return b
 }
 
-func loadTrustListEntryCount() int {
+func loadListEntryCountByName(listName string) int {
 	if db.DB == nil {
 		return 0
 	}
 	var entries string
-	if err := db.DB.QueryRow(`SELECT COALESCE(entries,'[]') FROM security_ip_lists WHERE name=? ORDER BY id ASC LIMIT 1`, db.DefaultTrustListSeedName).Scan(&entries); err != nil {
+	if err := db.DB.QueryRow(`SELECT COALESCE(entries,'[]') FROM security_ip_lists WHERE name=? ORDER BY id ASC LIMIT 1`, listName).Scan(&entries); err != nil {
 		return 0
 	}
 	var list []json.RawMessage

@@ -502,7 +502,7 @@ const hasAutobanProfile = (level: ScenarioSummaryLevel | undefined): level is Se
   typeof level.autoban_escalation === 'string' && typeof level.autoban_counting === 'string'
 
 /** 摘要段计算（导出便于逐段钉测；段序 = 通用参数段 → 地域段 → 强度段）。 */
-export const scenarioConfigSummaryParts = (key: string, params: Record<string, unknown> | undefined, level: ScenarioSummaryLevel | undefined, opts?: { hstsDays?: number }): string[] => {
+export const scenarioConfigSummaryParts = (key: string, params: Record<string, unknown> | undefined, level: ScenarioSummaryLevel | undefined, opts?: { hstsDays?: number; trustEntryCount?: number }): string[] => {
   const p = params ?? {}
   const parts: string[] = []
   const countOf = (name: string): number => (Array.isArray(p[name]) ? p[name].length : 0)
@@ -533,7 +533,13 @@ export const scenarioConfigSummaryParts = (key: string, params: Record<string, u
   if (refs > 0) parts.push(summaryText('refs', { n: refs }))
   // 受信代理：网段是场景拥有的名单条目（不进意图，与信任地址同形）；摘要只报模式。
   if (key === 'trustedProxy') {
+    if (typeof opts?.trustEntryCount === 'number' && opts.trustEntryCount > 0) parts.push(summaryText('tpEntries', { n: opts.trustEntryCount }))
     parts.push(p.strict === true ? summaryText('tpStrict') : summaryText('tpNoStrict'))
+  }
+  if (key === 'trustSources' && typeof opts?.trustEntryCount === 'number' && opts.trustEntryCount > 0) parts.push(summaryText('trustAddrCount', { n: opts.trustEntryCount }))
+  if (key === 'adminProtect') {
+    const addrs = countOf('allowed_addresses')
+    parts.push(addrs > 0 ? summaryText('allowedAddrs', { n: addrs }) : summaryText('adminProtectBase'))
   }
   const quota = p.max_active
   if (typeof quota === 'number') parts.push(summaryText('quota', { n: quota }))
@@ -547,8 +553,8 @@ export const scenarioConfigSummaryParts = (key: string, params: Record<string, u
     parts.push(seg)
   }
   // 强度段：只取与该场景直接对应的阈值（来自当前档，DS-SN-2 修订）。
-  if (key === 'webAttack' && typeof level?.waf_anomaly_threshold === 'number') parts.push(summaryText('threshold', { v: level.waf_anomaly_threshold }))
-  if (key === 'loginProtect' && typeof level?.login_failures === 'number') parts.push(summaryText('thresholdTimes', { v: level.login_failures }))
+  if ((key === 'webAttack' || key === 'dataLeak') && (typeof p.anomaly_threshold === 'number' || typeof level?.waf_anomaly_threshold === 'number')) parts.push(summaryText('threshold', { v: (typeof p.anomaly_threshold === 'number' ? p.anomaly_threshold : level?.waf_anomaly_threshold) as number }))
+  if (key === 'loginProtect' && (typeof p.login_failures === 'number' || typeof level?.login_failures === 'number')) parts.push(summaryText('thresholdTimes', { v: (typeof p.login_failures === 'number' ? p.login_failures : level?.login_failures) as number }))
   // 名单选择（威胁情报 list_refs）、误报/敏感文件类别数、响应安全头档位推荐摘要：
   // 值来自调用方合并的「默认参数 + 现状参数 + 意图覆盖」（前端只计数/拼接，不算阈值）。
   if (key === 'threatIntel') {
@@ -616,7 +622,7 @@ export const scenarioBlockPagePart = (item: ScenarioBlockPageItem | undefined): 
 }
 
 /** 卡片摘要整行（无段 = 空串，卡片不渲染）。 */
-export const scenarioConfigSummary = (key: string, params: Record<string, unknown> | undefined, level: ScenarioSummaryLevel | undefined, opts?: { hstsDays?: number }): string =>
+export const scenarioConfigSummary = (key: string, params: Record<string, unknown> | undefined, level: ScenarioSummaryLevel | undefined, opts?: { hstsDays?: number; trustEntryCount?: number }): string =>
   scenarioConfigSummaryParts(key, params, level, opts).join(' · ')
 
 // ---- 变更概要单源（DS-SN-3 三轮 2026-12-28「全部执行」）----
@@ -979,8 +985,8 @@ export interface ScenarioNextCardTag {
   text: string
   tone: 'warning' | 'info'
 }
-export const scenarioNextCardTag = (state: { customized?: boolean } | undefined, hasStrength: boolean, level: string): ScenarioNextCardTag => {
-  if (state?.customized === true) return { kind: 'custom', text: scenarioWord(`${NS}.card.statusCustomized`, 'Custom'), tone: 'warning' }
+export const scenarioNextCardTag = (state: { params_customized?: boolean } | undefined, hasStrength: boolean, level: string): ScenarioNextCardTag => {
+  if (state?.params_customized === true) return { kind: 'custom', text: scenarioWord(`${NS}.card.statusCustomized`, 'Custom'), tone: 'warning' }
   if (hasStrength) return { kind: 'level', text: strengthLevelLabel(level), tone: 'info' }
   return { kind: 'none', text: '', tone: 'info' }
 }

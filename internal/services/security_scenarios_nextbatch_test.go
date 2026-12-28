@@ -453,3 +453,83 @@ func TestScenarioExtraCategoryExclusionsByRuleID(t *testing.T) {
 		t.Fatalf("基础设施规则 901001 不应被排除")
 	}
 }
+
+// 卡片「自定义」标签严格由参数偏离驱动（可逆：切回推荐值/默认即消自定义）；
+// 托管行哈希失配（模板升级/行未重刷）不触发「自定义」标签，交由 customized_overwritten 提示承载。
+func TestScenarioCustomizedTagDrivenByParamsReversible(t *testing.T) {
+	scenarioTestEnv(t)
+	findCustomized := func(t *testing.T, key string) (bool, bool) {
+		t.Helper()
+		v, err := GetSecurityScenarioView()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range v.Scenarios {
+			if s.Key == key {
+				return s.Customized, s.ParamsCustomized
+			}
+		}
+		t.Fatalf("视图缺场景 %s", key)
+		return false, false
+	}
+
+	// 1. 行哈希失配但意图参数为空 -> 不得亮「自定义」（模拟模板升级或外部行漂移；外部覆盖由 notice 表达）。
+	_, err := db.DB.Exec(`INSERT INTO security_policies (name, mode, policy_type, enabled, anomaly_threshold, managed_hash, scenario_key) VALUES ('自定义漂移行','blocking','stage3',1,20,'stale-hash-not-match','webAttack')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, pc := findCustomized(t, models.SecurityScenarioWebAttack); pc {
+		t.Fatalf("托管行哈希失配不应判参数自定义 paramsCustomized: pc=%v", pc)
+	}
+
+	// 2. 档位参数偏离当前档（standard 推荐 5，显式给 20）-> 自定义；改回 5 -> 自定义消除。
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Params[models.SecurityScenarioWebAttack] = json.RawMessage(`{"anomaly_threshold":20}`)
+	if err := SaveSecurityScenarioIntent(intent, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, pc := findCustomized(t, models.SecurityScenarioWebAttack); !pc {
+		t.Fatalf("档位参数偏离推荐值应判参数自定义: pc=%v", pc)
+	}
+	intent.Params[models.SecurityScenarioWebAttack] = json.RawMessage(`{"anomaly_threshold":5}`)
+	if err := SaveSecurityScenarioIntent(intent, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, pc := findCustomized(t, models.SecurityScenarioWebAttack); pc {
+		t.Fatalf("参数改回当前档推荐值后参数自定义必须消除: pc=%v", pc)
+	}
+
+	// 3. 非档位业务参数偏离默认（cc trigger_action=queue vs 默认 challenge）也算参数自定义，回到默认即消除。
+	intent2 := models.DefaultSecurityScenarioIntent()
+	intent2.Params[models.SecurityScenarioCC] = json.RawMessage(`{"trigger_action":"queue"}`)
+	if err := SaveSecurityScenarioIntent(intent2, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, pc := findCustomized(t, models.SecurityScenarioCC); !pc {
+		t.Fatalf("非档位业务参数偏离默认应计入自定义")
+	}
+	intent2.Params[models.SecurityScenarioCC] = json.RawMessage(`{"trigger_action":"challenge","human_verify_type":"slider"}`)
+	if err := SaveSecurityScenarioIntent(intent2, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, pc := findCustomized(t, models.SecurityScenarioCC); pc {
+		t.Fatalf("业务参数回到默认后自定义必须消除")
+	}
+
+	// 4. trustedProxy：退役 ranges 残留键忽略；strict 与全局现状（默认 true）一致不判自定义，显式改为 false 才判自定义。
+	intent3 := models.DefaultSecurityScenarioIntent()
+	intent3.Params[models.SecurityScenarioTrustedProxy] = json.RawMessage(`{"ranges":["10.0.0.0/8"],"strict":true}`)
+	if err := SaveSecurityScenarioIntent(intent3, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, pc := findCustomized(t, models.SecurityScenarioTrustedProxy); pc {
+		t.Fatalf("退役 ranges 键与等于全局现状的 strict 不应判 trustedProxy 自定义")
+	}
+	intent3.Params[models.SecurityScenarioTrustedProxy] = json.RawMessage(`{"strict":false}`)
+	if err := SaveSecurityScenarioIntent(intent3, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, pc := findCustomized(t, models.SecurityScenarioTrustedProxy); !pc {
+		t.Fatalf("strict 显式覆盖为不同于全局现状的值应判自定义")
+	}
+}

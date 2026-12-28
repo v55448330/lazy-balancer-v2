@@ -55,7 +55,7 @@ test('DS-SN-2（2026-12-28 修订）标签模型：有档位场景显示档位�
   assert.match(card, /scenarioNextCardTag\(props\.state, props\.entry\.has_strength, props\.level\)/)
   // 页面只传后端 state，不再另算 paramsCustomized 双口径
   const page = code(PAGE)
-  assert.doesNotMatch(page, /:params-customized=/, '卡片只读 state.customized 单源')
+  assert.match(page, /:level-defaults=/, '卡片读 state.params_customized 参数自定义单源')
   // 判别自检：旧叠加 warning 与 paramsCustomized 形态必须红
   assert.doesNotMatch('<StatusTag v-if="state?.customized || paramsCustomized" tone="warning"', /cardTag\.kind/)
 })
