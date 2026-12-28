@@ -29,11 +29,11 @@
     <div v-if="summaryText !== ''" class="scenario-card-summary">{{ summaryText }}</div>
     <!-- 管理后台保护：并入显示「安全与访问」三项的只读状态（开关仍在基础设置页；点此处跳过去改）。 -->
     <div v-if="panelGuardRows.length > 0" class="scenario-card-panel-guard">
-      <el-button size="small" link type="primary" @click="authStore.setCurrentPage('settings-basic')">{{ t('app.security.scenarios.panelGuard.link') }}</el-button>
-      <span v-for="row in panelGuardRows" :key="row.label" class="scenario-card-panel-guard-item">
-        {{ row.label }}
+      <div v-for="row in panelGuardRows" :key="row.label" class="scenario-card-panel-guard-item">
+        <span class="scenario-card-panel-guard-label">{{ row.label }}</span>
         <StatusTag :tone="boolTone(row.on)" disable-transitions>{{ row.on ? t('app.security.scenarios.panelGuardState.on') : t('app.security.scenarios.panelGuardState.off') }}</StatusTag>
-      </span>
+      </div>
+      <el-button size="small" link type="primary" @click="authStore.setCurrentPage('settings-basic')">{{ t('app.security.scenarios.panelGuard.link') }}</el-button>
     </div>
     <!-- 操作行常驻：生效站点与设置恒在；规则仅规则类且可用；恢复标准仅已自定义。
          需要专业版授权的场景（虚拟补丁）在无授权时开关、设置、规则一并禁用——不允许开启和设置。
@@ -188,7 +188,9 @@ const panelGuardRows = computed(() => (props.entry.key === 'adminProtect' ? scen
   border-top: 1px solid var(--border-subtle);
 }
 .scenario-card-actions .el-button + .el-button { margin-left: 0; }
-.scenario-card-panel-guard { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-12); margin-top: var(--sp-4); font-size: var(--fs-caption); color: var(--text-secondary); }
-.scenario-card-panel-guard > .el-button { flex: none; margin-left: 0; }
-.scenario-card-panel-guard-item { display: inline-flex; align-items: center; gap: var(--sp-4); flex: none; }
+/* 竖排：每行「标签 … 开/关」（标签占满余量，状态靠右），链接末行——四列网格下的窄卡放不下一行四项。 */
+.scenario-card-panel-guard { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-4); margin-top: var(--sp-4); font-size: var(--fs-caption); color: var(--text-secondary); }
+.scenario-card-panel-guard > .el-button { align-self: flex-start; margin-left: 0; }
+.scenario-card-panel-guard-item { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); }
+.scenario-card-panel-guard-label { min-width: 0; overflow-wrap: anywhere; }
 </style>
