@@ -37,15 +37,16 @@
     <!-- 「需要注意」：冲突与跳过项，逐项带原因（原因码 → 词条，DS-SN-9）。
          结果态这些行标「跳过」（DS-TG-8：skipped → info）。 -->
     <template v-if="result.notices.length > 0">
-      <DialogSectionHeader :title="t('app.security.scenarios.apply.needsAttention', { n: result.notices.length })" tone="warning" />
+      <DialogSectionHeader :title="t('app.security.scenarios.apply.needsAttention', { n: groupedNotices.length })" tone="warning" />
       <div class="scenario-apply-list">
-        <div v-for="(notice, index) in result.notices" :key="`${notice.code}-${index}`" class="scenario-apply-row">
-          <span class="scenario-apply-op">{{ scenarioNoticeLabel(notice.code) }}</span>
+        <div v-for="(notice, index) in groupedNotices" :key="`${notice.code}-${notice.site_id}-${index}`" class="scenario-apply-row">
+          <span class="scenario-apply-op">{{ notice.scenarios.length > 1 ? t('app.security.scenarios.apply.unsupportedCount', { n: notice.scenarios.length }) : scenarioNoticeLabel(notice.code) }}</span>
           <span class="scenario-apply-meta">
-            <template v-if="notice.scenario">{{ scenarioNameLabel(notice.scenario) }}</template>
+            <template v-if="notice.scenarios.length > 1">{{ notice.scenarios.map((key) => scenarioNameLabel(key)).join(' / ') }}</template>
+            <template v-else-if="notice.scenario">{{ scenarioNameLabel(notice.scenario) }}</template>
             <template v-if="notice.site_id > 0"> · {{ siteName(notice.site_id) }}</template>
             <template v-if="notice.policy_id > 0"> · #{{ notice.policy_id }}</template>
-            <template v-if="notice.detail"> · {{ notice.detail }}</template>
+            <template v-if="notice.detail && notice.scenarios.length === 0"> · {{ notice.detail }}</template>
           </span>
           <span v-if="mode === 'result'" class="scenario-apply-status">
             <StatusTag tone="info" disable-transitions>{{ t('app.security.scenarios.result.skipped') }}</StatusTag>
@@ -67,12 +68,13 @@
 <script setup lang="ts">
 // 预览与结果共用同一清单（DS-SN-6）：preview 取自 dry_run=true 的返回，
 // result 取自确认后 dry_run=false 的返回。原因与动作都按稳定码映射词条。
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { DocumentChecked } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
-import { scenarioActionLabel, scenarioNameLabel, scenarioNoticeLabel } from './scenarioVocabulary.ts'
+import { scenarioActionLabel, scenarioNameLabel, scenarioNoticeLabel, scenarioGroupNotices } from './scenarioVocabulary.ts'
 import type { SecurityScenarioApplyResult, SecurityScenarioSite } from '@/api/securityScenarios'
 
 const props = defineProps<{
@@ -92,6 +94,8 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const siteName = (siteId: number): string => props.sites.find((site) => site.site_id === siteId)?.name ?? `#${siteId}`
+/** 「需要注意」行：unsupported_site 按站点聚合（一个 TCP 站点一行，带场景清单）。 */
+const groupedNotices = computed(() => scenarioGroupNotices(props.result.notices))
 </script>
 
 <style scoped>

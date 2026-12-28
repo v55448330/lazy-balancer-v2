@@ -45,7 +45,8 @@ test('DS-SN-10 卡片摘要行（三轮紧凑卡）：规则摘要并入摘要�
   const page = code(PAGE)
   // 规则摘要短语在卡内生成并与配置摘要合并（summaryText 单源）。
   assert.match(card, /t\('app\.security\.scenarios\.rules\.summary', \{ groups: props\.ruleSummary\.groups, rules: props\.ruleSummary\.rules \}\)/, '摘要行显示组数与条数')
-  assert.match(card, /\[props\.configSummary, rulesText\.value\]/, '摘要行 = 配置摘要 + 规则摘要合并')
+  // 摘要行三段：配置摘要 + 规则摘要 + 拦截页段（2026-12-28 用户裁定：卡片显示用了哪个拦截页与拦截方式）。
+  assert.match(card, /\[props\.configSummary, rulesText\.value, scenarioBlockPagePart\(props\.state\?\.block_page\)\]/, '摘要行 = 配置摘要 + 规则摘要 + 拦截页段')
   // 数字由页面的纯函数按当前意图实时算出并传入卡片（规则索引是页面级单例），卡片不自己拼数字。
   assert.match(page, /scenarioRulesSummary\(/, '摘要数字经 scenarioRulesSummary 计算')
   assert.match(page, /:rule-summary="ruleSummaryOf\(entry\.key\)"/, '摘要经 prop 传给卡片')
@@ -139,4 +140,19 @@ test('DS-SN-10 适用范围：只有模板消费规则选择的场景才有入�
   for (const key of ['sensitiveFiles', 'adminProtect', 'hotlink', 'csrf', 'cc', 'geo']) {
     assert.ok(!SCENARIO_RULE_LIBRARY_SCENARIOS.includes(key), `${key} 不使用内置规则库，不应有规则入口`)
   }
+})
+
+test('规则弹框描述列撑满余量、无横向滚动；弹框按内容收窄（判别自检：只给 label 设 flex 的旧形态必须红）', () => {
+  const src = code('src/views/security/scenarios/ScenarioRulesDialog.vue')
+  // 实测根因（2026-12-28）：.scenario-rules-rule-msg 是 flex:0 1 auto，描述列被压到 56px、右栏 712px 留白；
+  // .el-checkbox 默认 nowrap 让列表内容撑出 30px 横向溢出。
+  const css = src.slice(src.indexOf('<style'))
+  assert.match(css, /\.scenario-rules-rule-msg\s*\{[^}]*flex:\s*1 1 auto/, '描述列必须 flex:1 撑满余量')
+  // 横向滚动条真凶（实测）：.el-checkbox 默认 margin-right:30px（并排多选的间距），纵向列表每行多出它。
+  assert.match(css, /\.scenario-rules-rule\s*\{[^}]*margin-right:\s*0/, '规则行必须去掉 el-checkbox 默认 margin-right（横向滚动条来源）')
+  // 判别自检：旧形态（只有 label 带 flex:1）对同一判据必须红。
+  const legacy = '.scenario-rules-rule { width: 100%; }\n.scenario-rules-rule :deep(.el-checkbox__label) { display: flex; flex: 1; white-space: normal; }\n.scenario-rules-rule-msg { overflow: hidden; white-space: nowrap; }'
+  assert.doesNotMatch(legacy, /\.scenario-rules-rule-msg\s*\{[^}]*flex:\s*1 1 auto/)
+  // 弹框宽度：描述最长 ~400px + ID 64 + 左栏 240 + 间距 → 760 够用；1040 是右栏留白的来源。
+  assert.match(src, /width="min\(760px, 94vw\)"/, '规则弹框宽度收窄到 760')
 })

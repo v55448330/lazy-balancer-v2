@@ -1,5 +1,5 @@
 <template>
-  <el-dialog :model-value="visible" class="dlg-form scenario-rules-dialog" width="min(1040px, 94vw)" :close-on-click-modal="false" @update:model-value="emit('update:visible', $event)">
+  <el-dialog :model-value="visible" class="dlg-form scenario-rules-dialog" width="min(760px, 94vw)" :close-on-click-modal="false" @update:model-value="emit('update:visible', $event)">
     <template #header>
       <DialogHeader :icon="List" :title="t('app.security.scenarios.rules.dialogTitle', { name: scenarioNameLabel(scenarioKey) })" tone="primary" />
     </template>
@@ -169,9 +169,12 @@ const confirmRules = (): void => {
 .scenario-rules-group-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scenario-rules-group-count { color: var(--text-secondary); margin-left: var(--sp-8); font-variant-numeric: tabular-nums; }
 /* 规则行撑满右栏：复选框标签占满整行，ID 定宽、说明占余量并可截断（全文经 title 悬浮）。 */
-.scenario-rules-rule { width: 100%; min-height: var(--control-h); height: auto; }
+/* 规则行：去掉 .el-checkbox 默认的 margin-right（给多选并排留的 30px；纵向列表里
+ * 每行多出这一段就是右栏横向滚动条的来源，2026-12-28 实测 scrollWidth−clientWidth=30）。 */
+.scenario-rules-rule { width: 100%; min-height: var(--control-h); height: auto; margin-right: 0; }
 .scenario-rules-rule :deep(.el-checkbox__label) { display: flex; flex: 1; min-width: 0; align-items: baseline; gap: var(--sp-8); white-space: normal; }
 .scenario-rules-rule-id { color: var(--text-primary); min-width: 64px; font-variant-numeric: tabular-nums; flex: none; }
-.scenario-rules-rule-msg { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* 描述列撑满 ID 之后的余量（flex:1）；只给 label 设 flex 时本列会按内容收缩、右栏整片留白。 */
+.scenario-rules-rule-msg { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 auto; }
 .scenario-rules-list-state { min-height: 120px; }
 </style>

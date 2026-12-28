@@ -60,13 +60,19 @@ test('DS-SN-6 清单两段：将执行（动作+对象+站点）/ 需要注意�
   assert.match(dialog, /v-if="mode === 'result' && !result\.reloaded"/)
   assert.match(dialog, /:title="mode === 'preview' \? t\('app\.security\.scenarios\.apply\.previewTitle'\) : t\('app\.security\.scenarios\.apply\.resultTitle'\)"/)
   assert.match(dialog, /<DialogSectionHeader :title="t\('app\.security\.scenarios\.apply\.willExecute', \{ n: result\.actions\.length \}\)" \/>/)
-  assert.match(dialog, /<DialogSectionHeader :title="t\('app\.security\.scenarios\.apply\.needsAttention', \{ n: result\.notices\.length \}\)" tone="warning" \/>/)
+  assert.match(dialog, /<DialogSectionHeader :title="t\('app\.security\.scenarios\.apply\.needsAttention', \{ n: groupedNotices\.length \}\)" tone="warning" \/>/)
   // 动作行：动作码词条 + 场景名 + 对象名 + 站点名
   assert.match(dialog, /\{\{ scenarioActionLabel\(action\.op\) \}\}/)
   assert.match(dialog, /\{\{ scenarioNameLabel\(action\.scenario\) \}\}/)
   assert.match(dialog, /\{\{ siteName\(action\.site_id\) \}\}/)
-  // 原因行：原因码词条（未知码回落码本身）
-  assert.match(dialog, /\{\{ scenarioNoticeLabel\(notice\.code\) \}\}/)
+  // 原因行：原因码词条（未知码回落码本身）；unsupported_site 按站点聚合（2026-12-28 用户裁定：
+  // 一个 TCP 站点 × N 个 HTTP 场景收成一行「N 个场景不适用」+ 场景清单，不再 N 行）。
+  assert.match(dialog, /scenarioNoticeLabel\(notice\.code\)/)
+  assert.match(dialog, /const groupedNotices = computed\(\(\) => scenarioGroupNotices\(props\.result\.notices\)\)/, 'notice 行必须经聚合')
+  assert.match(dialog, /v-for="\(notice, index\) in groupedNotices"/)
+  assert.match(dialog, /unsupportedCount/, '聚合行显示场景数')
+  // 判别自检：直出原因码（不走词条）的合成实现必须被同一判据判红。
+  assert.doesNotMatch(dialog.replace(/scenarioNoticeLabel\(notice\.code\)/, '{{ notice.code }}'), /scenarioNoticeLabel\(notice\.code\)/)
   // 判别自检：直出动作码（不走词条）的合成实现必须被同一判据判红
   const rawOp = dialog.replace(/\{\{ scenarioActionLabel\(action\.op\) \}\}/, '{{ action.op }}')
   assert.doesNotMatch(rawOp, /\{\{ scenarioActionLabel\(action\.op\) \}\}/)
@@ -99,3 +105,4 @@ test('API 客户端契约：URL、查询参数、请求体与恢复标准路径'
   assert.equal(posts.length, 1)
   assert.equal(posts[0]?.url, '/security/scenarios/webAttack/reset')
 })
+

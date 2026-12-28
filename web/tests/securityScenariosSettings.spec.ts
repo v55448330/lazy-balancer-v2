@@ -84,7 +84,10 @@ test('DS-SN-5 字段按目录 settings 渲染：契约键逐一 v-if 守卫', ()
 
 test('DS-SN-5 只放业务参数：强度阈值不出现在设置弹框', () => {
   const dialog = code(DIALOG)
-  assert.doesNotMatch(dialog, /waf_anomaly_threshold|cc_multiplier|login_failures|waiting_room/)
+  // 阈值数字由后端档位表产出、弹框只读显示（scale_effective / levelParamRows）；倍率字段
+  //（*_multiplier）允许读——改档预览按倍率比换算显示值，不是阈值本体。
+  assert.doesNotMatch(dialog, /waf_anomaly_threshold|login_failures|autoban_threshold:\s*[1-9]/)
+  assert.doesNotMatch(dialog, /cc_multiplier\s*[*]\s*\d|\d\s*[*]\s*\w*cc_multiplier/, '倍率不得与字面量阈值相乘')
 })
 
 test('DS-SN-5 表单形态：一个 el-form、左标签自适应、说明 FormNote 下置', () => {
@@ -93,9 +96,10 @@ test('DS-SN-5 表单形态：一个 el-form、左标签自适应、说明 FormNo
   assert.match(dialog, /<el-form label-position="left" label-width="auto"[^>]*>/)
   // 每字段一条下方说明（DS-NS）：entries 的说明改为分区块（block 不计 below）；
   // 同生另计：geo_mode（与地区共用守卫）、level（档位说明）、mode（处置方式说明，四轮裁定 ③）、
-  // headersScope（响应安全头范围说明）与 autoban_override（两个覆盖项各一条）；信任地址已无表单字段
-  //（条目编辑器是分区，说明走 block）。
-  assert.equal((dialog.match(/<FormNote hint-layout="below"/g) ?? []).length, SETTING_KEYS.length + 4)
+  // headersScope（响应安全头范围说明）、siteType（站点类型说明，按选项给一句）、block_page_incompatible
+  //（所选拦截页与处置动作不兼容时的警告，与 block_page 说明二选一渲染）与 autoban_override（两个覆盖项
+  // 各一条）与 fpNote（误报类别说明）、sfNote（敏感文件类别说明）、tp_ranges / tp_strict（受信代理两条说明）；信任地址已无表单字段（条目编辑器是分区，说明走 block）。
+  assert.equal((dialog.match(/<FormNote hint-layout="below"/g) ?? []).length, SETTING_KEYS.length + 12)
   // 判别自检：label-position=top 的合成表单必须被同一判据判红
   assert.doesNotMatch(dialog, /label-position="top"/)
 })
@@ -151,12 +155,16 @@ test('DS-SN-5/18 拦截页下拉与内置信任名单编辑器（契约 2026-12-
   const dialog = code(DIALOG)
   // 拦截页：0 = 继承默认，说明带当前默认页名；数据来自 GET /security/block-pages
   assert.match(dialog, /<el-option :value="0" :label="t\('app\.security\.scenarios\.settings\.inheritBlockPage'\)" \/>/)
-  assert.match(dialog, /v-for="page in blockPageOptions"[\s\S]*?:label="page\.name"/)
-  // 兼容过滤（契约 2026-12-28）：cc 按动作与验证方式、pathRate 按条目动作并集；所选页不再兼容回落「继承默认」
-  assert.match(dialog, /const blockPageOptions = computed<BlockPageOption\[\]>\(\(\) => \{/)
-  assert.match(dialog, /scenarioCCPageOptions\(blockPages\.value, draft\.trigger_action, draft\.human_verify_type\)/)
-  assert.match(dialog, /scenarioPathRatePageOptions\(blockPages\.value, draft\.entries\)/)
-  assert.match(dialog, /watch\(blockPageOptions, \(options\) => \{/)
+  // 兼容性标注（2026-12-28 用户裁定推翻「静默过滤 + 回落继承」）：全部页面保留，不兼容项禁用并
+  // 标注缺的组件；cc 按动作与验证方式、pathRate 按条目动作并集判定。
+  assert.match(dialog, /v-for="row in blockPageRows"[\s\S]*?:disabled="!row\.compatible"/)
+  assert.match(dialog, /const blockPageRows = computed\(\(\) => \{/)
+  assert.match(dialog, /scenarioPageCompat\(blockPages\.value, draft\.trigger_action, draft\.human_verify_type\)/)
+  // 改了处置动作后已选页不再兼容：保留选择并给警告，不得静默重置为继承默认。
+  assert.match(dialog, /const blockPageIncompatible = computed\(/)
+  assert.doesNotMatch(dialog, /watch\(blockPage\w*, \(options\) => \{[\s\S]*?draft\.block_page = 0/, '不得静默重置已选拦截页')
+  // 判别自检：旧的过滤 + 重置形态对同一判据必须红。
+  assert.doesNotMatch('watch(blockPageOptions, (options) => {\n  if (!options.some((p) => p.id === draft.block_page)) draft.block_page = 0\n})', /const blockPageIncompatible = computed\(/)
   assert.match(dialog, /const defaultBlockPageName = computed\(\(\) => blockPages\.value\.find\(\(page\) => page\.is_default\)\?\.name \?\? '—'\)/)
   assert.match(dialog, /request\.get<APIResponse<BlockPageOption\[\]>>\('\/security\/block-pages', \{ silent: true \}\)/)
   assert.equal(i18n.global.t('app.security.scenarios.settings.note.block_page', { name: '默认页' }).includes('{name}'), false, '说明词条必须消费 {name}')
@@ -212,4 +220,51 @@ test('DS-SN-5 四轮分步：顶部页签（动态，单页不显示页签栏）
   assert.match(dialog.replace('class="scenario-settings-tabs"', 'class="scenario-settings-tabs"') + '<aside class="scenario-settings-nav"></aside>', /class="scenario-settings-nav"/)
   const single = dialog.replace('v-if="visibleSteps.length > 1" v-model="activeStep"', 'v-model="activeStep"')
   assert.doesNotMatch(single, /v-if="visibleSteps\.length > 1" v-model="activeStep"/, '合成代码须真的去掉了单页隐藏条件')
+})
+
+test('设置弹框打开即回填：父组件 v-if 挂载时 visible 已为 true，初始化 watch 必须 immediate（否则回填与目录加载全跳过）', () => {
+  const dialog = code(DIALOG)
+  // 实测根因（2026-12-28）：父组件 openSettings 在同一 tick 设 entry + visible=true，弹框以 v-if 挂载时
+  // visible prop 已为 true，无 immediate 的 watch(() => props.visible) 永不触发——已存配置不回填、
+  // 拦截页目录不请求，点确定把用户配置覆盖成初值。
+  const init = dialog.slice(dialog.indexOf('watch(\n  () => props.visible'))
+  assert.match(init.slice(0, init.indexOf('\n)\n')), /\{\s*immediate:\s*true/, '初始化 watch 必须 immediate: true')
+  // 判别自检：旧形态（无 immediate）对同一判据必须红。
+  assert.doesNotMatch('watch(\n  () => props.visible,\n  (open) => {\n    if (!open) return\n  },\n)', /\{\s*immediate:\s*true/)
+})
+
+test('设置弹框的数值兜底只取目录 default_params，前端不写数字（前端曾兜底 window_sec=600 而后端默认 60）', () => {
+  const dialog = code(DIALOG)
+  // 判别自检：旧的写死兜底形态对同一判据必须红。
+  assert.doesNotMatch(dialog, /asNumber\(params\.(window_sec|max_requests|max_active|capacity),\s*\d+\)/, '数值兜底不得是字面量')
+  // 兜底来源 = 目录条目的 default_params（后端 DefaultParams 单源）。
+  assert.match(dialog, /default_params/, '弹框必须读 entry.default_params')
+  assert.match(dialog, /asNumber\(params\.window_sec,\s*defaultValue\('window_sec'\)/, 'window_sec 兜底走 defaultValue')
+  // 等待室名额 / 队列：留空（0）= 跟随规模档（后端 >0 才覆盖），兜底不得是字面量。
+  assert.doesNotMatch(dialog, /:value-on-clear="(500|5000)"/, '等待室清空不得塞回伪默认')
+  assert.match(dialog, /if \(draft\.max_active > 0\) params\.max_active/, '等待室名额 0 = 跟档不写键')
+})
+
+test('误报优化弹框：按类别复选（不是空壳），类别目录来自后端 false_positive_categories，前端不维护规则映射（判别自检）', () => {
+  const dialog = code(DIALOG)
+  assert.match(dialog, /has\('fp_categories'\)/, '误报优化必须渲染类别复选')
+  assert.match(dialog, /false_positive_categories/, '类别目录取后端（类别键 / 默认勾选 / 规则 ID）')
+  // 判别自检：前端不得写死规则 ID 与类别的映射（那是后端单源）。
+  assert.doesNotMatch(dialog, /920273|942431|943110/, '规则 ID 不得出现在前端')
+  // 类别键 → 词条（文案归前端）。
+  const zhSrc = code('src/locales/zh/security.ts')
+  for (const key of ['non_ascii_body', 'sql_char_anomaly', 'strict_charset_headers', 'char_anomaly_args_strict', 'char_anomaly_cookies', 'session_fixation']) {
+    assert.ok(zhSrc.includes(`"${key}": `), `缺误报类别词条 ${key}`)
+  }
+})
+
+test('敏感文件防护弹框：按类别复选（7 类），类别目录来自后端 sensitive_file_categories（判别自检：前端不写正则）', () => {
+  const dialog = code(DIALOG)
+  assert.match(dialog, /has\('sf_categories'\)/, '敏感文件必须渲染类别复选')
+  assert.match(dialog, /sensitive_file_categories/, '类别目录取后端')
+  assert.doesNotMatch(dialog, /\\\\\.git\|wp-config\\\\\.php|\(\?:git\|svn/, '正则不得出现在前端')
+  const zhSrc = code('src/locales/zh/security.ts')
+  for (const key of ['version_control', 'env', 'htpasswd', 'key_dirs', 'editor', 'dump', 'exposed_entry']) {
+    assert.ok(zhSrc.includes(`"${key}": `), `缺敏感文件类别词条 ${key}`)
+  }
 })

@@ -94,6 +94,9 @@
       :params="settingsParams"
       :level="settingsEntry ? effectiveLevelOf(settingsEntry.key) : 'standard'"
       :levels="view?.strength_levels ?? []"
+      :scales="view?.scales ?? []"
+      :scale-effective="settingsEntry ? (stateOf(settingsEntry.key)?.scale_effective ?? []) : []"
+      :headers-effective="settingsEntry ? (stateOf(settingsEntry.key)?.headers_effective ?? { hsts_enabled: false, hsts_max_age: 0, csp_mode: '', csp_template: '', frame_ancestors: '' }) : { hsts_enabled: false, hsts_max_age: 0, csp_mode: '', csp_template: '', frame_ancestors: '' }"
       :mode="settingsEntry ? effectiveModeOf(settingsEntry.key) : 'blocking'"
       @save="applySettings"
     />

@@ -27,6 +27,14 @@
     </div>
     <!-- 配置摘要 + 规则摘要同源合并（DS-SN-2/10/15）；无内容不渲染；最多两行。 -->
     <div v-if="summaryText !== ''" class="scenario-card-summary">{{ summaryText }}</div>
+    <!-- 管理后台保护：并入显示「安全与访问」三项的只读状态（开关仍在基础设置页；点此处跳过去改）。 -->
+    <div v-if="panelGuardRows.length > 0" class="scenario-card-panel-guard">
+      <el-button size="small" link type="primary" @click="authStore.setCurrentPage('settings-basic')">{{ t('app.security.scenarios.panelGuard.link') }}</el-button>
+      <span v-for="row in panelGuardRows" :key="row.label" class="scenario-card-panel-guard-item">
+        {{ row.label }}
+        <StatusTag :tone="boolTone(row.on)" disable-transitions>{{ row.on ? t('app.security.scenarios.panelGuardState.on') : t('app.security.scenarios.panelGuardState.off') }}</StatusTag>
+      </span>
+    </div>
     <!-- 操作行常驻：生效站点与设置恒在；规则仅规则类且可用；恢复标准仅已自定义。
          需要专业版授权的场景（虚拟补丁）在无授权时开关、设置、规则一并禁用——不允许开启和设置。
          判定看真实授权状态（proLocked），不看「有没有装规则库」：已授权未装库不锁。 -->
@@ -45,9 +53,10 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { InfoFilled } from '@element-plus/icons-vue'
+import { useAuthStore } from '@/stores/auth'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { boolTone } from '@/utils/statusTone'
-import { SCENARIO_RULE_LIBRARY_SCENARIOS, SCENARIO_RULE_PACK_SCENARIO, scenarioModeLabel, scenarioNameLabel, strengthLevelLabel } from './scenarioVocabulary.ts'
+import { SCENARIO_RULE_LIBRARY_SCENARIOS, SCENARIO_RULE_PACK_SCENARIO, scenarioModeLabel, scenarioNameLabel, strengthLevelLabel, scenarioBlockPagePart, scenarioPanelGuardRows } from './scenarioVocabulary.ts'
 import type { SecurityScenarioCatalogEntry, SecurityScenarioState } from '@/api/securityScenarios'
 
 const props = defineProps<{
@@ -71,6 +80,8 @@ const props = defineProps<{
   /** 配置摘要整行（词汇层纯函数产出）；空串不渲染该行。 */
   configSummary: string
 }>()
+const authStore = useAuthStore()
+
 
 const rulePackRequired = computed(() => props.rulePackSummary === null || props.rulePackSummary === undefined)
 
@@ -116,7 +127,9 @@ const rulesText = computed(() => {
   return ''
 })
 
-const summaryText = computed(() => [props.configSummary, rulesText.value].filter((part) => part !== '').join(' · '))
+const summaryText = computed(() => [props.configSummary, rulesText.value, scenarioBlockPagePart(props.state?.block_page)].filter((part) => part !== '').join(' · '))
+/** 管理后台保护卡的配套状态行（三项只读；其它场景零行）。 */
+const panelGuardRows = computed(() => (props.entry.key === 'adminProtect' ? scenarioPanelGuardRows(props.state?.panel_guard) : []))
 </script>
 
 <style scoped>
@@ -175,4 +188,7 @@ const summaryText = computed(() => [props.configSummary, rulesText.value].filter
   border-top: 1px solid var(--border-subtle);
 }
 .scenario-card-actions .el-button + .el-button { margin-left: 0; }
+.scenario-card-panel-guard { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-12); margin-top: var(--sp-4); font-size: var(--fs-caption); color: var(--text-secondary); }
+.scenario-card-panel-guard > .el-button { flex: none; margin-left: 0; }
+.scenario-card-panel-guard-item { display: inline-flex; align-items: center; gap: var(--sp-4); flex: none; }
 </style>

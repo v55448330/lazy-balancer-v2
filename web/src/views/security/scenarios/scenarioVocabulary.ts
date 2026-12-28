@@ -9,7 +9,7 @@
 import { ccPageCompatible } from '../../../utils/policyPayload.ts'
 import { tSafe } from '../../../i18n/tSafe.ts'
 import { isInitRuleId } from '../../../utils/crsGroups.ts'
-import type { SecurityScenarioIntent, SecurityScenarioStrengthLevel } from '../../../api/securityScenarios.ts'
+import type { SecurityScenarioIntent, SecurityScenarioScaleEffective, SecurityScenarioStrengthLevel } from '../../../api/securityScenarios.ts'
 import { autobanDurationLabel } from '../../../utils/autobanStatus.ts'
 import { hasOwn } from '../../../utils/hasOwn.ts'
 
@@ -46,6 +46,142 @@ export const strengthLevelLabel = (level: string): string => scenarioWord(`${NS}
 
 /** 规模档名（personal/business/heavy/api）。 */
 export const scenarioScaleLabel = (scale: string): string => scenarioWord(`${NS}.scale.${scale}`, scale)
+
+/** 规模档生效参数行（设置弹框「档位参数」块用）：label = 规模档名，text = 该档
+ * 在本场景生效强度下的推荐值串。值直取后端 scenarios[].scale_effective（与模板
+ * 同一缩放函数产出），前端只拼文案不算数。 */
+export interface ScenarioScaleEffectiveRow {
+  scaleKey: string
+  labelKey: string
+  text: string
+}
+
+/** 视图 scales[] 条目里本函数消费的子集（键序与 scale_effective[] 一致）。 */
+export interface ScenarioScaleKeyItem {
+  key: string
+}
+
+/** 视图 scenarios[].scale_effective[] 条目（复用 api 层声明，字段单源）。 */
+export type ScenarioScaleEffectiveItem = SecurityScenarioScaleEffective
+
+/**
+ * 按规模档产出 CC 的生效参数行：每档一行「规模名」+「速率 / 窗口 / 4xx 比例 /
+ * 4xx 次数 / UA 次数」。scales 与 effective 必须等长且非空，否则零行（后端缺档
+ * 时不渲染 undefined）；不消费规模档的场景 effective 为空即零行。
+ */
+export const scenarioScaleEffectiveRows = (
+  scales: ReadonlyArray<ScenarioScaleKeyItem>,
+  effective: ReadonlyArray<ScenarioScaleEffectiveItem>,
+  /** 改档中的显示层预览倍率（新档倍率 ÷ 已存档倍率）；缺省 = 不预览。 */
+  preview?: { cc: number; wait: number } | null,
+  /** 场景键：等待室显示自己的名额 / 队列 / 时限；其余（CC）显示速率 / 窗口 / 4xx / UA。 */
+  scenarioKey: string = 'cc',
+): ScenarioScaleEffectiveRow[] => {
+  if (effective.length === 0 || scales.length !== effective.length) return []
+  const lp = `${NS}.settings.levelParam`
+  const scaleValue = (value: number, ratio: number | undefined): number =>
+    ratio === undefined || ratio === 1 ? value : Math.max(1, Math.ceil(value * ratio))
+  // 4xx 比例 / 4xx 次数为 0 = 不按该项判定（治理缺省即 0），显示「不限」而不是 0。
+  const unlimited = scenarioWord(`${lp}.unlimited`, 'unlimited')
+  return scales.map((scale, index) => {
+    const item = effective[index]
+    const word = (suffix: string): string => scenarioWord(`${lp}.${suffix}`, suffix)
+    // 排队等待室写入的是名额 / 队列 / 排队时限三列，不是 CC 的速率判定——行里只显示它真正决定的值。
+    if (scenarioKey === 'waitingRoom') {
+      return { scaleKey: scale.key, labelKey: `${NS}.scale.${scale.key}`, text: [
+        `${word('maxActive')} ${scaleValue(item.max_active, preview?.wait)}`,
+        `${word('queueCapacity')} ${item.queue_capacity > 0 ? item.queue_capacity : unlimited}`,
+        `${word('queueTtl')} ${item.queue_ttl_minutes > 0 ? item.queue_ttl_minutes : unlimited}`,
+      ].join(' · ') }
+    }
+    const text = [
+      `${word('rpsLimit')} ${scaleValue(item.rps_limit, preview?.cc)}`,
+      `${word('windowSec')} ${item.window}`,
+      `${word('ratio4xx')} ${item.ratio_4xx > 0 ? `${item.ratio_4xx}%` : unlimited}`,
+      `${word('count4xx')} ${item.count_4xx > 0 ? item.count_4xx : unlimited}`,
+      `${word('uaThreshold')} ${item.ua_threshold}`,
+    ].join(' · ')
+    return { scaleKey: scale.key, labelKey: `${NS}.scale.${scale.key}`, text }
+  })
+}
+
+/** 视图 notices / conflicts 条目。 */
+export interface ScenarioNoticeItem {
+  code: string
+  scenario: string
+  site_id: number
+  policy_id: number
+  detail?: string
+}
+
+/** 预览 / 结果清单的「需要注意」行：unsupported_site 按站点聚合，其它 notice 原样。 */
+export interface ScenarioNoticeRow extends ScenarioNoticeItem {
+  /** 聚合行里该站点不支持的的场景键（仅 unsupported_site 聚合行非空）。 */
+  scenarios: string[]
+}
+
+/**
+ * 聚合 unsupported_site：一个 TCP 站点对 10 个 HTTP 类场景会产生 10 条「站点不支持」，
+ * 按站点收成一行并带场景清单。其它 notice 不聚合、顺序不变；首次出现位置即聚合行位置。
+ */
+export const scenarioGroupNotices = (notices: ReadonlyArray<ScenarioNoticeItem>): ScenarioNoticeRow[] => {
+  const out: ScenarioNoticeRow[] = []
+  const grouped = new Map<number, ScenarioNoticeRow>()
+  for (const n of notices) {
+    if (n.code !== 'unsupported_site') {
+      out.push({ ...n, scenarios: [] })
+      continue
+    }
+    const existing = grouped.get(n.site_id)
+    if (existing) {
+      if (!existing.scenarios.includes(n.scenario)) existing.scenarios.push(n.scenario)
+      continue
+    }
+    const row: ScenarioNoticeRow = { ...n, scenarios: [n.scenario] }
+    grouped.set(n.site_id, row)
+    out.push(row)
+  }
+  return out
+}
+
+/** 站点类型三选一（响应安全头）：决定内容安全策略模板。键 = 后端 site_type 取值。 */
+export const SCENARIO_SITE_TYPES: readonly string[] = ['general', 'static', 'api']
+
+/** 站点类型名（general / static / api）。 */
+export const scenarioSiteTypeLabel = (siteType: string): string => scenarioWord(`${NS}.siteType.${siteType}`, siteType)
+
+/** 站点类型选项（下拉 / 单选用）。 */
+export const scenarioSiteTypeOptions = SCENARIO_SITE_TYPES.map((key) => ({ value: key, label: scenarioSiteTypeLabel(key) }))
+
+/** 视图 scenarios[].headers_effective 条目。 */
+export interface ScenarioHeadersEffectiveItem {
+  hsts_enabled: boolean
+  hsts_max_age: number
+  csp_mode: string
+  csp_template: string
+  frame_ancestors: string
+  hide_server_tokens?: boolean
+}
+
+/**
+ * 响应安全头「生效参数」行：每行 [词条键, 已本地化的值]，值直取后端
+ * headers_effective（档位 → HSTS / CSP 的映射只在后端）。HSTS 有效期按天显示。
+ */
+export const scenarioHeadersEffectiveRows = (item: ScenarioHeadersEffectiveItem): Array<[string, string]> => {
+  const lp = `${NS}.settings.levelParam`
+  const word = (suffix: string): string => scenarioWord(`${lp}.${suffix}`, suffix)
+  const day = Math.round(item.hsts_max_age / 86400)
+  const hsts = item.hsts_enabled
+    ? scenarioWord(`${lp}.hstsDays`, `###`).replace('###', String(day))
+    : scenarioWord(`${lp}.off`, 'off')
+  const cspMode = item.csp_mode === 'off' ? scenarioWord(`${lp}.off`, 'off') : scenarioWord(`${NS}.headersMode.${item.csp_mode}`, item.csp_mode)
+  const csp = item.csp_mode === 'off' ? cspMode : `${scenarioWord(`${NS}.siteType.${item.csp_template === 'custom' ? 'general' : item.csp_template}`, item.csp_template)} · ${cspMode}`
+  return [
+    [word('hsts'), hsts],
+    [word('csp'), csp],
+    [word('frameAncestors'), scenarioWord(`${NS}.frameAncestors.${item.frame_ancestors}`, item.frame_ancestors)],
+  ]
+}
 
 /** 处置模式两段（internal/models SecurityScenarioModeBlocking + 既有 detection；
  * 不新增取值）。 */
@@ -114,6 +250,12 @@ export const scenarioLevelParamRows = (key: string, item: ScenarioStrengthLevelI
       return [{ labelKey: `${lp}.loginFailures`, text: String(item.login_failures) }]
     case 'waitingRoom':
       return [{ labelKey: `${lp}.waitingRoomMultiplier`, text: `×${item.waiting_room_multiplier}` }]
+    // 4xx 异常限流：按档位监控的状态码集合与次数（取值只在后端档位表）。
+    case 'errorRateLimit':
+      return [
+        { labelKey: `${lp}.errorRateCodes`, text: (item.error_rate_codes ?? []).join(' ') },
+        { labelKey: `${lp}.errorRateCount`, text: String(item.error_rate_count ?? '') },
+      ]
     // 自动封禁：报该档真实改变的四项（阈值 / 封禁时长 / 升级策略 / 计数方式），
     // 取值来自后端档位表；词条复用自动封禁设置页，不另写一份。
     case 'autoban': {
@@ -140,6 +282,30 @@ export const scenarioCCPageOptions = <T extends { id: number; content?: string }
   action: string,
   humanVerifyType: string,
 ): T[] => pages.filter((page) => ccPageCompatible(page, action, humanVerifyType))
+
+/** 某动作 / 验证方式要求的页面组件占位符；reject 不要求。 */
+export const scenarioPageRequiredPlaceholder = (action: string, humanVerifyType: string): string => {
+  if (action === 'reject') return ''
+  if (action === 'queue') return '{{queue_widget}}'
+  return humanVerifyType === 'js' ? '{{human_js_widget}}' : '{{human_verify_widget}}'
+}
+
+/**
+ * 拦截页兼容性标注（不剔除）：每页带 compatible 与缺的组件占位符名。不兼容页在下拉里
+ * 禁用并标注「需 XX 组件」，而不是静默消失——用户看得见为什么选不了。
+ */
+export const scenarioPageCompat = <T extends { content?: string }>(
+  pages: ReadonlyArray<T>,
+  action: string,
+  humanVerifyType: string,
+): Array<{ page: T; compatible: boolean; missing: string }> => {
+  const placeholder = scenarioPageRequiredPlaceholder(action, humanVerifyType)
+  return pages.map((page) => {
+    const compatible = placeholder === '' || (page.content ?? '').includes(placeholder)
+    // 标注用组件名（human_verify_widget），不带模板花括号。
+    return { page, compatible, missing: compatible ? '' : placeholder.replace(/[{}]/g, '') }
+  })
+}
 
 /** 分路径限流条目动作集合的页面过滤：reject 不约束，其余动作的组件要求取并集。 */
 export const scenarioPathRatePageOptions = <T extends { id: number; content?: string }>(
@@ -303,6 +469,12 @@ export const scenarioConfigSummaryParts = (key: string, params: Record<string, u
   }
   const refs = countOf('trust_list_refs')
   if (refs > 0) parts.push(summaryText('refs', { n: refs }))
+  // 受信代理：网段数 + 严格模式（全局配置型场景，卡片摘要即它当前的样子）。
+  const tpRanges = countOf('ranges')
+  if (key === 'trustedProxy') {
+    const seg = tpRanges > 0 ? summaryText('tpRanges', { n: tpRanges }) : summaryText('tpNoRanges')
+    parts.push(p.strict === true ? `${seg} · ${summaryText('tpStrict')}` : seg)
+  }
   const quota = p.max_active
   if (typeof quota === 'number') parts.push(summaryText('quota', { n: quota }))
   const queue = p.capacity
@@ -324,6 +496,43 @@ export const scenarioConfigSummaryParts = (key: string, params: Record<string, u
     parts.push(scenarioLevelParamRows('autoban', level).map((row) => `${scenarioWord(row.labelKey, '')} ${row.text}`.trim()).join(' · '))
   }
   return parts
+}
+
+/** 视图 scenarios[].panel_guard 条目（管理后台保护卡并入显示的三项事实）。 */
+export interface ScenarioPanelGuardItem {
+  mfa_write_guard: boolean
+  mfa_lockout_enabled: boolean
+  admin_tls_enabled: boolean
+}
+
+/**
+ * 管理后台保护卡的「配套状态」只读行：三项各一条 [词条键, 开/关]，事实直取后端 panel_guard。
+ */
+export const scenarioPanelGuardRows = (item: ScenarioPanelGuardItem | undefined): Array<{ label: string; on: boolean }> => {
+  if (!item) return []
+  return [
+    { label: scenarioWord(`${NS}.panelGuard.mfaWriteGuard`, ''), on: item.mfa_write_guard === true },
+    { label: scenarioWord(`${NS}.panelGuard.mfaLockout`, ''), on: item.mfa_lockout_enabled === true },
+    { label: scenarioWord(`${NS}.panelGuard.adminTls`, ''), on: item.admin_tls_enabled === true },
+  ]
+}
+
+/** 视图 scenarios[].block_page 条目。 */
+export interface ScenarioBlockPageItem {
+  id: number
+  name: string
+  content_type: string
+  response_mode: string
+}
+
+/**
+ * 卡片摘要的拦截页段：「拦截页 {名} · {自适应 | HTML | JSON}」。零值（无拦截行为 /
+ * 未生效）不出段；响应方式文案走词条（auto → 自适应）。
+ */
+export const scenarioBlockPagePart = (item: ScenarioBlockPageItem | undefined): string => {
+  if (!item || item.id === 0) return ''
+  const mode = scenarioWord(`${NS}.blockMode.${item.response_mode}`, item.response_mode)
+  return `${scenarioWord(`${NS}.summary.blockPage`, 'blockPage')} ${item.name} · ${mode}`
 }
 
 /** 卡片摘要整行（无段 = 空串，卡片不渲染）。 */
@@ -534,6 +743,7 @@ export const SCENARIO_CATALOG_PROPS: readonly { key: string; has_card: boolean; 
   { key: 'threatIntel', has_card: true, supports_tcp: true },
   { key: 'geo', has_card: true, supports_tcp: true },
   { key: 'trustSources', has_card: true, supports_tcp: true },
+  { key: 'trustedProxy', has_card: true, supports_tcp: true },
   { key: 'adminProtect', has_card: true, supports_tcp: false },
   { key: 'virtualPatch', has_card: true, supports_tcp: false },
 ]

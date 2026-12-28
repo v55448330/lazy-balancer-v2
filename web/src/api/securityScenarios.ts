@@ -24,6 +24,25 @@ export interface SecurityScenarioCatalogEntry {
   has_mode: boolean
   /** 处置是否由「触发动作」表达（CC 家族），与 has_mode 互斥。 */
   has_trigger_action: boolean
+  /** 该场景默认参数（后端 DefaultParams 单源）：设置弹框数值兜底只从这里取。 */
+  default_params: Record<string, unknown>
+  /** 误报类别目录（仅 falsePositive 非空）：类别键 / 默认勾选 / 对应规则 ID。 */
+  false_positive_categories?: SecurityScenarioFalsePositiveCategory[]
+  /** 敏感文件类别目录（仅 sensitiveFiles 非空）：类别键 + 命中样例。 */
+  sensitive_file_categories?: SecurityScenarioSensitiveFileCategory[]
+}
+
+/** 敏感文件类别（后端单源；前端按键取词条）。 */
+export interface SecurityScenarioSensitiveFileCategory {
+  key: string
+  samples: string[]
+}
+
+/** 误报类别（后端单源；前端按键取词条）。 */
+export interface SecurityScenarioFalsePositiveCategory {
+  key: string
+  default: boolean
+  rule_ids: string[]
 }
 
 /** 场景生效范围（internal/models SecurityScenarioScope）。 */
@@ -62,7 +81,9 @@ export interface SecurityScenarioStrengthLevel {
   autoban_threshold: number
   autoban_duration: string
   autoban_escalation: string
-  autoban_counting: string
+  autoban_counting: string  /** 4xx 异常限流：按档位监控的状态码集合与次数阈值（60 秒窗口）。 */
+  error_rate_codes?: number[]
+  error_rate_count?: number
 }
 
 /** 规模档（前端只消费档位键；阈值细节归引擎）。 */
@@ -84,6 +105,57 @@ export interface SecurityScenarioState {
   site_total: number
   /** 范围内站点数（全部 − 意图排除）。 */
   site_in_scope: number
+  /** 该场景生效强度档下的四档规模推荐值（档位序与 scales[] 一致；仅 CC 家族 /
+   * 等待室非空）。前端只显示不重算。 */
+  scale_effective: SecurityScenarioScaleEffective[]
+  /** 响应安全头在「站点类型 × 生效档位」下的推荐值（仅 responseHeaders 非零值）。 */
+  headers_effective: SecurityScenarioHeadersEffective
+  /** 该场景生效的拦截页与拦截方式（卡片摘要「拦截页 X · 自适应」）；无拦截行为为零值。 */
+  block_page: SecurityScenarioBlockPage
+  /** 管理后台保护卡并入显示的「安全与访问」三项事实（只读；仅 adminProtect 非零）。 */
+  panel_guard: SecurityScenarioPanelGuard
+}
+
+/** 面板安全三项事实（并入显示用；开关在基础设置页）。 */
+export interface SecurityScenarioPanelGuard {
+  mfa_write_guard: boolean
+  mfa_lockout_enabled: boolean
+  admin_tls_enabled: boolean
+}
+
+/** 生效拦截页（显式参数 > 托管行 > 内置默认页；后端解析）。 */
+export interface SecurityScenarioBlockPage {
+  id: number
+  name: string
+  /** 内容类型短名（html / json / 其它）。 */
+  content_type: string
+  /** 拦截方式：auto / html / json。 */
+  response_mode: string
+}
+
+/** 响应安全头推荐值（后端与模板同源产出；显式参数优先）。 */
+export interface SecurityScenarioHeadersEffective {
+  hsts_enabled: boolean
+  hsts_max_age: number
+  csp_mode: string
+  csp_template: string
+  frame_ancestors: string
+  /** 隐藏服务器标识（并入的全局项；显式参数优先，否则全局列现状）。 */
+  hide_server_tokens?: boolean
+}
+
+/** 规模档在某一强度档下的推荐值（后端与模板同口径产出）。 */
+export interface SecurityScenarioScaleEffective {
+  window: number
+  min_requests: number
+  rps_limit: number
+  ratio_4xx: number
+  count_4xx: number
+  ua_threshold: number
+  session_anomaly: boolean
+  max_active: number
+  queue_capacity: number
+  queue_ttl_minutes: number
 }
 
 /** 站点视图（DS-SN-7 站点适配表的数据源）。caddy_id 是站点稳定标识：

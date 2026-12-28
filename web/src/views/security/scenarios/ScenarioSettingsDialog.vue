@@ -76,9 +76,16 @@
       <el-form-item v-if="has('block_page')" v-show="activeStep === 'level'" :label="t('app.security.scenarios.settings.label.block_page')">
         <el-select v-model="draft.block_page" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.block_page')">
           <el-option :value="0" :label="t('app.security.scenarios.settings.inheritBlockPage')" />
-          <el-option v-for="page in blockPageOptions" :key="page.id" :value="page.id" :label="page.name" />
+          <el-option
+            v-for="row in blockPageRows"
+            :key="row.page.id"
+            :value="row.page.id"
+            :label="row.compatible ? row.page.name : `${row.page.name} · ${t('app.security.scenarios.settings.blockPageMissing', { widget: row.missing })}`"
+            :disabled="!row.compatible"
+          />
         </el-select>
-        <FormNote hint-layout="below" :text="t(`app.security.scenarios.settings.note.${blockPageNoteKey}`, { name: defaultBlockPageName })" />
+        <FormNote hint-layout="below" v-if="blockPageIncompatible" tone="warning" :text="t('app.security.scenarios.settings.note.block_page_incompatible')" />
+        <FormNote hint-layout="below" v-else :text="t(`app.security.scenarios.settings.note.${blockPageNoteKey}`, { name: defaultBlockPageName })" />
       </el-form-item>
 
       <!-- 条目表（DS-FM-3；弹性列=路径前缀，其余按内容固定宽，DS-TB-24/31）：
@@ -152,14 +159,21 @@
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.status_codes')" />
       </el-form-item>
 
-      <el-form-item v-if="has('window_sec')" v-show="activeStep === 'params'" :label="t('app.security.scenarios.settings.label.window_sec')">
-        <el-input-number v-model="draft.window_sec" :min="1" :max="86400" :value-on-clear="600" controls-position="right" style="width: var(--form-control-w-short)" />
+      <!-- 4xx 异常限流消费档位：窗口固定 60 秒，次数由档位给；两项改为「单项覆盖」——留空（0）= 跟档，
+           填写即固定（后端 >0 才覆盖）。分路径限流无档位，仍是必填数值。 -->
+      <el-form-item v-if="has('window_sec') && !followsLevel" v-show="activeStep === 'params'" :label="t('app.security.scenarios.settings.label.window_sec')">
+        <el-input-number v-model="draft.window_sec" :min="1" :max="86400" :value-on-clear="defaultValue('window_sec') || 1" controls-position="right" style="width: var(--form-control-w-short)" />
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.window_sec')" />
       </el-form-item>
 
-      <el-form-item v-if="has('max_requests')" v-show="activeStep === 'params'" :label="t('app.security.scenarios.settings.label.max_requests')">
-        <el-input-number v-model="draft.max_requests" :min="1" :max="100000" :value-on-clear="60" controls-position="right" style="width: var(--form-control-w-short)" />
+      <el-form-item v-if="has('max_requests') && !followsLevel" v-show="activeStep === 'params'" :label="t('app.security.scenarios.settings.label.max_requests')">
+        <el-input-number v-model="draft.max_requests" :min="1" :max="100000" :value-on-clear="defaultValue('max_requests') || 1" controls-position="right" style="width: var(--form-control-w-short)" />
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.max_requests')" />
+      </el-form-item>
+
+      <el-form-item v-if="has('max_requests') && followsLevel" v-show="activeStep === 'params'" :label="t('app.security.scenarios.settings.label.max_requests')">
+        <el-input-number v-model="draft.max_requests" :min="0" :max="100000" :value-on-clear="0" :placeholder="String(levelMaxRequests)" controls-position="right" style="width: var(--form-control-w-short)" />
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.max_requests_follow')" />
       </el-form-item>
 
       <el-form-item v-if="has('autoban_threshold')" v-show="activeStep === 'params'" :label="t('app.security.scenarios.settings.levelParam.autobanThreshold')">
@@ -175,12 +189,13 @@
       </el-form-item>
 
       <el-form-item v-if="has('max_active')" v-show="activeStep === 'params'" :label="t('app.security.scenarios.settings.label.max_active')">
-        <el-input-number v-model="draft.max_active" :min="1" :max="1000000" :value-on-clear="500" controls-position="right" style="width: var(--form-control-w-short)" />
+        <!-- 留空（0）= 跟随规模档 × 强度（后端 >0 才覆盖）；placeholder 显示后端生效值。 -->
+        <el-input-number v-model="draft.max_active" :min="0" :max="1000000" :value-on-clear="0" :placeholder="String(waitingRoomEffective('max_active'))" controls-position="right" style="width: var(--form-control-w-short)" />
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.max_active')" />
       </el-form-item>
 
       <el-form-item v-if="has('capacity')" v-show="activeStep === 'params'" :label="t('app.security.scenarios.settings.label.capacity')">
-        <el-input-number v-model="draft.capacity" :min="1" :max="10000000" :value-on-clear="5000" controls-position="right" style="width: var(--form-control-w-short)" />
+        <el-input-number v-model="draft.capacity" :min="0" :max="10000000" :value-on-clear="0" :placeholder="String(waitingRoomEffective('capacity'))" controls-position="right" style="width: var(--form-control-w-short)" />
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.capacity')" />
       </el-form-item>
 
@@ -220,18 +235,66 @@
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.allowed_addresses')" />
       </el-form-item>
 
-      <!-- 响应安全头（DS-SN-16 修订）：三项基础头固定开启、不随档位变化（本场景无档位）；
-           HSTS 不自动开启（取决于部署形态）；此处只配置 CSP。 -->
-      <div v-if="has('csp')" v-show="activeStep === 'params'">
-        <DialogSectionHeader :title="t('app.security.policies.responseHeaders.stepContent')" />
+      <!-- 响应安全头：站点类型决定内容安全策略模板；HSTS / CSP / 嵌入限制由「站点类型 ×
+           强度档」给出推荐值（生效参数行直取后端，前端不持有映射）。不进高级、不动 CSP
+           时确定不写 csp 键——推荐值由后端模板产出。 -->
+      <el-form-item v-if="has('site_type')" v-show="activeStep === 'level'" :label="t('app.security.scenarios.settings.label.siteType')">
+        <el-radio-group v-model="draft.site_type">
+          <el-radio-button v-for="option in scenarioSiteTypeOptions" :key="option.value" :value="option.value">{{ option.label }}</el-radio-button>
+        </el-radio-group>
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.siteTypeNote.' + (draft.site_type || 'general'))" />
+      </el-form-item>
+      <el-form-item v-if="has('csp')" v-show="activeStep === 'level'" :label="t('app.security.scenarios.settings.label.hide_server_tokens')">
+        <el-switch v-model="draft.hide_server_tokens" />
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.hide_server_tokens')" />
+      </el-form-item>
+      <template v-if="has('csp') && headersEffectiveRows.length > 0">
+        <DialogSectionHeader :title="t('app.security.scenarios.settings.levelParam.sectionTitle')" />
+        <el-form-item v-for="row in headersEffectiveRows" :key="row[0]" class="scenario-settings-level-params" :label="t(row[0])">
+          <span class="level-param-value">{{ row[1] }}</span>
+        </el-form-item>
+      </template>
+      <div v-if="has('csp')" v-show="activeStep === 'level'">
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.headersScope')" />
-        <ResponseSecurityCSP
-          :response_headers_csp_mode="draft.csp_mode"
-          v-model:response_headers_csp_value="draft.csp_value"
-          v-model:response_headers_csp_template="draft.csp_template"
-          v-model:response_headers_csp_config="draft.csp_config"
-          @update:response_headers_csp_mode="onCSPModeChange"
-        />
+        <el-collapse v-model="headersAdvancedOpen" class="scenario-headers-advanced">
+          <el-collapse-item :title="t('app.security.scenarios.settings.headersAdvanced')" name="advanced">
+            <ResponseSecurityCSP
+              :response_headers_csp_mode="draft.csp_mode"
+              v-model:response_headers_csp_value="draft.csp_value"
+              v-model:response_headers_csp_template="draft.csp_template"
+              v-model:response_headers_csp_config="draft.csp_config"
+              @update:response_headers_csp_mode="onCSPModeChange"
+            />
+          </el-collapse-item>
+        </el-collapse>
+      </div>
+
+      <!-- 受信代理：受信网段（内联 CIDR，回车添加）+ 严格模式。全局配置型场景，确定即随意图保存。 -->
+      <div v-if="has('tp_ranges')" v-show="activeStep === 'scope'">
+        <el-form-item :label="t('app.security.scenarios.settings.label.tp_ranges')">
+          <el-select v-model="draft.tp_ranges" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.tp_ranges')" style="width: var(--form-control-w-long)">
+            <el-option v-for="item in draft.tp_ranges" :key="item" :value="item" :label="item" />
+          </el-select>
+          <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.tp_ranges')" />
+        </el-form-item>
+        <el-form-item v-if="has('tp_strict')" :label="t('app.security.scenarios.settings.label.tp_strict')">
+          <el-switch v-model="draft.tp_strict" />
+          <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.tp_strict')" />
+        </el-form-item>
+      </div>
+
+      <!-- 误报优化 / 敏感文件：按类别复选（类别目录来自后端）；前者勾选 = 不再拦，后者勾选 = 拦。 -->
+      <div v-if="has('fp_categories')" v-show="activeStep === 'scope'">
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.fpNote')" />
+        <el-form-item v-for="cat in fpCategories" :key="cat.key" :label="t(`app.security.scenarios.fpCategory.${cat.key}.name`)">
+          <el-checkbox v-model="draft.fp_categories[cat.key]" :value="true" :label="t(`app.security.scenarios.fpCategory.${cat.key}.desc`)" />
+        </el-form-item>
+      </div>
+      <div v-if="has('sf_categories')" v-show="activeStep === 'scope'">
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.sfNote')" />
+        <el-form-item v-for="cat in sfCategories" :key="cat.key" :label="t(`app.security.scenarios.sfCategory.${cat.key}.name`)">
+          <el-checkbox v-model="draft.sf_categories[cat.key]" :value="true" :label="t(`app.security.scenarios.sfCategory.${cat.key}.desc`)" />
+        </el-form-item>
       </div>
     </el-form>
 
@@ -292,15 +355,18 @@ import {
   SCENARIO_HTTP_METHODS,
   SCENARIO_STATUS_CODE_OPTIONS,
   crawlerEngineOptionLabel,
-  scenarioCCPageOptions,
+  scenarioPageCompat,
+  scenarioPageRequiredPlaceholder,
   scenarioLevelParamRows,
   scenarioModeLabel,
+  scenarioScaleEffectiveRows,
+  scenarioSiteTypeOptions,
+  scenarioHeadersEffectiveRows,
   scenarioNameLabel,
-  scenarioPathRatePageOptions,
   scenarioWord,
   strengthLevelLabel,
 } from './scenarioVocabulary.ts'
-import type { ScenarioStrengthLevelItem } from './scenarioVocabulary.ts'
+import type { ScenarioStrengthLevelItem, ScenarioScaleEffectiveItem, ScenarioScaleKeyItem, ScenarioHeadersEffectiveItem } from './scenarioVocabulary.ts'
 import { AUTOBAN_DURATIONS, autobanDurationLabel } from '@/utils/autobanStatus'
 import { isValidCidr } from '@/utils/ipAddress'
 import { formatIpListEntryLine, parseIpListEntryLine } from '@/utils/ipListCsv'
@@ -353,6 +419,12 @@ interface ScenarioSettingsDraft {
   csp_value: string
   csp_template: ResponseSecurityCSPTemplate
   csp_config: string
+  site_type: string
+  hide_server_tokens: boolean
+  fp_categories: Record<string, boolean>
+  sf_categories: Record<string, boolean>
+  tp_ranges: string[]
+  tp_strict: boolean
 }
 
 /** 条目上限（计划第 3 节：路径规则 50 条、单条前缀 1–8 个）。 */
@@ -368,8 +440,15 @@ const props = defineProps<{
   level: string
   /** 强度档位条目（strength_levels，档位参数块数据源）。 */
   levels: ScenarioStrengthLevelItem[]
+  /** 四档规模键（视图 scales[]，档位序；与 scaleEffective 一一对应）。 */
+  scales: ScenarioScaleKeyItem[]
+  /** 本场景生效强度档下的四档推荐值（视图 scenarios[].scale_effective；仅 CC 家族 /
+   * 等待室非空）。前端只显示不重算。 */
+  scaleEffective: ScenarioScaleEffectiveItem[]
   /** 生效处置模式 = 覆盖 ?? 全局（四轮裁定：模式在弹框配置）。 */
   mode: string
+  /** 响应安全头推荐值（视图 scenarios[].headers_effective；仅 responseHeaders 非零值）。 */
+  headersEffective: ScenarioHeadersEffectiveItem
 }>()
 
 const emit = defineEmits<{
@@ -393,8 +472,8 @@ const draft = reactive<ScenarioSettingsDraft>({
   status_codes: [],
   window_sec: 600,
   max_requests: 60,
-  max_active: 500,
-  capacity: 5000,
+  max_active: 0,
+  capacity: 0,
   regions: [],
   geo_mode: 'deny',
   crawler_exempt: false,
@@ -408,7 +487,18 @@ const draft = reactive<ScenarioSettingsDraft>({
   csp_value: '',
   csp_template: 'custom',
   csp_config: '{}',
+  site_type: 'general',
+  hide_server_tokens: false,
+  fp_categories: {},
+  sf_categories: {},
+  tp_ranges: [],
+  tp_strict: false,
 })
+
+/** 高级折叠（CSP 向导）：默认收起；展开并改过 CSP 才在确定时写 csp 键。 */
+const headersAdvancedOpen = ref<string[]>([])
+/** 用户在本次弹框里是否改动了 CSP（进高级才算；未改不写 csp 键，由后端推荐值决定）。 */
+const cspTouched = ref(false)
 
 const has = (key: string): boolean => props.entry.settings.includes(key)
 
@@ -429,7 +519,21 @@ const levelParamRows = computed(() => {
   if (!hasLevel.value) return []
   const effective = draftLevel.value || props.level
   const item = props.levels.find((entry) => entry.level === effective)
-  return item ? scenarioLevelParamRows(props.entry.key, item) : []
+  if (!item) return []
+  const rows = [...scenarioLevelParamRows(props.entry.key, item)]
+  // 规模档生效参数：CC 按四档规模各显示一行推荐值。已存档 = 草稿档时值直取后端
+  // scale_effective；用户正在改档时用新档倍率做显示层预览（基准 × 新倍率，与后端
+  // 同一公式 ceil），保存后仍以后端产出为准。
+  if (props.entry.key === 'cc' || props.entry.key === 'waitingRoom') {
+    const stored = props.levels.find((entry) => entry.level === props.level)
+    const preview = stored && stored.level !== item.level
+      ? { cc: item.cc_multiplier / stored.cc_multiplier, wait: item.waiting_room_multiplier / stored.waiting_room_multiplier }
+      : null
+    for (const row of scenarioScaleEffectiveRows(props.scales, props.scaleEffective, preview, props.entry.key)) {
+      rows.push({ labelKey: row.labelKey, text: row.text })
+    }
+  }
+  return rows
 })
 
 // 分步（DS-SN-5 四轮裁定 2026-12-28）：键→步骤映射；场景没有的步骤不进页签。
@@ -445,6 +549,10 @@ const SETTING_STEP_KEYS: Record<string, 'action' | 'scope' | 'params'> = {
   login_paths: 'scope',
   exempt_paths: 'scope',
   status_codes: 'scope',
+  fp_categories: 'scope',
+  sf_categories: 'scope',
+  tp_ranges: 'scope',
+  tp_strict: 'scope',
   regions: 'scope',
   crawler_exempt: 'scope',
   trust_entries: 'scope',
@@ -453,11 +561,12 @@ const SETTING_STEP_KEYS: Record<string, 'action' | 'scope' | 'params'> = {
   max_requests: 'params',
   max_active: 'params',
   capacity: 'params',
-  csp: 'params',
+  // site_type / csp 不进页签映射：响应安全头的站点类型、档位、生效参数与高级折叠
+  //（CSP 向导）固定渲染在「档位与处置」页签，由 hasLevel 页签承载。
   autoban_threshold: 'params',
   autoban_duration: 'params',
 }
-const activeStep = ref('level')
+const activeStep = ref<string>('')
 // 展示词表查表过 hasOwn（库键守卫）；场景没有的步骤不进页签。
 const stepOf = (key: string): 'action' | 'scope' | 'params' | undefined => (hasOwn(SETTING_STEP_KEYS, key) ? SETTING_STEP_KEYS[key] : undefined)
 const visibleSteps = computed(() => {
@@ -469,23 +578,29 @@ const visibleSteps = computed(() => {
   if (props.entry.settings.some((key) => stepOf(key) === 'params')) steps.push({ key: 'params', labelKey: 'app.security.scenarios.settings.step.params' })
   return steps
 })
+// 初值取第一个可见页签（只有配置项、没有档位页的场景直接进配置项页，不再停在不可见的 level）。
+watch(visibleSteps, (steps) => { if (steps.length > 0 && !steps.some((s) => s.key === activeStep.value)) activeStep.value = steps[0].key }, { immediate: true })
 
 const blockPages = ref<BlockPageOption[]>([])
 const defaultBlockPageName = computed(() => blockPages.value.find((page) => page.is_default)?.name ?? '—')
 
 // 拦截页兼容过滤（契约 2026-12-28，与安全策略页同逻辑）：cc 按处置动作与验证方式，
 // 分路径限流按条目动作并集；其它场景不过滤。所选页不再兼容时回落「继承默认」。
-const blockPageOptions = computed<BlockPageOption[]>(() => {
-  if (props.entry.key === 'cc') return scenarioCCPageOptions(blockPages.value, draft.trigger_action, draft.human_verify_type)
-  if (props.entry.key === 'pathRateLimit') return scenarioPathRatePageOptions(blockPages.value, draft.entries)
-  return [...blockPages.value]
-})
-const blockPageNoteKey = computed(() => (props.entry.key === 'cc' ? 'block_page_cc' : props.entry.key === 'pathRateLimit' ? 'block_page_path_rate' : 'block_page'))
-watch(blockPageOptions, (options) => {
-  if (has('block_page') && draft.block_page !== 0 && !options.some((page) => page.id === draft.block_page)) {
-    draft.block_page = 0
+/** 拦截页下拉行：全部页面保留，不兼容项禁用并标注缺的组件（不静默过滤）。 */
+const blockPageRows = computed(() => {
+  if (props.entry.key === 'cc') return scenarioPageCompat(blockPages.value, draft.trigger_action, draft.human_verify_type)
+  if (props.entry.key === 'pathRateLimit') {
+    const actions = [...new Set(draft.entries.map((entry) => entry.action))].filter((action) => action !== 'reject')
+    return blockPages.value.map((page) => {
+      const missing = actions.map((action) => scenarioPageRequiredPlaceholder(action, 'slider')).filter((ph) => ph !== '' && !(page.content ?? '').includes(ph))
+      return { page, compatible: missing.length === 0, missing: missing[0] ?? '' }
+    })
   }
+  return blockPages.value.map((page) => ({ page, compatible: true, missing: '' }))
 })
+/** 当前已选页是否因改了处置动作而不再兼容——保留选择并标红，不静默重置。 */
+const blockPageIncompatible = computed(() => has('block_page') && draft.block_page !== 0 && !blockPageRows.value.some((row) => row.page.id === draft.block_page && row.compatible))
+const blockPageNoteKey = computed(() => (props.entry.key === 'cc' ? 'block_page_cc' : props.entry.key === 'pathRateLimit' ? 'block_page_path_rate' : 'block_page'))
 
 const importTrustInput = ref<HTMLInputElement | null>(null)
 const trustListId = ref(0)
@@ -615,6 +730,28 @@ const asNumberList = (value: unknown): number[] =>
         .filter((item) => Number.isInteger(item) && item >= 400 && item <= 499)
     : []
 
+/** 本场景的次数阈值是否由档位给（4xx 异常限流）：是则参数页签只剩「单项覆盖」，留空跟档。 */
+const followsLevel = computed(() => props.entry.key === 'errorRateLimit')
+/** 档位给的次数阈值（strength_levels 里当前生效档的 error_rate_count）。 */
+const levelMaxRequests = computed(() => props.levels.find((entry) => entry.level === (draftLevel.value || props.level))?.error_rate_count ?? 0)
+
+/** 误报 / 敏感文件类别目录（后端单源）。 */
+const fpCategories = computed(() => props.entry.false_positive_categories ?? [])
+const sfCategories = computed(() => props.entry.sensitive_file_categories ?? [])
+
+/** 等待室生效值（后端 scale_effective 按规模档 × 强度算；取业务型档作展示）：
+ * 用户留空即跟随它，不在前端算。 */
+const waitingRoomEffective = (field: 'max_active' | 'capacity'): number => {
+  const business = props.scaleEffective[1]
+  if (!business) return 0
+  return field === 'max_active' ? business.max_active : business.queue_capacity
+}
+
+/** 目录默认参数里的数值（后端 DefaultParams 单源；缺键回落 0——后端对 0 按默认处理）。 */
+const defaultValue = (key: string): number => {
+  const v = props.entry.default_params?.[key]
+  return typeof v === 'number' && Number.isFinite(v) ? v : 0
+}
 const asNumber = (value: unknown, fallback: number): number => (typeof value === 'number' && Number.isFinite(value) ? value : fallback)
 
 const asEntries = (value: unknown): ScenarioEntryDraft[] => {
@@ -649,10 +786,10 @@ watch(
     draft.entries = asEntries(params.entries)
     draft.login_paths = asStringList(params.login_paths)
     draft.status_codes = asNumberList(params.status_codes)
-    draft.window_sec = asNumber(params.window_sec, 600)
-    draft.max_requests = asNumber(params.max_requests, 60)
-    draft.max_active = asNumber(params.max_active, 500)
-    draft.capacity = asNumber(params.capacity, 5000)
+    draft.window_sec = asNumber(params.window_sec, defaultValue('window_sec'))
+    draft.max_requests = asNumber(params.max_requests, followsLevel.value ? 0 : defaultValue('max_requests'))
+    draft.max_active = asNumber(params.max_active, defaultValue('max_active'))
+    draft.capacity = asNumber(params.capacity, defaultValue('capacity'))
     draft.regions = asStringList(params.regions)
     draft.geo_mode = params.geo_mode === 'allow' ? 'allow' : 'deny'
     draft.crawler_exempt = params.crawler_exempt === true
@@ -666,16 +803,62 @@ watch(
     // 弹框数据源：拦截页目录与名单目录按需加载（打开时一次，失败静默退化）。
     if (props.entry.settings.includes('block_page')) void loadBlockPages()
     if (props.entry.settings.includes('trust_entries')) void loadTrustLists()
+    // 响应安全头：显式 csp 参数存在时按参数显示；否则高级折叠里显示的是后端
+    // 当前推荐值（与生效参数行同源），否则会出现「生效参数说仅报告、开关却是关」的矛盾。
     const csp = (params.csp ?? {}) as Record<string, unknown>
-    draft.csp_mode = csp.mode === 'report-only' || csp.mode === 'enforce' ? csp.mode : 'off'
-    draft.csp_value = typeof csp.value === 'string' ? csp.value : ''
-    draft.csp_template = csp.template === 'custom' || csp.template === 'general' || csp.template === 'static' || csp.template === 'api' ? csp.template : 'custom'
-    draft.csp_config = typeof csp.config === 'string' ? csp.config : '{}'
+    const hasExplicitCsp = hasOwn(params, 'csp')
+    const eff = props.headersEffective
+    const mode = csp.mode === 'report-only' || csp.mode === 'enforce' ? csp.mode
+      : !hasExplicitCsp && (eff.csp_mode === 'report-only' || eff.csp_mode === 'enforce') ? eff.csp_mode : 'off'
+    const isTemplate = (value: unknown): value is ResponseSecurityCSPTemplate => value === 'custom' || value === 'general' || value === 'static' || value === 'api'
+    const siteType = typeof params.site_type === 'string' && params.site_type !== '' ? params.site_type : 'general'
+    const template = isTemplate(csp.template) ? csp.template
+      : !hasExplicitCsp && isTemplate(eff.csp_template) && eff.csp_template !== 'custom' ? eff.csp_template : 'custom'
+    // 策略串按站点类型对应的模板展开（站点类型三选一 = 三套模板，无 custom）。
+    const siteTemplate: ResponseSecurityCSPTemplate = isTemplate(siteType) ? siteType : 'general'
+    const config = defaultResponseSecurityCSPConfig(template === 'custom' ? siteTemplate : template)
+    draft.csp_mode = mode
+    draft.csp_value = typeof csp.value === 'string' && csp.value !== '' ? csp.value
+      : mode !== 'off' ? buildResponseSecurityCSPValue(template === 'custom' ? siteTemplate : template, config, '') : ''
+    draft.csp_template = template
+    draft.csp_config = typeof csp.config === 'string' && csp.config !== '' ? csp.config : serializeResponseSecurityCSPConfig(config)
+    draft.site_type = siteType
+    draft.hide_server_tokens = eff.hide_server_tokens === true
+    // 误报类别：缺省 = 目录默认勾选；有参数按参数。
+    draft.fp_categories = {}
+    const chosen = Array.isArray(params.categories) ? (params.categories as string[]) : null
+    for (const cat of props.entry.false_positive_categories ?? []) {
+      draft.fp_categories[cat.key] = chosen ? chosen.includes(cat.key) : cat.default
+    }
+    draft.tp_ranges = asStringList(params.ranges)
+    draft.tp_strict = params.strict === true
+    // 敏感文件类别：缺省全部勾选；有参数按参数。
+    draft.sf_categories = {}
+    const sfChosen = Array.isArray(params.categories) ? (params.categories as string[]) : null
+    for (const cat of props.entry.sensitive_file_categories ?? []) {
+      draft.sf_categories[cat.key] = sfChosen ? sfChosen.includes(cat.key) : true
+    }
+    headersAdvancedOpen.value = []
+    cspTouched.value = hasExplicitCsp
   },
+  // 父组件以 v-if 挂载本弹框且挂载时 visible 已为 true：没有 immediate 这个 watch 永不触发，
+  // 已存配置不回填、拦截页 / 名单目录不请求，点确定会把用户配置覆盖成初值（2026-12-28 实测）。
+  { immediate: true },
 )
+
+/** 响应安全头生效参数行（值直取后端 headers_effective；草稿档位 ≠ 已存档时新档由保存后
+ * 的后端产出给出，行里先保持已存档的值）。 */
+const headersEffectiveRows = computed(() => {
+  if (props.entry.key !== 'responseHeaders') return []
+  const item = props.levels.find((entry) => entry.level === (draftLevel.value || props.level))
+  const stored = props.levels.find((entry) => entry.level === props.level)
+  if (item && stored && item.level !== stored.level) return [] // 改档中：不显示过期值
+  return scenarioHeadersEffectiveRows(props.headersEffective)
+})
 
 // CSP 从关到开时给「通用」模板作起点（与策略向导同一处理：先展开成值，用户再改）。
 const onCSPModeChange = (mode: ResponseSecurityCSPMode): void => {
+  cspTouched.value = true
   if (mode !== 'off' && draft.csp_value.trim() === '') {
     const config = defaultResponseSecurityCSPConfig('general')
     draft.csp_template = 'general'
@@ -715,10 +898,16 @@ const confirmSettings = (): void => {
       }))
     } else if (key === 'login_paths') params.login_paths = draft.login_paths.map((item) => item.trim()).filter((item) => item.startsWith('/'))
     else if (key === 'status_codes') params.status_codes = draft.status_codes.map((code) => Number(code)).filter((code) => Number.isInteger(code) && code >= 400 && code <= 499)
-    else if (key === 'window_sec') params.window_sec = draft.window_sec
-    else if (key === 'max_requests') params.max_requests = draft.max_requests
-    else if (key === 'max_active') params.max_active = draft.max_active
-    else if (key === 'capacity') params.capacity = draft.capacity
+    // 数值项「回退 = 删键」：等于目录默认（或等待室按规模档算、无默认登记）时不写键，
+    // 后端按默认 / 规模档处理——否则打开弹框点一次确定就落一个「自定义」，回不到标准。
+    else if (key === 'window_sec') { if (draft.window_sec !== defaultValue('window_sec')) params.window_sec = draft.window_sec; else delete params.window_sec }
+    else if (key === 'max_requests') {
+      if (followsLevel.value) { if (draft.max_requests > 0) params.max_requests = draft.max_requests; else delete params.max_requests }
+      else if (draft.max_requests !== defaultValue('max_requests')) params.max_requests = draft.max_requests
+      else delete params.max_requests
+    }
+    else if (key === 'max_active') { if (draft.max_active > 0) params.max_active = draft.max_active; else delete params.max_active }
+    else if (key === 'capacity') { if (draft.capacity > 0) params.capacity = draft.capacity; else delete params.capacity }
     else if (key === 'regions') {
       params.regions = draft.regions.map((item) => item.trim()).filter((item) => item !== '')
       params.geo_mode = draft.geo_mode
@@ -731,8 +920,41 @@ const confirmSettings = (): void => {
     // 自动封禁覆盖项：未覆盖（0 / 空串）不写键，由后端取档位值。
     else if (key === 'autoban_threshold') { if (draft.autoban_threshold > 0) params.autoban_threshold = draft.autoban_threshold }
     else if (key === 'autoban_duration') { if (draft.autoban_duration !== '') params.autoban_duration = draft.autoban_duration }
+    else if (key === 'fp_categories') {
+      const selected = fpCategories.value.filter((cat) => draft.fp_categories[cat.key]).map((cat) => cat.key)
+      const isDefault = fpCategories.value.every((cat) => (draft.fp_categories[cat.key] ?? false) === cat.default)
+      // 等于目录默认不写键（回退 = 删键）。
+      if (isDefault) delete params.categories
+      else params.categories = selected
+    }
+    else if (key === 'tp_ranges') {
+      const ranges = draft.tp_ranges.map((item) => item.trim()).filter((item) => item !== '')
+      // 等于目录默认（空清单）不写键。
+      if (ranges.length === 0) delete params.ranges
+      else params.ranges = ranges
+    }
+    else if (key === 'tp_strict') {
+      if (draft.tp_strict) params.strict = true
+      else delete params.strict
+    }
+    else if (key === 'sf_categories') {
+      const selected = sfCategories.value.filter((cat) => draft.sf_categories[cat.key]).map((cat) => cat.key)
+      // 全选 = 目录默认 → 删键；一类都不选等于关场景，后端会拒，这里不写空清单。
+      if (selected.length === sfCategories.value.length || selected.length === 0) delete params.categories
+      else params.categories = selected
+    }
+    else if (key === 'site_type') {
+      if (draft.site_type !== 'general') params.site_type = draft.site_type
+      else delete params.site_type
+    }
     else if (key === 'csp') {
-      params.csp = { mode: draft.csp_mode, template: draft.csp_template, value: draft.csp_value, config: draft.csp_config }
+      // 进高级改过 CSP 才写键；否则删键（含存量 off 值——旧弹框曾无条件写入 csp，
+      // 那会把后端的档位推荐值压成「不管理」），由后端「站点类型 × 档位」决定。
+      if (cspTouched.value) params.csp = { mode: draft.csp_mode, template: draft.csp_template, value: draft.csp_value, config: draft.csp_config }
+      else delete params.csp
+      // 隐藏服务器标识（并入项）：与生效值不同才写参数（显式开 / 关），未动不写——不动全局列。
+      if (draft.hide_server_tokens !== props.headersEffective.hide_server_tokens) params.hide_server_tokens = draft.hide_server_tokens
+      else delete params.hide_server_tokens
     }
   }
   emit('save', params, draftLevel.value || props.level, draftMode.value)
@@ -745,6 +967,9 @@ const confirmSettings = (): void => {
 .level-param-value {
   color: var(--text-primary);
 }
+/* 响应安全头高级折叠（复用自动封禁高级的折叠形态）。 */
+.scenario-headers-advanced :deep(.el-collapse-item__header) { font-size: var(--fs-base); font-weight: 600; }
+.scenario-headers-advanced :deep(.el-collapse-item__content) { padding-bottom: var(--sp-8); }
 /* 爬虫引擎多选与开关同行（DS-IN 同行控件间距）。 */
 .scenario-crawler-engines { width: var(--form-control-w-mid); margin-left: var(--sp-12); }
 /* 内置信任名单条目编辑：表格 + 添加行（DS-SN-18）。 */

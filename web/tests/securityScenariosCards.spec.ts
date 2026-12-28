@@ -195,3 +195,27 @@ test('DS-SN-3 开关只写本地意图；设置确定写参数、档位与模式
   assert.match(resetBody, /resetSecurityScenario\(/)
   assert.match(resetBody, /fetchData\(\)/)
 })
+
+test('受信代理场景（访问控制页签，默认关，有卡片，支持 TCP）：前端属性表与后端目录同源；弹框有网段 + 严格模式', () => {
+  const vocab = code('src/views/security/scenarios/scenarioVocabulary.ts')
+  assert.match(vocab, /\{ key: 'trustedProxy', has_card: true, supports_tcp: true \}/)
+  const dialog = code('src/views/security/scenarios/ScenarioSettingsDialog.vue')
+  assert.match(dialog, /has\('tp_ranges'\)/, '弹框有受信网段')
+  assert.match(dialog, /has\('tp_strict'\)/, '弹框有严格模式开关')
+  const zh = code('src/locales/zh/security.ts')
+  const en = code('src/locales/en/security.ts')
+  for (const src of [zh, en]) assert.ok(src.includes('"trustedProxy": "'), '缺场景名词条')
+})
+
+test('管理后台保护卡并入「安全与访问」三项只读状态（并入显示，开关仍独立）：状态取后端 panel_guard，点击跳基础设置', () => {
+  const card = code('src/views/security/scenarios/ScenarioCard.vue')
+  assert.match(card, /panel_guard/, '卡片读后端 panel_guard 事实')
+  assert.match(card, /panelGuardRows/, '三项只读状态行')
+  // 只读：卡上不得出现能改这三项的开关（开关仍在基础设置页）。
+  const seg = card.slice(card.indexOf('panelGuardRows') - 400, card.indexOf('panelGuardRows') + 600)
+  assert.doesNotMatch(seg, /<el-switch[^>]*v-model="[^"]*(mfa|admin_tls)/, '并入显示不得提供开关')
+  // 词条：三项 + 跳转。
+  const zh = code('src/locales/zh/security.ts')
+  for (const key of ['mfaWriteGuard', 'mfaLockout', 'adminTls']) assert.ok(zh.includes(`"${key}": `), `缺词条 ${key}`)
+  assert.ok(zh.includes('"panelGuard": {'), '缺 panelGuard 词条块')
+})
