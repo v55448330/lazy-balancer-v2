@@ -860,6 +860,12 @@ export default {
     'updatedCount': '已更新 {count} 条规则的绑定',
   },
   'secRules': {
+    'ruleLookup': {
+      'ph': '按规则 ID 或标题查询',
+      'btn': '查询规则',
+      'empty': '没有匹配的规则',
+      'resultTitle': '匹配的规则'
+    },
     'stale': {
       'title': '有已配置的引用不在当前库中',
       'count': '{crs} 处规则引用、{geo} 处地域引用需要处理',
@@ -875,7 +881,11 @@ export default {
       'goPolicies': '去安全策略',
       'empty': '没有需要处理的引用',
       'source': '引用方',
-      'entries': '条目'
+      'entries': '条目',
+      'countTotal': '共 {n} 处引用需要处理',
+      'listGroup': '地址列表引用失效',
+      'listEffect': '策略或场景引用的地址列表已不存在，对应名单拦截将落空；请到对应策略或场景移除失效引用。',
+      'listEntry': '名单 ID {id}'
     },
     'common': {
       'actions': '操作',

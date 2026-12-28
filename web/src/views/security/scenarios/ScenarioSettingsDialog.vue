@@ -29,12 +29,88 @@
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.mode')" />
       </el-form-item>
       <!-- 档位参数只读行：复用表单的 el-form-item 标签栅格，标签列与上方字段同一列对齐。 -->
-      <template v-if="hasLevel && levelParamRows.length > 0">
+      <template v-if="hasLevel && levelParamKeys.length > 0">
       <DialogSectionHeader :title="t('app.security.scenarios.settings.levelParam.sectionTitle')" />
-      <el-form-item v-for="row in levelParamRows" :key="row.labelKey" class="scenario-settings-level-params" :label="t(row.labelKey)">
-        <span class="level-param-value">{{ row.text }}</span>
+      <el-form-item v-if="levelParamKeys.includes('anomaly_threshold')" :label="t('app.security.scenarios.settings.label.anomaly_threshold')">
+        <el-select v-model="levelDraft.anomaly_threshold" style="width: var(--form-control-w-short)" :aria-label="t('app.security.scenarios.settings.label.anomaly_threshold')">
+          <el-option v-for="opt in anomalyThresholdOptions" :key="opt" :value="opt" :label="String(opt)" />
+        </el-select>
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.anomaly_threshold')" />
+        <FormNote v-if="entry.key === 'dataLeak'" hint-layout="below" :text="dataLeakLevelsText" />
       </el-form-item>
+      <el-form-item v-if="levelParamKeys.includes('cc_multiplier')" :label="t('app.security.scenarios.settings.label.cc_multiplier')">
+        <el-input-number v-model="levelDraft.cc_multiplier" :min="0.5" :max="10" :step="0.25" controls-position="right" style="width: var(--form-control-w-short)" />
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.cc_multiplier')" />
+      </el-form-item>
+      <el-form-item v-if="levelParamKeys.includes('login_failures')" :label="t('app.security.scenarios.settings.label.login_failures')">
+        <el-input-number v-model="levelDraft.login_failures" :min="1" :max="100000" controls-position="right" style="width: var(--form-control-w-short)" />
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.login_failures')" />
+      </el-form-item>
+      <el-form-item v-if="levelParamKeys.includes('autoban_threshold')" :label="t('app.security.scenarios.settings.levelParam.autobanThreshold')">
+        <el-input-number v-model="levelDraft.autoban_threshold" :min="1" :max="10000" controls-position="right" style="width: var(--form-control-w-short)" />
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.autoban_override')" />
+      </el-form-item>
+      <el-form-item v-if="levelParamKeys.includes('autoban_duration')" :label="t('app.security.scenarios.settings.levelParam.autobanDuration')">
+        <el-select v-model="levelDraft.autoban_duration" style="width: var(--form-control-w-short)">
+          <el-option v-for="d in AUTOBAN_DURATIONS" :key="d" :value="d" :label="autobanDurationLabel(d)" />
+        </el-select>
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.autoban_override')" />
+      </el-form-item>
+      <template v-if="entry.key === 'responseHeaders'">
+        <el-form-item :label="t('app.security.scenarios.settings.label.hsts_enabled')">
+          <el-switch v-model="levelDraft.hsts_enabled" />
+          <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.hsts_enabled')" />
+        </el-form-item>
+        <el-form-item :label="t('app.security.scenarios.settings.label.hsts_max_age')">
+          <el-select v-model="levelDraft.hsts_max_age" :disabled="levelDraft.hsts_enabled !== true" style="width: var(--form-control-w-short)">
+            <el-option v-for="opt in hstsOptions ?? []" :key="opt.seconds" :value="opt.seconds" :label="t('app.security.scenarios.summary.hstsDays', { days: opt.days })" />
+          </el-select>
+          <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.hsts_max_age')" />
+        </el-form-item>
+        <el-form-item :label="t('app.security.scenarios.settings.label.csp_mode')">
+          <el-select v-model="levelDraft.csp_mode" style="width: var(--form-control-w-mid)">
+            <el-option value="off" :label="t('app.security.scenarios.settings.cspMode.off')" />
+            <el-option value="report-only" :label="t('app.security.scenarios.settings.cspMode.report-only')" />
+            <el-option value="enforce" :label="t('app.security.scenarios.settings.cspMode.enforce')" />
+          </el-select>
+          <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.csp_mode')" />
+        </el-form-item>
+        <el-form-item :label="t('app.security.scenarios.settings.label.x_frame_options')">
+          <el-select v-model="levelDraft.x_frame_options" style="width: var(--form-control-w-mid)">
+            <el-option value="SAMEORIGIN" :label="t('app.security.scenarios.settings.xfoSameOrigin')" />
+            <el-option value="DENY" :label="t('app.security.scenarios.settings.xfoDeny')" />
+          </el-select>
+          <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.x_frame_options')" />
+        </el-form-item>
+        <el-form-item :label="t('app.security.scenarios.settings.label.x_content_type_options')">
+          <el-select v-model="levelDraft.x_content_type_options" style="width: var(--form-control-w-mid)">
+            <el-option value="nosniff" :label="t('app.security.scenarios.panelGuardState.on')" />
+            <el-option value="off" :label="t('app.security.scenarios.panelGuardState.off')" />
+          </el-select>
+          <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.x_content_type_options')" />
+        </el-form-item>
       </template>
+      <template v-if="entry.key === 'errorRateLimit'">
+        <el-form-item v-if="has('status_codes')" :label="t('app.security.scenarios.settings.label.status_codes')">
+          <el-select v-model="levelDraft.status_codes" multiple filterable allow-create default-first-option style="width: 100%">
+            <el-option v-for="codeOption in SCENARIO_STATUS_CODE_OPTIONS" :key="codeOption" :value="codeOption" :label="String(codeOption)" />
+          </el-select>
+          <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.status_codes')" />
+        </el-form-item>
+        <el-form-item v-if="has('window_sec')" :label="t('app.security.scenarios.settings.label.window_sec')">
+          <el-input-number v-model="levelDraft.window_sec" :min="1" :max="86400" controls-position="right" style="width: var(--form-control-w-short)" />
+          <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.window_sec')" />
+        </el-form-item>
+        <el-form-item v-if="has('max_requests')" :label="t('app.security.scenarios.settings.label.max_requests')">
+          <el-input-number v-model="levelDraft.max_requests" :min="1" :max="100000" controls-position="right" style="width: var(--form-control-w-short)" />
+          <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.max_requests')" />
+        </el-form-item>
+      </template>
+      </template>
+      <el-form-item v-if="has('hide_server_tokens')" v-show="activeStep === 'level'" :label="t('app.security.scenarios.settings.label.hide_server_tokens')">
+        <el-switch v-model="draft.hide_server_tokens" />
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.hide_server_tokens')" />
+      </el-form-item>
       </div>
       <!-- 攻击类型（按组选规则）已由场景规则弹框接管（DS-SN-10），这里不再重复入口。 -->
 
@@ -88,6 +164,14 @@
           <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.list_refs')" />
         </div>
       </el-form-item>
+      <el-form-item v-if="has('list_refs')" :label="t('app.security.scenarios.settings.label.custom_lists')">
+        <div class="scenario-ti-field-body">
+          <el-select :model-value="customListSelection" multiple filterable style="width: 100%" :placeholder="t('app.security.scenarios.settings.label.custom_lists')" :aria-label="t('app.security.scenarios.settings.label.custom_lists')" @update:model-value="onCustomListChange">
+            <el-option v-for="opt in customListOptions" :key="opt.id" :value="opt.id" :label="opt.name" />
+          </el-select>
+          <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.custom_lists')" />
+        </div>
+      </el-form-item>
       <div v-if="has('list_refs')" class="scenario-ti-adv-toggle">
         <el-button size="small" link type="primary" @click="threatAdvOpen = !threatAdvOpen">{{ t('app.security.scenarios.settings.headersAdvanced') }}</el-button>
       </div>
@@ -115,10 +199,13 @@
             v-for="row in blockPageRows"
             :key="row.page.id"
             :value="row.page.id"
-            :label="row.compatible ? row.page.name : `${row.page.name} · ${t('app.security.scenarios.settings.blockPageMissing', { widget: row.missing })}`"
+            :label="row.compatible ? blockPageLabelOf(row.page) : `${blockPageLabelOf(row.page)} · ${t('app.security.scenarios.settings.blockPageMissing', { widget: row.missing })}`"
             :disabled="!row.compatible"
           />
         </el-select>
+        <div v-if="blockPagesLoadFailed" class="scenario-blockpage-fail">
+          <el-button size="small" link type="danger" @click="loadBlockPages">{{ t('app.security.scenarios.page.loadFailed') }} · {{ t('app.security.scenarios.common.retry') }}</el-button>
+        </div>
         <FormNote hint-layout="below" v-if="blockPageIncompatible" tone="warning" :text="t('app.security.scenarios.settings.note.block_page_incompatible')" />
         <FormNote hint-layout="below" v-else :text="t(`app.security.scenarios.settings.note.${blockPageNoteKey}`, { name: defaultBlockPageName })" />
       </el-form-item>
@@ -187,42 +274,6 @@
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.exempt_paths')" />
       </el-form-item>
 
-      <el-form-item v-if="has('status_codes')" v-show="activeStep === 'scope'" :label="t('app.security.scenarios.settings.label.status_codes')">
-        <el-select v-model="draft.status_codes" multiple filterable allow-create default-first-option style="width: 100%">
-          <el-option v-for="codeOption in SCENARIO_STATUS_CODE_OPTIONS" :key="codeOption" :value="codeOption" :label="String(codeOption)" />
-        </el-select>
-        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.status_codes')" />
-      </el-form-item>
-
-      <!-- 4xx 异常限流消费档位：窗口固定 60 秒，次数由档位给；两项改为「单项覆盖」——留空（0）= 跟档，
-           填写即固定（后端 >0 才覆盖）。分路径限流无档位，仍是必填数值。 -->
-      <el-form-item v-if="has('window_sec') && !followsLevel" v-show="activeStep === 'params'" :label="t('app.security.scenarios.settings.label.window_sec')">
-        <el-input-number v-model="draft.window_sec" :min="1" :max="86400" :value-on-clear="defaultValue('window_sec') || 1" controls-position="right" style="width: var(--form-control-w-short)" />
-        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.window_sec')" />
-      </el-form-item>
-
-      <el-form-item v-if="has('max_requests') && !followsLevel" v-show="activeStep === 'params'" :label="t('app.security.scenarios.settings.label.max_requests')">
-        <el-input-number v-model="draft.max_requests" :min="1" :max="100000" :value-on-clear="defaultValue('max_requests') || 1" controls-position="right" style="width: var(--form-control-w-short)" />
-        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.max_requests')" />
-      </el-form-item>
-
-      <el-form-item v-if="has('max_requests') && followsLevel" v-show="activeStep === 'params'" :label="t('app.security.scenarios.settings.label.max_requests')">
-        <el-input-number v-model="draft.max_requests" :min="0" :max="100000" :value-on-clear="0" :placeholder="String(levelMaxRequests)" controls-position="right" style="width: var(--form-control-w-short)" />
-        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.max_requests_follow')" />
-      </el-form-item>
-
-      <el-form-item v-if="has('autoban_threshold')" v-show="activeStep === 'params'" :label="t('app.security.scenarios.settings.levelParam.autobanThreshold')">
-        <el-input-number v-model="draft.autoban_threshold" :min="1" :max="10000" :value-on-clear="0" :placeholder="String(levelParamRows.find((row) => row.labelKey.endsWith('.autobanThreshold'))?.text ?? '')" controls-position="right" style="width: var(--form-control-w-short)" />
-        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.autoban_override')" />
-      </el-form-item>
-
-      <el-form-item v-if="has('autoban_duration')" v-show="activeStep === 'params'" :label="t('app.security.scenarios.settings.levelParam.autobanDuration')">
-        <el-select v-model="draft.autoban_duration" clearable style="width: var(--form-control-w-short)" :placeholder="levelParamRows.find((row) => row.labelKey.endsWith('.autobanDuration'))?.text ?? ''">
-          <el-option v-for="d in AUTOBAN_DURATIONS" :key="d" :value="d" :label="autobanDurationLabel(d)" />
-        </el-select>
-        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.autoban_override')" />
-      </el-form-item>
-
       <el-form-item v-if="has('max_active')" v-show="activeStep === 'params'" :label="t('app.security.scenarios.settings.label.max_active')">
         <!-- 留空（0）= 跟随规模档 × 强度（后端 >0 才覆盖）；placeholder 显示后端生效值。 -->
         <el-input-number v-model="draft.max_active" :min="0" :max="1000000" :value-on-clear="0" :placeholder="String(waitingRoomEffective('max_active'))" controls-position="right" style="width: var(--form-control-w-short)" />
@@ -269,6 +320,15 @@
         <el-select v-model="draft.allowed_addresses" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.addresses')" style="width: 100%" />
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.allowed_addresses')" />
       </el-form-item>
+      <el-form-item v-if="has('mfa_write_guard')" v-show="activeStep === 'scope'" :label="t('app.security.scenarios.settings.label.mfa_write_guard')">
+        <el-switch v-model="draft.mfa_write_guard" />
+        <el-button size="small" link type="primary" class="scenario-inline-link" @click="mfaScopeVisible = true">{{ t('app.settings.basic.security.mfaScopeLink') }}</el-button>
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.mfa_write_guard')" />
+      </el-form-item>
+      <el-form-item v-if="has('mfa_lockout_enabled')" v-show="activeStep === 'scope'" :label="t('app.security.scenarios.settings.label.mfa_lockout_enabled')">
+        <el-switch v-model="draft.mfa_lockout_enabled" />
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.mfa_lockout_enabled')" />
+      </el-form-item>
 
       <!-- 响应安全头：站点类型决定内容安全策略模板；HSTS / CSP / 嵌入限制由「站点类型 ×
            强度档」给出推荐值（生效参数行直取后端，前端不持有映射）。不进高级、不动 CSP
@@ -279,32 +339,7 @@
         </el-radio-group>
         <FormNote hint-layout="below" :text="t('app.security.scenarios.siteTypeNote.' + (draft.site_type || 'general'))" />
       </el-form-item>
-      <el-form-item v-if="has('csp')" v-show="activeStep === 'level'" :label="t('app.security.scenarios.settings.label.hide_server_tokens')">
-        <el-switch v-model="draft.hide_server_tokens" />
-        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.hide_server_tokens')" />
-      </el-form-item>
-      <template v-if="has('csp') && headersEffectiveRows.length > 0">
-        <DialogSectionHeader :title="t('app.security.scenarios.settings.levelParam.sectionTitle')" />
-        <el-form-item v-for="row in headersEffectiveRows" :key="row[0]" class="scenario-settings-level-params" :label="t(row[0])">
-          <span class="level-param-value">{{ row[1] }}</span>
-        </el-form-item>
-      </template>
-      <div v-if="has('csp')" v-show="activeStep === 'level'">
-        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.headersScope')" />
-        <el-collapse v-model="headersAdvancedOpen" class="scenario-headers-advanced">
-          <el-collapse-item :title="t('app.security.scenarios.settings.headersAdvanced')" name="advanced">
-            <ResponseSecurityCSP
-              :response_headers_csp_mode="draft.csp_mode"
-              v-model:response_headers_csp_value="draft.csp_value"
-              v-model:response_headers_csp_template="draft.csp_template"
-              v-model:response_headers_csp_config="draft.csp_config"
-              @update:response_headers_csp_mode="onCSPModeChange"
-            />
-          </el-collapse-item>
-        </el-collapse>
-      </div>
-
-      <!-- 误报优化 / 敏感文件：按类别复选（类别目录来自后端）；前者勾选 = 不再拦，后者勾选 = 拦。 -->
+      <!-- 误报优化 / 敏感文件      <!-- 误报优化 / 敏感文件：按类别复选（类别目录来自后端）；前者勾选 = 不再拦，后者勾选 = 拦。 -->
       <div v-if="has('fp_categories')" v-show="activeStep === 'scope'">
         <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.fpNote')" />
         <el-form-item v-for="cat in fpCategories" :key="cat.key" :label="t(`app.security.scenarios.fpCategory.${cat.key}.name`)">
@@ -345,6 +380,18 @@
     </div>
 
       <!-- 受信代理模式（网段在上方的名单条目编辑器里）：严格 = 只信任受信代理传来的转发头。 -->
+      <el-form-item v-if="has('tp_headers')" v-show="activeStep === 'scope'" :label="t('app.security.scenarios.settings.label.tp_preset')">
+        <el-select v-model="proxyPresetLabel" clearable :placeholder="t('app.security.scenarios.settings.label.tp_preset')" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.tp_preset')" @change="onProxyCdnPreset">
+          <el-option v-for="preset in CDN_PRESETS" :key="preset.label" :value="preset.label" :label="preset.label" />
+        </el-select>
+        <FormNote hint-layout="below" :text="proxyPresetNoteText" />
+      </el-form-item>
+      <el-form-item v-if="has('tp_headers')" v-show="activeStep === 'scope'" :label="t('app.security.scenarios.settings.label.tp_headers')">
+        <el-select v-model="draft.tp_headers" multiple filterable allow-create default-first-option style="width: 100%" placeholder="X-Forwarded-For">
+          <el-option v-for="h in TP_HEADER_OPTIONS" :key="h" :value="h" :label="h" />
+        </el-select>
+        <FormNote hint-layout="below" :text="t('app.security.scenarios.settings.note.tp_headers')" />
+      </el-form-item>
       <div v-if="has('tp_strict')" v-show="activeStep === 'scope'">
         <el-form-item :label="t('app.security.scenarios.settings.label.tp_strict')">
           <el-switch v-model="draft.tp_strict" />
@@ -353,10 +400,29 @@
       </div>
       </div>
     </div>
+    <div v-show="activeStep === 'scope' || visibleSteps.length <= 1">
+      <PanelTlsSettings v-if="entry.key === 'adminProtect'" ref="panelTlsRef" />
+    </div>
 
     <template #footer>
       <el-button size="default" @click="emit('update:visible', false)">{{ t('app.security.scenarios.common.cancel') }}</el-button>
       <el-button size="default" type="primary" @click="confirmSettings">{{ t('app.security.scenarios.common.confirm') }}</el-button>
+    </template>
+  </el-dialog>
+
+  <el-dialog v-model="mfaScopeVisible" append-to-body class="dlg-form" width="min(640px, 94vw)">
+    <template #header>
+      <DialogHeader :icon="Setting" :title="t('app.settings.basic.mfaScope.title')" :subtitle="t('app.settings.basic.mfaScope.subtitle')" tone="primary" />
+    </template>
+    <FormNote block><p>{{ t('app.settings.basic.mfaScope.note') }}</p></FormNote>
+    <div class="mfa-scope-list">
+      <div v-for="group in MFA_SCOPE_GROUPS" :key="group.title" class="dialog-panel mfa-scope-row">
+        <DialogSectionHeader :title="group.title" />
+        <div class="mfa-scope-items">{{ mfaScopeJoin(group.items) }}</div>
+      </div>
+    </div>
+    <template #footer>
+      <el-button size="default" @click="mfaScopeVisible = false">{{ t('app.settings.basic.actions.close') }}</el-button>
     </template>
   </el-dialog>
 </template>
@@ -368,14 +434,16 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { hasOwn } from '@/utils/hasOwn'
 import { defaultPresetLabel } from '@/utils/defaultPresets'
+import { builtinBlockPageLabel } from '@/utils/builtinBlockPages'
 import { Setting } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
-import ResponseSecurityCSP from '@/components/security/ResponseSecurityCSP.vue'
+import PanelTlsSettings from '@/components/security/PanelTlsSettings.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import { request } from '@/utils/api'
+import { CDN_PRESETS } from '@/utils/caddyDefaults'
 import type { APIResponse } from '@/types'
-import { buildResponseSecurityCSPValue, defaultResponseSecurityCSPConfig, serializeResponseSecurityCSPConfig, type ResponseSecurityCSPMode, type ResponseSecurityCSPTemplate } from '@/utils/responseSecurityCSP'
+import { MFA_SCOPE_GROUPS } from '@/utils/mfaScopeGroups'
 import {
   SCENARIO_ACTIONS,
   SCENARIO_CRAWLER_ENGINE_OPTIONS,
@@ -385,17 +453,17 @@ import {
   SCENARIO_OWNED_EDITOR_WORD_PREFIX,
   scenarioThreatListCards,
   scenarioThreatDefaultRefs,
+  scenarioMergeCustomListRefs,
   scenarioThreatSelectionParam,
   SCENARIO_HTTP_METHODS,
   SCENARIO_STATUS_CODE_OPTIONS,
   crawlerEngineOptionLabel,
   scenarioPageCompat,
   scenarioPageRequiredPlaceholder,
-  scenarioLevelParamRows,
   scenarioModeLabel,
-  scenarioScaleEffectiveRows,
   scenarioSiteTypeOptions,
-  scenarioHeadersEffectiveRows,
+  scenarioInitialLevelParams,
+  scenarioCommitLevelParams,
   scenarioNameLabel,
   scenarioWord,
   strengthLevelLabel,
@@ -410,7 +478,7 @@ import { toast } from '@/utils/feedback'
 import type { SecurityScenarioCatalogEntry, ScenarioThreatListOption } from '@/api/securityScenarios'
 
 /** 拦截页目录条目（GET /security/block-pages；content 供处置动作兼容过滤）。 */
-interface BlockPageOption { id: number; name: string; is_default: boolean; content?: string }
+interface BlockPageOption { id: number; name: string; name_key?: string; is_default: boolean; content?: string }
 /** 名单引用选项（GET /security/ip-lists 的展示面）。 */
 interface TrustListOption { id: number; name: string; system?: boolean; name_key?: string }
 /** 名单条目（GET /security/ip-lists/:id 的 entries）。 */
@@ -449,15 +517,14 @@ interface ScenarioSettingsDraft {
   // 自动封禁覆盖项：0 / 空串 = 未覆盖（跟随档位值）。
   autoban_threshold: number
   autoban_duration: string
-  csp_mode: ResponseSecurityCSPMode
-  csp_value: string
-  csp_template: ResponseSecurityCSPTemplate
-  csp_config: string
   site_type: string
   hide_server_tokens: boolean
   fp_categories: Record<string, boolean>
   sf_categories: Record<string, boolean>
   tp_strict: boolean
+  tp_headers: string[]
+  mfa_write_guard: boolean
+  mfa_lockout_enabled: boolean
   list_refs: number[]
   acl_mode: string
   block_response_mode: string
@@ -487,6 +554,12 @@ const props = defineProps<{
   headersEffective: ScenarioHeadersEffectiveItem
   /** 威胁情报「引用哪些名单」选项（视图 scenarios[].threat_lists；仅 threatIntel 非空）。 */
   threatLists: ScenarioThreatListOption[]
+  /** 五档各自的档位参数推荐值（视图 level_defaults_by_level[场景键]）。 */
+  levelDefaults?: Record<string, Record<string, unknown>>
+  /** HSTS 有效期候选（后端下发天数与秒值）。 */
+  hstsOptions?: Array<{ days: number; seconds: number }>
+  /** 依赖全局现状的当前参数（scenarios[].current_params）。 */
+  currentParams?: Record<string, unknown>
 }>()
 
 const emit = defineEmits<{
@@ -494,7 +567,41 @@ const emit = defineEmits<{
   save: [params: Record<string, unknown>, level: string, mode: string]
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const mfaScopeVisible = ref(false)
+const mfaScopeJoin = (arr: string[]): string => arr.join(locale.value === 'en' ? ', ' : '、')
+const panelTlsRef = ref<InstanceType<typeof PanelTlsSettings> | null>(null)
+const TP_HEADER_OPTIONS = ['X-Forwarded-For', 'X-Real-IP', 'CF-Connecting-IP', 'True-Client-IP', 'Ali-Real-Client-IP', 'EO-Connecting-IP', 'CloudFront-Viewer-Address']
+const proxyPresetLabel = ref('')
+const selectedCdnPreset = computed(() => CDN_PRESETS.find((p) => p.label === proxyPresetLabel.value) ?? null)
+const proxyPresetNoteText = computed(() => {
+  const base = t('app.security.scenarios.settings.note.tp_preset')
+  const p = selectedCdnPreset.value
+  if (!p) return base
+  return `${base} ${p.note}${p.rangesDoc ? ` · ${p.rangesDoc}` : ''}`
+})
+const onProxyCdnPreset = (label: string): void => {
+  const found = CDN_PRESETS.find((p) => p.label === label)
+  if (!found) return
+  draft.tp_headers = [...found.headers]
+}
+
+const customIpLists = ref<Array<{ id: number; name: string }>>([])
+const builtinThreatIds = computed(() => props.threatLists.map((item) => item.list_id))
+const customListOptions = computed(() => customIpLists.value.filter((row) => !builtinThreatIds.value.includes(row.id)))
+const customListSelection = computed(() => draft.list_refs.filter((id) => !builtinThreatIds.value.includes(id)))
+const onCustomListChange = (next: unknown): void => {
+  const arr = Array.isArray(next) ? next.filter((v): v is number => typeof v === 'number') : []
+  draft.list_refs = scenarioMergeCustomListRefs(draft.list_refs, arr, builtinThreatIds.value)
+}
+const loadCustomIpLists = async (): Promise<void> => {
+  try {
+    const res = await request.get<APIResponse<Array<{ id: number; name: string; system?: boolean; scenario_key?: string }>>>('/security/ip-lists', { silent: true })
+    customIpLists.value = (res.data ?? []).filter((row) => !row.system && !row.scenario_key).map((row) => ({ id: row.id, name: row.name }))
+  } catch {
+    customIpLists.value = []
+  }
+}
 
 const name = computed(() => scenarioNameLabel(props.entry.key))
 
@@ -508,8 +615,8 @@ const draft = reactive<ScenarioSettingsDraft>({
   entries: [],
   login_paths: [],
   status_codes: [],
-  window_sec: 600,
-  max_requests: 60,
+  window_sec: 0,
+  max_requests: 0,
   max_active: 0,
   capacity: 0,
   regions: [],
@@ -521,15 +628,14 @@ const draft = reactive<ScenarioSettingsDraft>({
   allowed_addresses: [],
   autoban_threshold: 0,
   autoban_duration: '',
-  csp_mode: 'off',
-  csp_value: '',
-  csp_template: 'custom',
-  csp_config: '{}',
   site_type: 'general',
   hide_server_tokens: false,
   fp_categories: {},
   sf_categories: {},
   tp_strict: false,
+  tp_headers: [],
+  mfa_write_guard: false,
+  mfa_lockout_enabled: false,
   list_refs: [],
   acl_mode: 'deny',
   block_response_mode: 'auto',
@@ -538,75 +644,77 @@ const threatAdvOpen = ref(false)
 const threatListCards = computed(() => scenarioThreatListCards(props.threatLists))
 
 /** 高级折叠（CSP 向导）：默认收起；展开并改过 CSP 才在确定时写 csp 键。 */
-const headersAdvancedOpen = ref<string[]>([])
+
 /** 用户在本次弹框里是否改动了 CSP（进高级才算；未改不写 csp 键，由后端推荐值决定）。 */
-const cspTouched = ref(false)
+
 
 const has = (key: string): boolean => props.entry.settings.includes(key)
 
-// 强度档位（契约 2026-12-28）：带档位的场景在弹框顶部选档。
-// 能力判定读后端目录标志（单一事实源）：模板不消费档位的场景不渲染档位选择器，
-// 否则用户选了档却什么都没变。
+// 强度档位与档位参数草稿：档位参数全部可编辑跟档；切档重置档位参数为新档推荐值、保留业务选择。
 const hasLevel = computed(() => props.entry.has_strength)
 const draftLevel = ref(props.level)
-// 处置模式草稿（四轮裁定）：拦截 / 仅观察；确定时随参数一起回传，页面写 mode_overrides。
 const draftMode = ref(props.mode)
-
-const onLevelChange = (value: string | number | boolean | undefined): void => {
-  draftLevel.value = String(value ?? '')
+const levelParamKeys = computed(() => props.entry.level_param_keys ?? [])
+interface LevelParamsDraft {
+  anomaly_threshold?: number
+  cc_multiplier?: number
+  login_failures?: number
+  autoban_threshold?: number
+  autoban_duration?: string
+  hsts_enabled?: boolean
+  hsts_max_age?: number
+  csp_mode?: string
+  x_frame_options?: string
+  x_content_type_options?: string
+  status_codes?: number[]
+  window_sec?: number
+  max_requests?: number
+  [key: string]: unknown
 }
-
-// 档位参数块：当前生效档的只读参数行，改档即刷新。
-const levelParamRows = computed(() => {
-  if (!hasLevel.value) return []
-  const effective = draftLevel.value || props.level
-  const item = props.levels.find((entry) => entry.level === effective)
-  if (!item) return []
-  const rows = [...scenarioLevelParamRows(props.entry.key, item)]
-  // 规模档生效参数：CC 按四档规模各显示一行推荐值。已存档 = 草稿档时值直取后端
-  // scale_effective；用户正在改档时用新档倍率做显示层预览（基准 × 新倍率，与后端
-  // 同一公式 ceil），保存后仍以后端产出为准。
-  if (props.entry.key === 'cc' || props.entry.key === 'waitingRoom') {
-    const stored = props.levels.find((entry) => entry.level === props.level)
-    const preview = stored && stored.level !== item.level
-      ? { cc: item.cc_multiplier / stored.cc_multiplier, wait: item.waiting_room_multiplier / stored.waiting_room_multiplier }
-      : null
-    for (const row of scenarioScaleEffectiveRows(props.scales, props.scaleEffective, preview, props.entry.key)) {
-      rows.push({ labelKey: row.labelKey, text: row.text })
-    }
-  }
-  return rows
+const levelDraft = reactive<LevelParamsDraft>({})
+const currentLevelDefaults = computed(() => props.levelDefaults?.[draftLevel.value || props.level] ?? {})
+const onLevelChange = (value: string | number | boolean | undefined): void => {
+  const next = String(value ?? '')
+  draftLevel.value = next
+  const defs = props.levelDefaults?.[next] ?? {}
+  for (const k of levelParamKeys.value) levelDraft[k] = Array.isArray(defs[k]) ? [...(defs[k] as unknown[])] : defs[k]
+}
+const anomalyThresholdOptions = computed(() => {
+  const vals = Array.from(new Set(props.levels.map((l) => l.waf_anomaly_threshold).filter((n) => typeof n === 'number' && n > 0)))
+  return vals.sort((a, b) => a - b)
 })
+const anomalyLevelDefaultsNote = computed(() => props.levels.map((l) => `${strengthLevelLabel(l.level)} ${l.waf_anomaly_threshold}`).join(' · '))
+const dataLeakLevelsText = computed(() => `${t('app.security.scenarios.settings.note.anomalyLevelDefaults', { values: anomalyLevelDefaultsNote.value })} · ${t('app.security.scenarios.settings.thresholdRangeNote')}`)
 
-// 分步（DS-SN-5 四轮裁定 2026-12-28）：键→步骤映射；场景没有的步骤不进页签。
-// 自动封禁的两个覆盖项归「参数」页签；它们只覆盖档位值，未填则跟随档位。
+// 分步：'action' 不生成独立页签（这些键在档位页签内渲染）。
 const SETTING_STEP_KEYS: Record<string, 'action' | 'scope' | 'params'> = {
   trigger_action: 'action',
   human_verify_type: 'action',
   block_page: 'action',
+  autoban_threshold: 'action',
+  autoban_duration: 'action',
+  status_codes: 'action',
+  window_sec: 'action',
+  max_requests: 'action',
   protected_extensions: 'scope',
   allowed_origins: 'scope',
   methods: 'scope',
   entries: 'scope',
   login_paths: 'scope',
   exempt_paths: 'scope',
-  status_codes: 'scope',
   fp_categories: 'scope',
   sf_categories: 'scope',
   tp_ranges: 'scope',
   tp_strict: 'scope',
+  tp_headers: 'scope',
+  mfa_write_guard: 'scope',
+  mfa_lockout_enabled: 'scope',
   regions: 'scope',
   crawler_exempt: 'scope',
   trust_entries: 'scope',
   allowed_addresses: 'scope',
-  window_sec: 'params',
-  max_requests: 'params',
   max_active: 'params',
   capacity: 'params',
-  // site_type / csp 不进页签映射：响应安全头的站点类型、档位、生效参数与高级折叠
-  //（CSP 向导）固定渲染在「档位与处置」页签，由 hasLevel 页签承载。
-  autoban_threshold: 'params',
-  autoban_duration: 'params',
 }
 const activeStep = ref<string>('')
 // 展示词表查表过 hasOwn（库键守卫）；场景没有的步骤不进页签。
@@ -626,7 +734,12 @@ const visibleSteps = computed(() => {
 watch(visibleSteps, (steps) => { if (steps.length > 0 && !steps.some((s) => s.key === activeStep.value)) activeStep.value = steps[0].key }, { immediate: true })
 
 const blockPages = ref<BlockPageOption[]>([])
-const defaultBlockPageName = computed(() => blockPages.value.find((page) => page.is_default)?.name ?? '—')
+const blockPagesLoadFailed = ref(false)
+const blockPageLabelOf = (page: BlockPageOption): string => builtinBlockPageLabel(page, 'name', (key: string) => t(key))
+const defaultBlockPageName = computed(() => {
+  const def = blockPages.value.find((page) => page.is_default)
+  return def ? blockPageLabelOf(def) : '—'
+})
 
 // 拦截页兼容过滤（契约 2026-12-28，与安全策略页同逻辑）：cc 按处置动作与验证方式，
 // 分路径限流按条目动作并集；其它场景不过滤。已选页不再兼容时保留并显示警告，不静默重置。
@@ -655,11 +768,13 @@ const newTrustEntry = ref('')
 const trustSaving = ref(false)
 
 const loadBlockPages = async (): Promise<void> => {
+  blockPagesLoadFailed.value = false
   try {
     const res = await request.get<APIResponse<BlockPageOption[]>>('/security/block-pages', { silent: true })
     blockPages.value = res.data ?? []
   } catch {
     blockPages.value = []
+    blockPagesLoadFailed.value = true
   }
 }
 
@@ -778,9 +893,9 @@ const asNumberList = (value: unknown): number[] =>
     : []
 
 /** 本场景的次数阈值是否由档位给（4xx 异常限流）：是则参数页签只剩「单项覆盖」，留空跟档。 */
-const followsLevel = computed(() => props.entry.key === 'errorRateLimit')
+
 /** 档位给的次数阈值（strength_levels 里当前生效档的 error_rate_count）。 */
-const levelMaxRequests = computed(() => props.levels.find((entry) => entry.level === (draftLevel.value || props.level))?.error_rate_count ?? 0)
+
 
 /** 误报 / 敏感文件类别目录（后端单源）。 */
 const fpCategories = computed(() => props.entry.false_positive_categories ?? [])
@@ -821,6 +936,7 @@ watch(
   (open) => {
     if (!open) return
     const params = props.params ?? {}
+    const cur = props.currentParams ?? {}
     draft.attack_types = asStringList(params.attack_types)
     draft.protected_extensions = asStringList(params.protected_extensions)
     draft.allowed_origins = asStringList(params.allowed_origins)
@@ -833,8 +949,6 @@ watch(
     draft.entries = asEntries(params.entries)
     draft.login_paths = asStringList(params.login_paths)
     draft.status_codes = asNumberList(params.status_codes)
-    draft.window_sec = asNumber(params.window_sec, defaultValue('window_sec'))
-    draft.max_requests = asNumber(params.max_requests, followsLevel.value ? 0 : defaultValue('max_requests'))
     draft.max_active = asNumber(params.max_active, defaultValue('max_active'))
     draft.capacity = asNumber(params.capacity, defaultValue('capacity'))
     draft.regions = asStringList(params.regions)
@@ -844,79 +958,35 @@ watch(
     draft.exempt_paths = asStringList(params.exempt_paths)
     draft.block_page = typeof params.block_page === 'number' && Number.isInteger(params.block_page) && params.block_page >= 0 ? params.block_page : 0
     draft.allowed_addresses = asStringList(params.allowed_addresses)
-    // 自动封禁覆盖项：正数 / 非空串才算已覆盖，否则保持未覆盖。
-    draft.autoban_threshold = typeof params.autoban_threshold === 'number' && Number.isInteger(params.autoban_threshold) && params.autoban_threshold > 0 ? params.autoban_threshold : 0
-    draft.autoban_duration = typeof params.autoban_duration === 'string' && params.autoban_duration !== '' ? params.autoban_duration : ''
-    // 弹框数据源：拦截页目录与名单目录按需加载（打开时一次，失败静默退化）。
-    if (props.entry.settings.includes('block_page')) void loadBlockPages()
-    if (props.entry.settings.includes('trust_entries') || props.entry.settings.includes('tp_ranges')) void loadTrustLists()
-    // 响应安全头：显式 csp 参数存在时按参数显示；否则高级折叠里显示的是后端
-    // 当前推荐值（与生效参数行同源），否则会出现「生效参数说仅报告、开关却是关」的矛盾。
-    const csp = (params.csp ?? {}) as Record<string, unknown>
-    const hasExplicitCsp = hasOwn(params, 'csp')
-    const eff = props.headersEffective
-    const mode = csp.mode === 'report-only' || csp.mode === 'enforce' ? csp.mode
-      : !hasExplicitCsp && (eff.csp_mode === 'report-only' || eff.csp_mode === 'enforce') ? eff.csp_mode : 'off'
-    const isTemplate = (value: unknown): value is ResponseSecurityCSPTemplate => value === 'custom' || value === 'general' || value === 'static' || value === 'api'
-    const siteType = typeof params.site_type === 'string' && params.site_type !== '' ? params.site_type : 'general'
-    const template = isTemplate(csp.template) ? csp.template
-      : !hasExplicitCsp && isTemplate(eff.csp_template) && eff.csp_template !== 'custom' ? eff.csp_template : 'custom'
-    // 策略串按站点类型对应的模板展开（站点类型三选一 = 三套模板，无 custom）。
-    const siteTemplate: ResponseSecurityCSPTemplate = isTemplate(siteType) ? siteType : 'general'
-    const config = defaultResponseSecurityCSPConfig(template === 'custom' ? siteTemplate : template)
-    draft.csp_mode = mode
-    draft.csp_value = typeof csp.value === 'string' && csp.value !== '' ? csp.value
-      : mode !== 'off' ? buildResponseSecurityCSPValue(template === 'custom' ? siteTemplate : template, config, '') : ''
-    draft.csp_template = template
-    draft.csp_config = typeof csp.config === 'string' && csp.config !== '' ? csp.config : serializeResponseSecurityCSPConfig(config)
-    draft.site_type = siteType
-    draft.hide_server_tokens = eff.hide_server_tokens === true
-    // 误报类别：缺省 = 目录默认勾选；有参数按参数。
+    draft.site_type = typeof params.site_type === 'string' && params.site_type !== '' ? params.site_type : 'general'
+    draft.hide_server_tokens = typeof params.hide_server_tokens === 'boolean' ? params.hide_server_tokens : cur.hide_server_tokens === true
+    draft.tp_strict = typeof params.strict === 'boolean' ? params.strict : cur.strict !== false
+    draft.tp_headers = Array.isArray(params.tp_headers) ? asStringList(params.tp_headers) : asStringList(cur.tp_headers)
+    draft.mfa_write_guard = typeof params.mfa_write_guard === 'boolean' ? params.mfa_write_guard : cur.mfa_write_guard === true
+    draft.mfa_lockout_enabled = typeof params.mfa_lockout_enabled === 'boolean' ? params.mfa_lockout_enabled : cur.mfa_lockout_enabled === true
     draft.fp_categories = {}
     const chosen = Array.isArray(params.categories) ? (params.categories as string[]) : null
     for (const cat of props.entry.false_positive_categories ?? []) {
       draft.fp_categories[cat.key] = chosen ? chosen.includes(cat.key) : cat.default
     }
-    draft.tp_strict = params.strict === true
     draft.list_refs = scenarioThreatDefaultRefs(props.threatLists, params.list_refs)
     draft.acl_mode = params.acl_mode === 'allow' ? 'allow' : 'deny'
     draft.block_response_mode = params.block_response_mode === 'html' || params.block_response_mode === 'json' ? params.block_response_mode : 'auto'
     threatAdvOpen.value = false
-    // 敏感文件类别：缺省全部勾选；有参数按参数。
     draft.sf_categories = {}
     const sfChosen = Array.isArray(params.categories) ? (params.categories as string[]) : null
     for (const cat of props.entry.sensitive_file_categories ?? []) {
       draft.sf_categories[cat.key] = sfChosen ? sfChosen.includes(cat.key) : true
     }
-    headersAdvancedOpen.value = []
-    cspTouched.value = hasExplicitCsp
+    for (const k of Object.keys(levelDraft)) delete levelDraft[k]
+    Object.assign(levelDraft, scenarioInitialLevelParams(levelParamKeys.value, params, currentLevelDefaults.value))
+    proxyPresetLabel.value = ''
+    if (props.entry.settings.includes('block_page')) void loadBlockPages()
+    if (props.entry.settings.includes('trust_entries') || props.entry.settings.includes('tp_ranges') || props.entry.settings.includes('list_refs')) void loadTrustLists()
+    if (props.entry.settings.includes('list_refs')) void loadCustomIpLists()
   },
-  // 父组件以 v-if 挂载本弹框且挂载时 visible 已为 true：没有 immediate 这个 watch 永不触发，
-  // 已存配置不回填、拦截页 / 名单目录不请求，点确定会把用户配置覆盖成初值（2026-12-28 实测）。
   { immediate: true },
 )
-
-/** 响应安全头生效参数行（值直取后端 headers_effective；草稿档位 ≠ 已存档时新档由保存后
- * 的后端产出给出，行里先保持已存档的值）。 */
-const headersEffectiveRows = computed(() => {
-  if (props.entry.key !== 'responseHeaders') return []
-  const item = props.levels.find((entry) => entry.level === (draftLevel.value || props.level))
-  const stored = props.levels.find((entry) => entry.level === props.level)
-  if (item && stored && item.level !== stored.level) return [] // 改档中：不显示过期值
-  return scenarioHeadersEffectiveRows(props.headersEffective)
-})
-
-// CSP 从关到开时给「通用」模板作起点（与策略向导同一处理：先展开成值，用户再改）。
-const onCSPModeChange = (mode: ResponseSecurityCSPMode): void => {
-  cspTouched.value = true
-  if (mode !== 'off' && draft.csp_value.trim() === '') {
-    const config = defaultResponseSecurityCSPConfig('general')
-    draft.csp_template = 'general'
-    draft.csp_config = serializeResponseSecurityCSPConfig(config)
-    draft.csp_value = buildResponseSecurityCSPValue('general', config, draft.csp_value)
-  }
-  draft.csp_mode = mode
-}
 
 const addEntry = (): void => {
   draft.entries.push({ path_prefixes: [], methods: [], window_sec: 600, max_requests: 60, status_codes: [], action: 'reject' })
@@ -926,11 +996,25 @@ const removeEntry = (index: number): void => {
   draft.entries.splice(index, 1)
 }
 
-const confirmSettings = (): void => {
-  // 基线=该场景现有参数：不在 entry.settings 里的存量键原样透传。场景收窄了入口
-  //（如信任地址不再提供「引用名单」）时，已保存的配置不能被「确定」静默清空。
+const sameValue = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+const writeIfChanged = (params: Record<string, unknown>, key: string, value: unknown, initial: unknown): void => {
+  if (!sameValue(value, initial)) params[key] = value
+  else delete params[key]
+}
+
+const confirmSettings = async (): Promise<void> => {
+  if (props.entry.key === 'adminProtect' && panelTlsRef.value) {
+    const tlsOk = await panelTlsRef.value.saveIfDirty()
+    if (!tlsOk) return
+  }
   const params: Record<string, unknown> = { ...(props.params ?? {}) }
+  const cur = props.currentParams ?? {}
+  const levelKeys = levelParamKeys.value
+  for (const k of levelKeys) delete params[k]
+  if (props.entry.key === 'responseHeaders') { delete params.hsts; delete params.csp }
+
   for (const key of props.entry.settings) {
+    if (levelKeys.includes(key)) continue
     if (key === 'attack_types') params.attack_types = [...draft.attack_types]
     else if (key === 'protected_extensions') params.protected_extensions = draft.protected_extensions.map((item) => item.trim()).filter((item) => item !== '')
     else if (key === 'allowed_origins') params.allowed_origins = draft.allowed_origins.map((item) => item.trim()).filter((item) => item !== '')
@@ -947,15 +1031,10 @@ const confirmSettings = (): void => {
         action: row.action,
       }))
     } else if (key === 'login_paths') params.login_paths = draft.login_paths.map((item) => item.trim()).filter((item) => item.startsWith('/'))
-    else if (key === 'status_codes') params.status_codes = draft.status_codes.map((code) => Number(code)).filter((code) => Number.isInteger(code) && code >= 400 && code <= 499)
-    // 数值项「回退 = 删键」：等于目录默认（或等待室按规模档算、无默认登记）时不写键，
-    // 后端按默认 / 规模档处理——否则打开弹框点一次确定就落一个「自定义」，回不到标准。
+    else if (key === 'exempt_paths') params.exempt_paths = draft.exempt_paths.map((item) => item.trim()).filter((item) => item.startsWith('/'))
     else if (key === 'window_sec') { if (draft.window_sec !== defaultValue('window_sec')) params.window_sec = draft.window_sec; else delete params.window_sec }
-    else if (key === 'max_requests') {
-      if (followsLevel.value) { if (draft.max_requests > 0) params.max_requests = draft.max_requests; else delete params.max_requests }
-      else if (draft.max_requests !== defaultValue('max_requests')) params.max_requests = draft.max_requests
-      else delete params.max_requests
-    }
+    else if (key === 'max_requests') { if (draft.max_requests > 0) params.max_requests = draft.max_requests; else delete params.max_requests }
+    else if (key === 'status_codes') params.status_codes = draft.status_codes
     else if (key === 'max_active') { if (draft.max_active > 0) params.max_active = draft.max_active; else delete params.max_active }
     else if (key === 'capacity') { if (draft.capacity > 0) params.capacity = draft.capacity; else delete params.capacity }
     else if (key === 'regions') {
@@ -972,42 +1051,44 @@ const confirmSettings = (): void => {
     else if (key === 'block_response_mode') { if (draft.block_response_mode !== 'auto') params.block_response_mode = draft.block_response_mode; else delete params.block_response_mode }
     else if (key === 'crawler_exempt') params.crawler_exempt = draft.crawler_exempt
     else if (key === 'crawler_engines') params.crawler_engines = [...draft.crawler_engines]
-    else if (key === 'exempt_paths') params.exempt_paths = draft.exempt_paths.map((item) => item.trim()).filter((item) => item.startsWith('/'))
     else if (key === 'allowed_addresses') params.allowed_addresses = draft.allowed_addresses.map((item) => item.trim()).filter((item) => item !== '')
-    // 自动封禁覆盖项：未覆盖（0 / 空串）不写键，由后端取档位值。
     else if (key === 'autoban_threshold') { if (draft.autoban_threshold > 0) params.autoban_threshold = draft.autoban_threshold }
     else if (key === 'autoban_duration') { if (draft.autoban_duration !== '') params.autoban_duration = draft.autoban_duration }
     else if (key === 'fp_categories') {
       const selected = fpCategories.value.filter((cat) => draft.fp_categories[cat.key]).map((cat) => cat.key)
       const isDefault = fpCategories.value.every((cat) => (draft.fp_categories[cat.key] ?? false) === cat.default)
-      // 等于目录默认不写键（回退 = 删键）。
       if (isDefault) delete params.categories
       else params.categories = selected
     }
-    else if (key === 'tp_strict') {
-      if (draft.tp_strict) params.strict = true
-      else delete params.strict
-    }
     else if (key === 'sf_categories') {
       const selected = sfCategories.value.filter((cat) => draft.sf_categories[cat.key]).map((cat) => cat.key)
-      // 全选 = 目录默认 → 删键；一类都不选等于关场景，后端会拒，这里不写空清单。
       if (selected.length === sfCategories.value.length || selected.length === 0) delete params.categories
       else params.categories = selected
+    }
+    else if (key === 'tp_strict') {
+      const init = typeof cur.strict === 'boolean' ? cur.strict : true
+      writeIfChanged(params, 'strict', draft.tp_strict, init)
+    }
+    else if (key === 'tp_headers') {
+      const init = Array.isArray(cur.tp_headers) ? cur.tp_headers : []
+      writeIfChanged(params, 'tp_headers', draft.tp_headers.map((h) => h.trim()).filter(Boolean), init)
+    }
+    else if (key === 'mfa_write_guard') {
+      writeIfChanged(params, 'mfa_write_guard', draft.mfa_write_guard, cur.mfa_write_guard === true)
+    }
+    else if (key === 'mfa_lockout_enabled') {
+      writeIfChanged(params, 'mfa_lockout_enabled', draft.mfa_lockout_enabled, cur.mfa_lockout_enabled === true)
+    }
+    else if (key === 'hide_server_tokens') {
+      const init = cur.hide_server_tokens === true
+      writeIfChanged(params, 'hide_server_tokens', draft.hide_server_tokens, init)
     }
     else if (key === 'site_type') {
       if (draft.site_type !== 'general') params.site_type = draft.site_type
       else delete params.site_type
     }
-    else if (key === 'csp') {
-      // 进高级改过 CSP 才写键；否则删键（含存量 off 值——旧弹框曾无条件写入 csp，
-      // 那会把后端的档位推荐值压成「不管理」），由后端「站点类型 × 档位」决定。
-      if (cspTouched.value) params.csp = { mode: draft.csp_mode, template: draft.csp_template, value: draft.csp_value, config: draft.csp_config }
-      else delete params.csp
-      // 隐藏服务器标识（并入项）：与生效值不同才写参数（显式开 / 关），未动不写——不动全局列。
-      if (draft.hide_server_tokens !== props.headersEffective.hide_server_tokens) params.hide_server_tokens = draft.hide_server_tokens
-      else delete params.hide_server_tokens
-    }
   }
+  Object.assign(params, scenarioCommitLevelParams(levelKeys, levelDraft, currentLevelDefaults.value))
   emit('save', params, draftLevel.value || props.level, draftMode.value)
   emit('update:visible', false)
 }
@@ -1018,9 +1099,9 @@ const confirmSettings = (): void => {
 .level-param-value {
   color: var(--text-primary);
 }
-/* 响应安全头高级折叠（复用自动封禁高级的折叠形态）。 */
-.scenario-headers-advanced :deep(.el-collapse-item__header) { font-size: var(--fs-base); font-weight: 600; }
-.scenario-headers-advanced :deep(.el-collapse-item__content) { padding-bottom: var(--sp-8); }
+.scenario-inline-link { margin-left: var(--sp-8); }
+.scenario-blockpage-fail { width: 100%; }
+.mfa-scope-list { display: flex; flex-direction: column; gap: var(--sp-8); margin-top: var(--sp-8); }
 .scenario-ti-field-body { width: 100%; }
 .scenario-ti-list-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-8); width: 100%; font-size: var(--fs-body); }
 .scenario-ti-item { border: 1px solid var(--el-border-color-lighter); padding: var(--sp-6) var(--sp-12); }

@@ -26,6 +26,8 @@ export interface SecurityScenarioCatalogEntry {
   has_trigger_action: boolean
   /** 该场景默认参数（后端 DefaultParams 单源）：设置弹框数值兜底只从这里取。 */
   default_params: Record<string, unknown>
+  /** 档位参数顶层键清单（切档重置这些键；非档位业务选择不在内）。 */
+  level_param_keys?: string[]
   /** 误报类别目录（仅 falsePositive 非空）：类别键 / 默认勾选 / 对应规则 ID。 */
   false_positive_categories?: SecurityScenarioFalsePositiveCategory[]
   /** 敏感文件类别目录（仅 sensitiveFiles 非空）：类别键 + 命中样例。 */
@@ -116,6 +118,14 @@ export interface SecurityScenarioState {
   panel_guard: SecurityScenarioPanelGuard
   /** 威胁情报「引用哪些名单」的内置名单选项（仅 threatIntel 非空；数字 list_id 写入 list_refs）。 */
   threat_lists?: ScenarioThreatListOption[] | null
+  /** 是否可用（如虚拟补丁需专业版授权；不可用则开关禁用）。 */
+  available?: boolean
+  /** 不可用原因稳定码（如 pro_required）。 */
+  unavailable_reason?: string
+  /** 内置信任名单当前条目数（trustSources）。 */
+  trust_entry_count?: number
+  /** 依赖全局现状的当前参数（如 dataLeak.hide_server_tokens、adminProtect 两个开关现状）。 */
+  current_params?: Record<string, unknown>
 }
 
 export interface ScenarioThreatListOption {
@@ -138,6 +148,8 @@ export interface SecurityScenarioPanelGuard {
 /** 生效拦截页（显式参数 > 托管行 > 内置默认页；后端解析）。 */
 export interface SecurityScenarioBlockPage {
   id: number
+  /** 内置页显示名稳定码（自定义页空串）。 */
+  name_key?: string
   name: string
   /** 内容类型短名（html / json / 其它）。 */
   content_type: string
@@ -223,6 +235,11 @@ export interface SecurityScenarioView {
   scenarios: SecurityScenarioState[]
   sites: SecurityScenarioSite[]
   conflicts: SecurityScenarioNotice[]
+  /** 五档各自的档位参数推荐值（键 = 场景键 → 档位 → 参数 map）。 */
+  level_defaults_by_level?: Record<string, Record<string, Record<string, unknown>>>
+  /** HSTS 有效期候选（天数与秒值由后端给出）。 */
+  hsts_max_age_options?: Array<{ days: number; seconds: number }>
+
 }
 
 function requiredScenarioData<T>(response: APIResponse<T>): T {

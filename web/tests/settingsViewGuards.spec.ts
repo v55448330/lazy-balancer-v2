@@ -71,6 +71,7 @@ test('B 备份行还原/删除有在途门（占位先于打开弹框/确认、�
 })
 
 test('C 管理面板证书解析失败在弹框内常驻可见，重选文件即清除', () => {
+  const page = code('src/components/security/PanelTlsSettings.vue')
   assert.match(page, /inspectError: string/, '弹框表单须带失败原因字段')
   assert.match(page, /class="info-note-desc">\{\{ adminTlsForm\.inspectError \}\}<\/el-text>/, '原因必须渲染在弹框内')
   const inspect = section(page, 'const onTlsFile = async', 'const notifyTlsRestarting')
@@ -113,6 +114,7 @@ test('D 访问日志格式：maxlength 是字符上限，后端按 UTF-8 字节�
 })
 
 test('E 重启提示弹框走 h() 组合，不再引入 HTML 字符串汇点', () => {
+  const page = code('src/components/security/PanelTlsSettings.vue')
   // dangerouslyUseHTMLString 是注入面：一旦后续把节点名/后端 message 并入同一
   // 模板即成 XSS，且 ESLint 不拦。同文件其余多行提示均为 h() 组合，此处同范式。
   assert.doesNotMatch(page, /dangerouslyUseHTMLString/, '设置页不得再用 HTML 字符串弹框')

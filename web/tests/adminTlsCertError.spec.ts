@@ -15,7 +15,7 @@ test('/admin-tls 响应类型声明 cert_info_error', () => {
 })
 
 test('设置页消费 cert_info_error 并渲染错误条', () => {
-  const page = code('src/views/settings/BasicSettings.vue')
+  const page = code('src/components/security/PanelTlsSettings.vue')
   const draft = code('src/composables/useSettingsDraft.ts')
   // 暂存态（含损坏原因）由设置草稿持有——切分页重挂后横幅与确认门继续成立
   assert.match(draft, /const adminTlsCertError = ref\(''\)/)
@@ -38,7 +38,7 @@ test('设置页消费 cert_info_error 并渲染错误条', () => {
 })
 
 test('/admin-tls 保存成功后回读服务端状态：损坏横幅与复用门随新证书复位', () => {
-  const page = code('src/views/settings/BasicSettings.vue')
+  const page = code('src/components/security/PanelTlsSettings.vue')
   // 同一行形态出现两次：`/config/preview` 的 changes 拼装（首个命中）与真正的
   // `/admin-tls` 提交段（最后一处）。从首个命中切会跨过两段之间的 PUT /config、
   // 父级刷新与令牌回写——回读被挪进预览块（早于落库就回读）也能满足断言。
@@ -58,7 +58,7 @@ test('/admin-tls 保存成功后回读服务端状态：损坏横幅与复用门
 })
 
 test('读取路径保留未保存的暂存态（切页重挂不回退）', () => {
-  const page = code('src/views/settings/BasicSettings.vue')
+  const page = code('src/components/security/PanelTlsSettings.vue')
   const load = section(page, 'const loadAdminTls = async () => {', 'const retryLoadAdminTls')
   assert.match(load, /const wasStaged = adminTlsDirty\.value/, '暂存判定必须在写入新 saved 之前取')
   assert.match(load, /if \(!wasStaged\) adminTls\.value = \{ \.\.\.saved \}/, '有暂存编辑时不得用服务端值覆盖表单')

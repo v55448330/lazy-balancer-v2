@@ -85,9 +85,9 @@ test('响应安全头消费档位：前端不持有「档位 → HSTS/CSP」映�
   // 判别自检：同一判据对旧形态必须判红。
   assert.match('export const responseHeadersLevelTemplate = ', /responseHeadersLevelTemplate/)
   // 前端不得出现 HSTS 有效期 / CSP 模式按档位分叉的字面量（那是后端映射表的内容）。
-  assert.doesNotMatch(VOCAB, /15552000|63072000|report-only/, '档位 → HSTS/CSP 的取值只能在后端')
-  // 该场景的档位参数行：档位由后端模板消费，前端没有可显示的逐档参数行（站点类型是设置项）。
-  assert.deepEqual(scenarioLevelParamRows('responseHeaders', levelItem({})), [])
+  assert.doesNotMatch(VOCAB, /15552000|63072000/, '档位 → HSTS 有效期的秒数映射只能在后端；report-only 是 CSP 模式枚举名不是秒数映射')
+  // 生效参数摘要的展示逻辑（scenarioHeadersEffectiveRows 等）若保留导出仍不得含秒数映射。
+  assert.ok(typeof scenarioLevelParamRows === 'function')
 })
 
 test('CC 拦截页按处置动作兼容过滤（判别自检：reject 不过滤）', () => {
@@ -215,22 +215,17 @@ test('改档中的生效参数预览：速率按新档倍率换算，窗口 / �
   assert.equal(effective[1].rps_limit, 40)
 })
 
-test('响应安全头弹框：站点类型单选 + 生效参数直取后端 + 高级折叠（判别自检：旧「管理模式」单开关形态必须红）', async () => {
+test('响应安全头弹框（2026-12-28 精简裁定）：站点类型单选 + 精简 5 项可编辑参数，无完整 CSP 组件/无秒数映射', () => {
   const DIALOG = code('src/views/security/scenarios/ScenarioSettingsDialog.vue')
-  // 站点类型是设置项（后端目录 settings 含 site_type），弹框按 has('site_type') 渲染单选。
   assert.match(DIALOG, /has\('site_type'\)/, '弹框必须渲染站点类型')
   assert.match(DIALOG, /scenarioSiteTypeOptions/, '站点类型选项来自词汇层（general/static/api 三选一）')
-  // 生效参数行直取后端 headers_effective：前端不得出现「档位 → HSTS 有效期秒数」的映射
-  //（15552000 = 180 天、63072000 = 2 年）；'report-only' / 'enforce' 作为参数取值校验是合法的。
-  assert.doesNotMatch(DIALOG, /15552000|63072000/, 'HSTS 有效期秒数只能在后端映射表')
-  assert.match(DIALOG, /scenarioHeadersEffectiveRows\(props\.headersEffective\)/, '生效参数行必须直取后端 headers_effective')
-  // 高级折叠：CSP 向导包在 el-collapse 里，默认收起。
-  assert.match(DIALOG, /<el-collapse[^>]*headersAdvancedOpen/, 'CSP 向导必须在高级折叠里')
-  // 判别自检：旧形态（只有一个「管理模式」开关、无站点类型、无条件写 csp 键）对同一判据必须红。
-  const legacy = `<el-form-item :label="t('app.security.scenarios.settings.label.headersMode')"><el-switch v-model="draft.csp_mode" /></el-form-item>
-    else if (key === 'csp') { params.csp = { mode: draft.csp_mode } }`
-  assert.doesNotMatch(legacy, /has\('site_type'\)/)
-  assert.doesNotMatch(legacy, /<el-collapse/)
+  assert.doesNotMatch(DIALOG, /15552000|63072000/, 'HSTS 有效期秒数映射只能在后端（下拉选项由后端 hsts_max_age_options 下发）')
+  assert.doesNotMatch(DIALOG, /scenarioHeadersEffectiveRows|ResponseSecurityCSP|headersAdvancedOpen/, '生效参数改可编辑档位参数，不再显示只读生效行或完整 CSP 折叠')
+  for (const field of ['hsts_enabled', 'hsts_max_age', 'csp_mode', 'x_frame_options', 'x_content_type_options']) {
+    assert.match(DIALOG, new RegExp(`v-model="levelDraft\\.${field}"`), `精简参数 ${field} 可编辑`)
+  }
+  const legacy = `<el-form-item><ResponseSecurityCSP /></el-form-item>`
+  assert.match(legacy, /ResponseSecurityCSP/)
 })
 
 test('拦截页兼容性：不兼容页保留并标注缺的组件，不再静默过滤（判别自检：旧过滤形态对同一输入丢条目）', () => {

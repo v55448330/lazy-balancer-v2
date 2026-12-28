@@ -48,53 +48,36 @@ test('DS-SN-2 卡形态四要素：开关、场景名（可换行不截断）、
   assert.doesNotMatch(truncated.replace(/\.scenario-card-name \{[^}]*white-space: nowrap[^}]*\}/, ''), /white-space: nowrap/)
 })
 
-test('DS-SN-2 状态三态：已启用/未启用随绑定事实，已自定义 warning 叠加（customized 或 params_customized）', () => {
+test('DS-SN-2（2026-12-28 修订）标签模型：有档位场景显示档位名（info）或「自定义」（warning），无档位场景仅自定义时显示自定义', () => {
   const card = code(CARD)
-  assert.match(card, /\{\{ state\?\.enabled \? t\('app\.security\.scenarios\.card\.statusEnabled'\) : t\('app\.security\.scenarios\.card\.statusDisabled'\) \}\}/)
-  assert.match(card, /<StatusTag v-if="state\?\.customized \|\| paramsCustomized" tone="warning"[\s\S]*?statusCustomized/)
-  // params_customized 是后端下发的状态字段（契约 2026-12-28），页面按字段直传
+  assert.match(card, /\{\{ state\?\.enabled \? t\('app\.security\.scenarios\.card\.statusEnabled'\) : t\('app\.security\.scenarios\.card\.statusDisabled'\) \}\}/, '启用/未启用 StatusTag 保留')
+  assert.match(card, /<StatusTag v-if="cardTag\.kind !== 'none'" :tone="cardTag\.tone" disable-transitions>\{\{ cardTag\.text \}\}<\/StatusTag>/, '第二枚标签统一经 scenarioNextCardTag 计算')
+  assert.match(card, /scenarioNextCardTag\(props\.state, props\.entry\.has_strength, props\.level\)/)
+  // 页面只传后端 state，不再另算 paramsCustomized 双口径
   const page = code(PAGE)
-  assert.match(page, /:params-customized="cardCustomizedOf\(entry\.key\)"/)
-  // 派生口径：params_customized 或档位覆盖异于全局档 → 已自定义
-  assert.match(page, /intent\.value\.level_overrides\?\.\[key\] !== undefined && intent\.value\.level_overrides\[key\] !== intent\.value\.strength/)
-  // 判别自检：只看策略自定义、忽略 params_customized 的合成模板必须被同一判据判红
-  const policyOnly = card.replace('state?.customized || paramsCustomized', 'state?.customized')
-  assert.doesNotMatch(policyOnly, /paramsCustomized" tone="warning"/)
-  // 动态色调必须来自 statusTone 导出（boolTone），页面内不得写三元色调
-  assert.doesNotMatch(card, /:tone="[^"]*\?[^"]*'(?:success|warning|info|danger|primary)'/)
+  assert.doesNotMatch(page, /:params-customized=/, '卡片只读 state.customized 单源')
+  // 判别自检：旧叠加 warning 与 paramsCustomized 形态必须红
+  assert.doesNotMatch('<StatusTag v-if="state?.customized || paramsCustomized" tone="warning"', /cardTag\.kind/)
 })
 
-test('DS-SN-2 档位 · 模式只读一行：按能力标志渲染，无语义的场景不显示', () => {
+test('DS-SN-2（2026-12-28 修订）meta 行只显示处置模式：档位名已由顶部标签承担，不在卡上重复「标准」', () => {
   const card = code(CARD)
-  // 模式在设置弹框配置（四轮裁定 ③）：卡上不得有模式单选组，也不得 emit set-mode。
-  assert.doesNotMatch(card, /<el-radio-group/, '卡上不得有单选组（模式已移入设置弹框）')
-  assert.doesNotMatch(card, /'set-mode'/, '卡上不得再 emit set-mode')
-  assert.doesNotMatch(card, /SCENARIO_MODES/, '卡上不再需要模式枚举')
-  // 生效档位与生效模式合成一行只读文本，两段各按后端能力标志渲染（单一事实源）：
-  // 没有档位语义的场景不显示档位，没有处置语义的不显示「拦截 / 仅观察」
-  //（信任地址出现「拦截」即此行无条件渲染的缺陷）；两段皆无则整行不渲染。
-  assert.match(card, /<div v-if="entry\.has_strength \|\| entry\.has_mode" class="scenario-card-row scenario-card-meta">/, 'meta 行按能力标志渲染')
-  assert.match(card, /<span v-if="entry\.has_strength" class="scenario-card-level">\{\{ strengthLevelLabel\(level\) \}\}<\/span>/, '有档位语义的场景显示生效强度档（选择在设置弹框，DS-SN-4）')
-  assert.match(card, /<span v-if="entry\.has_mode" class="scenario-card-mode">\{\{ scenarioModeLabel\(mode\) \}\}<\/span>/, '有处置语义的场景只读显示生效处置模式')
-  assert.match(card, /<span v-if="entry\.has_strength && entry\.has_mode" class="scenario-card-meta-sep">/, '分隔符只在两段都在时渲染')
-  // 前端不再维护「哪些场景带档位」的名单（曾含不消费档位的 responseHeaders）。
-  assert.doesNotMatch(card, /SCENARIO_LEVEL_SCENARIOS/, '场景能力清单改读后端目录标志')
-  // 判别自检：无条件渲染模式的旧形态必须被同一判据判红。
-  const legacy = '<span class="scenario-card-mode">{{ scenarioModeLabel(mode) }}</span>'
-  assert.doesNotMatch(legacy, /<span v-if="entry\.has_mode" class="scenario-card-mode">/)
-  // 「两个标准」缺陷（四轮用户指出）：档位在整个卡模板里只能渲染一处。
-  assert.equal((card.match(/strengthLevelLabel\(level\)/g) ?? []).length, 1, '档位在卡上只渲染一处')
-  // 判别自检：再加一处档位渲染的合成卡必须被同一判据判红
-  const twice = card.replace('<span v-if="entry.has_mode" class="scenario-card-mode">', '<span class="scenario-card-level-2">{{ strengthLevelLabel(level) }}</span><span v-if="entry.has_mode" class="scenario-card-mode">')
-  assert.equal((twice.match(/strengthLevelLabel\(level\)/g) ?? []).length, 2)
-  // 页面：生效模式 = 覆盖 ?? 全局（模式覆盖在设置弹框保存时写）。
+  assert.doesNotMatch(card, /<el-radio-group/, '卡上不得有单选组')
+  assert.doesNotMatch(card, /SCENARIO_MODES/, '卡上不消费模式枚举')
+  assert.match(card, /<div v-if="entry\.has_mode" class="scenario-card-row scenario-card-meta">/, 'meta 行只在有处置模式语义时渲染')
+  assert.match(card, /<span class="scenario-card-mode">\{\{ scenarioModeLabel\(mode\) \}\}<\/span>/, '显示生效处置模式')
+  assert.doesNotMatch(card, /strengthLevelLabel\(level\)/, '卡面不再另起档位文本行（避免与顶部档位标签重复）')
+  // 前端不维护「哪些场景带档位」名单
+  assert.doesNotMatch(card, /SCENARIO_LEVEL_SCENARIOS/)
+  // 判别自检：无条件渲染模式的旧形态判红
+  const legacy = '<div class="scenario-card-row scenario-card-meta"><span class="scenario-card-mode">x</span></div>'
+  assert.doesNotMatch(legacy, /v-if="entry\.has_mode"/)
   const page = code(PAGE)
   assert.match(page, /const effectiveModeOf = \(key: string\): string => scenarioEffectiveMode\(intent\.value\.mode, intent\.value\.mode_overrides, key\)/)
-  assert.doesNotMatch(page, /@set-mode=/, '页面不再给卡片接 set-mode')
-  assert.doesNotMatch(page, /const setScenarioMode = /, '卡片直切模式的写入函数已退役')
-  // 判别自检：把 set-mode 接回卡片的合成页面必须被同一判据判红
-  const reWired = page.replace('@open-sites="openBinding(entry.key)"', '@set-mode="(m) => m" @open-sites="openBinding(entry.key)"')
-  assert.match(reWired, /@set-mode=/)
+  assert.doesNotMatch(page, /@set-mode=/)
+  assert.doesNotMatch(page, /const setScenarioMode = /)
+  // 卡上无「恢复标准」按钮（切回默认档即退出自定义）
+  assert.doesNotMatch(card, /restoreStandard|emit\('reset'/, '卡上不得再放恢复标准按钮')
 })
 
 test('DS-SN-2 摘要行与操作行常驻：摘要合并、最多两行；按钮按场景与状态出现', () => {
@@ -110,7 +93,7 @@ test('DS-SN-2 摘要行与操作行常驻：摘要合并、最多两行；按钮
   assert.match(card, /<el-button size="small" link type="primary" :disabled="busy \|\| !canWrite \|\| proLocked" @click="emit\('open-settings'\)">/, '设置按钮常驻')
   assert.doesNotMatch(card, /v-if="entry\.settings\.length > 0"/, '设置按钮不得按 settings 是否为空隐藏（无参数场景也要能进弹框改模式）')
   assert.match(card, /<el-button v-if="hasRulesEntry" size="small" link type="primary" :disabled="busy \|\| rulesDisabled \|\| proLocked" @click="emit\('open-rules'\)">/, '规则按钮仅规则类且可用')
-  assert.match(card, /<el-button v-if="state\?\.customized" size="small" link type="primary" :disabled="busy" @click="emit\('reset'\)">/, '恢复标准仅已自定义')
+  assert.doesNotMatch(card, /restoreStandard|@click="emit\('reset'\)"/, '卡上不再显示恢复标准按钮（改档位即退出自定义）')
   // 判别自检：把设置按钮重新按 settings 隐藏的合成卡必须被同一判据判红
   const hidden = card.replace('<el-button size="small" link type="primary" :disabled="busy || !canWrite || proLocked" @click="emit(\'open-settings\')">', '<el-button v-if="entry.settings.length > 0" size="small" link type="primary" :disabled="busy || !canWrite || proLocked" @click="emit(\'open-settings\')">')
   assert.match(hidden, /v-if="entry\.settings\.length > 0"/, '合成代码须真的加回了隐藏条件')
@@ -153,7 +136,7 @@ test('DS-SN-15 需要专业版授权的场景：无授权时开关、设置、�
   // 用户裁定（2026-12-28）：虚拟补丁需要专业版授权，无授权不允许开启和设置——
   // 不是在弹框里写一句说明，而是入口本身禁用。
   assert.match(card, /<el-switch :model-value="enabled" :disabled="busy \|\| !canWrite \|\| proLocked"/, '无授权时主开关禁用')
-  assert.match(card, /const proLocked = computed\(\(\) => isRulePacks\.value && !props\.licensePro\)/, '锁定只作用于需要授权的场景')
+  assert.match(card, /const proLocked = computed\(\(\) => props\.state\?\.available === false \|\| \(isRulePacks\.value && !props\.licensePro\)\)/, '锁定 = 后端未授权不可用（available=false）或需要授权但 licensePro=false')
   // 判定必须是真实授权状态（licensePro），不得用「有没有装规则库」代替——
   // 已授权但尚未同步规则库时也必须能开启。
   assert.doesNotMatch(card, /const proLocked = computed\(\(\) => isRulePacks\.value && rulePackRequired\.value\)/, '不得以「无规则库」冒充「无授权」')
@@ -175,7 +158,7 @@ test('DS-SN-2 卡上不出现阈值、规则条数等强度信息（站点数除
   assert.equal((card.match(/site_count/g) ?? []).length, 1, '站点数只在一处（生效站点按钮）')
 })
 
-test('DS-SN-3 开关只写本地意图；设置确定写参数、档位与模式覆盖；恢复标准走接口并重读', () => {
+test('DS-SN-3（2026-12-28 修订）开关只写本地意图；设置确定写参数、档位与模式覆盖；卡上不再直接调恢复标准接口', () => {
   const page = code(PAGE)
   const setEnabledBody = page.slice(page.indexOf('const setEnabled'), page.indexOf('const effectiveModeOf'))
   assert.match(setEnabledBody, /intent\.value\.enabled\[key\] = on/)
@@ -190,10 +173,8 @@ test('DS-SN-3 开关只写本地意图；设置确定写参数、档位与模式
   // 判别自检：模式写成恒存键（不经纯函数）的合成代码必须被同一判据判红
   const inert = page.replace('intent.value.mode_overrides = setScenarioModeOverride(intent.value.mode_overrides, key, mode, intent.value.mode)', 'intent.value.mode_overrides = { ...intent.value.mode_overrides, [key]: mode }')
   assert.doesNotMatch(inert, /intent\.value\.mode_overrides = setScenarioModeOverride/)
-  // 恢复标准：走恢复标准接口并重读目录。
-  const resetBody = page.slice(page.indexOf('const resetScenario'), page.indexOf('</script>'))
-  assert.match(resetBody, /resetSecurityScenario\(/)
-  assert.match(resetBody, /fetchData\(\)/)
+  // 恢复标准按钮已按裁定撤除（切回默认档即退出自定义）：页面不再直接调恢复接口。
+  assert.doesNotMatch(page, /resetSecurityScenario|const resetScenario/, '页面不再直接调 resetSecurityScenario')
 })
 
 test('受信代理场景（访问控制页签，默认关，有卡片，支持 TCP）：前端属性表与后端目录同源；弹框有网段 + 严格模式', () => {
@@ -207,19 +188,16 @@ test('受信代理场景（访问控制页签，默认关，有卡片，支持 T
   for (const src of [zh, en]) assert.ok(src.includes('"trustedProxy": "'), '缺场景名词条')
 })
 
-test('管理后台保护卡并入「安全与访问」三项只读状态（并入显示，开关仍独立）：状态取后端 panel_guard，点击跳基础设置', () => {
+test('管理后台保护（2026-12-28 真迁移裁定）：卡上不再放 panel_guard 只读行与跳转，三项由场景设置弹框直接管理', () => {
   const card = code('src/views/security/scenarios/ScenarioCard.vue')
-  assert.match(card, /panel_guard/, '卡片读后端 panel_guard 事实')
-  assert.match(card, /panelGuardRows/, '三项只读状态行')
-  // 只读：卡上不得出现能改这三项的开关（开关仍在基础设置页）。
-  const seg = card.slice(card.indexOf('panelGuardRows') - 400, card.indexOf('panelGuardRows') + 600)
-  assert.doesNotMatch(seg, /<el-switch[^>]*v-model="[^"]*(mfa|admin_tls)/, '并入显示不得提供开关')
-  // 词条：三项 + 跳转。
-  const zh = code('src/locales/zh/security.ts')
-  for (const key of ['mfaWriteGuard', 'mfaLockout', 'adminTls']) assert.ok(zh.includes(`"${key}": `), `缺词条 ${key}`)
-  assert.ok(zh.includes('"panelGuard": {'), '缺 panelGuard 词条块')
+  assert.doesNotMatch(card, /panelGuardRows|panel_guard/, '卡片不再渲染 panel_guard 只读行')
+  assert.doesNotMatch(card, /去基础设置|basic-settings/, '卡片不再跳基础设置修改这三项')
+  const dialog = code('src/views/security/scenarios/ScenarioSettingsDialog.vue')
+  for (const key of ['mfa_write_guard', 'mfa_lockout_enabled', 'allowed_addresses']) {
+    assert.match(dialog, new RegExp(`has\\('${key}'\\)`), `弹框必须含 ${key} 控件`)
+  }
+  assert.match(dialog, /PanelTlsSettings/, '弹框必须内嵌面板 HTTPS 与证书配置')
 })
-
 test('受信代理网段是场景拥有的固定名单条目（与信任地址同形）：弹框复用条目编辑器，不再有网段多选框', () => {
   const dialog = code('src/views/security/scenarios/ScenarioSettingsDialog.vue')
   // 词汇层：受信代理的名单名键登记（与 trustSources 并列）。

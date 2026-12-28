@@ -193,8 +193,6 @@ export default {
         searchPlaceholder: 'Search name / domain / port / ID',
 
         securityBindingsFailHint: 'Security policy binding data failed to load: the lock icon and flow projection may show as unbound (not the real state).',
-
-        managedProtection: 'Protected by {n} scenarios',
         securityBindingsFailReloadTip: 'Security policy bindings failed to load; click Reload above first.',
         securityBindingsLoadingTip: 'Security policy bindings loading...',
         stageNotApplicable: 'N/A (TCP supports stages 0/1 only)',

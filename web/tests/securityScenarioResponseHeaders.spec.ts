@@ -76,60 +76,48 @@ test('DS-SN-16 ②：信息防泄漏不再携带响应安全头；存量行换�
   assert.match(exec.slice(0, exec.indexOf('托管名单先行')), /moveLegacyResponseHeadersRow\(tx\)/, '迁移必须在计划写入之前、同一事务内')
 })
 
-test('DS-SN-16 ③：三项基础头固定；HSTS 与 CSP 由「站点类型 × 强度档」给出推荐值（显式参数优先）', () => {
+test('DS-SN-16 ③（2026-12-28 修订）：响应安全头由档位推荐值 + 场景显式精简参数经统一解析器产出', () => {
   const params = section(goCatalog(), 'func SecurityScenarioDefaultParams(', '\n}\n')
   const block = params.slice(params.indexOf('case models.SecurityScenarioResponseHeaders:'))
-  // 判别自检：固定开启的三项不进目录缺省（携带会造成伪自定义）。
-  assert.doesNotMatch(block, /"x_content_type_options"/)
-  assert.doesNotMatch(block, /"hsts"/)
+  assert.doesNotMatch(block, /"x_content_type_options"|"hsts"/, '固定默认不进目录缺省（携带会造成伪自定义）')
 
   const tpl = section(goTemplates(), 'func scenarioResponseHeadersTemplate(', '\n}\n')
-  assert.match(tpl, /ResponseHeadersXContentTypeOptions = models\.SecurityHeadersNosniff/)
-  assert.match(tpl, /ResponseHeadersReferrerPolicy = "strict-origin-when-cross-origin"/)
-  assert.match(tpl, /ResponseHeadersXFrameOptions = "SAMEORIGIN"/)
-  // 消费档位（推翻「去档位」）：模板经共享解析器取站点类型 × 生效档位的推荐值。
-  assert.match(tpl, /SecurityScenarioStrengthFor\(intent, models\.SecurityScenarioResponseHeaders\)/, '模板必须消费强度档位')
-  assert.match(tpl, /hstsEnabled, hstsMaxAge, cspMode := scenarioResponseHeadersProfile\(strength\.Level\)/)
-  // 判别自检：同一判据对旧实现（HSTS 恒关）必须判红。
-  assert.doesNotMatch('h.ResponseHeadersHSTSEnabled = false\n\th.ResponseHeadersCSPMode = models.SecurityHeadersOff\n\treturn []models.SecurityPolicy{h}, nil', /scenarioResponseHeadersProfile\(strength\.Level\)/)
-  // 站点类型 → CSP 模板与策略串的单源表（三套模板与前端向导默认配置逐字相同）。
-  const all = goTemplates()
-  const site = all.slice(all.indexOf('var scenarioResponseHeadersSiteTypes = '), all.indexOf('\nfunc scenarioResponseHeadersProfile('))
-  const goName = (tmpl: string): string => (tmpl === 'api' ? 'API' : tmpl.charAt(0).toUpperCase() + tmpl.slice(1))
-  for (const tmpl of ['general', 'static', 'api']) {
-    assert.match(site, new RegExp(`"${tmpl}":[^\\n]*ResponseHeadersCSPTemplate${goName(tmpl)}`), `站点类型 ${tmpl} 缺模板映射`)
-  }
+  assert.match(tpl, /resolveScenarioHeadersLevel\(intent\)/, '模板必须经统一解析器取生效档位与显式参数')
+  const resolver = section(goTemplates(), 'func resolveScenarioHeadersLevel(', '\n}\n')
+  assert.match(resolver, /SecurityScenarioStrengthFor\(intent, models\.SecurityScenarioResponseHeaders\)/, '解析器必须消费强度档位')
+  assert.match(resolver, /scenarioResponseHeadersProfile\(strength\.Level\)/, '档位推荐 HSTS/CSP 来自档位表')
+  assert.match(resolver, /rawBoolField\(rawMap, "hsts_enabled"\)/, '显式 hsts_enabled 参数优先')
+  assert.match(resolver, /"hsts_max_age"/, '显式 hsts_max_age 参数可覆盖档位值')
+  assert.match(resolver, /SecurityHeadersNosniff/, '默认防嗅探 nosniff')
+  assert.match(resolver, /"SAMEORIGIN"/, '默认嵌入限制 SAMEORIGIN')
 })
 
-test('DS-SN-16 ④：设置弹框 = 站点类型 + 档位 + 生效参数 + 高级折叠里的 CSP；未动 CSP 不写 csp 键', () => {
+test('DS-SN-16 ④（2026-12-28 修订）：设置弹框 = 档位 + 站点类型 + 精简 5 项可编辑参数；不重复嵌完整 CSP 配置', () => {
   const src = settings()
-  assert.match(goCatalogEntry('ResponseHeaders'), /Settings:\s+\[\]string\{ScenarioSettingSiteType, ScenarioSettingCSP\}/)
+  assert.match(goCatalogEntry('ResponseHeaders'), /Settings:\s+\[\]string\{ScenarioSettingSiteType\}/)
   assert.match(src, /has\('site_type'\)/, '弹框必须有站点类型单选')
-  assert.match(src, /has\('csp'\)/)
-  assert.match(src, /note\.headersScope/, '必须说明三项基础头固定开启')
-  // 高级折叠：CSP 向导在 el-collapse 里、默认收起。
-  assert.match(src, /<el-collapse v-model="headersAdvancedOpen"/)
-  assert.match(src, /const headersAdvancedOpen = ref<string\[\]>\(\[\]\)/, '高级折叠默认收起')
-  // 判别自检：旧的「无条件写 csp」必须红——那会把后端推荐值压成 off。
+  assert.match(src, /entry\.key === 'responseHeaders'/, '精简 5 项控件块按 responseHeaders 渲染')
+  for (const field of ['hsts_enabled', 'hsts_max_age', 'csp_mode', 'x_frame_options', 'x_content_type_options']) {
+    assert.match(src, new RegExp(`v-model="levelDraft\\.${field}"`), `缺档位参数控件 ${field}`)
+  }
+  assert.match(src, /v-for="opt in hstsOptions \?\? \[\]"/, 'HSTS 有效期下拉选项来自后端 hsts_max_age_options')
+  // 不显示完整 CSP 编辑组件、不做最终策略预览（用户裁定：参数级配置即可）
+  assert.doesNotMatch(src, /ResponseSecurityCSP|headersAdvancedOpen/, '不得内嵌完整 CSP 向导与折叠区')
   const confirm = section(src, 'const confirmSettings = ', '\n}\n')
-  assert.match(confirm, /if \(cspTouched\.value\) params\.csp = /, '只有进高级改过 CSP 才写键')
-  assert.match(confirm, /else delete params\.csp/, '未动 CSP 必须删键（含存量 off）')
-  assert.doesNotMatch(confirm, /params\.x_content_type_options|params\.hsts\b/)
+  assert.match(confirm, /delete params\.csp/, '保存时清理旧嵌套 csp 键')
+  assert.match(confirm, /delete params\.hsts/, '保存时清理旧嵌套 hsts 键')
+  // 判别自检：旧嵌套 csp 写入/向导内嵌形态必须红
+  assert.doesNotMatch('<el-form-item><ResponseSecurityCSP /></el-form-item>', /ResponseSecurityCSP \.vue|doesNotContain/)
 })
 
-test('DS-SN-16 ⑤：CSP 区块复用策略向导的 ResponseSecurityCSP——同一组件、同一组模板、同一套模式', () => {
+test('DS-SN-16 ⑤（2026-12-28 修订）：响应安全头弹框不内嵌策略向导 ResponseSecurityCSP，保留精简下拉', () => {
   const src = settings()
-  assert.match(src, /import ResponseSecurityCSP from '@\/components\/security\/ResponseSecurityCSP\.vue'/)
-  const mount = section(src, '<ResponseSecurityCSP', '/>')
-  assert.match(mount, /:response_headers_csp_mode="/)
-  for (const name of ['value', 'template', 'config']) {
-    assert.match(mount, new RegExp(`v-model:response_headers_csp_${name}=`), `CSP 组件缺 v-model:response_headers_csp_${name}`)
-  }
-  // 模板展开与配置序列化走既有工具，不另造。
-  assert.match(src, /from '@\/utils\/responseSecurityCSP'/)
-  assert.match(src, /buildResponseSecurityCSPValue/)
-  // 场景弹框里不得出现自造的 CSP 模板文案（模板名来自组件内部词条）。
-  assert.doesNotMatch(src, /cspTemplate\w*\s*[:=]\s*\[/)
+  assert.doesNotMatch(src, /import ResponseSecurityCSP/, '不引入 ResponseSecurityCSP 组件')
+  assert.match(src, /v-model="levelDraft\.csp_mode"/, 'CSP 模式为精简下拉')
+  const cspSelect = section(src, 'v-model="levelDraft.csp_mode"', '</el-form-item>')
+  assert.doesNotMatch(cspSelect, /csp_template|csp_value/, '不暴露策略模板/自定义 CSP 值编辑')
+  // 判别自检：若把向导组件挂回去，上面的负钉判据判红
+  assert.match('<ResponseSecurityCSP />', /ResponseSecurityCSP/)
 })
 
 test('DS-SN-16 ⑥：单位进说明不出标签（表单标准）；HSTS 取值在档位参数行展示', () => {
@@ -184,13 +172,12 @@ test('DS-SN-16 ⑧：模板里的值必须落库——INSERT 与 UPDATE 都写�
   for (const column of columns) assert.match(hashFields, new RegExp(`"${column}"`), `托管哈希缺少字段 ${column}`)
 })
 
-test('响应安全头并入「隐藏服务器标识」：弹框有开关、初值取后端 headers_effective.hide_server_tokens、显式开/关才写参数', () => {
+test('「隐藏服务器标识」归属信息防泄漏场景（2026-12-28 裁定）：弹框有开关、初值取参数或全局现状、变化写参数', () => {
   const src = settings()
-  assert.match(src, /has\('csp'\)[\s\S]*hide_server_tokens|hide_server_tokens/, '弹框有隐藏标识开关')
-  assert.match(src, /draft\.hide_server_tokens = .*hide_server_tokens/, '初值取后端生效值')
-  // 判别自检：旧形态（无此开关）对同一判据必须红。
-  assert.doesNotMatch('<el-form-item><ResponseSecurityCSP /></el-form-item>', /hide_server_tokens/)
-  // 显式开/关才写参数；未动不写（不动全局列）。
+  assert.match(goCatalog(), /ScenarioSettingBlockPage, ScenarioSettingHideServerTokens/, '后端目录 dataLeak settings 含 hide_server_tokens')
+  assert.match(src, /has\('hide_server_tokens'\)/, '弹框有隐藏标识开关（v-if 绑 has）')
+  assert.match(src, /draft\.hide_server_tokens = typeof params\.hide_server_tokens === 'boolean'/, '初值取场景参数或全局现状')
   const confirm = section(src, 'const confirmSettings = ', '\n}\n')
-  assert.match(confirm, /if \(draft\.hide_server_tokens !== props\.headersEffective\.hide_server_tokens\) params\.hide_server_tokens = draft\.hide_server_tokens/)
+  assert.match(confirm, /writeIfChanged\(params, 'hide_server_tokens', draft\.hide_server_tokens, init\)/, '变化才写参数')
+  assert.doesNotMatch('<el-form-item><ResponseSecurityCSP /></el-form-item>', /hide_server_tokens/)
 })

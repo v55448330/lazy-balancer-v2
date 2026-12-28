@@ -861,6 +861,12 @@ export default {
     'updatedCount': 'Updated bindings for {count} rules',
   },
   'secRules': {
+    'ruleLookup': {
+      'ph': 'Rule ID or title',
+      'btn': 'Find rule',
+      'empty': 'No matching rules',
+      'resultTitle': 'Matching rules'
+    },
     'stale': {
       'title': 'Some configured references are no longer in the current libraries',
       'count': '{crs} rule reference(s) and {geo} region reference(s) need attention',
@@ -876,7 +882,11 @@ export default {
       'goPolicies': 'Go to policies',
       'empty': 'Nothing to handle',
       'source': 'Referenced by',
-      'entries': 'Entries'
+      'entries': 'Entries',
+      'countTotal': 'Attention needed for {n} reference(s)',
+      'listGroup': 'Missing address lists',
+      'listEffect': 'A referenced address list no longer exists; remove the stale reference in the policy or scenario.',
+      'listEntry': 'List ID {id}'
     },
     'common': {
       'actions': 'Actions',

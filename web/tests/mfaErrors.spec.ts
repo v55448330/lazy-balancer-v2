@@ -105,7 +105,7 @@ test('非 MFA 端点与其它状态码一律不豁免', () => {
 // DNS 凭证连通性测试 等族曾被漏列——用户对这些写操作被要求验码会感到意外（守卫
 // 仍生效，不构成绕过）。清单单源在 utils/mfaScopeGroups，测试直接 import。
 test('MFA「支持的操作」清单覆盖 middleware 各写端点族', () => {
-  const page = code('src/views/settings/BasicSettings.vue')
+  const page = code('src/views/security/scenarios/ScenarioSettingsDialog.vue')
   assert.match(page, /v-for="group in MFA_SCOPE_GROUPS"/, '弹框必须直接渲染单源清单')
   // 锚点只对 items 求值：把分组标题并进来时，与标题同名的锚点（如「负载规则」）
   // 会由标题满足——该组 items 被删空也仍绿（清单静默低估报警面）。

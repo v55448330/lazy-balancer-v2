@@ -72,7 +72,7 @@ test('自签模式不需要证书材料', () => {
 })
 
 test('组件接线：确定按钮与 confirmAdminTls 共用同一门', () => {
-  const page = code('src/views/settings/BasicSettings.vue')
+  const page = code('src/components/security/PanelTlsSettings.vue')
   assert.match(page, /:disabled="adminTlsConfirmBlocked"/, '按钮必须消费统一判据')
   const confirm = section(page, 'const confirmAdminTls = () => {', 'loadAdminTls()')
   assert.match(confirm, /if \(adminTlsConfirmBlocked\.value\) return/)
@@ -80,7 +80,7 @@ test('组件接线：确定按钮与 confirmAdminTls 共用同一门', () => {
   // 沿用分支必须保持 staged 为空（载荷只发 enabled+mode，材料由后端保留）
   // 父级刷新由必填 onSave 回调 await（emit 兜底无消费方已删除）；TLS 段仍在
   // 其后执行，保存门断言覆盖同一区段。
-  const save = section(page, 'const handleSave = async', "const fd = formDataOf({ enabled: String(adminTls.value.enabled)")
+  const save = section(page, 'const saveIfDirty = async', 'saving.value = true')
   // 只查标识符出现无法区分「认库内证书」与「反着认」：把条件反转（`!adminTlsHasCert`
   // → `adminTlsHasCert`）或删掉该合取项都仍命中。故按合取项逐个断言，且前缀 `!`
   // 必须是拦截语义（放行条件写成取反即红）。
@@ -93,7 +93,7 @@ test('组件接线：确定按钮与 confirmAdminTls 共用同一门', () => {
 })
 
 test('沿用提示与全局样式类一致（无局部 hack）', () => {
-  const page = code('src/views/settings/BasicSettings.vue')
+  const page = code('src/components/security/PanelTlsSettings.vue')
   const reuseBar = section(page, 'v-if="adminTlsReuseSaved', '</div>')
   assert.match(reuseBar, /class="info-note-bar"/)
   assert.match(reuseBar, /info-note-desc/)
@@ -105,16 +105,13 @@ test('/admin-tls 保存语义：不带材料即保留库内证书（跨栈对照
   assert.match(go, /if mode == "upload" && input\.hasUploadPayload\(\)/, '仅在带材料时才替换证书')
 })
 
-test('两段写：/config 已落库时 TLS 段失败须披露部分成功', () => {
-  const page = code('src/views/settings/BasicSettings.vue')
-  const save = section(page, 'const handleSave = async', 'const message = (saveResp')
-  assert.ok(
-    save.indexOf('await props.onSave()') < save.indexOf("'/admin-tls'"),
-    '父级刷新必须先于 TLS 段（否则 TLS 失败让基础设置看起来整单未生效）',
-  )
-  const tls = lastSection(page, 'if (tlsPending) {', '} else {')
+test('独立保存段：场景弹框提交面板证书时失败自报原因、不弹全局保存失败、保留暂存材料（契约 2026-12-28 迁移）', () => {
+  const page = code('src/components/security/PanelTlsSettings.vue')
+  const basic = code('src/views/settings/BasicSettings.vue')
+  assert.doesNotMatch(section(basic, 'const handleSave = async', '</script>'), /request\.put\('\/admin-tls'/, '基础设置保存不再写 /admin-tls')
+  const tls = section(page, 'const saveIfDirty = async', 'defineExpose')
   assert.match(tls, /request\.put\('\/admin-tls'/, '切片必须是 /admin-tls 提交段（身份自检）')
-  assert.match(tls, /silent: true/, 'TLS 段失败由本段自报部分成功，不得再弹全局「保存失败」')
+  assert.match(tls, /silent: true/, '失败由本段自报，不再叠加全局保存失败提示')
   assert.match(tls, /app\.settings\.basic\.messages\.tlsSaveFail/)
   const failure = section(tls, 'catch (tlsError)', '\n      }\n')
   assert.doesNotMatch(failure, /stagedAdminTlsCert\.value = null/, '失败时不得清除已暂存证书')
@@ -156,12 +153,12 @@ test('材料发送判据只认「暂存材料 + upload 来源」（与 enabled �
 })
 
 test('组件接线：dirty 与材料发送共用上述判据', () => {
-  const page = code('src/views/settings/BasicSettings.vue')
+  const page = code('src/components/security/PanelTlsSettings.vue')
   const dirty = section(page, 'const adminTlsDirty = computed', 'const adminTlsLoaded')
   assert.match(dirty, /adminTlsPendingChange\(\{/, '暂存判据必须单源（禁第二实现）')
   assert.match(dirty, /hasStagedCert: stagedAdminTlsCert\.value !== null/)
 
-  const save = section(page, 'const handleSave = async', 'const preview = await request')
+  const save = section(page, 'const saveIfDirty = async', 'saving.value = true')
   assert.match(save, /adminTlsSendsStagedCert\(\{/, '材料发送条件必须走同一判据')
   const tls = lastSection(page, 'if (tlsPending) {', '} else {')
   assert.match(tls, /request\.put\('\/admin-tls'/, '切片必须是 /admin-tls 提交段（身份自检）')

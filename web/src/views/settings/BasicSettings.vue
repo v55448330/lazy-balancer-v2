@@ -118,40 +118,6 @@
             <FormNote block scope="field"><p>{{ t('app.settings.basic.proxy.tokenHint') }}<el-link type="primary" href="https://github.com/settings/tokens" target="_blank" rel="noopener">{{ t('app.settings.basic.proxy.tokenCreateLink') }}</el-link>{{ t('app.settings.basic.proxy.tokenScopeNote') }}</p></FormNote>
           </el-form-item>
 
-          <DialogSectionHeader :title="t('app.settings.basic.groups.securityAccess')" />
-          <el-form-item :label="t('app.settings.basic.security.mfaLabel')">
-            <el-switch v-model="settings.mfa_write_guard" :disabled="formFrozen" />
-            <FormNote :text="t('app.settings.basic.security.mfaHint')" />
-            <AccessibleLink type="info" underline="never" size="small" class="tip-link" style="margin-left: 6px" @click="mfaScopeVisible = true">{{ t('app.settings.basic.security.mfaScopeLink') }}</AccessibleLink>
-          </el-form-item>
-          <el-form-item :label="t('app.settings.basic.security.lockout')">
-            <el-switch v-model="settings.mfa_lockout_enabled" :disabled="formFrozen" />
-            <FormNote :text="t('app.settings.basic.security.lockoutHint')" />
-          </el-form-item>
-          <el-form-item :label="t('app.settings.basic.tls.forceLabel')">
-            <el-switch v-model="adminTls.enabled" :disabled="formFrozen || !adminTlsLoaded" @change="onAdminTlsToggle" />
-            <el-button v-if="adminTls.enabled" size="small" style="margin-left: 8px;" :disabled="formFrozen" @click="openAdminTlsDialog">{{ t('app.settings.basic.tls.configBtn') }}</el-button>
-            <!-- 降级读优先于暂存/失败提示：开关当前显示的是后端降级值，
-                 用户必须先知道「不可信」再考虑其它动作（重试走同一读路径）。 -->
-            <template v-if="adminTlsUnavailable">
-              <el-text type="danger" size="small" style="margin-left: 8px">{{ t('app.settings.basic.tls.readFailUntrusted') }}</el-text>
-              <AccessibleLink type="primary" underline="never" size="small" style="margin-left: 6px" @click="retryLoadAdminTls">{{ t('app.settings.basic.actions.retry') }}</AccessibleLink>
-            </template>
-            <el-text v-else-if="adminTlsDirty" type="warning" size="small" style="margin-left: 8px">{{ t('app.settings.basic.tls.stagedNote') }}</el-text>
-            <!-- 读取失败显性化 + 重试（与 githubProxyLoaded 的提示同口径）-->
-            <template v-else-if="adminTlsLoadFailed">
-              <el-text type="danger" size="small" style="margin-left: 8px">{{ t('app.settings.basic.tls.readFailUnavailable') }}</el-text>
-              <AccessibleLink type="primary" underline="never" size="small" style="margin-left: 6px" @click="retryLoadAdminTls">{{ t('app.settings.basic.actions.retry') }}</AccessibleLink>
-            </template>
-            <FormNote v-else :text="t('app.settings.basic.tls.forceHint')" />
-            <!-- 库内证书不可读（fail-visible）：后端以 cert_info_error 显式申报，
-                 页面必须消费——否则损坏证书与「未配置证书」在界面上无法区分。 -->
-            <div v-if="adminTlsCertBroken" class="info-note-bar">
-              <el-text type="danger" size="small" class="info-note-desc">
-                {{ t('app.settings.basic.tls.certUnreadable', { error: adminTlsCertError }) }}
-              </el-text>
-            </div>
-          </el-form-item>
           <el-form-item class="settings-save-row">
             <el-button size="default" type="primary" :loading="saving" :disabled="isReadOnly || !props.configLoaded" @click="handleSave">
               <el-icon><Check /></el-icon>
@@ -256,69 +222,6 @@
       @update:visible="cloudOffVisible = $event"
       @confirm="confirmCloudOff"
     />
-
-    <el-dialog v-model="adminTlsDialogVisible" class="dlg-form" width="min(640px, 94vw)" destroy-on-close @closed="onAdminTlsDialogClose">
-      <template #header>
-        <DialogHeader :icon="Lock" :title="t('app.settings.basic.tls.title')"
-          :subtitle="t('app.settings.basic.tls.subtitle')" />
-      </template>
-      <!-- 标签英文「Certificate source」18 字符，超 14 → 144 档（§26-6） -->
-      <el-form label-position="left" label-width="auto">
-        <el-form-item :label="t('app.settings.basic.tls.source')" for="radio---4">
-          <input type="text" id="radio---4" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
-          <el-radio-group v-model="adminTlsForm.mode" :aria-label="t('app.settings.basic.tls.source')">
-            <el-radio value="selfsigned">{{ t('app.settings.basic.tls.selfsigned') }}</el-radio>
-            <el-radio value="upload">{{ t('app.settings.basic.tls.upload') }}</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <template v-if="adminTlsForm.mode === 'upload'">
-          <div v-if="adminTlsReuseSaved" class="info-note-bar"><span class="info-note-desc">{{ t('app.settings.basic.tls.reuseSaved') }}</span></div>
-          <el-form-item :label="t('app.settings.basic.tls.certFile')" for="tls-cert-file-static">
-            <input type="text" id="tls-cert-file-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
-            <div class="tls-file-field">
-              <el-button size="small" @click="pickTlsFile('cert')">{{ t('app.settings.basic.tls.chooseFile') }}</el-button>
-              <span class="tls-file-name" :class="{ 'is-empty': !adminTlsForm.certFile }">{{ adminTlsForm.certFile?.name ?? t('app.settings.basic.tls.noCertFile') }}</span>
-            </div>
-          </el-form-item>
-          <el-form-item :label="t('app.settings.basic.tls.keyFile')" for="tls-key-file-static">
-            <input type="text" id="tls-key-file-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
-            <div class="tls-file-field">
-              <el-button size="small" @click="pickTlsFile('key')">{{ t('app.settings.basic.tls.chooseFile') }}</el-button>
-              <span class="tls-file-name" :class="{ 'is-empty': !adminTlsForm.keyFile }">{{ adminTlsForm.keyFile?.name ?? t('app.settings.basic.tls.noKeyFile') }}</span>
-            </div>
-          </el-form-item>
-          <el-form-item v-if="adminTlsForm.inspecting" label=" " for="tls-parsing-static">
-            <input type="text" id="tls-parsing-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
-            <el-text type="info" size="small">{{ t('app.settings.basic.tls.parsing') }}</el-text>
-          </el-form-item>
-          <!-- 失败原因必须常驻弹框内（toast 一闪而过；「确定」变灰需可解释） -->
-          <div v-if="adminTlsForm.inspectError && !adminTlsForm.inspecting" class="info-note-bar">
-            <el-text type="danger" size="small" class="info-note-desc">{{ adminTlsForm.inspectError }}</el-text>
-          </div>
-          <FormNote v-else-if="adminTlsMissingPairHint && !adminTlsForm.inspecting" block tone="warning"><p>{{ adminTlsMissingPairHint }}</p></FormNote>
-          <template v-if="adminTlsForm.certInfo">
-            <el-form-item label=" " for="tls-cert-info-static">
-              <input type="text" id="tls-cert-info-static" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none">
-              <div class="dialog-panel tls-cert-info">
-                <DialogSectionHeader :title="t('app.settings.basic.tls.details')" />
-                <div class="tls-cert-info-row"><span class="tls-cert-info-label">{{ t('app.settings.basic.tls.domain') }}</span><span>{{ adminTlsForm.certInfo.domain }}</span></div>
-                <div class="tls-cert-info-row"><span class="tls-cert-info-label">{{ t('app.settings.basic.tls.issuer') }}</span><span>{{ adminTlsForm.certInfo.issuer }}</span></div>
-                <div class="tls-cert-info-row"><span class="tls-cert-info-label">{{ t('app.settings.basic.tls.expiry') }}</span><span :class="{ 'is-expired': adminTlsForm.certInfo.days_left <= 0 }">{{ adminTlsForm.certInfo.not_after }}{{ t('app.settings.basic.tls.daysLeft', { days: adminTlsForm.certInfo.days_left }) }}</span></div>
-              </div>
-            </el-form-item>
-          </template>
-        </template>
-        <FormNote v-if="adminTlsForm.mode === 'selfsigned'" block><p>{{ t('app.settings.basic.tls.selfsignedNote') }}</p></FormNote>
-      </el-form>
-      <template #footer>
-        <el-button size="default" @click="adminTlsDialogVisible = false">{{ t('app.settings.basic.actions.cancel') }}</el-button>
-        <el-button size="default" type="primary" :disabled="adminTlsConfirmBlocked" @click="confirmAdminTls">{{ t('app.settings.basic.actions.confirm') }}</el-button>
-      </template>
-    </el-dialog>
-    <!-- 隐藏文件选择器（弹框 destroy-on-close 会销毁内部 input——置于弹框外，
-         由「选择文件」按钮代理触发；onTlsFile 逻辑不变） -->
-    <input ref="tlsCertFileInput" type="file" accept=".crt,.pem,.cer" style="display: none" @change="(e) => onTlsFile(e, 'cert')" />
-    <input ref="tlsKeyFileInput" type="file" accept=".key,.pem" style="display: none" @change="(e) => onTlsFile(e, 'key')" />
 
     <el-dialog v-model="appLogVisible" width="min(960px, 94vw)" destroy-on-close @opened="onAppLogOpened" @closed="onAppLogClosed" class="dlg-form">
       <template #header>
@@ -478,32 +381,13 @@
        登出（DecideMFAStepUp 仅豁免此二者，setup/activate/disable/恢复码照常
        验码）；WS-05 起「测试」不再一概豁免：证书配置/CA 提供商的 test 会真实
        写 DNS TXT / 申请 EAB）。 -->
-  <el-dialog v-model="mfaScopeVisible" class="dlg-form" width="min(640px, 94vw)">
-    <template #header>
-      <DialogHeader :icon="Lock" :title="t('app.settings.basic.mfaScope.title')" :subtitle="t('app.settings.basic.mfaScope.subtitle')" />
-    </template>
-    <!-- 与 middleware.go 的 mfaStepUpGuard 挂载面（admin/business 两组级）
-         及 readOnlyWriteRoutes 豁免清单同源。注意：证书配置/DNS 凭证/CA 提供商
-         的「测试」会真实写入 DNS TXT 或自动申请 EAB——属写操作，需验证；仅
-         OIDC 连接测试、配置预览/备份校验、证书解析、批量查询为读语义豁免。 -->
-    <FormNote block><p>{{ t('app.settings.basic.mfaScope.note') }}</p></FormNote>
-    <div class="mfa-scope-list">
-      <div v-for="group in MFA_SCOPE_GROUPS" :key="group.title" class="dialog-panel mfa-scope-row">
-        <DialogSectionHeader :title="group.title" />
-        <div class="mfa-scope-items">{{ listJoin(group.items) }}</div>
-      </div>
-    </div>
-    <!-- 只读弹框只给「关闭」（§26-3） -->
-    <template #footer>
-      <el-button size="default" @click="mfaScopeVisible = false">{{ t('app.settings.basic.actions.close') }}</el-button>
-    </template>
-  </el-dialog>
+
 
 </template>
 
 <script setup lang="ts">
 import LogToolbarActions from '@/components/common/LogToolbarActions.vue'
-import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import FormNote from '@/components/common/FormNote.vue'
@@ -512,9 +396,8 @@ import { request, mfaAwareSuccess, ApiRequestError } from '@/utils/api'
 import { isConfigUnchanged } from '@/utils/saveResult'
 import LogStorageBar from '@/components/LogStorageBar.vue'
 import { useLogTailPolling } from '@/composables/useLogTailPolling'
-import { useSettingsDraft, useSettingsFormTracker, type AdminTlsCertInfo } from '@/composables/useSettingsDraft'
+import { useSettingsDraft, useSettingsFormTracker } from '@/composables/useSettingsDraft'
 import { restartServiceWithFeedback } from '@/utils/restart'
-import { adminTlsConfirmDisabled, adminTlsPendingChange, adminTlsReusesSavedCert, adminTlsSendsStagedCert } from '@/utils/adminTlsGate'
 import { formatDate, formatDateShort } from '@/utils/date'
 import { normalizeTrafficSampleN } from '@/utils/threatFlowRules'
 import { shouldToastQuietPollError } from '@/utils/pollErrorToast'
@@ -535,13 +418,11 @@ import ProOnboardingDialog from '@/components/settings/ProOnboardingDialog.vue'
 import AppUpgradePanel from '@/components/settings/AppUpgradePanel.vue'
 import LicenseCard from '@/components/settings/LicenseCard.vue'
 import type { CloudOffImpactItem, CrowdConsentInfo, LicenseOverview } from '@/types/license'
-import { MFA_SCOPE_GROUPS } from '@/utils/mfaScopeGroups'
 import { cloudServiceTone } from '@/utils/statusTone'
 import { saveBlob } from '@/utils/download'
-import { Setting, Check, View, Upload, Download, Timer, Lock, Document } from '@element-plus/icons-vue'
+import { Setting, Check, View, Upload, Download, Timer, Document } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
-import AccessibleLink from '@/components/common/AccessibleLink.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import type { APIResponse, SystemInfo } from '@/types'
 import type { BackupHistoryRow, BackupPlan } from '@/types/backup'
@@ -1454,8 +1335,6 @@ interface BasicSettingsConfig {
   server_map_lon?: number
   jwt_expire_minutes: number
   timezone: string
-  mfa_write_guard: boolean
-  mfa_lockout_enabled: boolean
   github_proxy_url?: string
   has_github_token?: boolean
 }
@@ -1471,11 +1350,12 @@ interface GithubProxyOption {
 // 否则一次无关保存会把默认值物化。若未来要严格守「渲染零写死兜底」，应改为显式
 // 「未配置」占位并禁止保存该字段，而不是在这里继续扩大默认值表。
 const DEFAULT_GITHUB_PROXY_URL = 'https://v4.gh-proxy.org/'
-const githubProxyOptions: GithubProxyOption[] = [
+const githubProxyOptions = computed<GithubProxyOption[]>(() => [
   { label: 'Cloudflare (v4)', value: 'https://v4.gh-proxy.org/' },
   { label: 'AxisNow (v4)', value: 'https://axisnow.gh-proxy.org/' },
   { label: 'Fastly (v4)', value: 'https://cdn.gh-proxy.org/' },
-]
+  { label: t('app.settings.basic.proxy.off'), value: 'off' },
+])
 
 interface ConfigPreviewResponse {
   data?: {
@@ -1485,18 +1365,6 @@ interface ConfigPreviewResponse {
   }
 }
 
-interface AdminTlsForm {
-  mode: string
-  certFile: File | null
-  keyFile: File | null
-  certInfo: AdminTlsCertInfo | null
-  inspecting: boolean
-  // /admin-tls/inspect 失败原因：弹框内必须可见（原实现只靠瞬态 toast，
-  // 弹框只剩文件名 + 灰掉的「确定」，解析中/解析失败/配对缺失无法区分）
-  inspectError: string
-}
-
-const mfaScopeVisible = ref(false)
 // MFA「受保护操作范围」清单单源在 utils/mfaScopeGroups（与 middleware.go 的
 // admin/business 组写路由逐族对齐；新增写端点族必须同步入列）。
 
@@ -1584,12 +1452,6 @@ const {
   githubTokenClearPending,
   securityEventsRetentionDirty,
   securityEventsRowCapDirty,
-  adminTls,
-  adminTlsSaved,
-  adminTlsHasCert,
-  adminTlsCertError,
-  adminTlsUnavailable,
-  stagedAdminTlsCert,
 } = useSettingsDraft()
 const clearGithubToken = () => {
   githubTokenInput.value = ''
@@ -1677,269 +1539,13 @@ const trafficSampleN = computed<number>({
 const trafficSampleNDirty = computed(
   () => trafficSampleN.value !== normalizeTrafficSampleN(props.savedThreatTrafficSampleN),
 )
-// 证书弹框表单（文件选择/校验）是临时态：随弹框关闭销毁，不随分页切换保留；
-// 已确认的暂存材料（stagedAdminTlsCert）在设置草稿里存活。
-const adminTlsForm = ref<AdminTlsForm>({ mode: 'selfsigned', certFile: null, keyFile: null, certInfo: null, inspecting: false, inspectError: '' })
-const adminTlsDialogVisible = ref(false)
-// 隐藏文件选择器代理（弹框 destroy-on-close，input 置于弹框外）
-const tlsCertFileInput = ref<HTMLInputElement | null>(null)
-const tlsKeyFileInput = ref<HTMLInputElement | null>(null)
-const pickTlsFile = (kind: 'cert' | 'key'): void => {
-  ;(kind === 'cert' ? tlsCertFileInput.value : tlsKeyFileInput.value)?.click()
-}
-
-// 存量 upload 证书损坏（含带外改库/旧版本导入形态）：以已保存的 mode 判定，
-// 不受弹框内未提交的切换影响。
-const adminTlsCertBroken = computed(() => adminTlsSaved.value.mode === 'upload' && adminTlsCertError.value !== '')
-// 确认门判据单源 utils/adminTlsGate：已保存的上传证书可沿用（后端在未携带
-// cert_file/key_file 时保留库内材料），保存成功后 staged 证书清空不得导致
-// 「关闭强制加密 → 再开启」必须重传文件。
-const adminTlsStoredCertState = computed(() => ({
-  savedMode: adminTlsSaved.value.mode,
-  hasSavedCert: adminTlsHasCert.value,
-  certError: adminTlsCertError.value,
-}))
-const adminTlsReuseSaved = computed(() => adminTlsReusesSavedCert(adminTlsStoredCertState.value, adminTlsForm.value))
-// 只选了一半材料时给出可见原因：inspecting 只在两个文件齐备时启动，缺一个时
-// 弹框原本只有文件名 + 灰掉的「确定」，用户无法区分「还没选全」与「解析失败」。
-const adminTlsMissingPairHint = computed(() => {
-  if (adminTlsForm.value.mode !== 'upload') return ''
-  const hasCert = adminTlsForm.value.certFile !== null
-  const hasKey = adminTlsForm.value.keyFile !== null
-  if (hasCert === hasKey) return ''
-  return hasCert ? t('app.settings.basic.tls.needKeyFirst') : t('app.settings.basic.tls.needCertFirst')
-})
-const adminTlsConfirmBlocked = computed(() => adminTlsConfirmDisabled(adminTlsStoredCertState.value, adminTlsForm.value))
-// 待提交判据单源 utils/adminTlsGate：暂存证书与 enabled 解耦（禁用态同样算
-// 变更），否则关掉开关后材料既不提交也不提示，界面却回「保存成功」。
-const adminTlsDirty = computed(() => adminTlsPendingChange({
-  enabled: adminTls.value.enabled,
-  mode: adminTls.value.mode,
-  savedEnabled: adminTlsSaved.value.enabled,
-  savedMode: adminTlsSaved.value.mode,
-  hasStagedCert: stagedAdminTlsCert.value !== null,
-}))
-
-// —— 未保存改动判定（侧栏切页与 beforeunload 守卫共读） ——
-// 本卡自有表单键全部直绑父级共享模型；另有三份只存在于设置草稿的暂存态
-// （GitHub 令牌输入/清除标记、管理面板证书开关与暂存证书）。基线=最近一次
-// 服务端确认值，由父级回填版本（revision）驱动刷新：重挂载时 initSaved 只在
-// 无基线时初始化，不会把未保存编辑当成已保存基线。
-const BASIC_FORM_KEYS = [
-  'log_level',
-  'task_log_size_mb',
-  'runtime_log_size_mb',
-  'audit_retention_months',
-  'notification_delivery_retention_days',
-  'jwt_expire_minutes',
-  'timezone',
-  'server_map_lat',
-  'server_map_lon',
-  'threat_screen_mode',
-  'threat_traffic_sample_n',
-  'security_events_retention_days',
-  'security_events_row_cap',
-  'mfa_write_guard',
-  'mfa_lockout_enabled',
-  'github_proxy_url',
-] as const satisfies readonly (keyof BasicSettingsConfig)[]
-const formTracker = useSettingsFormTracker('basic')
-const formSnapshot = (): string => JSON.stringify(BASIC_FORM_KEYS.map((key) => settings.value[key]))
-const dirty = computed(
-  () =>
-    formTracker.isDirty(formSnapshot()) ||
-    githubTokenInput.value.trim() !== '' ||
-    githubTokenClearPending.value ||
-    adminTlsDirty.value,
-)
-watch(dirty, (value) => formTracker.setDirty(value), { immediate: true })
-watch(() => props.revision, () => formTracker.markSaved(formSnapshot()))
-onMounted(() => {
-  if (props.configLoaded) formTracker.initSaved(formSnapshot())
-})
-defineExpose({ dirty })
-
-// /admin-tls 读取失败不再静默吞错——开关禁用直到加载成功，
-// 避免长期以默认关闭态误导「HTTPS 已关闭」。
-const adminTlsLoaded = ref(false)
-// 读取失败必须显性化——原仅 console.warn，
-// 开关永久灰置且页面不解释（用户只能整页刷新碰运气）。内联错误 + 重试入口。
-const adminTlsLoadFailed = ref(false)
-const loadAdminTls = async () => {
-  adminTlsLoadFailed.value = false
-  adminTlsUnavailable.value = false
-  try {
-    const res = await request.get('/admin-tls')
-    if (res.data) {
-      const saved = { enabled: res.data.enabled, mode: res.data.mode || 'selfsigned' }
-      // 暂存判定必须在写入新 saved 之前取：写入后 adminTls 与 saved 的差异会把
-      // 「服务端状态刚变化」误判成「用户暂存」（首次进入且服务端已启用时开关
-      // 会错显关闭）。有暂存时保留用户的编辑与暂存证书，无暂存时以服务端为准
-      // （暂存证书只在保存成功后清空）。
-      const wasStaged = adminTlsDirty.value
-      adminTlsSaved.value = saved
-      if (!wasStaged) adminTls.value = { ...saved }
-      // 后端降级读（config_unavailable）：enabled/mode 是「未启用/自签名」的
-      // 降级值而非真实状态。此时不得视为加载成功（开关保持禁用），证书派生
-      // 态也不据此刷新——降级载荷不含可信的证书信息。
-      adminTlsUnavailable.value = res.data.config_unavailable === true
-      adminTlsLoaded.value = !adminTlsUnavailable.value
-      if (!adminTlsUnavailable.value) {
-        adminTlsHasCert.value = res.data.cert_info != null || saved.mode === 'selfsigned'
-        adminTlsCertError.value = res.data.cert_info_error || ''
-      }
-    }
-  } catch {
-    // 第二次及以后的读取失败同样必须使已加载态失效：否则开关保持可编辑，
-    // 而下方文案却声明「开关暂不可用」，界面自相矛盾。
-    adminTlsLoaded.value = false
-    adminTlsLoadFailed.value = true
-    console.warn('管理 TLS 配置读取失败，强制加密开关暂不可用')
-  }
-}
-const retryLoadAdminTls = (): void => { void loadAdminTls() }
-
-const openAdminTlsDialog = () => {
-  // 上传/校验走 admin-tls/inspect（后端写语义端点，非只读豁免）
-  if (isReadOnly.value) return
-  adminTlsForm.value = {
-    mode: adminTls.value.mode === 'upload' ? 'upload' : 'selfsigned',
-    certFile: stagedAdminTlsCert.value?.certFile ?? null,
-    keyFile: stagedAdminTlsCert.value?.keyFile ?? null,
-    certInfo: stagedAdminTlsCert.value?.certInfo ?? null,
-    inspecting: false,
-    inspectError: '',
-  }
-  adminTlsDialogVisible.value = true
-}
-
-const onAdminTlsDialogClose = () => {
-  tlsInspectSeq++
-  adminTlsForm.value = { mode: 'selfsigned', certFile: null, keyFile: null, certInfo: null, inspecting: false, inspectError: '' }
-  // 由开关触发的弹窗若未点「确定」就关闭，开关回退到已保存状态
-  if (tlsDialogFromToggle) {
-    tlsDialogFromToggle = false
-    adminTls.value.enabled = adminTlsSaved.value.enabled
-  }
-}
-
-// 开关仅暂存，实际生效由底部「保存」统一提交（含关闭操作）
-let tlsDialogFromToggle = false
-const onAdminTlsToggle = (val: string | number | boolean) => {
-  if (val) {
-    tlsDialogFromToggle = true
-    openAdminTlsDialog()
-  }
-}
-
-const formDataOf = (fields: Record<string, string>): FormData => {
-  const fd = new FormData()
-  for (const [k, v] of Object.entries(fields)) fd.append(k, v)
-  return fd
-}
-
-let tlsInspectSeq = 0
-let tlsProtocolFallbackTimer: ReturnType<typeof setTimeout> | null = null
 let disposed = false
 
-// 组件卸载收尾引用上述 tls 态与 disposed，故置于声明之后
-// （原位于 appLogTimer watch 附近、引用其后声明的 let——当前安全但形态脆弱）。
 onUnmounted(() => {
   disposed = true
   autoBackupReadSession.invalidate()
   appLogTail.stop()
-  if (tlsProtocolFallbackTimer) clearTimeout(tlsProtocolFallbackTimer)
-  tlsProtocolFallbackTimer = null
 })
-
-const onTlsFile = async (e: Event, kind: 'cert' | 'key') => {
-  const input = e.target as HTMLInputElement
-  const file = input.files?.[0]
-  // 读完即复位（与导入选择器同口径）——否则再次选择同一路径/同名文件
-  // 不触发 change，换盘内容或重试同一证书时弹框停在旧状态。
-  input.value = ''
-  if (!file) return
-  if (kind === 'cert') adminTlsForm.value.certFile = file
-  else adminTlsForm.value.keyFile = file
-  adminTlsForm.value.certInfo = null
-  adminTlsForm.value.inspectError = ''
-  if (adminTlsForm.value.certFile && adminTlsForm.value.keyFile) {
-    const seq = ++tlsInspectSeq
-    adminTlsForm.value.inspecting = true
-    try {
-      const fd = new FormData()
-      fd.append('cert_file', adminTlsForm.value.certFile)
-      fd.append('key_file', adminTlsForm.value.keyFile)
-      const res = await request.post<{ data?: AdminTlsCertInfo }>('/admin-tls/inspect', fd)
-      if (seq === tlsInspectSeq) {
-        adminTlsForm.value.certInfo = res.data ?? null
-        // 解析成功但无证书信息：同样要给出可见原因，避免「确定」无声变灰
-        adminTlsForm.value.inspectError = adminTlsForm.value.certInfo ? '' : t('app.settings.basic.tls.parseEmpty')
-      }
-    } catch {
-      if (seq === tlsInspectSeq) {
-        adminTlsForm.value.certInfo = null
-        // 具体原因（不匹配/损坏）由后端 message 经全局拦截器 toast 呈现；此处给出
-        // 弹框内常驻解释 +「重新选择」动作，用户不必依赖一闪而过的 toast 试错。
-        adminTlsForm.value.inspectError = t('app.settings.basic.tls.parseFail')
-      }
-    } finally {
-      if (seq === tlsInspectSeq) {
-        adminTlsForm.value.inspecting = false
-      }
-    }
-  }
-}
-
-const notifyTlsRestarting = (toHttps: boolean) => {
-  const target = `${toHttps ? 'https' : 'http'}://${location.host}/`
-  // 不盲跳：新进程 HTTPS listener 在完整启动序列后才 bind，固定延时跳转必中连接拒绝窗口
-  // 停留当前页，弹窗给出可点击的目标链接，由用户就绪后自行访问。
-  // 用 h() 组合而非危险 HTML 字符串：本文件其余多行提示（还原完成/失败披露/
-  // 导入完成）同范式，HTML 字符串汇点会把未来并入的节点名/后端 message 变成
-  // 注入面（且 ESLint 不拦）。
-  ElMessageBox.alert(
-    h('div', [
-      t('app.settings.basic.restart.savedRestarting'),
-      h('a', { href: target, target: '_blank', rel: 'noopener noreferrer', style: 'word-break: break-all;' }, target),
-    ]),
-    t('app.settings.basic.restart.restarting'),
-    {
-      confirmButtonText: t('app.settings.basic.actions.gotIt'),
-      type: 'success',
-      showClose: false,
-      closeOnClickModal: false,
-      closeOnPressEscape: false,
-    },
-  )
-    .catch((err) => { console.error('TLS restart notification failed:', err) })
-  if (tlsProtocolFallbackTimer) clearTimeout(tlsProtocolFallbackTimer)
-  // 兜底提醒（不导航）：无论是否已关闭弹窗，15s 后提示一次手动访问新地址
-  tlsProtocolFallbackTimer = setTimeout(() => {
-    // 实现明确「不盲跳」（见上），文案不得再承诺自动跳转
-    if (!disposed) toast.warning(t('app.settings.basic.restart.manualUrl', { target }))
-  }, 15000)
-}
-
-// 弹窗「确定」仅暂存证书选择，不发请求；随底部「保存」统一提交
-const confirmAdminTls = () => {
-  if (adminTlsConfirmBlocked.value) return
-  const { mode, certFile, keyFile, certInfo } = adminTlsForm.value
-  tlsDialogFromToggle = false
-  adminTls.value.mode = mode
-  // 沿用库内证书时保持 null：保存载荷只发 enabled+mode，证书材料由后端保留
-  stagedAdminTlsCert.value = mode === 'upload' && certFile && keyFile && certInfo
-    ? { certFile, keyFile, certInfo }
-    : null
-  adminTlsDialogVisible.value = false
-}
-
-loadAdminTls()
-// 草稿身份复位后，派生读态也必须换到新账号；null 中间态无需发未认证请求。
-watch(() => authStore.user?.id, (userId, previousUserId) => {
-  if (userId != null && userId !== previousUserId) void loadAdminTls()
-})
-const restarting = ref(false)
 
 const handleRestart = async () => {
   if (isReadOnly.value || restarting.value) return
@@ -1954,6 +1560,39 @@ const handleRestart = async () => {
   if (result !== 'reloaded') restarting.value = false
 }
 
+const BASIC_FORM_KEYS = [
+  'log_level',
+  'task_log_size_mb',
+  'runtime_log_size_mb',
+  'audit_retention_months',
+  'notification_delivery_retention_days',
+  'jwt_expire_minutes',
+  'timezone',
+  'server_map_lat',
+  'server_map_lon',
+  'threat_screen_mode',
+  'threat_traffic_sample_n',
+  'security_events_retention_days',
+  'security_events_row_cap',
+  'github_proxy_url',
+] as const satisfies readonly (keyof BasicSettingsConfig)[]
+const formTracker = useSettingsFormTracker('basic')
+const formSnapshot = (): string => JSON.stringify(BASIC_FORM_KEYS.map((key) => settings.value[key]))
+const dirty = computed(
+  () =>
+    formTracker.isDirty(formSnapshot()) ||
+    githubTokenInput.value.trim() !== '' ||
+    githubTokenClearPending.value,
+)
+watch(dirty, (value) => formTracker.setDirty(value), { immediate: true })
+watch(() => props.revision, () => formTracker.markSaved(formSnapshot()))
+onMounted(() => {
+  if (props.configLoaded) formTracker.initSaved(formSnapshot())
+})
+defineExpose({ dirty })
+
+const restarting = ref(false)
+
 const handleSave = async () => {
   if (!props.configLoaded) {
     toast.warning(t('app.settings.basic.messages.configNotLoaded'))
@@ -1961,13 +1600,7 @@ const handleSave = async () => {
   }
   if (isReadOnly.value) return
   if (saving.value) return
-  const tlsPending = adminTlsDirty.value
   // 材料发送判据单源（与 enabled 解耦）：后端对禁用态新上传材料同样校验并落库。
-  const tlsStaged = adminTlsSendsStagedCert({ mode: adminTls.value.mode, hasStagedCert: stagedAdminTlsCert.value !== null })
-  if (tlsPending && adminTls.value.enabled && adminTls.value.mode === 'upload' && !stagedAdminTlsCert.value && !adminTlsHasCert.value) {
-    toast.warning(t('app.settings.basic.messages.tlsUploadRequired'))
-    return
-  }
   const tzError = timezoneError(settings.value.timezone)
   if (tzError) {
     toast.warning(t('app.settings.basic.messages.tzErrorHint', { error: tzError }))
@@ -2000,8 +1633,6 @@ const handleSave = async () => {
         rowCap: seRowCap.value,
         rowCapDirty: securityEventsRowCapDirty.value,
       }),
-      mfa_write_guard: settings.value.mfa_write_guard,
-      mfa_lockout_enabled: settings.value.mfa_lockout_enabled,
       // 未加载时省略该键（后端保持现值）——不得以默认值覆盖用户选择
       ...(githubProxyLoaded.value ? { github_proxy_url: githubProxyUrl.value } : {}),
       source: 'basic',
@@ -2015,12 +1646,7 @@ const handleSave = async () => {
     }
     const preview = await request.post<ConfigPreviewResponse>('/config/preview', payload)
     const changes = [...(preview.data?.changes ?? [])]
-    if (tlsPending) {
-      const source = adminTls.value.mode === 'upload' ? t('app.settings.basic.tls.upload') : t('app.settings.basic.tls.selfsigned')
-      const head = adminTls.value.enabled ? t('app.settings.basic.tls.forceOn', { source }) : t('app.settings.basic.tls.forceOff')
-      changes.unshift(t('app.settings.basic.tls.changeNote', { head, staged: tlsStaged ? t('app.settings.basic.tls.stagedCert') : '' }))
-    }
-    if (preview.data?.changed || tlsPending) {
+    if (preview.data?.changed) {
       await ElMessageBox.confirm(changes.length > 0 ? changes.join('；') : t('app.settings.basic.messages.configChanged'), t('app.settings.basic.messages.confirmSaveSection', { section: preview.data?.section || t('app.settings.basic.title') }), {
         confirmButtonText: t('app.settings.basic.actions.confirm'),
         cancelButtonText: t('app.settings.basic.actions.cancel'),
@@ -2053,32 +1679,7 @@ const handleSave = async () => {
     // 时必须 await 完成：否则 finally 先解冻表单，用户新编辑会被迟到的 /config
     // 响应静默覆盖。
     await props.onSave()
-    if (tlsPending) {
-      try {
-        const fd = formDataOf({ enabled: String(adminTls.value.enabled), mode: adminTls.value.mode })
-        const staged = stagedAdminTlsCert.value
-        if (tlsStaged && staged) {
-          fd.append('cert_file', staged.certFile)
-          fd.append('key_file', staged.keyFile)
-        }
-        // silent：失败文案由本段自报（全局「保存失败」会被读成整单未生效）
-        await request.put('/admin-tls', fd, { silent: true })
-        // 成功态以读路径回填（唯一真相）：后端新证书可解析时不再下发
-        // cert_info_error，损坏横幅与「可复用已保存证书」确认门随之复位。
-        // 手工补丁 saved/hasCert 会残留旧 error——修好证书后仍报「坏」，
-        // 且确认门被旧 error 灰置到整页刷新。
-        adminTlsSaved.value = { ...adminTls.value }
-        stagedAdminTlsCert.value = null
-        await loadAdminTls()
-        notifyTlsRestarting(adminTls.value.enabled)
-      } catch (tlsError) {
-        // 部分成功必须显性披露：基础键已落库，证书与重启语义未生效
-        console.error('Failed to save admin TLS config:', tlsError)
-        const reason = tlsError instanceof Error && tlsError.message ? tlsError.message : t('app.settings.basic.messages.unknownError')
-        toast.error(t('app.settings.basic.messages.tlsSaveFail', { reason }))
-      }
-    } else {
-      // 无变化判定走语言无关 messageKey（caddy.configUnchanged）：原 zh 字面量 includes 在 en
+    // 无变化判定走语言无关 messageKey（caddy.configUnchanged）：原 zh 字面量 includes 在 en
       // 下恒失配 → 无变化被谎报为「保存成功」。无变化按 info 呈现后端如实文案。
       const message = (saveResp as unknown as { message?: string }).message ?? ''
       if (isConfigUnchanged(saveResp as unknown as { message?: string; messageKey?: string })) {
@@ -2086,7 +1687,6 @@ const handleSave = async () => {
       } else {
         mfaAwareSuccess(message || t('app.settings.basic.messages.saved'))
       }
-    }
   } catch (error) {
     // MessageBox 仅以 'cancel'/'close' 字符串 reject（用户取消），静默短路；
     // 其余错误（HTTP 等）已由全局拦截器 toast，此处仅记录。
@@ -2145,21 +1745,6 @@ const handleSave = async () => {
 .backup-tip { display: block; margin-top: 8px; line-height: 1.5; }
 /* .log-toolbar / .log-viewer 已收敛 main.css（DS-LG 单源）。 */
 
-.mfa-scope-items {
-  font-size: var(--fs-note);
-  color: var(--text-regular);
-  line-height: 1.8;
-}
-
-/* 「支持的操作」链接与描述文字同色（info），保留可点击/hover 链接语义*/
-:deep(.tip-link.el-link) {
-  color: var(--el-text-color-secondary);
-  font-size: var(--fs-note);
-}
-:deep(.tip-link.el-link:hover) {
-  color: var(--el-color-info);
-}
-
 /* 自动备份弹框（计划表单与历史表的样式在共用组件内） */
 .auto-backup-list-section { margin-top: 16px; }
 /* 页脚三段：辅助动作（立即备份）靠左，取消/保存靠右（§26-3） */
@@ -2175,13 +1760,5 @@ const handleSave = async () => {
  * Firefox label-for 控制台告警为 EP 上游已知形态、非用户可见）——
  * .form-radio-row / -label / -content 死 CSS 一并删除。 */
 
-/* HTTPS 证书配置弹框：文件选择=按钮+文件名展示；证书信息使用共享详情面板。 */
-.tls-file-field { display: flex; align-items: center; gap: 12px; width: 100%; }
-.tls-file-name { font-size: var(--fs-note); color: var(--text-regular); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tls-file-name.is-empty { color: var(--text-muted); }
-.tls-cert-info { display: flex; flex-direction: column; gap: 2px; width: 100%; font-size: var(--fs-note); line-height: 1.8; }
-.tls-cert-info-row { display: flex; gap: 8px; }
-.tls-cert-info-label { flex: 0 0 60px; color: var(--text-secondary); }
-.tls-cert-info-row .is-expired { color: var(--el-color-danger); font-weight: 600; }
 
 </style>

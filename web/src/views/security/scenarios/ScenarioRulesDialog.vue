@@ -30,18 +30,21 @@
       <div class="scenario-rules-groups">
         <div class="scenario-rules-col-title">{{ t('app.security.scenarios.rules.groupsColumn') }}</div>
         <el-checkbox
-          v-for="group in groups"
+          v-for="group in allGroups"
           :key="group.code"
           class="scenario-rules-group"
           :model-value="group.enabled"
-          @change="setGroupEnabled(group.code, $event === true)"
+          @change="setGroupEnabled(group.code, $event === true, group.isNew)"
         >
           <span class="scenario-rules-group-name">{{ crsCategoryLabel(group.code) }}</span>
+          <span v-if="group.isNew" class="scenario-rules-new-badge">{{ t('app.security.scenarios.rules.newBadge') }}</span>
           <span class="scenario-rules-group-count">{{ group.rules.length }}</span>
         </el-checkbox>
       </div>
       <div class="scenario-rules-list">
         <div class="scenario-rules-col-title">{{ t('app.security.scenarios.rules.rulesColumn') }}</div>
+        <el-input v-model="searchQuery" size="small" clearable :placeholder="t('app.security.scenarios.rules.searchPh')" :aria-label="t('app.security.scenarios.rules.searchPh')" class="scenario-rules-search" />
+        <el-input v-model="searchQuery" size="small" clearable :placeholder="t('app.security.scenarios.rules.searchPh')" :aria-label="t('app.security.scenarios.rules.searchPh')" class="scenario-rules-search" />
         <div v-if="loading" v-loading="true" class="scenario-rules-list-state"></div>
         <div v-else-if="visibleRules.length === 0" class="scenario-rules-list-state">{{ t('app.security.scenarios.rules.empty') }}</div>
         <div v-else class="scenario-rules-list-scroll">
@@ -84,6 +87,8 @@ import {
   addScenarioExcludedRuleIds,
   removeScenarioExcludedRuleId,
   scenarioNameLabel,
+  scenarioExtraCategoryCodes,
+  scenarioFilterVisibleRules,
   type ScenarioRuleParams,
 } from './scenarioVocabulary.ts'
 
@@ -105,8 +110,9 @@ const index = directory.options
 
 // 工作副本：attack_types 为空 = 全部启用（与后端同口径）；excluded_rule_ids = 单条排除。
 // 弹框内两键恒为数组（意图里它们可缺省），编辑函数不用再处理 undefined。
-type RuleWork = { attack_types: string[]; excluded_rule_ids: string[] }
-const work = ref<RuleWork>({ attack_types: [], excluded_rule_ids: [] })
+type RuleWork = { attack_types: string[]; excluded_rule_ids: string[]; excluded_categories: string[] }
+const work = ref<RuleWork>({ attack_types: [], excluded_rule_ids: [], excluded_categories: [] })
+const searchQuery = ref('')
 
 // 只展示请求方向评估组里的规则；初始化规则（901xxx）后端硬拒排除，不出现在清单里
 // （与摘要计算 scenarioRuleSelection 同一口径）。
@@ -117,7 +123,14 @@ const groups = computed(() =>
     return { code, rules, enabled }
   }).filter((group) => group.rules.length > 0),
 )
-const visibleRules = computed(() => groups.value.filter((group) => group.enabled).flatMap((group) => group.rules))
+const extraGroups = computed(() =>
+  scenarioExtraCategoryCodes(index.value.map((r) => r.category)).map((code) => {
+    const rules = index.value.filter((rule) => rule.category === code && !isInitRuleId(rule.id))
+    return { code, rules, enabled: !work.value.excluded_categories.includes(code), isNew: true }
+  }).filter((group) => group.rules.length > 0),
+)
+const allGroups = computed(() => [...groups.value.map((g) => ({ ...g, isNew: false })), ...extraGroups.value])
+const visibleRules = computed(() => scenarioFilterVisibleRules(allGroups.value.filter((group) => group.enabled).flatMap((group) => group.rules), searchQuery.value))
 const loading = directory.loading
 // 排除下拉的候选：全部可评估规则（含已被整组关掉的组里的规则——按 ID 排除不依赖组是否启用）。
 const excludableOptions = computed(() => index.value.filter((rule) => !isInitRuleId(rule.id)))
@@ -133,13 +146,18 @@ watch(
   () => props.visible,
   (open) => {
     if (!open) return
-    work.value = { attack_types: [...(props.params.attack_types ?? [])], excluded_rule_ids: [...(props.params.excluded_rule_ids ?? [])] } satisfies RuleWork
+    work.value = { attack_types: [...(props.params.attack_types ?? [])], excluded_rule_ids: [...(props.params.excluded_rule_ids ?? [])], excluded_categories: [...(props.params.excluded_categories ?? [])] } satisfies RuleWork
+    searchQuery.value = ''
     void directory.ensureForDialog(issueCrsIndexSession())
   },
   { immediate: true },
 )
 
-const setGroupEnabled = (code: string, on: boolean): void => {
+const setGroupEnabled = (code: string, on: boolean, isExtra = false): void => {
+  if (isExtra) {
+    work.value.excluded_categories = on ? work.value.excluded_categories.filter((c) => c !== code) : (work.value.excluded_categories.includes(code) ? work.value.excluded_categories : [...work.value.excluded_categories, code])
+    return
+  }
   const all = SCENARIO_ATTACK_TYPE_CODES
   // 存储只记启用的组；「全部启用」存空清单。从全选里关掉一组时，先把其余组显式写出来。
   const current = work.value.attack_types.length === 0 ? [...all] : [...work.value.attack_types]
@@ -153,7 +171,7 @@ const setRuleExcluded = (id: string, excluded: boolean): void => {
 }
 
 const confirmRules = (): void => {
-  emit('save-rules', { attack_types: [...work.value.attack_types], excluded_rule_ids: [...work.value.excluded_rule_ids] })
+  emit('save-rules', { attack_types: [...work.value.attack_types], excluded_rule_ids: [...work.value.excluded_rule_ids], excluded_categories: [...work.value.excluded_categories] })
   emit('update:visible', false)
 }
 </script>
@@ -177,4 +195,8 @@ const confirmRules = (): void => {
 /* 描述列撑满 ID 之后的余量（flex:1）；只给 label 设 flex 时本列会按内容收缩、右栏整片留白。 */
 .scenario-rules-rule-msg { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 auto; }
 .scenario-rules-list-state { min-height: 120px; }
+.scenario-rules-search { margin-bottom: var(--sp-4); }
+.scenario-rules-new-badge { flex: none; font-size: var(--fs-caption); color: var(--text-secondary); border: 1px solid var(--el-border-color-lighter); padding: 0 var(--sp-4); margin-left: var(--sp-4); }
+.scenario-rules-search { margin-bottom: var(--sp-4); }
+.scenario-rules-new-badge { flex: none; font-size: var(--fs-caption); color: var(--text-secondary); border: 1px solid var(--el-border-color-lighter); padding: 0 var(--sp-4); margin-left: var(--sp-4); }
 </style>

@@ -149,7 +149,7 @@ test('会话身份进入 null 或换成不同用户时都清空草稿，首次�
 })
 
 test('换号后管理面板证书派生缓存必须重新读取', () => {
-  const basic = code('src/views/settings/BasicSettings.vue')
+  const basic = code('src/components/security/PanelTlsSettings.vue')
   const identityWatch = section(basic, 'watch(() => authStore.user?.id', '\n})')
   assert.match(identityWatch, /loadAdminTls\(\)/, '新账号不得沿用上一账号的证书读态')
 })

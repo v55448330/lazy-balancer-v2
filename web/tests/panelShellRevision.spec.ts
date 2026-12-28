@@ -12,7 +12,7 @@ const upgrade = (): string => code('src/components/settings/AppUpgradePanel.vue'
 const license = (): string => code('src/components/settings/LicenseCard.vue')
 const policies = (): string => code('src/views/security/SecurityPolicies.vue')
 
-test('设置四卡使用两条独立纵列，基础表单按五个竖条分组且版本授权合并', () => {
+test('设置四卡使用两条独立纵列，基础表单按四个竖条分组（安全与访问已迁出）且版本授权合并', () => {
   const baseGrid = section(settings(), '.basic-settings-grid {', '}')
   // 2026-12-20 约定（DS-P-13）：双栏等宽，取代左窄右宽的 5fr : 7fr；仍是两轨，不是全宽单列。
   assert.match(baseGrid, /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/)
@@ -32,7 +32,7 @@ test('设置四卡使用两条独立纵列，基础表单按五个竖条分组�
   assert.doesNotMatch(license(), /<SectionCard/)
 
   const groups = [...src.matchAll(/app\.settings\.basic\.groups\.(\w+)/g)].map((match) => match[1])
-  assert.deepEqual(groups, ['logRetention', 'loginRegion', 'threatScreen', 'downloadToken', 'securityAccess'])
+  assert.deepEqual(groups, ['logRetention', 'loginRegion', 'threatScreen', 'downloadToken'])
   const logs = section(src, 'groups.logRetention', 'groups.loginRegion')
   for (const marker of ['log.appLogLevel', 'log.taskLogSize', 'log.runLogSize', 'appLog.label', 'log.auditRetention', 'log.secEventRetention', 'log.notifyRetention']) {
     assert.ok(logs.includes(marker), `日志与保留缺 ${marker}`)
@@ -42,10 +42,9 @@ test('设置四卡使用两条独立纵列，基础表单按五个竖条分组�
   assert.match(login, /log.loginExpiry[\s\S]*basic.tz.label/)
   const threat = section(src, 'groups.threatScreen', 'groups.downloadToken')
   assert.match(threat, /map.siteLocation[\s\S]*map.visualMode[\s\S]*map.trafficSample/)
-  const download = section(src, 'groups.downloadToken', 'groups.securityAccess')
+  const download = section(src, 'groups.downloadToken', 'settings-save-row')
   assert.match(download, /proxy.label[\s\S]*proxy.accessToken/)
-  const security = section(src, 'groups.securityAccess', '</el-form>')
-  assert.match(security, /security.mfaLabel[\s\S]*security.lockout[\s\S]*tls.forceLabel[\s\S]*settings-save-row/)
+  assert.doesNotMatch(src, /groups\.securityAccess/, '安全与访问已迁到管理后台保护场景，不得回流基础设置')
 })
 
 test('检查升级与授权管理同处卡头，云服务入口在系统维护卡片并常显开启状态', () => {

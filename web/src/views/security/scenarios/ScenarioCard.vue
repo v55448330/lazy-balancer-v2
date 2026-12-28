@@ -11,30 +11,17 @@
         <span class="scenario-card-name">{{ name }}<el-icon class="scenario-card-info" aria-hidden="true"><InfoFilled /></el-icon></span>
       </el-tooltip>
       <span class="scenario-card-tags">
-        <!-- 状态标签只读后端按绑定事实推导的 scenarios[]（DS-SN-2/3）；
-             已自定义（warning）叠加在启用态标签上。 -->
         <StatusTag :tone="boolTone(state?.enabled)" disable-transitions>{{ state?.enabled ? t('app.security.scenarios.card.statusEnabled') : t('app.security.scenarios.card.statusDisabled') }}</StatusTag>
-        <StatusTag v-if="state?.customized || paramsCustomized" tone="warning" disable-transitions>{{ t('app.security.scenarios.card.statusCustomized') }}</StatusTag>
+        <StatusTag v-if="cardTag.kind !== 'none'" :tone="cardTag.tone" disable-transitions>{{ cardTag.text }}</StatusTag>
       </span>
     </div>
-    <!-- 生效档位 · 处置模式：一行只读文本（DS-SN-4）。两段各按后端能力标志渲染：
-         没有档位语义的场景不显示档位，没有处置语义的不显示「拦截 / 仅观察」
-        （放行类名单、纯头策略等本就没有可切换的记录模式）。两段皆无则整行不渲染。 -->
-    <div v-if="entry.has_strength || entry.has_mode" class="scenario-card-row scenario-card-meta">
-      <span v-if="entry.has_strength" class="scenario-card-level">{{ strengthLevelLabel(level) }}</span>
-      <span v-if="entry.has_strength && entry.has_mode" class="scenario-card-meta-sep">·</span>
-      <span v-if="entry.has_mode" class="scenario-card-mode">{{ scenarioModeLabel(mode) }}</span>
+    <!-- 档位已并入合并标签；这一行仅显示处置模式（有处置语义时）。 -->
+    <div v-if="entry.has_mode" class="scenario-card-row scenario-card-meta">
+      <span class="scenario-card-mode">{{ scenarioModeLabel(mode) }}</span>
     </div>
     <!-- 配置摘要 + 规则摘要同源合并（DS-SN-2/10/15）；无内容不渲染；最多两行。 -->
     <div v-if="summaryText !== ''" class="scenario-card-summary">{{ summaryText }}</div>
-    <!-- 管理后台保护：并入显示「安全与访问」三项的只读状态（开关仍在基础设置页；点此处跳过去改）。 -->
-    <div v-if="panelGuardRows.length > 0" class="scenario-card-panel-guard">
-      <div v-for="row in panelGuardRows" :key="row.label" class="scenario-card-panel-guard-item">
-        <span class="scenario-card-panel-guard-label">{{ row.label }}</span>
-        <StatusTag :tone="boolTone(row.on)" disable-transitions>{{ row.on ? t('app.security.scenarios.panelGuardState.on') : t('app.security.scenarios.panelGuardState.off') }}</StatusTag>
-      </div>
-      <el-button size="small" link type="primary" @click="authStore.setCurrentPage('settings-basic')">{{ t('app.security.scenarios.panelGuard.link') }}</el-button>
-    </div>
+    <div v-if="proLocked" class="scenario-card-pro-hint">{{ t('app.security.scenarios.settings.proLockedNote') }}</div>
     <!-- 操作行常驻：生效站点与设置恒在；规则仅规则类且可用；恢复标准仅已自定义。
          需要专业版授权的场景（虚拟补丁）在无授权时开关、设置、规则一并禁用——不允许开启和设置。
          判定看真实授权状态（proLocked），不看「有没有装规则库」：已授权未装库不锁。 -->
@@ -42,7 +29,6 @@
       <el-button size="small" link type="primary" :disabled="busy" @click="emit('open-sites')">{{ t('app.security.scenarios.card.sitesWithCount', { n: state?.site_count ?? 0 }) }}</el-button>
       <el-button size="small" link type="primary" :disabled="busy || !canWrite || proLocked" @click="emit('open-settings')">{{ t('app.security.scenarios.card.settings') }}</el-button>
       <el-button v-if="hasRulesEntry" size="small" link type="primary" :disabled="busy || rulesDisabled || proLocked" @click="emit('open-rules')">{{ t('app.security.scenarios.rules.entry') }}</el-button>
-      <el-button v-if="state?.customized" size="small" link type="primary" :disabled="busy" @click="emit('reset')">{{ t('app.security.scenarios.card.restoreStandard') }}</el-button>
     </div>
   </el-card>
 </template>
@@ -53,10 +39,9 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { InfoFilled } from '@element-plus/icons-vue'
-import { useAuthStore } from '@/stores/auth'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { boolTone } from '@/utils/statusTone'
-import { SCENARIO_RULE_LIBRARY_SCENARIOS, SCENARIO_RULE_PACK_SCENARIO, scenarioModeLabel, scenarioNameLabel, strengthLevelLabel, scenarioBlockPagePart, scenarioPanelGuardRows } from './scenarioVocabulary.ts'
+import { SCENARIO_RULE_LIBRARY_SCENARIOS, SCENARIO_RULE_PACK_SCENARIO, scenarioModeLabel, scenarioNameLabel, scenarioNextCardTag, scenarioBlockPagePart } from './scenarioVocabulary.ts'
 import type { SecurityScenarioCatalogEntry, SecurityScenarioState } from '@/api/securityScenarios'
 
 const props = defineProps<{
@@ -75,12 +60,9 @@ const props = defineProps<{
   licensePro: boolean
   /** 生效处置模式 = 覆盖 ?? 全局；只读显示，在设置弹框里改。 */
   mode: string
-  /** params 与默认模板不同（契约 params_customized，与 customized 一起点亮「自定义」）。 */
-  paramsCustomized: boolean
   /** 配置摘要整行（词汇层纯函数产出）；空串不渲染该行。 */
   configSummary: string
 }>()
-const authStore = useAuthStore()
 
 
 const rulePackRequired = computed(() => props.rulePackSummary === null || props.rulePackSummary === undefined)
@@ -90,7 +72,6 @@ const emit = defineEmits<{
   'open-settings': []
   'open-rules': []
   'open-sites': []
-  reset: []
 }>()
 
 const { t } = useI18n()
@@ -114,7 +95,8 @@ const isRulePacks = computed(() => props.entry.key === SCENARIO_RULE_PACK_SCENAR
 const hasRulesEntry = computed(() => isRuleLibrary.value || isRulePacks.value)
 const rulesDisabled = computed(() => isRulePacks.value && rulePackRequired.value)
 // 需要专业版授权的场景在无授权时锁定：不允许开启和设置（判定=真实授权状态）。
-const proLocked = computed(() => isRulePacks.value && !props.licensePro)
+const proLocked = computed(() => props.state?.available === false || (isRulePacks.value && !props.licensePro))
+const cardTag = computed(() => scenarioNextCardTag(props.state, props.entry.has_strength, props.level))
 
 // 规则摘要短语（DS-SN-10/15）；与配置摘要合并展示。
 const rulesText = computed(() => {
@@ -128,8 +110,6 @@ const rulesText = computed(() => {
 })
 
 const summaryText = computed(() => [props.configSummary, rulesText.value, scenarioBlockPagePart(props.state?.block_page)].filter((part) => part !== '').join(' · '))
-/** 管理后台保护卡的配套状态行（三项只读；其它场景零行）。 */
-const panelGuardRows = computed(() => (props.entry.key === 'adminProtect' ? scenarioPanelGuardRows(props.state?.panel_guard) : []))
 </script>
 
 <style scoped>
@@ -188,9 +168,5 @@ const panelGuardRows = computed(() => (props.entry.key === 'adminProtect' ? scen
   border-top: 1px solid var(--border-subtle);
 }
 .scenario-card-actions .el-button + .el-button { margin-left: 0; }
-/* 竖排：每行「标签 … 开/关」（标签占满余量，状态靠右），链接末行——四列网格下的窄卡放不下一行四项。 */
-.scenario-card-panel-guard { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-4); margin-top: var(--sp-4); font-size: var(--fs-caption); color: var(--text-secondary); }
-.scenario-card-panel-guard > .el-button { align-self: flex-start; margin-left: 0; }
-.scenario-card-panel-guard-item { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); }
-.scenario-card-panel-guard-label { min-width: 0; overflow-wrap: anywhere; }
+.scenario-card-pro-hint { font-size: var(--fs-note); color: var(--text-secondary); }
 </style>

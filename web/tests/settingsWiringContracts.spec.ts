@@ -9,7 +9,7 @@ const caddy = () => code('src/views/settings/CaddyGlobalSettings.vue')
 const certificates = () => code('src/views/settings/FreeCertificates.vue')
 
 test('admin TLS read failures always disable the untrusted switch', () => {
-  const load = section(basic(), 'const loadAdminTls = async', 'const retryLoadAdminTls')
+  const load = section(code('src/components/security/PanelTlsSettings.vue'), 'const loadAdminTls = async', 'const retryLoadAdminTls')
   assert.match(load, /catch \{\s*adminTlsLoaded\.value = false/, 'catch must invalidate an earlier successful read')
   assert.match(load, /adminTlsLoadFailed\.value = true/)
 })

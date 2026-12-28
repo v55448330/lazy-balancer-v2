@@ -7,6 +7,7 @@
 // app.security.policies.managed.scenario.*（16 键，zh/en 成对）。
 
 import { ccPageCompatible } from '../../../utils/policyPayload.ts'
+import { builtinBlockPageLabel } from '../../../utils/builtinBlockPages.ts'
 import { tSafe } from '../../../i18n/tSafe.ts'
 import { isInitRuleId } from '../../../utils/crsGroups.ts'
 import type { SecurityScenarioIntent, SecurityScenarioScaleEffective, SecurityScenarioStrengthLevel, ScenarioThreatListOption } from '../../../api/securityScenarios.ts'
@@ -501,7 +502,7 @@ const hasAutobanProfile = (level: ScenarioSummaryLevel | undefined): level is Se
   typeof level.autoban_escalation === 'string' && typeof level.autoban_counting === 'string'
 
 /** 摘要段计算（导出便于逐段钉测；段序 = 通用参数段 → 地域段 → 强度段）。 */
-export const scenarioConfigSummaryParts = (key: string, params: Record<string, unknown> | undefined, level: ScenarioSummaryLevel | undefined): string[] => {
+export const scenarioConfigSummaryParts = (key: string, params: Record<string, unknown> | undefined, level: ScenarioSummaryLevel | undefined, opts?: { hstsDays?: number }): string[] => {
   const p = params ?? {}
   const parts: string[] = []
   const countOf = (name: string): number => (Array.isArray(p[name]) ? p[name].length : 0)
@@ -548,6 +549,24 @@ export const scenarioConfigSummaryParts = (key: string, params: Record<string, u
   // 强度段：只取与该场景直接对应的阈值（来自当前档，DS-SN-2 修订）。
   if (key === 'webAttack' && typeof level?.waf_anomaly_threshold === 'number') parts.push(summaryText('threshold', { v: level.waf_anomaly_threshold }))
   if (key === 'loginProtect' && typeof level?.login_failures === 'number') parts.push(summaryText('thresholdTimes', { v: level.login_failures }))
+  // 名单选择（威胁情报 list_refs）、误报/敏感文件类别数、响应安全头档位推荐摘要：
+  // 值来自调用方合并的「默认参数 + 现状参数 + 意图覆盖」（前端只计数/拼接，不算阈值）。
+  if (key === 'threatIntel') {
+    const listCount = countOf('list_refs')
+    if (listCount > 0) parts.push(summaryText('threatLists', { n: listCount }))
+  }
+  if (key === 'falsePositive' && Array.isArray(p.categories)) {
+    parts.push(summaryText('fpCats', { n: p.categories.length }))
+  }
+  if (key === 'sensitiveFiles' && Array.isArray(p.categories)) {
+    parts.push(summaryText('sfCats', { n: p.categories.length }))
+  }
+  if (key === 'responseHeaders') {
+    const hstsSec = typeof p.hsts_max_age === 'number' ? p.hsts_max_age : 0
+    const hstsSeg = p.hsts_enabled === true ? (opts?.hstsDays ? summaryText('hstsDays', { days: opts.hstsDays }) : 'HSTS') : summaryText('hstsOff')
+    const modeKey = p.csp_mode === 'enforce' || p.csp_mode === 'report-only' ? `cspMode.${p.csp_mode}` : 'cspMode.off'
+    parts.push(`${hstsSeg} · ${scenarioWord(`${NS}.settings.${modeKey}`, String(p.csp_mode ?? ''))}` + (hstsSec < 0 ? '' : ''))
+  }
   // 自动封禁摘要与档位参数同源（同一函数产出，卡片摘要即「这一档改了什么」的紧凑形式）。
   // 自动封禁摘要与档位参数同源（同一函数产出，卡片摘要即「这一档改了什么」的紧凑形式）。
   // 类型层收窄：档位行四值齐全才产出（生产路径恒齐全；残缺行不出摘要，不靠断言掩盖）。
@@ -580,6 +599,7 @@ export const scenarioPanelGuardRows = (item: ScenarioPanelGuardItem | undefined)
 export interface ScenarioBlockPageItem {
   id: number
   name: string
+  name_key?: string
   content_type: string
   response_mode: string
 }
@@ -591,12 +611,13 @@ export interface ScenarioBlockPageItem {
 export const scenarioBlockPagePart = (item: ScenarioBlockPageItem | undefined): string => {
   if (!item || item.id === 0) return ''
   const mode = scenarioWord(`${NS}.blockMode.${item.response_mode}`, item.response_mode)
-  return `${scenarioWord(`${NS}.summary.blockPage`, 'blockPage')} ${item.name} · ${mode}`
+  const pageName = builtinBlockPageLabel(item, 'name', (key: string) => tSafe(key))
+  return `${scenarioWord(`${NS}.summary.blockPage`, 'blockPage')} ${pageName} · ${mode}`
 }
 
 /** 卡片摘要整行（无段 = 空串，卡片不渲染）。 */
-export const scenarioConfigSummary = (key: string, params: Record<string, unknown> | undefined, level: ScenarioSummaryLevel | undefined): string =>
-  scenarioConfigSummaryParts(key, params, level).join(' · ')
+export const scenarioConfigSummary = (key: string, params: Record<string, unknown> | undefined, level: ScenarioSummaryLevel | undefined, opts?: { hstsDays?: number }): string =>
+  scenarioConfigSummaryParts(key, params, level, opts).join(' · ')
 
 // ---- 变更概要单源（DS-SN-3 三轮 2026-12-28「全部执行」）----
 // 待应用条 tooltip 与预览弹框共用同一份「改了什么」行；与卡片摘要同出词汇层，
@@ -662,6 +683,8 @@ export interface ScenarioRuleParams {
   attack_types?: string[]
   /** 被单条排除的规则 ID */
   excluded_rule_ids?: string[]
+  /** 被关闭的额外攻击分类（固定 15 组以外的新分类；缺省空 = 参与防护） */
+  excluded_categories?: string[]
 }
 
 export interface ScenarioRuleSelection {
@@ -948,4 +971,85 @@ export const scenarioRulePackSummary = (
     if (entry.enabled) enabled += entry.rules.length - new Set(entry.excludedRuleIds).size
   }
   return { total, enabled }
+}
+
+/** 卡片合并标签（跟档显示档位名、偏离显示「自定义」、无档位默认不显示）。 */
+export interface ScenarioNextCardTag {
+  kind: 'custom' | 'level' | 'none'
+  text: string
+  tone: 'warning' | 'info'
+}
+export const scenarioNextCardTag = (state: { customized?: boolean } | undefined, hasStrength: boolean, level: string): ScenarioNextCardTag => {
+  if (state?.customized === true) return { kind: 'custom', text: scenarioWord(`${NS}.card.statusCustomized`, 'Custom'), tone: 'warning' }
+  if (hasStrength) return { kind: 'level', text: strengthLevelLabel(level), tone: 'info' }
+  return { kind: 'none', text: '', tone: 'info' }
+}
+
+const cloneParamValue = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T))
+
+/** 档位参数草稿初值：已存覆盖键优先，缺省取当前档推荐值。 */
+export const scenarioInitialLevelParams = (
+  keys: string[],
+  saved: Record<string, unknown>,
+  defaults: Record<string, unknown>,
+): Record<string, unknown> => {
+  const out: Record<string, unknown> = {}
+  for (const k of keys) out[k] = cloneParamValue(hasOwn(saved, k) ? saved[k] : defaults[k])
+  return out
+}
+
+/** 切档重置：只按当前档推荐值重置档位参数键，非档位业务参数不在 keys 里因此不受影响。 */
+export const scenarioResetLevelParams = (keys: string[], defaults: Record<string, unknown>): Record<string, unknown> => {
+  const out: Record<string, unknown> = {}
+  for (const k of keys) out[k] = cloneParamValue(defaults[k])
+  return out
+}
+
+/** 档位参数提交：只写与当前档推荐值不相等的键（等于推荐值 → 不写覆盖键，自动跟档）。 */
+export const scenarioCommitLevelParams = (
+  keys: string[],
+  draft: Record<string, unknown>,
+  defaults: Record<string, unknown>,
+): Record<string, unknown> => {
+  const out: Record<string, unknown> = {}
+  for (const k of keys) {
+    const dv = draft[k]
+    const def = defaults[k]
+    if (dv === undefined) continue
+    if (JSON.stringify(dv) !== JSON.stringify(def)) out[k] = cloneParamValue(dv)
+  }
+  return out
+}
+
+/** 规则弹框新分类：索引分类中不在固定 15 组 SCENARIO_ATTACK_TYPE_CODES 里的分类码（去重保序，忽略空值）。 */
+export const scenarioExtraCategoryCodes = (categories: string[]): string[] => {
+  const seen = new Set<string>(SCENARIO_ATTACK_TYPE_CODES)
+  const out: string[] = []
+  for (const c of categories) {
+    if (typeof c !== 'string' || c === '' || seen.has(c)) continue
+    seen.add(c)
+    out.push(c)
+  }
+  return out
+}
+
+/** 规则列表过滤（按规则 ID 或显示标题包含匹配，大小写不敏感；空串返回全部）。 */
+export const scenarioFilterVisibleRules = <T extends { id: string; label: string }>(rules: T[], query: string): T[] => {
+  const q = query.trim().toLowerCase()
+  if (q === '') return rules
+  return rules.filter((r) => r.id.toLowerCase().includes(q) || r.label.toLowerCase().includes(q))
+}
+
+/** 威胁情报自定义名单合并：保留当前已选的内置威胁名单 id，用 nextCustom 替换自定义部分（正整数去重）。 */
+export const scenarioMergeCustomListRefs = (allSelected: readonly number[], nextCustom: readonly number[], builtinIds: readonly number[]): number[] => {
+  const builtin = new Set(builtinIds)
+  const out: number[] = []
+  const seen = new Set<number>()
+  for (const id of allSelected) {
+    if (builtin.has(id) && !seen.has(id)) { seen.add(id); out.push(id) }
+  }
+  for (const id of nextCustom) {
+    if (Number.isInteger(id) && id > 0 && !builtin.has(id) && !seen.has(id)) { seen.add(id); out.push(id) }
+  }
+  return out
 }

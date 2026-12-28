@@ -83,7 +83,8 @@ test('DS-SN-13 纯函数：覆盖只记与全局不同的项；跟随全局即�
 test('DS-SN-13 只改本地意图：弹框保存写 intent.sites，不调写接口', () => {
   const page = code(PAGE)
   assert.match(page, /@save-config="applySiteConfig"/, '页面接线')
-  const apply = page.slice(page.indexOf('const applySiteConfig'), page.indexOf('const resetScenario'))
+  const applyStart = page.indexOf('const applySiteConfig')
+  const apply = page.slice(applyStart, page.indexOf('\n}\n', applyStart) + 3)
   assert.match(apply, /intent\.value\.sites\[/, '写入本地意图 sites')
   assert.doesNotMatch(apply, /applySecurityScenarios|resetSecurityScenario|await request/, '不调写接口')
   const dialog = code(DIALOG)

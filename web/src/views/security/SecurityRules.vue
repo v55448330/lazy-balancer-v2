@@ -59,6 +59,8 @@
             <el-select v-model="crsCategoryFilter" clearable style="width: 160px" :placeholder="t('common.app.views.secRules.rulesTab.categoryFilter')" :aria-label="t('common.app.views.secRules.rulesTab.categoryFilter')">
               <el-option v-for="code in crsCategoryOptions" :key="code" :value="code" :label="crsCategoryLabel(code)" />
             </el-select>
+            <el-input v-model="toolbarRuleQuery" clearable size="small" style="width: var(--form-control-w-short)" :placeholder="t('common.app.views.secRules.ruleLookup.ph')" :aria-label="t('common.app.views.secRules.ruleLookup.ph')" data-testid="rule-lookup-input" @keyup.enter="runToolbarRuleLookup" />
+            <el-button size="small" :loading="toolbarRuleSearching" data-testid="rule-lookup-btn" @click="runToolbarRuleLookup">{{ t('common.app.views.secRules.ruleLookup.btn') }}</el-button>
           </template>
           <el-button v-else-if="activeTab === 'custom' && !isReadOnly" size="small" type="primary" :icon="Plus" @click="openRuleDialog()">{{ t('common.app.views.secRules.customTab.newRule') }}</el-button>
           <template v-else-if="activeTab === 'ip-lists'">
@@ -71,6 +73,22 @@
         </div>
       </div>
       <div v-show="activeTab === 'rules'" class="rules-tab-content">
+          <div v-if="toolbarLookupDone" class="rule-lookup-results" data-testid="rule-lookup-results">
+            <div class="rule-lookup-results-head">
+              <span class="rule-lookup-results-title">{{ t('common.app.views.secRules.ruleLookup.resultTitle') }}</span>
+              <el-button link size="small" @click="toolbarLookupDone = false">{{ t('common.app.views.secRules.common.close') }}</el-button>
+            </div>
+            <div v-if="toolbarLookupResults.length === 0" class="rule-lookup-empty">{{ t('common.app.views.secRules.ruleLookup.empty') }}</div>
+            <div v-else class="rule-lookup-list">
+              <div v-for="opt in toolbarLookupResults" :key="opt.id" class="rule-lookup-row">
+                <el-button link type="primary" size="small" class="rule-lookup-item" @click="openToolbarLookupRule(opt.id)">
+                  <span class="rule-lookup-id">{{ opt.id }}</span>
+                  <span class="rule-lookup-label">{{ opt.label }}</span>
+                  <span class="rule-lookup-file">{{ opt.file }}</span>
+                </el-button>
+              </div>
+            </div>
+          </div>
           <el-table class="ds-table" :data="rulesFiltered" v-loading="loadingRules" stripe @row-click="openRuleContent" style="cursor: pointer">
             <template #empty><EmptyState :description="rulesLoadError ? t('common.app.views.secRules.rulesTab.loadFailRetry') : t('common.app.views.secRules.rulesTab.emptyRules')" :image-size="60" /></template>
             <el-table-column prop="filename" :label="t('common.app.views.secRules.rulesTab.colFilename')" min-width="320" show-overflow-tooltip />
@@ -264,6 +282,18 @@
       <FormNote v-if="lookedUpRule" hint-layout="below" :text="`${crsRuleMsgDisplay(lookedUpRule.msg)} · ${lookedUpRule.file}`" />
       <div v-if="lookedUpRule" class="dialog-panel dialog-panel--flush"><SyntaxHighlight :content="lookedUpRule.raw" language="apacheconf" /></div>
       <div v-else v-loading="loadingContent" class="dialog-panel dialog-panel--flush"><SyntaxHighlight :content="currentContent" language="apacheconf" /></div>
+    </el-dialog>
+
+    <!-- 工具栏按规则 ID / 标题查到的单条规则原文 -->
+    <el-dialog v-model="toolbarRuleDialogVisible" width="min(960px, 94vw)" class="dlg-form" append-to-body data-testid="rule-lookup-dialog">
+      <template #header>
+        <DialogHeader :icon="Notebook" :title="t('common.app.views.secRules.ruleLookup.resultTitle')" :subtitle="toolbarSelectedRule ? `${toolbarSelectedRule.id} · ${toolbarSelectedRule.file}` : ''" />
+      </template>
+      <template v-if="toolbarSelectedRule">
+        <DialogSectionHeader :title="toolbarSelectedRule.id" />
+        <FormNote hint-layout="below" :text="`${toolbarSelectedRule.title} · ${toolbarSelectedRule.file}`" />
+        <div class="dialog-panel dialog-panel--flush"><SyntaxHighlight :content="toolbarSelectedRule.raw" language="apacheconf" /></div>
+      </template>
     </el-dialog>
 
     <!-- 自定义规则编辑：条件行 + 动作（复合编辑 → 960 档；顶边全局 6vh） -->
@@ -2006,35 +2036,34 @@ const onRulesSizeChange = () => { page.value = 1; fetchRules() }
 // 乱序响应守卫：翻页/搜索快速切换时，慢响应晚到不得覆盖当前页
 let rulesRequestSeq = 0
 const rulesLoadError = ref(false)
-// 规则库 / 地址库失效引用（结构化对账，只读）：{ crs: [{source,name,stale}], geo: [{entry,policies}] }。
+// 规则库 / 地址库失效引用（结构化对账，只读）：{ crs: [{source,name,stale}], geo: [{entry,policies}], lists: [{source,name,stale}] }。
 interface StaleRef { source: string; name: string; stale: string[] }
 interface StaleGeoRef { entry: string; policies: string[] }
-const stale = ref<{ crs: StaleRef[]; geo: StaleGeoRef[] }>({ crs: [], geo: [] })
+interface StaleData { crs: StaleRef[]; geo: StaleGeoRef[]; lists: StaleRef[] }
+const stale = ref<StaleData>({ crs: [], geo: [], lists: [] })
 const staleVisible = ref(false)
-const staleTotal = computed(() => stale.value.crs.length + stale.value.geo.length)
-// 计数只报非零的那类（「0 处地域引用需要处理」是噪音）；两类都有时合并一句。
-const staleCountText = computed(() => {
-  const s = 'common.app.views.secRules.stale.'
-  const crs = stale.value.crs.length
-  const geo = stale.value.geo.length
-  if (crs > 0 && geo > 0) return t(`${s}count`, { crs, geo })
-  return crs > 0 ? t(`${s}countCrs`, { crs }) : t(`${s}countGeo`, { geo })
-})
+// 总处数口径：crs 各项 stale.length 之和 + geo 行数（保持原地域计数含义）+ lists 各项 stale.length 之和。
+const staleReferenceCount = (s: StaleData): number => {
+  return s.crs.reduce((sum, r) => sum + r.stale.length, 0) + s.geo.length + s.lists.reduce((sum, r) => sum + r.stale.length, 0)
+}
+const staleTotal = computed(() => staleReferenceCount(stale.value))
+const staleCountText = computed(() => t('common.app.views.secRules.stale.countTotal', { n: staleTotal.value }))
 const fetchStaleReconcile = async (): Promise<void> => {
   try {
-    const res = await request.get<APIResponse<{ crs: StaleRef[]; geo: StaleGeoRef[] }>>('/security/reconcile/stale', { silent: true })
-    stale.value = { crs: res.data?.crs ?? [], geo: res.data?.geo ?? [] }
+    const res = await request.get<APIResponse<{ crs?: StaleRef[]; geo?: StaleGeoRef[]; lists?: StaleRef[] }>>('/security/reconcile/stale', { silent: true })
+    stale.value = { crs: res.data?.crs ?? [], geo: res.data?.geo ?? [], lists: res.data?.lists ?? [] }
   } catch {
-    stale.value = { crs: [], geo: [] }
+    stale.value = { crs: [], geo: [], lists: [] }
   }
 }
-// 抽屉按来源分三组：防护策略（crs policy）/ 场景（crs scenario，名经词条）/ 地域（geo）。
+// 弹框按来源分组：防护策略（crs policy）/ 场景（crs scenario，名经词条）/ 地域（geo）/ 地址列表引用（lists）。
 const staleGroups = computed(() => {
   const s = 'common.app.views.secRules.stale.'
   return [
     { key: 'policy', title: t(`${s}crsPolicy`), effect: t(`${s}effectPolicy`), rows: stale.value.crs.filter((r) => r.source === 'policy').map((r) => ({ name: r.name, entries: r.stale })) },
     { key: 'scenario', title: t(`${s}crsScenario`), effect: t(`${s}effectScenario`), rows: stale.value.crs.filter((r) => r.source === 'scenario').map((r) => ({ name: scenarioNameLabel(r.name), entries: r.stale })) },
     { key: 'geo', title: t(`${s}geo`), effect: t(`${s}effectGeo`), rows: stale.value.geo.map((r) => ({ name: r.policies.join('、'), entries: [r.entry] })) },
+    { key: 'list', title: t(`${s}listGroup`), effect: t(`${s}listEffect`), rows: stale.value.lists.map((r) => ({ name: r.source === 'scenario' ? scenarioNameLabel(r.name) : r.name, entries: r.stale.map((id) => t(`${s}listEntry`, { id })) })) },
   ]
 })
 const fetchRules = async () => {
@@ -2101,7 +2130,51 @@ let ruleContentSeq = 0
 const ruleIdQuery = ref('')
 const ruleLookupState = ref<'' | 'notfound'>('')
 const lookedUpRule = ref<CrsRuleLookupEntry | null>(null)
-const { byId: crsIndexById, ensureForDialog: ensureCrsIndex } = useCrsRuleIndex()
+const { byId: crsIndexById, options: crsIndexOptions, ensureForDialog: ensureCrsIndex } = useCrsRuleIndex()
+
+interface RuleLookupOption { id: string; label: string; fullLabel: string; file: string }
+/** 工具栏规则查找：精确 ID 排最前，再按 ID 或标题（含未截断 fullLabel）子串匹配，最多 limit 条。 */
+const filterRuleLookupOptions = (options: readonly RuleLookupOption[], query: string, limit = 20): RuleLookupOption[] => {
+  const q = query.trim().toLowerCase()
+  if (!q) return []
+  const exact: RuleLookupOption[] = []
+  const partial: RuleLookupOption[] = []
+  for (const opt of options) {
+    if (opt.id.toLowerCase() === q) exact.push(opt)
+    else if (opt.id.toLowerCase().includes(q) || opt.label.toLowerCase().includes(q) || opt.fullLabel.toLowerCase().includes(q)) partial.push(opt)
+  }
+  return [...exact, ...partial].slice(0, limit)
+}
+const toolbarRuleQuery = ref('')
+const toolbarRuleSearching = ref(false)
+const toolbarLookupDone = ref(false)
+const toolbarLookupResults = ref<RuleLookupOption[]>([])
+const toolbarRuleDialogVisible = ref(false)
+const toolbarSelectedRule = ref<{ id: string; title: string; file: string; raw: string } | null>(null)
+// 页级固定会话号：重复查询复用同一份索引缓存，不在每次回车时重拉全量索引。
+const toolbarRuleIndexSession = issueCrsIndexSession()
+const runToolbarRuleLookup = async (): Promise<void> => {
+  const q = toolbarRuleQuery.value.trim()
+  if (!q) {
+    toolbarLookupDone.value = false
+    toolbarLookupResults.value = []
+    return
+  }
+  toolbarRuleSearching.value = true
+  try {
+    await ensureCrsIndex(toolbarRuleIndexSession)
+    toolbarLookupResults.value = filterRuleLookupOptions(crsIndexOptions.value, q, 20)
+    toolbarLookupDone.value = true
+  } finally {
+    toolbarRuleSearching.value = false
+  }
+}
+const openToolbarLookupRule = (id: string): void => {
+  const entry = crsIndexById.value.get(id)
+  if (!entry) return
+  toolbarSelectedRule.value = { id: entry.id, title: crsRuleMsgDisplay(entry.msg) || entry.file, file: entry.file, raw: entry.raw ?? '' }
+  toolbarRuleDialogVisible.value = true
+}
 const ruleLookup = async (): Promise<void> => {
   const id = ruleIdQuery.value.trim()
   if (id === '') {
@@ -2507,6 +2580,15 @@ onUnmounted(() => {
 .stale-row-name { flex: none; max-width: 45%; color: var(--text-primary); overflow-wrap: anywhere; }
 .stale-row-entries { flex: 1; min-width: 0; color: var(--warning); overflow-wrap: anywhere; }
 .stale-empty { color: var(--text-secondary); font-size: var(--fs-caption); }
+.rule-lookup-results { margin-bottom: var(--sp-12); border: 1px solid var(--border-subtle); padding: var(--sp-8) var(--sp-12); }
+.rule-lookup-results-head { display: flex; align-items: center; justify-content: space-between; }
+.rule-lookup-results-title { font-weight: 600; color: var(--text-primary); }
+.rule-lookup-empty { color: var(--text-secondary); font-size: var(--fs-caption); padding: var(--sp-4) 0; }
+.rule-lookup-row { border-top: 1px solid var(--border-subtle); }
+.rule-lookup-item { width: 100%; justify-content: flex-start; gap: var(--sp-8); height: auto; padding-top: var(--sp-4); padding-bottom: var(--sp-4); }
+.rule-lookup-id { flex: none; font-family: 'SF Mono', 'Monaco', 'Menlo', monospace; }
+.rule-lookup-label { flex: 1; min-width: 0; overflow-wrap: anywhere; text-align: left; white-space: normal; }
+.rule-lookup-file { flex: none; color: var(--text-secondary); font-size: var(--fs-caption); }
 </style>
 
 <!-- el-tooltip popper 挂载到 body，scoped 样式无法命中，单独非 scoped 块 -->

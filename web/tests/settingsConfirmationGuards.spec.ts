@@ -29,28 +29,28 @@ test('自动备份保存与立即备份都先占位再确认，取消也释放�
   }
 })
 
-test('HTTPS 证书配置仅暂存，弹框静态提示保存与重启而不追加确认', () => {
-  const source = page()
-  const body = section(source, 'const confirmAdminTls =', 'const handleRestart')
+test('面板证书确认函数与弹框不追加二次确认框，弹框内保留静态说明（迁移至 PanelTlsSettings）', () => {
+  const source = code('src/components/security/PanelTlsSettings.vue')
+  const body = section(source, 'const confirmAdminTls =', 'loadAdminTls()')
   assert.doesNotMatch(body, /ElMessageBox\.confirm\(/, '本地暂存不得追加危险操作确认')
-  const footer = section(source, '<el-dialog v-model="adminTlsDialogVisible"', '</el-dialog>')
-  assert.doesNotMatch(footer, /ElMessageBox\.confirm\(/, '页脚同样不得追加确认框')
-  // 顶部 info-note-bar 已承载保存与重启的静态提示（页脚重复文案已按约定移除）。
   assert.match(section(source, '<el-dialog v-model="adminTlsDialogVisible"', '</el-dialog>'), /info-note-bar/)
 })
 
-test('基础设置只在预览有变更或暂存证书时弹保存确认', () => {
-  const body = section(page(), 'const handleSave = async', 'await props.onSave()')
-  const gate = body.indexOf('if (preview.data?.changed || tlsPending) {')
+test('基础设置只在预览有变更时弹保存确认；面板证书变更由场景弹框独立判脏保存', () => {
+  const body = section(page(), 'const handleSave = async', '</script>')
+  const gate = body.indexOf('if (preview.data?.changed) {')
   assert.ok(gate > 0, '保存确认必须由「预览无变更不弹」的实际变更门控')
+  assert.doesNotMatch(body, /tlsPending/, '基础设置 handleSave 不再承担面板证书提交')
   assert.doesNotMatch(body.slice(0, gate), /ElMessageBox\.confirm\(/, '无变更路径不得提前弹确认框')
-  const gated = section(body, 'if (preview.data?.changed || tlsPending) {', "const saveResp = await request.put('/config', payload)")
+  const gated = section(body, 'if (preview.data?.changed) {', "const saveResp = await request.put('/config', payload)")
   assert.match(gated, /ElMessageBox\.confirm\(/, '确认必须在变更门内')
-  assert.match(body, /const tlsPending = adminTlsDirty\.value/, '暂存的 HTTPS 证书变更必须并入同一变更门')
   assert.ok(
     body.indexOf("request.post<ConfigPreviewResponse>('/config/preview'") < gate,
     '变更判定必须取自保存预览接口，不得本地猜测',
   )
+  const tls = code('src/components/security/PanelTlsSettings.vue')
+  const saveTls = section(tls, 'const saveIfDirty = async', 'defineExpose')
+  assert.match(saveTls, /const tlsPending = adminTlsDirty\.value/, '场景弹框保存面板证书前必须判脏')
 })
 
 test('创建 API 密钥先占位再确认明文与权限范围', () => {

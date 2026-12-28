@@ -703,7 +703,7 @@ export default {
           "label": "下载代理",
           "hint": "GitHub 下载代理，加速 CRS 规则库与 IP2Region",
           "notLoaded": "代理设置未加载：已禁用编辑且保存不会写入该项",
-    "selectPlaceholder": "选择代理",
+    "off": "关闭", "selectPlaceholder": "选择代理",
     "notLoadedShort": "未加载",
           "accessToken": "访问令牌",
           "tokenConfiguredPlaceholder": "已配置（留空保持不变）",

@@ -89,7 +89,11 @@ test('DS-SN-5 只放业务参数：强度阈值不出现在设置弹框', () => 
   const dialog = code(DIALOG)
   // 阈值数字由后端档位表产出、弹框只读显示（scale_effective / levelParamRows）；倍率字段
   //（*_multiplier）允许读——改档预览按倍率比换算显示值，不是阈值本体。
-  assert.doesNotMatch(dialog, /waf_anomaly_threshold|login_failures|autoban_threshold:\s*[1-9]/)
+  // 契约 2026-12-28 修订：档位参数在设置弹框可编辑（初值来自后端 level_defaults_by_level），但前端源码不得写死数字初值。
+  const ldStart = dialog.indexOf('const levelDraft = ref<LevelParamsDraft>({')
+  const ldBlock = dialog.slice(ldStart, dialog.indexOf('\n})', ldStart) + 3)
+  assert.doesNotMatch(ldBlock, /:\s*[1-9]\d*/, 'levelDraft 初值不得写死非零数字（一律由后端 level_defaults_by_level 填充）')
+  assert.doesNotMatch(dialog, /anomaly_threshold:\s*[1-9]|login_failures:\s*[1-9]|autoban_threshold:\s*[1-9]/, '档位参数初值不得硬编码数字')
   assert.doesNotMatch(dialog, /cc_multiplier\s*[*]\s*\d|\d\s*[*]\s*\w*cc_multiplier/, '倍率不得与字面量阈值相乘')
 })
 
@@ -102,7 +106,7 @@ test('DS-SN-5 表单形态：一个 el-form、左标签自适应、说明 FormNo
   // headersScope（响应安全头范围说明）、siteType（站点类型说明，按选项给一句）、block_page_incompatible
   //（所选拦截页与处置动作不兼容时的警告，与 block_page 说明二选一渲染）与 autoban_override（两个覆盖项
   // 各一条）与 fpNote（误报类别说明）、sfNote（敏感文件类别说明）、tp_ranges / tp_strict（受信代理两条说明）；信任地址已无表单字段（条目编辑器是分区，说明走 block）。
-  assert.equal((dialog.match(/<FormNote hint-layout="below"/g) ?? []).length, SETTING_KEYS.length + 14)
+  assert.equal((dialog.match(/<FormNote hint-layout="below"/g) ?? []).length, SETTING_KEYS.length + 25, '18 个 setting 键说明 + 25 条档位/开关/受信代理/自定义名单附加说明 = 43 条 FormNote')
   // 判别自检：label-position=top 的合成表单必须被同一判据判红
   assert.doesNotMatch(dialog, /label-position="top"/)
 })
@@ -168,7 +172,7 @@ test('DS-SN-5/18 拦截页下拉与内置信任名单编辑器（契约 2026-12-
   assert.doesNotMatch(dialog, /watch\(blockPage\w*, \(options\) => \{[\s\S]*?draft\.block_page = 0/, '不得静默重置已选拦截页')
   // 判别自检：旧的过滤 + 重置形态对同一判据必须红。
   assert.doesNotMatch('watch(blockPageOptions, (options) => {\n  if (!options.some((p) => p.id === draft.block_page)) draft.block_page = 0\n})', /const blockPageIncompatible = computed\(/)
-  assert.match(dialog, /const defaultBlockPageName = computed\(\(\) => blockPages\.value\.find\(\(page\) => page\.is_default\)\?\.name \?\? '—'\)/)
+  assert.match(dialog, /const defaultBlockPageName = computed\(\(\) => \{\s*const def = blockPages\.value\.find\(\(page\) => page\.is_default\)\s*return def \? blockPageLabelOf\(def\) : '—'/, '默认拦截页名经 blockPageLabelOf 本地化（name_key）')
   assert.match(dialog, /request\.get<APIResponse<BlockPageOption\[\]>>\('\/security\/block-pages', \{ silent: true \}\)/)
   assert.equal(i18n.global.t('app.security.scenarios.settings.note.block_page', { name: '默认页' }).includes('{name}'), false, '说明词条必须消费 {name}')
   // 信任地址 = 固定名单的条目编辑（裁定 2026-12-28）：不在场景里选引用名单。
@@ -210,14 +214,11 @@ test('DS-SN-5 四轮分步：顶部页签（动态，单页不显示页签栏）
   assert.doesNotMatch(dialog, /activeStep === 'action'/, 'action 步已并入首页签，不得残留')
   assert.match(dialog, /<el-form-item v-if="has\('trigger_action'\)" v-show="activeStep === 'level'"/)
   assert.match(dialog, /<el-form-item v-if="has\('block_page'\)" v-show="activeStep === 'level' \|\| \(has\('list_refs'\) && threatAdvOpen\)"/)
-  // 档位参数只读块在首页签内容底部；只读行复用表单的 el-form-item 标签栅格，标签列与上方字段同列对齐
-  assert.match(dialog, /<el-form-item v-for="row in levelParamRows" :key="row\.labelKey" class="scenario-settings-level-params" :label="t\(row\.labelKey\)">/, '档位参数行 = el-form-item（走表单标签栅格）')
-  assert.doesNotMatch(dialog, /\.scenario-settings-level-params \{[^}]*max-width/, '档位参数块不得设宽度上限（值被甩离标签列）')
-  assert.match(dialog, /<DialogSectionHeader :title="t\('app\.security\.scenarios\.settings\.levelParam\.sectionTitle'\)" \/>/)
-  // 判别自检：改回独立 div 行的合成模板必须被同一判据判红
-  const divRows = dialog.replace(/<el-form-item v-for="row in levelParamRows"[\s\S]*?<\/el-form-item>/, '<div class="level-param-row"></div>')
-  assert.match(divRows, /class="level-param-row"/)
-  assert.doesNotMatch(divRows, /<el-form-item v-for="row in levelParamRows"/)
+  // 契约 2026-12-28 修订：档位参数在首页签可编辑（levelParamKeys.includes 控显隐 + levelDraft 双向绑定），不再是只读行
+  assert.match(dialog, /<template v-if="hasLevel && levelParamKeys\.length > 0">/, '档位参数分区按 level_param_keys 驱动')
+  assert.doesNotMatch(dialog, /levelParamRows/, '只读档位参数行已退役（改可编辑档位参数控件）')
+  assert.match(dialog, /levelParamKeys\.includes\('anomaly_threshold'\)/)
+  assert.match(dialog, /v-model="levelDraft\.anomaly_threshold"/)
   assert.doesNotMatch(dialog, /scenario-settings-nav-params/, '左栏档位参数已退役')
   assert.match(dialog, /const stepOf = \(key: string\)/, '键→步骤查表（过 hasOwn）')
   // 判别自检：改回左导航的合成模板必须被同一判据判红
@@ -243,7 +244,7 @@ test('设置弹框的数值兜底只取目录 default_params，前端不写数�
   assert.doesNotMatch(dialog, /asNumber\(params\.(window_sec|max_requests|max_active|capacity),\s*\d+\)/, '数值兜底不得是字面量')
   // 兜底来源 = 目录条目的 default_params（后端 DefaultParams 单源）。
   assert.match(dialog, /default_params/, '弹框必须读 entry.default_params')
-  assert.match(dialog, /asNumber\(params\.window_sec,\s*defaultValue\('window_sec'\)/, 'window_sec 兜底走 defaultValue')
+  assert.match(dialog, /scenarioInitialLevelParams\(levelParamKeys\.value, params, currentLevelDefaults\.value\)/, '档位参数（含 window_sec）初值取自后端 level_defaults_by_level，前端不写秒数默认')
   // 等待室名额 / 队列：留空（0）= 跟随规模档（后端 >0 才覆盖），兜底不得是字面量。
   assert.doesNotMatch(dialog, /:value-on-clear="(500|5000)"/, '等待室清空不得塞回伪默认')
   assert.match(dialog, /if \(draft\.max_active > 0\) params\.max_active/, '等待室名额 0 = 跟档不写键')

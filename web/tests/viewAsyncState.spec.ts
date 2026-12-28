@@ -164,6 +164,6 @@ test('自动备份非 quiet 读取使用可取消最新会话，关闭与卸载�
   assert.match(fetcher, /onSuccess:[\s\S]*?autoBackupLoaded\.value = true/, '只有当前非 quiet 成功读取能开放保存')
   assert.match(page, /@close="onAutoBackupClosed"/)
   assert.match(page, /const onAutoBackupClosed =[\s\S]*?autoBackupReadSession\.invalidate\(\)/)
-  const unmounted = section(page, 'onUnmounted(() => {', 'const onTlsFile')
+  const unmounted = section(page, 'onUnmounted(() => {', '\n})')
   assert.match(unmounted, /autoBackupReadSession\.invalidate\(\)/)
 })

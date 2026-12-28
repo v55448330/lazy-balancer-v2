@@ -379,13 +379,13 @@ test('规则集页：失效引用横幅（规则库 / 地址库对账）——�
   assert.match(src, /v-if="staleTotal > 0"/, '无失效不渲染')
   // 计数只报非零的那类（「0 处地域引用需要处理」是噪音）：经 staleCountText，三类词条齐全。
   assert.match(src, /staleCountText/, '计数经 staleCountText（只报非零类）')
-  assert.ok(src.includes('if (crs > 0 && geo > 0)') && src.includes('countCrs') && src.includes('countGeo'), '两类都有时合并一句、单类只报该类')
+  assert.ok(src.includes('countTotal') && src.includes('r.stale.length') && src.includes('s.lists.reduce'), '总数汇总 crs/geo/lists 三类非零处数并经 countTotal 词条报出')
   assert.match(src, /staleVisible/, '点开清单弹框（DS-WD-8：全站不用抽屉）'); assert.doesNotMatch(src, /<el-drawer/, '不得用抽屉')
   // 分来源展示：策略 / 场景（crs）与地域（geo）各一组，引用方名 + 条目
   assert.match(src, /source === 'policy'|source === 'scenario'|\.source\b/, '按来源分组')
   // 词条 zh/en 成对
   for (const locale of ['zh', 'en']) {
     const src = code(`src/locales/${locale}/views.ts`)
-    for (const k of ['title', 'count', 'countCrs', 'countGeo', 'crsPolicy', 'crsScenario', 'geo', 'empty', 'goPolicies']) assert.ok(src.includes(`'${k}': `) && src.includes("'stale': {"), `${locale} 缺 stale.${k}`)
+    for (const k of ['title', 'count', 'countTotal', 'countCrs', 'countGeo', 'crsPolicy', 'crsScenario', 'geo', 'listGroup', 'listEffect', 'listEntry', 'empty', 'goPolicies']) assert.ok(src.includes(`'${k}': `) && src.includes("'stale': {"), `${locale} 缺 stale.${k}`)
   }
 })

@@ -34,16 +34,11 @@ const P = (id: number, scenario: string, extra: Partial<BindablePolicy> = {}): B
   ...extra,
 })
 
-test('DS-SN-11 规则行：「安全」按钮旁显示「受 N 项场景保护」，N 来自纯函数', () => {
+test('DS-SN-11（2026-12-28 修订）规则行不再单列「受 N 项场景保护」，托管锁由绑定弹框承担', () => {
   const rules = code(RULES)
-  // N 由 managedProtectionOf 按该站点绑定集合算出，内部用 managedBoundCount（单处调用，模板只消费）
-  assert.match(rules, /managedBoundCount\(securityPolicies\.value, \(securityBindings\.value\[caddyId\] \|\| \[\]\)\.map\(\(b\) => b\.policy_id\)\)/, 'N = 该站点已绑定的托管策略数')
-  assert.match(rules, /v-if="managedProtectionOf\(row\.caddy_id\) > 0" class="rule-managed-note"/, '0 不显示')
-  assert.match(rules, /rules\.list\.managedProtection', \{ n: managedProtectionOf\(row\.caddy_id\) \}/, '说明词条的 N 即托管策略数')
-  // 判别自检：把计算换成常量，同一判据必须判红
-  assert.doesNotMatch(rules.replace(/managedBoundCount\([^;]*?\)\)\n/, '0\n'), /managedBoundCount\(/)
+  assert.doesNotMatch(rules, /managedProtectionOf|rule-managed-note|rules\.list\.managedProtection/, '规则行不显示场景保护计数（用户裁定删除该需求）')
+  assert.doesNotMatch(code('src/locales/zh/rules.ts'), /managedProtection:/, '规则行场景计数词条已清除')
 })
-
 test('DS-SN-11 绑定弹框：托管策略在下拉选项里带「场景」标记（与策略页同一场景名词典）', () => {
   const editor = code(EDITOR)
   // 选项里：scenario_key 非空 → 「场景」标记（与策略页 DS-SN-8 同一词条 managed.tag，悬停显示场景名）。

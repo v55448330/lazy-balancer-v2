@@ -703,7 +703,7 @@ export default {
           "label": "Download proxy",
           "hint": "GitHub download proxy; speeds up CRS rule sets and IP2Region",
           "notLoaded": "Proxy settings not loaded: editing is disabled and saving will not write this item",
-    "selectPlaceholder": "Choose proxy",
+    "off": "Off", "selectPlaceholder": "Choose proxy",
     "notLoadedShort": "Not loaded",
           "accessToken": "Access token",
           "tokenConfiguredPlaceholder": "Configured (leave empty to keep)",

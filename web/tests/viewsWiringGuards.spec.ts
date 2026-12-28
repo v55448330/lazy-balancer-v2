@@ -152,7 +152,7 @@ test('DNS 凭证测试按掩码回传分流（***→库中原值 :id/test）', (
 })
 
 test('管理 TLS 读取失败显性化，开关禁用至加载成功', () => {
-  const text = code('src/views/settings/BasicSettings.vue')
+  const text = code('src/components/security/PanelTlsSettings.vue')
   // 冻结门（只读 ∪ 保存中）必须与加载门并联——只读门不得让「保存中」漏出去
   assert.match(text, /:disabled="formFrozen \|\| !adminTlsLoaded"/)
   assert.match(text, /const formFrozen = computed\(\(\) => isReadOnly\.value \|\| saving\.value\)/)
@@ -458,14 +458,14 @@ test('占位顺序判据自身不空转（元测试）', () => {
 })
 
 test('TLS 文件选择器读完即复位（同路径重选可再次触发 change）', () => {
-  const block = section(code('src/views/settings/BasicSettings.vue'), 'const onTlsFile = async', 'const notifyTlsRestarting')
+  const block = section(code('src/components/security/PanelTlsSettings.vue'), 'const onTlsFile = async', 'const notifyTlsRestarting')
   const reset = block.indexOf("input.value = ''")
   const firstUse = block.indexOf('adminTlsForm.value.certFile')
   assert.ok(reset >= 0 && reset < firstUse, 'file input 必须在读取后立即复位')
 })
 
 test('/admin-tls 读取失败显性化并提供重试', () => {
-  const page = code('src/views/settings/BasicSettings.vue')
+  const page = code('src/components/security/PanelTlsSettings.vue')
   assert.match(page, /const adminTlsLoadFailed = ref\(false\)/)
   const load = section(page, 'const loadAdminTls = async', 'const retryLoadAdminTls')
   assert.match(load, /catch \{[\s\S]*adminTlsLoadFailed\.value = true/, '读取失败必须置显性失败态')
@@ -478,7 +478,7 @@ test('/admin-tls 读取失败显性化并提供重试', () => {
 })
 
 test('兜底提醒不承诺不会发生的自动跳转', () => {
-  const page = code('src/views/settings/BasicSettings.vue')
+  const page = code('src/components/security/PanelTlsSettings.vue')
   // 结构负钉：兜底提醒必须走 restart.manualUrl 词条键（下面双钉），不得承诺
   // 自动跳转（裸中文「若未自动跳转」负钉 i18n 后空转）。
   assert.doesNotMatch(page, /autoRedirect|autoJump|若未自动跳转/, '不得残留自动跳转承诺')
@@ -513,7 +513,7 @@ test('各写函数入口自带只读/在途守卫（纵深防御）', () => {
   // 两个「测试」端点会真实写 DNS TXT / 申请 EAB（后端非只读豁免）
   assert.match(section(free, 'const testCAProvider = async', '\nconst '), /if \(isReadOnly\.value \|\| isTesting\.value\) return/)
   assert.match(section(free, 'const testConfig = async', '\nconst '), /if \(isReadOnly\.value \|\| isTesting\.value \|\| !config\.id\) return/)
-  assert.match(section(basic, 'const openAdminTlsDialog = () => {', '\nconst '), /if \(isReadOnly\.value\) return/)
+  assert.match(section(code('src/components/security/PanelTlsSettings.vue'), 'const openAdminTlsDialog = () => {', '\nconst '), /if \(isReadOnly\.value\) return/)
   const oidc = code('src/views/settings/OIDCSettings.vue')
   assert.match(section(oidc, 'const save = async', '\nconst '), /if \(isReadOnly\.value \|\| saving\.value\) return/)
   // 局部启用 / 暂停入口（toggleEnabled）已撤销：未启用的保存会清空配置，

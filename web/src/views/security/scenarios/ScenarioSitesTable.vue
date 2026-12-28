@@ -1,5 +1,5 @@
 <template>
-  <SectionCard :title="t('app.security.scenarios.sites.title')" :subtitle="countSummary">
+  <div class="scenario-sites-embedded">
     <!-- 筛选行（DS-SN-12 / DS-FT-1）：搜索、协议、仅看未参与；只影响显示，不改意图。 -->
     <div class="filter-bar">
       <el-input v-model="search" style="width: 320px" clearable :placeholder="t('app.security.scenarios.sites.searchPh')" :aria-label="t('app.security.scenarios.sites.searchPh')" />
@@ -8,6 +8,7 @@
         <el-radio-button value="http">{{ t('app.security.scenarios.sites.protocolHttp') }}</el-radio-button>
         <el-radio-button value="tcp">{{ t('app.security.scenarios.sites.protocolTcp') }}</el-radio-button>
       </el-radio-group>
+      <span class="site-count-summary">{{ countSummary }}</span>
       <el-checkbox v-model="onlyExcluded" :aria-label="t('app.security.scenarios.sites.onlyExcluded')">{{ t('app.security.scenarios.sites.onlyExcluded') }}</el-checkbox>
       <!-- 批量操作：有选中时出现；只对选中行生效，仍是未应用的本地变更（DS-SN-3）。 -->
       <div v-if="selectedSites.length > 0" class="table-toolbar">
@@ -91,7 +92,7 @@
       </el-table-column>
     </el-table>
     <TablePager v-model:current-page="currentPage" v-model:page-size="pageSize" :total="filteredSites.length" />
-  </SectionCard>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -100,7 +101,6 @@
 // 显示「—」，非空显示数量、悬停列出原因。TCP 站点不置灰场景卡，原因只落在本行。
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import SectionCard from '@/components/common/SectionCard.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import TablePager from '@/components/common/TablePager.vue'
 import { useClampedPagination } from '@/composables/useClampedPagination'
@@ -170,6 +170,7 @@ const rowClass = ({ row }: { row: unknown }): string =>
 </script>
 
 <style scoped>
+.site-count-summary { font-size: var(--fs-note); color: var(--text-secondary); }
 .site-name-cell { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .site-name-line { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
 .site-name { font-size: var(--fs-body); color: var(--text-primary); }

@@ -121,14 +121,15 @@ test('DS-SN-10 只改本地意图：弹框保存写 intent.params，不调写接
   const page = code(PAGE)
   // 页面把弹框的保存事件接到 applyRules；该函数只写本地意图 params。
   assert.match(page, /<ScenarioRulesDialog[\s\S]*?@save-rules="applyRules"/, '页面接线：保存事件 → applyRules')
-  const apply = page.slice(page.indexOf('const applyRules'), page.indexOf('const resetScenario'))
+  const applyStart = page.indexOf('const applyRules')
+  const apply = page.slice(applyStart, page.indexOf('\n}\n', applyStart) + 3)
   assert.match(apply, /intent\.value\.params\[rulesKey\.value\] = \{ \.\.\.\(intent\.value\.params\[rulesKey\.value\] \?\? \{\}\), \.\.\.params \}/, '合并写回本地意图 params，保留同场景其它设置项')
   assert.doesNotMatch(apply, /applySecurityScenarios|resetSecurityScenario|await request/, '不得调用写接口')
   // 判别自检：换成直接调应用接口的合成实现必须被同一判据判红
   const calling = apply.replace('intent.value.params[rulesKey.value] = ', 'await applySecurityScenarios(intent.value, false); void ')
   assert.match(calling, /applySecurityScenarios/)
   const dialog = code(DIALOG)
-  assert.match(dialog, /emit\('save-rules', \{ attack_types: \[\.\.\.work\.value\.attack_types\], excluded_rule_ids: \[\.\.\.work\.value\.excluded_rule_ids\] \}\)/, '弹框只 emit 两键的副本')
+  assert.match(dialog, /emit\('save-rules', \{ attack_types: \[\.\.\.work\.value\.attack_types\], excluded_rule_ids: \[\.\.\.work\.value\.excluded_rule_ids\], excluded_categories: \[\.\.\.work\.value\.excluded_categories\] \}\)/, '弹框只 emit 三键（攻击类型/排除规则/新分类排除）的副本')
   assert.doesNotMatch(dialog, /applySecurityScenarios|resetSecurityScenario/, '弹框不调写接口')
 })
 

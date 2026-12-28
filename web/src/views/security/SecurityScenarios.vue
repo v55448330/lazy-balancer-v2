@@ -50,20 +50,18 @@
             :entry="entry"
             :state="stateOf(entry.key)"
             :enabled="intent.enabled[entry.key] === true"
-            :busy="applying || resettingKey === entry.key"
+            :busy="applying"
             :can-write="canWrite"
             :rule-summary="ruleSummaryOf(entry.key)"
             :rule-pack-summary="rulePackSummaryOf(entry.key)"
             :license-pro="proActive"
             :mode="effectiveModeOf(entry.key)"
             :level="effectiveLevelOf(entry.key)"
-            :params-customized="cardCustomizedOf(entry.key)"
             :config-summary="configSummaryOf(entry.key)"
             @toggle="(on) => setEnabled(entry.key, on)"
             @open-settings="openSettings(entry)"
             @open-rules="entry.key === SCENARIO_RULE_PACK_SCENARIO ? openRulePacks() : openRules(entry.key)"
             @open-sites="openBinding(entry.key)"
-            @reset="resetScenario(entry.key)"
           />
         </div>
       </section>
@@ -99,6 +97,9 @@
       :headers-effective="settingsEntry ? (stateOf(settingsEntry.key)?.headers_effective ?? { hsts_enabled: false, hsts_max_age: 0, csp_mode: '', csp_template: '', frame_ancestors: '' }) : { hsts_enabled: false, hsts_max_age: 0, csp_mode: '', csp_template: '', frame_ancestors: '' }"
       :mode="settingsEntry ? effectiveModeOf(settingsEntry.key) : 'blocking'"
       :threat-lists="settingsEntry ? (stateOf(settingsEntry.key)?.threat_lists ?? []) : []"
+      :level-defaults="settingsEntry ? (view?.level_defaults_by_level?.[settingsEntry.key] ?? {}) : {}"
+      :hsts-options="view?.hsts_max_age_options ?? []"
+      :current-params="settingsEntry ? (stateOf(settingsEntry.key)?.current_params ?? {}) : {}"
       @save="applySettings"
     />
     <ScenarioApplyDialog v-model:visible="applyVisible" :mode="applyMode" :result="applyResult ?? emptyApplyResult" :summary="changeLines" :sites="view?.sites ?? []" @confirm="confirmApply" />
@@ -150,7 +151,6 @@ import { useAuthStore } from '@/stores/auth'
 import {
   applySecurityScenarios,
   getSecurityScenarios,
-  resetSecurityScenario,
   type SecurityScenarioApplyResult,
   type SecurityScenarioCatalogEntry,
   type SecurityScenarioIntent,
@@ -158,25 +158,27 @@ import {
   type SecurityScenarioView,
 } from '@/api/securityScenarios'
 import {
-  SCENARIO_CARD_TAB_IDS,
   SCENARIO_TAB_IDS,
+  SCENARIO_CARD_TAB_IDS,
   SCENARIO_RULE_PACK_SCENARIO,
-  scenarioRulePackSummary,
-  cloneIntent,
-  emptyScenarioIntent,
-  scenarioChangeCount,
-  scenarioChangeLines,
+  scenarioTabLabel,
   scenarioConfigSummary,
   scenarioEffectiveMode,
-  scenarioTabLabel,
   scenarioEffectiveLevel,
   setScenarioModeOverride,
   setScenarioSiteOverride,
   scenarioRulesSummary,
+  scenarioRulePackSummary,
+  scenarioChangeCount,
+  scenarioChangeLines,
+  scenarioThreatDefaultRefs,
+  cloneIntent,
+  emptyScenarioIntent,
   type ScenarioRuleParams,
   type ScenarioSiteIntent,
   type ScenarioSiteOverrideChoice,
 } from './scenarios/scenarioVocabulary.ts'
+
 import { isScenarioDirty, registerScenarioDiscard, setScenarioDirty } from '@/composables/useScenarioLeaveGuard'
 import ScenarioCard from './scenarios/ScenarioCard.vue'
 import ScenarioSiteBindingDialog from './scenarios/ScenarioSiteBindingDialog.vue'
@@ -201,7 +203,6 @@ const canWrite = computed(() => !isReadOnly.value)
 const loading = ref(false)
 const loadError = ref(false)
 const applying = ref(false)
-const resettingKey = ref('')
 const activeTab = ref<string>('all')
 
 const view = ref<SecurityScenarioView | null>(null)
@@ -266,16 +267,28 @@ const effectiveModeOf = (key: string): string => scenarioEffectiveMode(intent.va
 
 // 每场景强度档（契约 2026-12-28）：生效档 = 覆盖 ?? 全局；档位在设置弹框选择。
 const effectiveLevelOf = (key: string): string => scenarioEffectiveLevel(intent.value.strength, intent.value.level_overrides, key)
-const cardCustomizedOf = (key: string): boolean =>
-  stateOf(key)?.params_customized === true ||
-  (intent.value.level_overrides?.[key] !== undefined && intent.value.level_overrides[key] !== intent.value.strength)
 
 // 配置摘要（DS-SN-2 修订）：该场景生效档叠上微调后交给词汇层纯函数。
 const levelRowOf = (key: string) => ({
   ...((view.value?.strength_levels ?? []).find((level) => level.level === effectiveLevelOf(key)) ?? {}),
   ...intent.value.strength_overrides,
 })
-const configSummaryOf = (key: string): string => scenarioConfigSummary(key, intent.value.params[key], levelRowOf(key))
+const configSummaryOf = (key: string): string => {
+  const entry = view.value?.catalog.find((c) => c.key === key)
+  const defParams = (entry?.default_params ?? {}) as Record<string, unknown>
+  const curParams = (stateOf(key)?.current_params ?? {}) as Record<string, unknown>
+  const savedParams = (intent.value.params[key] ?? {}) as Record<string, unknown>
+  const merged: Record<string, unknown> = { ...defParams, ...curParams, ...savedParams }
+  if (key === 'threatIntel') {
+    const defaultRefs = scenarioThreatDefaultRefs(stateOf(key)?.threat_lists ?? [], savedParams.list_refs)
+    merged.list_refs = defaultRefs
+  }
+  const levelDef = view.value?.level_defaults_by_level?.[key]?.[effectiveLevelOf(key)] ?? {}
+  const summaryParams = key === 'responseHeaders' ? { ...levelDef, ...merged } : merged
+  const hstsSec = typeof summaryParams.hsts_max_age === 'number' ? summaryParams.hsts_max_age : 0
+  const hstsOpt = (view.value?.hsts_max_age_options ?? []).find((o) => o.seconds === hstsSec)
+  return scenarioConfigSummary(key, summaryParams, levelRowOf(key), { hstsDays: hstsOpt?.days })
+}
 
 const settingsParams = computed(() =>
   settingsEntry.value === null ? {} : (intent.value.params[settingsEntry.value.key] ?? {}),
@@ -381,18 +394,6 @@ const applySiteConfig = (siteIntent: ScenarioSiteIntent): void => {
 // 生效站点弹框（DS-SN-12 修订）：页头按钮打开，表格的事件原样接到页面既有的意图写入函数。
 const sitesDialogVisible = ref(false)
 // 恢复标准是服务端动作（DS-SN-2）：调用恢复标准接口并重新读取页面数据。
-const resetScenario = async (key: string): Promise<void> => {
-  resettingKey.value = key
-  try {
-    await resetSecurityScenario(key)
-    toast.success(t('app.security.scenarios.card.restoreDone'))
-    await fetchData()
-  } catch {
-    // 拦截器已按服务端稳定键顶部提示
-  } finally {
-    resettingKey.value = ''
-  }
-}
 
 // 虚拟补丁（DS-SN-15）：规则库目录来自 /license 的 rule_packs（与策略页同一来源）；摘要按已安装库
 // 与当前意图参数实时计算。没有安装任何库（社区版）时摘要为 null，卡片显示「需要专业版」。
