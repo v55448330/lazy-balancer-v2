@@ -678,6 +678,11 @@ export default {
     "tab": { "all": "All scenarios", "protect": "Website protection", "traffic": "Traffic & bans", "access": "Access control" },
     "mode": { "blocking": "Blocking", "detection": "Observe only" },
     "card": {
+      "respAutoShort": "Adaptive",
+      "respHtmlShort": "HTML",
+      "respJsonShort": "JSON",
+      "fpActionShort": "False-positive tuning",
+      "trustActionShort": "Trusted traffic",
      "statusEnabled": "Enabled",
      "statusDisabled": "Disabled",
      "statusCustomized": "Custom",

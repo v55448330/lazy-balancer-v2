@@ -358,20 +358,33 @@ const effectiveBlockPageName = (key: string): string => {
 const actionSummaryOf = (key: string): string => {
   const p = (intent.value.params[key] ?? {}) as Record<string, unknown>
   const cat = view.value?.catalog.find((c) => c.key === key)
+  if (key === 'fpOptimize') return t('app.security.scenarios.card.fpActionShort')
   const parts: string[] = []
-  if (cat?.has_mode) parts.push(scenarioModeLabel(effectiveModeOf(key)))
-  if (typeof p.trigger_action === 'string' && p.trigger_action !== '') {
-    parts.push(`${t('app.security.scenarios.card.actionLabel')} ${scenarioWord(`app.security.scenarios.settings.action.${p.trigger_action}`, p.trigger_action)}`)
+  if (key === 'trustSources' || key === 'trust') {
+    parts.push(t('app.security.scenarios.card.trustActionShort'))
+  } else if (key === 'waitingRoom') {
+    parts.push(scenarioWord('app.security.scenarios.settings.action.queue', 'queue'))
+  } else if (cat?.has_mode) {
+    parts.push(scenarioModeLabel(effectiveModeOf(key)))
+  } else if (typeof p.trigger_action === 'string' && p.trigger_action !== '') {
+    parts.push(scenarioWord(`app.security.scenarios.settings.action.${p.trigger_action}`, p.trigger_action))
+  } else if (!['trustedProxy', 'adminProtect'].includes(key)) {
+    parts.push(scenarioModeLabel('blocking'))
   }
-  const respMode = typeof p.block_response_mode === 'string' ? p.block_response_mode : 'auto'
-  if (respMode === 'html' || respMode === 'json') {
-    parts.push(respMode === 'html' ? t('app.security.policies.bp.responseHtml') : t('app.security.policies.bp.responseJson'))
-  } else if (key === 'webAttack' || key === 'dataLeak' || key === 'sensitiveFiles' || key === 'geo' || key === 'threatIntel' || key === 'hotlink' || key === 'csrf' || key === 'virtualPatch' || key === 'loginProtect' || key === 'errorRateLimit' || key === 'pathRateLimit') {
-    parts.push(t('app.security.policies.bp.responseAuto'))
+  if (cat?.has_mode && typeof p.trigger_action === 'string' && p.trigger_action !== '') {
+    parts.push(scenarioWord(`app.security.scenarios.settings.action.${p.trigger_action}`, p.trigger_action))
   }
-  if ((cat?.settings.includes('block_page') || key === 'hotlink' || key === 'csrf' || key === 'loginProtect' || key === 'errorRateLimit' || key === 'pathRateLimit') && !isGlobalOnlyScenario(key)) {
-    parts.push(`${t('app.security.scenarios.settings.label.block_page')} ${effectiveBlockPageName(key)}`)
+    const hasBlockPageOpt = (cat?.settings.includes('block_page') || key === 'hotlink' || key === 'csrf' || key === 'loginProtect' || key === 'errorRateLimit' || key === 'pathRateLimit') && !isGlobalOnlyScenario(key) && key !== 'fpOptimize'
+  if (hasBlockPageOpt) {
+    const respMode = typeof p.block_response_mode === 'string' ? p.block_response_mode : 'auto'
+    parts.push(respMode === 'html'
+      ? t('app.security.scenarios.card.respHtmlShort')
+      : respMode === 'json'
+        ? t('app.security.scenarios.card.respJsonShort')
+        : t('app.security.scenarios.card.respAutoShort'))
+    parts.push(`${t('app.security.scenarios.settings.label.block_page')}：${effectiveBlockPageName(key)}`)
   }
+  if (parts.length === 0) parts.push(scenarioModeLabel(effectiveModeOf(key)))
   return parts.join(' · ')
 }
 

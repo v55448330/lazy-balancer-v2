@@ -23,7 +23,7 @@ const hasSummaryGrid = (src: string): boolean =>
 
 const hasActionStrip = (src: string): boolean =>
   /class="scenario-card-action-strip"/.test(src)
-  && /\{\{ actionLineText \}\}/.test(src)
+  && /v-for="\(part, i\) in actionParts"/.test(src)
   && /\.scenario-card-action-strip\s*\{[^}]*background:[^;]*var\(/s.test(src)
 
 const hasFooterZone = (src: string): boolean =>

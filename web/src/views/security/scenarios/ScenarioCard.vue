@@ -22,7 +22,7 @@
       <div v-if="summaryCells.length > 0" class="scenario-card-grid">
         <div v-for="(item, index) in summaryCells" :key="index" class="scenario-card-cell">
           <span v-if="item.label" class="scenario-card-cell-label">{{ item.label }}</span>
-          <span class="scenario-card-cell-text">{{ item.text }}</span>
+          <span class="scenario-card-cell-text" :title="item.text">{{ item.text }}</span>
         </div>
       </div>
       <span v-else class="scenario-card-muted">—</span>
@@ -30,8 +30,15 @@
 
     <div class="scenario-card-action-line">
       <div class="scenario-card-action-strip">
-        <el-icon class="scenario-card-strip-icon" aria-hidden="true"><Document /></el-icon>
-        <span class="scenario-card-line-text">{{ actionLineText }}</span>
+        <div class="scenario-card-strip-tags">
+          <StatusTag
+            v-for="(part, i) in actionParts"
+            :key="`${i}-${part}`"
+            tone="info"
+            class="scenario-strip-tag"
+            disable-transitions
+          >{{ part }}</StatusTag>
+        </div>
       </div>
     </div>
 
@@ -83,7 +90,7 @@ import { computed, ref, type Component } from 'vue'
 import { hasOwn } from '@/utils/hasOwn'
 import { useI18n } from 'vue-i18n'
 import {
-  Aim, CircleCheck, Collection, Connection, Document, Files, Filter, FolderOpened,
+  Aim, CircleCheck, Collection, Connection, Files, Filter, FolderOpened,
   InfoFilled, Key, Lightning, Link, Lock, MapLocation, Monitor, Odometer, Operation,
   SetUp, Stopwatch, Timer, Tools, UserFilled, Warning,
 } from '@element-plus/icons-vue'
@@ -205,6 +212,7 @@ const summaryCells = computed<Array<{ label?: string; text: string }>>(() => {
 })
 const cardIcon = computed<Component>(() => (hasOwn(SCENARIO_ICONS, props.entry.key) ? SCENARIO_ICONS[props.entry.key] : undefined) ?? (hasOwn(SCENARIO_TAB_ICONS, props.entry.tab) ? SCENARIO_TAB_ICONS[props.entry.tab] : undefined) ?? SetUp)
 const actionLineText = computed(() => props.actionSummary !== '' ? props.actionSummary : (props.entry.has_mode ? scenarioModeLabel(props.mode) : '—'))
+const actionParts = computed(() => actionLineText.value.split(' · ').map((part) => part.trim()).filter((part) => part !== ''))
 const scopeFallback = computed(() => (props.globalScope ? t('app.security.scenarios.card.globalEffective') : t('app.security.scenarios.card.defaultScopeNote')))
 </script>
 
@@ -261,32 +269,33 @@ const scopeFallback = computed(() => (props.globalScope ? t('app.security.scenar
 }
 .scenario-card-info { color: var(--text-muted); font-size: var(--icon-xs); margin-left: var(--sp-4); vertical-align: -1px; cursor: help; }
 .scenario-card-tags { display: flex; flex-wrap: wrap; gap: var(--sp-4); min-height: var(--tag-h); }
-.scenario-card-summary { min-height: 52px; flex: 1; min-width: 0; }
+.scenario-card-summary { min-height: 64px; flex: 1; min-width: 0; padding: var(--sp-4) 0; }
 .scenario-card-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--sp-6);
+  gap: var(--sp-8) var(--sp-12);
+  align-content: start;
 }
 .scenario-card-cell {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: var(--sp-2);
-  padding: var(--sp-6) var(--sp-8);
-  background: var(--surface-note);
-  border: 1px solid var(--border-subtle);
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--sp-6);
+  padding: var(--sp-4) 0 var(--sp-4) var(--sp-8);
+  border-left: 2px solid var(--primary);
   min-width: 0;
+  min-height: 28px;
 }
 .scenario-card-cell-label { font-size: var(--fs-note); line-height: var(--lh-tight); color: var(--text-muted); overflow-wrap: anywhere; }
 .scenario-card-cell-text {
   font-size: var(--fs-body);
-  color: var(--text-regular);
+  font-weight: 500;
+  color: var(--text-primary);
   line-height: var(--lh-base);
-  overflow-wrap: anywhere;
+  overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 .scenario-card-action-line { min-height: var(--control-h); display: flex; align-items: stretch; }
 .scenario-card-action-strip {
@@ -325,4 +334,8 @@ const scopeFallback = computed(() => (props.globalScope ? t('app.security.scenar
 .scenario-card-actions .el-button + .el-button { margin-left: 0; }
 .scenario-card-global-label { font-size: var(--fs-note); color: var(--text-secondary); }
 .scenario-card-pro-hint { font-size: var(--fs-note); color: var(--text-secondary); }
+
+.scenario-card-strip-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); min-width: 0; width: 100%; }
+.scenario-strip-tag { max-width: 100%; flex: 0 1 auto; }
+.scenario-strip-tag:first-child { font-weight: 600; }
 </style>
