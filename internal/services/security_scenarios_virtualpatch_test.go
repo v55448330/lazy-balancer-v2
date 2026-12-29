@@ -181,6 +181,31 @@ func TestSecurityScenarioApplyVirtualPatch_persistsRulePackSelection(t *testing.
 	}
 }
 
+// 应用必须把拦截响应方式落库到策略行：开启 json 生效，回退 auto 也生效（不只改本地参数而策略行不变）。
+func TestSecurityScenarioApplyVirtualPatch_blockResponseModePersistsAndReverts(t *testing.T) {
+	scenarioTestEnv(t)
+	useLazySoftOnlineNode(t, &lazysoftFakeProvider{token: "tok-1", catalog: virtualPackCatalog()})
+	seedScenarioSite(t, 1, "lb_vp_bm", "http", "vp-bm.example.test")
+
+	if _, err := ApplySecurityScenarios(virtualPatchOnIntent(`{"block_response_mode":"json"}`), false, 1); err != nil {
+		t.Fatalf("apply json: %v", err)
+	}
+	ids := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioVirtualPatch)
+	if len(ids) != 1 {
+		t.Fatalf("virtual patch managed rows = %d, want 1", len(ids))
+	}
+	if got := scenarioPolicyRowByID(t, ids[0]).BlockResponseMode; got != "json" {
+		t.Fatalf("落库 block_response_mode = %q, want json（改了拦截响应必须写进策略行）", got)
+	}
+
+	if _, err := ApplySecurityScenarios(virtualPatchOnIntent(`{"block_response_mode":"auto"}`), false, 1); err != nil {
+		t.Fatalf("apply auto: %v", err)
+	}
+	if got := scenarioPolicyRowByID(t, ids[0]).BlockResponseMode; got != "auto" {
+		t.Fatalf("回退后 block_response_mode = %q, want auto", got)
+	}
+}
+
 // 关掉一条规则再应用：托管哈希随选择变化，行被原地更新（不是「无变化」被跳过）。
 func TestSecurityScenarioApplyVirtualPatch_switchingARuleOffUpdatesTheRow(t *testing.T) {
 	scenarioTestEnv(t)
