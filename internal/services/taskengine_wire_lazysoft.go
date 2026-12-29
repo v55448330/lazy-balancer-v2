@@ -263,7 +263,7 @@ func cloudConnectionStateText(state string) string {
 	}
 }
 
-// ---- 云端管理指令（目录=云端控制台 commandCatalog，九条）----
+// ---- 云端管理指令（11 条，随云端控制台指令目录同步，清单见 CloudCommandCapabilities）----
 
 // cloudObjectPayload 云端写指令的载荷必须是 JSON 对象（空载荷按 {} 处理）。
 func cloudObjectPayload(payload json.RawMessage) bool {
@@ -320,6 +320,16 @@ func ExecuteCloudCommand(ctx context.Context, commandType string, payload json.R
 		}
 		return result, nil, err
 	}
+	switch commandType {
+	case "service_control":
+		return executeServiceControlCommand(ctx, payload)
+	case "app_upgrade":
+		return executeAppUpgradeCommand(ctx, payload)
+	case "sync_settings":
+		return executeSyncSettingsCommand(ctx, payload)
+	case "forget_cluster_pins":
+		return executeForgetClusterPinsCommand(ctx, payload)
+	}
 	return nil, nil, fmt.Errorf("不支持的云端指令 %q", commandType)
 }
 
@@ -351,8 +361,9 @@ func collectCloudDiagnostics() map[string]any {
 			"version": feed.Version, "generated_at": feed.GeneratedAt,
 			"tier1_count": feed.Tier1Count, "tier2_count": feed.Tier2Count, "synced_at": feed.SyncedAt,
 		},
-		"metrics": CloudHeartbeatMetrics(),
-		"tasks":   taskHealthSummary(),
+		"metrics":      CloudHeartbeatMetrics(),
+		"tasks":        taskHealthSummary(),
+		"command_caps": CloudCommandCapabilities(),
 	}
 }
 
