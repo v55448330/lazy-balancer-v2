@@ -50,11 +50,11 @@
         <template #default="{ row }">
           <div class="site-scale-cell">
             <div v-if="editingScaleKey !== row.caddy_id" class="site-scale-main">
-              <span class="site-scale-name">{{ scenarioScaleLabel(row.scale) }}</span>
-              <StatusTag :tone="stateTone(row.scale_source)" disable-transitions>{{ sourceLabel(row.scale_source) }}</StatusTag>
+              <span class="site-scale-name">{{ scenarioScaleLabel(displayScaleOf(row as SecurityScenarioSite)) }}</span>
+              <StatusTag :tone="stateTone(displayScaleSourceOf(row as SecurityScenarioSite))" disable-transitions>{{ sourceLabel(displayScaleSourceOf(row as SecurityScenarioSite)) }}</StatusTag>
               <el-button size="small" link type="primary" :disabled="!canWrite || row.protocol === 'tcp'" @click="startManualScale(row as SecurityScenarioSite)">{{ t('app.security.scenarios.sites.manualScale') }}</el-button>
               <!-- 手动指定后可恢复自动估计（只删意图里的 scale 键，保留开关覆盖）。 -->
-              <el-button v-if="row.scale_source === 'manual'" size="small" link type="primary" :disabled="!canWrite" @click="emit('scale-auto', row as SecurityScenarioSite)">
+              <el-button v-if="hasLocalScale(row as SecurityScenarioSite) || row.scale_source === 'manual'" size="small" link type="primary" :disabled="!canWrite" @click="emit('scale-auto', row as SecurityScenarioSite)">
                 {{ t('app.security.scenarios.sites.restoreAuto') }}
               </el-button>
             </div>
@@ -119,6 +119,7 @@ import { useClampedPagination } from '@/composables/useClampedPagination'
 import { stateTone } from '@/utils/statusTone'
 import { formatInt } from '@/utils/formatInt'
 import { SCENARIO_SCALE_KEYS, filterScenarioSites, scenarioNameLabel, scenarioScaleLabel, scenarioWord, siteHasOverride, siteOverrideKeys, type ScenarioSiteIntent } from './scenarioVocabulary.ts'
+import { siteDisplayScale, siteDisplaySource } from './scenarioVocabulary.ts'
 import type { SecurityScenarioSite } from '@/api/securityScenarios'
 
 const props = defineProps<{
@@ -184,6 +185,9 @@ const bulkSetScope = (on: boolean): void => {
 }
 // 站点级覆盖（DS-SN-13）：读该站点的意图条目；悬停列出覆盖的场景与方向。
 const siteIntentOf = (site: SecurityScenarioSite): ScenarioSiteIntent => props.siteIntents[site.caddy_id] ?? {}
+const displayScaleOf = (site: SecurityScenarioSite): string => siteDisplayScale(siteIntentOf(site).scale, site.scale)
+const displayScaleSourceOf = (site: SecurityScenarioSite): string => siteDisplaySource(siteIntentOf(site).scale, site.scale_source)
+const hasLocalScale = (site: SecurityScenarioSite): boolean => Boolean(siteIntentOf(site).scale)
 const overrideSummary = (site: SecurityScenarioSite): string => {
   const intent = siteIntentOf(site)
   const parts: string[] = []

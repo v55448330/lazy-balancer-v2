@@ -1085,6 +1085,14 @@ export const withSiteScale = (site: ScenarioSiteIntent | undefined, scale?: stri
   return next
 }
 
+/** 规模列显示档位：本地意图指定了手动 scale 时优先显示本地值（未应用变更立即反馈），否则用快照值。 */
+export const siteDisplayScale = (intentScale: string | undefined, snapshotScale: string): string =>
+  intentScale !== undefined && intentScale !== '' ? intentScale : snapshotScale
+
+/** 规模来源标签：本地意图带 scale 即手动指定；本地无 scale（含点「恢复自动」删键后）立即显示自动估计。 */
+export const siteDisplaySource = (intentScale: string | undefined, _snapshotSource: string): 'auto' | 'manual' =>
+  intentScale !== undefined && intentScale !== '' ? 'manual' : 'auto'
+
 /** 目录里与站点级配置有关的三个事实（与后端目录同源）：有卡片的场景、是否支持 TCP。
  * 自动封禁是全局配置（没有站点绑定），不进站点级弹框。 */
 export const SCENARIO_CATALOG_PROPS: readonly { key: string; has_card: boolean; supports_tcp: boolean }[] = [

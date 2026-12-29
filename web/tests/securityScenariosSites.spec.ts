@@ -18,7 +18,7 @@ import assert from 'node:assert/strict'
 
 import { code } from './_helpers.ts'
 import { i18n } from '../src/i18n/index.ts'
-import { SCENARIO_SCALE_KEYS, scenarioScaleLabel } from '../src/views/security/scenarios/scenarioVocabulary.ts'
+import { SCENARIO_SCALE_KEYS, scenarioScaleLabel, siteDisplayScale, siteDisplaySource } from '../src/views/security/scenarios/scenarioVocabulary.ts'
 import { stateTone } from '../src/utils/statusTone.ts'
 import { filterScenarioSites, type ScenarioSiteFilterLike } from '../src/views/security/scenarios/scenarioVocabulary.ts'
 
@@ -54,9 +54,14 @@ test('DS-SN-33 规模列：默认纯文本 + 预估流量副行，点手动指�
   assert.ok(idleStart >= 0, '非编辑态分支存在')
   const idleBlock = table.slice(idleStart, table.indexOf('editingScaleKey === row.caddy_id', idleStart))
   assert.ok(idleBlock.length > 50, '非编辑态分支非空')
-  assert.match(idleBlock, /scenarioScaleLabel\(row\.scale\)/, '非编辑态纯文本显示档位名')
+  assert.match(idleBlock, /scenarioScaleLabel\(displayScaleOf\(row as SecurityScenarioSite\)\)/, '非编辑态纯文本显示本地意图优先的档位名（改完未应用也要立即显示新值）')
   assert.doesNotMatch(idleBlock, /<el-select/, '自动估计/未编辑时不得常显规模下拉框')
-  assert.match(table, /<StatusTag :tone="stateTone\(row\.scale_source\)"[\s\S]*?sourceLabel\(row\.scale_source\)/)
+  assert.match(table, /:tone="stateTone\(displayScaleSourceOf\(row as SecurityScenarioSite\)\)"[\s\S]*?sourceLabel\(displayScaleSourceOf\(row as SecurityScenarioSite\)\)/)
+  // 本地意图优先纯函数行为
+  assert.equal(siteDisplayScale('business', 'personal'), 'business', '本地已指定规模时优先显示本地值而非后端快照')
+  assert.equal(siteDisplayScale(undefined, 'personal'), 'personal', '本地未指定时回落后端快照')
+  assert.equal(siteDisplaySource('heavy', 'auto'), 'manual')
+  assert.equal(siteDisplaySource(undefined, 'manual'), 'auto', '本地已删 scale 恢复自动时来源立即显示自动估计')
   // 点击「手动指定」进入编辑态，编辑态才渲染四档下拉与取消
   assert.match(table, /@click="startManualScale\(row as SecurityScenarioSite\)"[\s\S]*?sites\.manualScale/)
   assert.match(table, /v-if="editingScaleKey === row\.caddy_id"[\s\S]*?<el-select[\s\S]*?@update:model-value="pickManualScale\(row as SecurityScenarioSite, String\(\$event\)\)"/)
@@ -64,14 +69,14 @@ test('DS-SN-33 规模列：默认纯文本 + 预估流量副行，点手动指�
   assert.match(table, /<el-option v-for="scale in SCENARIO_SCALE_KEYS"[\s\S]*?:label="scenarioScaleLabel\(scale\)" \/>/)
   assert.match(table, /@click="cancelManualScale"/)
   // 恢复自动仅手动时出现
-  assert.match(table, /v-if="row\.scale_source === 'manual'"[\s\S]*?@click="emit\('scale-auto', row as SecurityScenarioSite\)"/)
+  assert.match(table, /v-if="hasLocalScale\(row as SecurityScenarioSite\) \|\| row\.scale_source === 'manual'"[\s\S]*?@click="emit\('scale-auto', row as SecurityScenarioSite\)"/)
   // 预估流量副行：近 7 天总请求与均摊 RPS 同时展示，悬停说明口径
   assert.match(table, /trafficSummary\(row as SecurityScenarioSite\)/)
   assert.match(table, /sites\.trafficTip/)
   assert.match(table, /row\.requests_7d/)
   assert.match(table, /row\.requests_per_second/)
   // 判别自检：把非编辑态换成常显下拉框后，非编辑态断言必须失败
-  const alwaysSelect = table.replace('<span class="site-scale-name">{{ scenarioScaleLabel(row.scale) }}</span>', '<el-select :model-value="row.scale" />')
+  const alwaysSelect = table.replace('<span class="site-scale-name">{{ scenarioScaleLabel(displayScaleOf(row as SecurityScenarioSite)) }}</span>', '<el-select :model-value="row.scale" />')
   const badStart = alwaysSelect.indexOf('v-if="editingScaleKey !== row.caddy_id"')
   assert.match(alwaysSelect.slice(badStart, alwaysSelect.indexOf('editingScaleKey === row.caddy_id', badStart)), /<el-select/, '自检样本确实含下拉')
 
