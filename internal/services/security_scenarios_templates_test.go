@@ -283,7 +283,7 @@ func TestSecurityScenarioTemplatesCCFamily(t *testing.T) {
 	}
 	// 基础 CC 防护种子形态：auto+滑块+检测开+会话异常开，各规模阈值照搬 ccRecommend。
 	wantRPS := []int{20, 40, 120, 100}
-	wantUA := []int{5, 5, 10, 3}
+	wantUA := []int{8, 8, 10, 3}
 	want4xxRatio := []int{90, 80, 80, 0}
 	want4xxCount := []int{30, 0, 0, 200}
 	for i, p := range policies {

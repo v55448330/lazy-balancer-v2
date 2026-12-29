@@ -6,9 +6,10 @@ package services
 // 「比例」类不均摊、统计窗口不随规模变化）。场景防护以后只认后端这一份；
 // 前端切换由后续批次处理。
 //
-// 分档阈值：相邻两档基准 rps（20/40/120）的几何中点——
-// personal↔business = √800 ≈ 28.284，business↔heavy = √4800 ≈ 69.282。
-// 自动估计只在 personal/business/heavy 三档里选，api 只能由意图的 sites 手动指定。
+// 自动估计分档（用户 2026-12-29 裁定「产品侧优化包全做」）：按站点参考吞吐速率
+// （小时 P95 或日均 RPS）判定——<20 personal、<60 business、≥60 heavy；不再按节点数
+// 除均（Caddy 本地指标是本机视角吞吐，均摊会随集群节点数扩大低估）。API 是业务形态
+// 而非流量大小档位，自动估计永不返回 api，只能由站点业务形态手动选择。
 //
 // 等待室名额基准（ccRecommend 之外的新增常量，计划 8a 例值 max_active=500、
 // capacity=5000、ttl=10 定标准档，其余档按流量量级推档）为初值，待实例校准。
@@ -48,8 +49,8 @@ type SecurityScenarioScaleProfile struct {
 // scenarioScaleProfiles 四档单节点基准（照搬 ccRecommend.ts SINGLE_NODE；
 // 等待室三列为新增初值）。
 var scenarioScaleProfiles = map[string]SecurityScenarioScaleProfile{
-	models.SecurityScenarioScalePersonal: {Key: models.SecurityScenarioScalePersonal, Window: 10, MinRequests: 20, RPSLimit: 20, Ratio4xx: 90, Count4xx: 30, UAThreshold: 5, SessionAnomaly: true, MaxActive: 100, QueueCapacity: 1000, QueueTTLMinutes: 10},
-	models.SecurityScenarioScaleBusiness: {Key: models.SecurityScenarioScaleBusiness, Window: 10, MinRequests: 20, RPSLimit: 40, Ratio4xx: 80, Count4xx: 0, UAThreshold: 5, SessionAnomaly: true, MaxActive: 500, QueueCapacity: 5000, QueueTTLMinutes: 10},
+	models.SecurityScenarioScalePersonal: {Key: models.SecurityScenarioScalePersonal, Window: 10, MinRequests: 20, RPSLimit: 20, Ratio4xx: 90, Count4xx: 30, UAThreshold: 8, SessionAnomaly: true, MaxActive: 100, QueueCapacity: 1000, QueueTTLMinutes: 10},
+	models.SecurityScenarioScaleBusiness: {Key: models.SecurityScenarioScaleBusiness, Window: 10, MinRequests: 20, RPSLimit: 40, Ratio4xx: 80, Count4xx: 0, UAThreshold: 8, SessionAnomaly: true, MaxActive: 500, QueueCapacity: 5000, QueueTTLMinutes: 10},
 	models.SecurityScenarioScaleHeavy:    {Key: models.SecurityScenarioScaleHeavy, Window: 10, MinRequests: 50, RPSLimit: 120, Ratio4xx: 80, Count4xx: 0, UAThreshold: 10, SessionAnomaly: true, MaxActive: 2000, QueueCapacity: 20000, QueueTTLMinutes: 10},
 	models.SecurityScenarioScaleAPI:      {Key: models.SecurityScenarioScaleAPI, Window: 10, MinRequests: 50, RPSLimit: 100, Ratio4xx: 0, Count4xx: 200, UAThreshold: 3, SessionAnomaly: true, MaxActive: 1000, QueueCapacity: 10000, QueueTTLMinutes: 10},
 }
@@ -111,28 +112,16 @@ func SecurityScenarioScaleProfileFor(scale string, nodeCount int) (SecurityScena
 	return out, nil
 }
 
-// SecurityScenarioScaleFor 按 7 天请求数估计规模档：rps = 近 7 天请求数 ÷ 7 天
-// 秒数（604800）÷ 节点数（非正按 1）。档位阈值 = 相邻基准的几何中点，恰在
-// 中点归高档；自动估计只在 personal/business/heavy 三档里选。
-func SecurityScenarioScaleFor(requests7d float64, nodeCount int) (string, float64) {
-	nodes := nodeCount
-	if nodes < 1 {
-		nodes = 1
-	}
-	rps := requests7d / (7 * 24 * 3600) / float64(nodes)
-	// 边界比较用「每节点请求数 × 周期秒」乘法形态（浮点精确：×2、÷2、÷1 均
-	// 无舍入），恰在中点归高档；rps 仅作返回值。
-	const thresholdPersonalBusiness = 28.284271247461902 // √(20×40)
-	const thresholdBusinessHeavy = 69.282032302755092    // √(40×120)
-	const weekSeconds = 7 * 24 * 3600
-	perNode := requests7d / float64(nodes)
+// SecurityScenarioScaleForRPS 按参考吞吐速率（RPS）估计网页规模档：
+// <20 小型、20–60 企业、≥60 大型；自动估计永不返回 api（业务形态由手动选择）。
+func SecurityScenarioScaleForRPS(rps float64) string {
 	switch {
-	case perNode < thresholdPersonalBusiness*weekSeconds:
-		return models.SecurityScenarioScalePersonal, rps
-	case perNode < thresholdBusinessHeavy*weekSeconds:
-		return models.SecurityScenarioScaleBusiness, rps
+	case rps < 20:
+		return models.SecurityScenarioScalePersonal
+	case rps < 60:
+		return models.SecurityScenarioScaleBusiness
 	default:
-		return models.SecurityScenarioScaleHeavy, rps
+		return models.SecurityScenarioScaleHeavy
 	}
 }
 

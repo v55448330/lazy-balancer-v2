@@ -448,6 +448,8 @@ export const SCENARIO_STATUS_CODE_OPTIONS: readonly number[] = [400, 401, 403, 4
 
 /** 规模四档（models SecurityScenarioScale* 同序）。 */
 export const SCENARIO_SCALE_KEYS: readonly string[] = ['personal', 'business', 'heavy', 'api']
+/** 网页业务形态下的三档流量规模（api 是业务形态不是流量大小档，DS-SN-34）。 */
+export const SCENARIO_WEB_SCALE_KEYS: readonly string[] = ['personal', 'business', 'heavy']
 
 const sameRecordJson = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 

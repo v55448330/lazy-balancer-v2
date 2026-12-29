@@ -1,16 +1,17 @@
 package services
 
-// 场景防护站点流量统计（计划第 7 节）：规模自动估计的「近 7 天请求数」读取。
-//
-// 数据源 = 指标库 metrics_daily_agg（规则级 × 本地日历日的差分增量，独立保留
-// 90 天，不受 metrics_history 7 天清理影响；internal/db/metrics.go 建表注释）。
-// 代价口径：采集任务未激活（新装/升级后首个采样轮之前）窗口内无行 → 视为零
-// 流量，规模自动估计回落 personal 档；不回落 metrics_history 累计锚点差分
-// （那是累计计数器快照，求和会成倍虚高，总览页的锚点通道依赖 /metrics 在线
-// 抓取，不适合规模估计的读路径）。
+// 场景防护站点流量统计与自动预估口径（用户 2026-12-29 裁定「产品侧优化包全做」）：
+//   - 主口径：指标库 metrics_history 累计计数器快照差分 → 本地小时桶速率 → P95
+//     （代表业务繁忙时段水位，不被夜间低谷稀释）；归零经 DeltaUint64 钳制，跨长停机
+//     段（>1h 无采样）不累计差分，小时覆盖不足 600 秒不计入样本；
+//   - 回退口径：metrics_daily_agg 近 7 天增量 SUM ÷ 实际覆盖秒数（起点取窗口首日与
+//     该站最早有数据日期较晚者，不按固定 7 天除，不除以集群节点数）；
+//   - 指标库未装配或 metrics_daily_agg 查询失败：statsAvailable=false（Available=false），
+//     由视图下发 stats_available=false，前端显示「流量统计暂不可用」，不伪装零流量。
 
 import (
 	"log"
+	"sort"
 	"time"
 
 	"lazy-balancer-v2/internal/db"
@@ -19,52 +20,166 @@ import (
 // scenarioStatsWindowDays 规模估计窗口：近 7 天（含今日，按本地日历日）。
 const scenarioStatsWindowDays = 7
 
-// securityScenarioRequests7D 读取各规则近 7 天请求总数（rule_id=lb_rules.caddy_id
-// 与采集侧同键）。指标库未装配或查询失败时降级为空表并记 WARN（规模估计是
-// 展示与估计用途，不因统计通道故障阻塞视图），错误不上抛。
-func securityScenarioRequests7D() map[string]float64 {
-	out := map[string]float64{}
-	if db.MetricsDB == nil {
-		return out
+const (
+	scenarioEstimateMethodP95Hourly = "p95_hourly"
+	scenarioEstimateMethodDailyAvg  = "daily_avg"
+)
+
+// scenarioMetricSample 单规则累计请求计数器的一条采样快照（metrics_history 行）。
+type scenarioMetricSample struct {
+	Timestamp     time.Time
+	RequestsTotal uint64
+}
+
+// scenarioTrafficEstimate 一个站点近 7 天流量统计与规模预估结果。
+type scenarioTrafficEstimate struct {
+	Requests7D int64
+	RPS        float64
+	Scale      string
+	Available  bool
+	Method     string
+}
+
+// scenarioHourlyP95RPS 由累计快照差分计算本地小时桶速率分布的 P95。
+// 返回 ok=false 表示没有任何一个覆盖 ≥600 秒的有效小时桶。
+func scenarioHourlyP95RPS(samples []scenarioMetricSample, loc *time.Location) (float64, bool) {
+	if loc == nil {
+		loc = time.Local
 	}
-	fromDate := time.Now().AddDate(0, 0, -(scenarioStatsWindowDays - 1)).Format("2006-01-02")
-	rows, err := db.MetricsDB.Query(`SELECT rule_id, SUM(requests_delta) FROM metrics_daily_agg
+	type hourAcc struct {
+		reqs float64
+		sec  float64
+	}
+	buckets := map[time.Time]*hourAcc{}
+	for i := 1; i < len(samples); i++ {
+		prev, cur := samples[i-1], samples[i]
+		dt := cur.Timestamp.Sub(prev.Timestamp).Seconds()
+		if dt <= 0 || dt > 3600 {
+			continue
+		}
+		delta := DeltaUint64(cur.RequestsTotal, prev.RequestsTotal)
+		p := prev.Timestamp.In(loc)
+		bucketStart := time.Date(p.Year(), p.Month(), p.Day(), p.Hour(), 0, 0, 0, loc)
+		acc := buckets[bucketStart]
+		if acc == nil {
+			acc = &hourAcc{}
+			buckets[bucketStart] = acc
+		}
+		acc.reqs += float64(delta)
+		acc.sec += dt
+	}
+	rates := make([]float64, 0, len(buckets))
+	for _, acc := range buckets {
+		if acc.sec >= 600 {
+			rates = append(rates, acc.reqs/acc.sec)
+		}
+	}
+	if len(rates) == 0 {
+		return 0, false
+	}
+	sort.Float64s(rates)
+	if len(rates) == 1 {
+		return rates[0], true
+	}
+	pos := 0.95 * float64(len(rates)-1)
+	lo := int(pos)
+	hi := lo + 1
+	if hi >= len(rates) {
+		return rates[lo], true
+	}
+	frac := pos - float64(lo)
+	return rates[lo]*(1-frac) + rates[hi]*frac, true
+}
+
+// securityScenarioTrafficEstimates 汇总各站点近 7 天流量与预估规模。
+// 返回第二个值表示统计通道整体可用（false 时调用方不得把站点流量当 0）。
+func securityScenarioTrafficEstimates(now time.Time) (map[string]scenarioTrafficEstimate, bool) {
+	out := map[string]scenarioTrafficEstimate{}
+	if db.MetricsDB == nil {
+		return out, false
+	}
+	loc := CurrentLocation()
+	nowInLoc := now.In(loc)
+	fromDate := nowInLoc.AddDate(0, 0, -(scenarioStatsWindowDays - 1)).Format("2006-01-02")
+	winStart, _ := time.ParseInLocation("2006-01-02", fromDate, loc)
+
+	rows, err := db.MetricsDB.Query(`SELECT rule_id, SUM(requests_delta), MIN(local_date) FROM metrics_daily_agg
 		WHERE local_date >= ? AND rule_id <> '' GROUP BY rule_id`, fromDate)
 	if err != nil {
-		log.Printf("WARN: 场景防护读取近 %d 天站点请求统计失败，规模估计回落零流量: %v", scenarioStatsWindowDays, err)
-		return out
+		log.Printf("WARN: 场景防护读取近 %d 天站点请求统计失败，标记统计不可用: %v", scenarioStatsWindowDays, err)
+		return out, false
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var ruleID string
+		var ruleID, minDateStr string
 		var total int64
-		if err := rows.Scan(&ruleID, &total); err != nil {
+		if err := rows.Scan(&ruleID, &total, &minDateStr); err != nil {
 			log.Printf("WARN: 场景防护读取站点请求统计扫描失败: %v", err)
-			return out
+			return map[string]scenarioTrafficEstimate{}, false
 		}
 		if ruleID == "" {
 			continue
 		}
-		out[ruleID] = float64(total)
+		if total < 0 {
+			total = 0
+		}
+		start := winStart
+		if minDay, err := time.ParseInLocation("2006-01-02", minDateStr, loc); err == nil && minDay.After(start) {
+			start = minDay
+		}
+		coveredSec := nowInLoc.Sub(start).Seconds()
+		if coveredSec < 60 {
+			coveredSec = 60
+		}
+		avgRPS := float64(total) / coveredSec
+		out[ruleID] = scenarioTrafficEstimate{
+			Requests7D: total,
+			RPS:        avgRPS,
+			Scale:      SecurityScenarioScaleForRPS(avgRPS),
+			Available:  true,
+			Method:     scenarioEstimateMethodDailyAvg,
+		}
 	}
 	if err := rows.Err(); err != nil {
 		log.Printf("WARN: 场景防护读取站点请求统计迭代失败: %v", err)
-		return map[string]float64{}
+		return map[string]scenarioTrafficEstimate{}, false
 	}
-	return out
-}
 
-// securityScenarioNodeCount 规模均摊的节点数：1（本机）+ 已审批从节点数
-// （nodes 表；与集群指标口径一致）。查询失败按单节点计。
-func securityScenarioNodeCount() int {
-	if db.DB == nil {
-		return 1
+	// 小时 P95 增强：metrics_history 不可读时保留日均结果，不影响整体可用性。
+	cutoffUnix := now.UTC().Add(-time.Duration(scenarioStatsWindowDays) * 24 * time.Hour).Unix()
+	hRows, err := db.MetricsDB.Query(`SELECT rule_id, CAST(strftime('%s', timestamp) AS INTEGER) AS ts_unix, requests_total FROM metrics_history
+		WHERE timestamp >= datetime(?, 'unixepoch') AND rule_id <> '' ORDER BY rule_id ASC, ts_unix ASC`, cutoffUnix)
+	if err != nil {
+		log.Printf("WARN: 场景防护读取分钟级指标快照失败，回退日均速率口径: %v", err)
+		return out, true
 	}
-	var n int
-	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM nodes
-		WHERE COALESCE(mode,'slave')='slave' AND COALESCE(is_approved,0)=1`).Scan(&n); err != nil {
-		log.Printf("WARN: 场景防护统计从节点数失败，按单节点均摊: %v", err)
-		return 1
+	defer hRows.Close()
+	byRule := map[string][]scenarioMetricSample{}
+	for hRows.Next() {
+		var ruleID string
+		var tsUnix int64
+		var total uint64
+		if err := hRows.Scan(&ruleID, &tsUnix, &total); err != nil {
+			log.Printf("WARN: 场景防护扫描分钟级指标快照失败，回退日均速率口径: %v", err)
+			return out, true
+		}
+		byRule[ruleID] = append(byRule[ruleID], scenarioMetricSample{Timestamp: time.Unix(tsUnix, 0).UTC(), RequestsTotal: total})
 	}
-	return 1 + n
+	if err := hRows.Err(); err != nil {
+		log.Printf("WARN: 场景防护迭代分钟级指标快照失败，回退日均速率口径: %v", err)
+		return out, true
+	}
+	for ruleID, samples := range byRule {
+		est, exists := out[ruleID]
+		if !exists {
+			continue
+		}
+		if p95, ok := scenarioHourlyP95RPS(samples, loc); ok {
+			est.RPS = p95
+			est.Scale = SecurityScenarioScaleForRPS(p95)
+			est.Method = scenarioEstimateMethodP95Hourly
+			out[ruleID] = est
+		}
+	}
+	return out, true
 }

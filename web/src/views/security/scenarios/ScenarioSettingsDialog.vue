@@ -67,11 +67,30 @@
               </div>
               <div class="cc-scale-card-rps">
                 <strong>{{ card.item.rps_limit }}</strong><span class="cc-scale-card-unit">rps</span>
-                <span class="cc-scale-card-mult">×{{ previewMultiplier }}</span>
+                <span class="cc-scale-card-base">{{ t('app.security.scenarios.settings.note.ccBaseFormula', { base: card.item.base_rps_limit ?? card.item.rps_limit, mult: previewMultiplier }) }}</span>
               </div>
-              <div class="cc-scale-card-sub">{{ t('app.security.scenarios.settings.note.ccCardBrief', { win: card.item.window, ratio: card.item.ratio_4xx, ua: card.item.ua_threshold }) }}</div>
+              <div class="cc-scale-card-sub">
+                <span :class="{ 'is-override-on': draft.cc_window_sec != null }">{{ t('app.security.scenarios.settings.note.ccPartWin', { win: card.item.window }) }}</span>
+                <span class="cc-sep">·</span>
+                <span :class="{ 'is-override-on': draft.cc_min_requests != null }">{{ t('app.security.scenarios.settings.note.ccPartMin', { n: card.item.min_requests }) }}</span>
+                <span class="cc-sep">·</span>
+                <span :class="{ 'is-override-on': draft.cc_ua_threshold != null }">{{ t('app.security.scenarios.settings.note.ccPartUa', { ua: card.item.ua_threshold }) }}</span>
+              </div>
+              <div class="cc-scale-card-sub">
+                <span :class="{ 'is-override-on': draft.cc_4xx_ratio != null }">{{ ratio4xxText(card.item.ratio_4xx) }}</span>
+                <template v-if="card.item.count_4xx > 0">
+                  <span class="cc-sep">·</span>
+                  <span :class="{ 'is-override-on': draft.cc_4xx_count != null }">{{ t('app.security.scenarios.settings.note.ccPartCnt4xx', { n: card.item.count_4xx }) }}</span>
+                </template>
+                <span class="cc-sep">·</span>
+                <span :class="{ 'is-override-on': !draft.cc_session_anomaly }">{{ card.item.session_anomaly ? t('app.security.scenarios.settings.note.ccUaOn') : t('app.security.scenarios.settings.note.ccUaOff') }}</span>
+              </div>
+              <div v-if="draft.trigger_action === 'queue' || (card.item.queue_wait_sec ?? 0) > 0" class="cc-scale-card-sub">
+                <span :class="{ 'is-override-on': draft.cc_queue_wait_sec != null }">{{ t('app.security.scenarios.settings.note.ccPartQueue', { sec: (card.item.queue_wait_sec ?? 0) > 0 ? card.item.queue_wait_sec : card.item.window }) }}</span>
+              </div>
             </div>
           </div>
+          <div v-if="ccPreviewStale" class="cc-preview-stale">{{ t('app.security.scenarios.settings.note.ccPreviewStale') }}</div>
         </div>
         <el-form-item v-if="levelParamKeys.includes('login_failures')" :label="t('app.security.scenarios.settings.label.login_failures')">
           <el-input-number v-model="levelDraft.login_failures" :min="1" :max="100000" :step="1" controls-position="right" style="width: var(--form-control-w-short)" />
@@ -180,6 +199,7 @@
               {{ t('app.security.scenarios.settings.note.ccOverridesToggle') }}
             </el-button>
             <span class="cc-overrides-state">{{ hasAnyCCOverride ? t('app.security.scenarios.settings.note.ccOverrideActive') : t('app.security.scenarios.settings.note.ccOverrideAuto') }}</span>
+            <el-button v-if="hasAnyCCOverride" size="small" link type="primary" class="cc-reset-overrides" @click="resetCCOverrides">{{ t('app.security.scenarios.settings.note.ccResetAll') }}</el-button>
           </div>
           <div v-show="ccOverridesExpanded" class="cc-overrides-body">
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_window_sec')">
@@ -191,19 +211,23 @@
             <FormNote :text="t('app.security.scenarios.settings.note.cc_4xx_ratio_unit')" />
           </el-form-item>
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_ua_threshold')">
-            <el-input-number v-model="draft.cc_ua_threshold" :value-on-clear="null" :placeholder="t('app.security.scenarios.settings.note.followScaleBaseline')" :min="1" :max="10000" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <el-input-number v-model="draft.cc_ua_threshold" :value-on-clear="null" :placeholder="t('app.security.scenarios.settings.note.followScaleBaseline')" :min="1" :max="1000" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_ua_threshold_unit')" />
           </el-form-item>
-                  <el-form-item :label="t('app.security.scenarios.settings.label.cc_min_requests')">
-            <el-input-number v-model="draft.cc_min_requests" :value-on-clear="null" :placeholder="t('app.security.scenarios.settings.note.followScaleBaseline')" :min="0" :max="100000" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+          <el-form-item :label="t('app.security.scenarios.settings.label.cc_session_anomaly')">
+            <el-switch v-model="draft.cc_session_anomaly" />
+            <FormNote :text="t('app.security.scenarios.settings.note.cc_session_anomaly')" />
+          </el-form-item>
+          <el-form-item :label="t('app.security.scenarios.settings.label.cc_min_requests')">
+            <el-input-number v-model="draft.cc_min_requests" :value-on-clear="null" :placeholder="t('app.security.scenarios.settings.note.followScaleBaseline')" :min="5" :max="500" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_min_requests_unit')" />
           </el-form-item>
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_4xx_count')">
-            <el-input-number v-model="draft.cc_4xx_count" :value-on-clear="null" :placeholder="t('app.security.scenarios.settings.note.followScaleBaseline')" :min="0" :max="1000000" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <el-input-number v-model="draft.cc_4xx_count" :value-on-clear="null" :placeholder="t('app.security.scenarios.settings.note.followScaleBaseline')" :min="0" :max="500" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_4xx_count_unit')" />
           </el-form-item>
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_queue_wait_sec')">
-            <el-input-number v-model="draft.cc_queue_wait_sec" :value-on-clear="null" :placeholder="t('app.security.scenarios.settings.note.followScaleBaseline')" :min="0" :max="300" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <el-input-number v-model="draft.cc_queue_wait_sec" :value-on-clear="null" :disabled="draft.trigger_action !== 'queue'" :placeholder="t('app.security.scenarios.settings.note.followScaleBaseline')" :min="0" :max="300" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_queue_wait_sec_unit')" />
           </el-form-item>
           <FormNote block><p>{{ t('app.security.scenarios.settings.note.ccOverrideTip') }}</p></FormNote>
@@ -558,6 +582,7 @@ interface ScenarioSettingsDraft {
   cc_window_sec: number | null
   cc_4xx_ratio: number | null
   cc_ua_threshold: number | null
+  cc_session_anomaly: boolean
   ttl_minutes: number
   regions: string[]
   geo_mode: 'deny' | 'allow'
@@ -720,7 +745,7 @@ const measurableLabels = computed(() => {
   if (has('regions')) out.push(t('app.security.scenarios.settings.label.geo_mode'))
   if (has('tp_headers')) out.push(t('app.security.scenarios.settings.label.tp_preset'))
   if (props.entry.key === 'cc') {
-    for (const k of ['cc_window_sec', 'cc_4xx_ratio', 'cc_ua_threshold', 'cc_min_requests', 'cc_4xx_count', 'cc_queue_wait_sec']) {
+    for (const k of ['cc_window_sec', 'cc_4xx_ratio', 'cc_ua_threshold', 'cc_min_requests', 'cc_4xx_count', 'cc_queue_wait_sec', 'cc_session_anomaly']) {
       out.push(t(`app.security.scenarios.settings.label.${k}`))
     }
   }
@@ -766,6 +791,7 @@ const draft = reactive<ScenarioSettingsDraft>({
   cc_window_sec: null,
   cc_4xx_ratio: null,
   cc_ua_threshold: null,
+  cc_session_anomaly: true,
   ttl_minutes: 0,
   regions: [],
   geo_mode: 'deny',
@@ -841,12 +867,23 @@ const ccOverridesExpanded = ref(false)
 let previewTimer: ReturnType<typeof setTimeout> | undefined
 let previewSeq = 0
 
-const hasAnyCCOverride = computed(() => CC_OVERRIDE_KEYS.some((k) => draft[k] !== null && draft[k] !== undefined))
+const hasAnyCCOverride = computed(() => CC_OVERRIDE_KEYS.some((k) => draft[k] !== null && draft[k] !== undefined) || !draft.cc_session_anomaly)
 const previewMultiplier = computed(() => Number(levelDraft.cc_multiplier ?? 1))
+
+const resetCCOverrides = (): void => {
+  for (const k of CC_OVERRIDE_KEYS) draft[k] = null
+  draft.cc_session_anomaly = true
+}
+
+const ratio4xxText = (ratio_4xx: number): string =>
+  ratio_4xx === 0
+    ? t('app.security.scenarios.settings.note.ccPartRatioOff')
+    : t('app.security.scenarios.settings.note.ccPartRatio', { ratio: ratio_4xx })
 
 const ccSiteCounts = computed<Map<string, number>>(() => {
   const counts = new Map<string, number>()
   for (const s of props.sites ?? []) {
+    if (s.protocol === 'tcp' || s.enabled === false) continue
     if (Array.isArray(s.unsupported) && s.unsupported.includes('cc')) continue
     if (s.scale) counts.set(s.scale, (counts.get(s.scale) ?? 0) + 1)
   }
@@ -878,9 +915,11 @@ const buildCCPreviewParams = (): Record<string, unknown> => {
     const v = draft[k]
     if (v !== null && v !== undefined) out[k] = v
   }
+  out.cc_session_anomaly = draft.cc_session_anomaly
   return Object.assign(out, scenarioCommitLevelParams(levelParamKeys.value, levelDraft, currentLevelDefaults.value))
 }
 
+const ccPreviewStale = ref(false)
 const requestScalePreviewNow = async (seq: number): Promise<void> => {
   try {
     const items = await previewScenarioScale({
@@ -889,8 +928,10 @@ const requestScalePreviewNow = async (seq: number): Promise<void> => {
       params: buildCCPreviewParams(),
     })
     if (seq === previewSeq && props.visible) previewItems.value = items
+    if (seq === previewSeq && props.visible) ccPreviewStale.value = false
   } catch {
-    // 输入过程中的临时越界值由后端校验拒绝（400），静默保留上一次合法预览，不弹错误 toast。
+    // 输入过程中的临时越界值由后端校验拒绝（400），保留上一次合法预览并显示提示，不弹错误 toast。
+    if (seq === previewSeq && props.visible) ccPreviewStale.value = true
   }
 }
 
@@ -902,7 +943,7 @@ const scheduleScalePreview = (): void => {
 }
 
 watch(
-  () => [draftLevel.value, levelDraft.cc_multiplier, draft.cc_window_sec, draft.cc_4xx_ratio, draft.cc_ua_threshold, draft.cc_min_requests, draft.cc_4xx_count, draft.cc_queue_wait_sec],
+  () => [draftLevel.value, levelDraft.cc_multiplier, draft.cc_window_sec, draft.cc_4xx_ratio, draft.cc_ua_threshold, draft.cc_min_requests, draft.cc_4xx_count, draft.cc_queue_wait_sec, draft.cc_session_anomaly],
   scheduleScalePreview,
 )
 watch(() => props.visible, (open) => {
@@ -962,6 +1003,13 @@ const blockPageNoteKey = computed(() => (props.entry.key === 'cc' ? 'block_page_
 const blockPageShortNote = computed(() => {
   if (props.entry.key === 'pathRateLimit' || props.entry.key === 'loginProtect' || props.entry.key === 'errorRateLimit') {
     return t('app.security.scenarios.settings.note.blockPageRateShort')
+  }
+  if (props.entry.key === 'cc') {
+    if (draft.block_page > 0) return t('app.security.scenarios.settings.note.blockPageCustomShort')
+    if (draft.trigger_action === 'challenge') {
+      return t(draft.human_verify_type === 'js' ? 'app.security.scenarios.settings.note.blockPageCcJsShort' : 'app.security.scenarios.settings.note.blockPageCcSliderShort')
+    }
+    if (draft.trigger_action === 'queue') return t('app.security.scenarios.settings.note.blockPageCcQueueShort')
   }
   return t('app.security.scenarios.settings.note.blockPageDefaultShort', { name: defaultBlockPageName.value })
 })
@@ -1039,6 +1087,8 @@ watch(
     draft.cc_window_sec = typeof params.cc_window_sec === 'number' ? params.cc_window_sec : null
     draft.cc_4xx_ratio = typeof params.cc_4xx_ratio === 'number' ? params.cc_4xx_ratio : null
     draft.cc_ua_threshold = typeof params.cc_ua_threshold === 'number' ? params.cc_ua_threshold : null
+    draft.cc_session_anomaly = typeof params.cc_session_anomaly === 'boolean' ? params.cc_session_anomaly : true
+    ccPreviewStale.value = false
     draft.ttl_minutes = asNumber(params.ttl_minutes, defaultValue('ttl_minutes'))
     const rawRegions = Array.isArray(params.regions) ? asStringList(params.regions) : asStringList(cur.regions ?? props.entry.default_params?.regions)
     draft.regions = toGeoCascaderModel(rawRegions, regionTree.value.countries ?? [])
@@ -1129,6 +1179,17 @@ const confirmSettings = async (): Promise<void> => {
     toast.warning(t('app.security.scenarios.settings.note.geoAllowEmptyRegions'))
     return
   }
+  if (has('exempt_paths')) {
+    const cleaned = draft.exempt_paths.map((item) => item.trim()).filter((item) => item !== '')
+    if (cleaned.length > 8) {
+      toast.warning(t('app.security.scenarios.settings.note.exemptPathsTooMany'))
+      return
+    }
+    if (cleaned.some((item) => !item.startsWith('/'))) {
+      toast.warning(t('app.security.scenarios.settings.note.exemptPathsInvalid'))
+      return
+    }
+  }
   const params: Record<string, unknown> = { ...(props.params ?? {}) }
   const cur = props.currentParams ?? {}
   const levelKeys = levelParamKeys.value
@@ -1154,7 +1215,9 @@ const confirmSettings = async (): Promise<void> => {
         action: row.action,
       }))
     } else if (key === 'login_paths') params.login_paths = draft.login_paths.map((item) => item.trim()).filter((item) => item.startsWith('/'))
-    else if (key === 'exempt_paths') params.exempt_paths = draft.exempt_paths.map((item) => item.trim()).filter((item) => item.startsWith('/'))
+    else if (key === 'exempt_paths') {
+      params.exempt_paths = draft.exempt_paths.map((item) => item.trim())
+    }
     else if (key === 'regions') {
       params.regions = fromGeoCascaderModel(draft.regions, regionTree.value.countries ?? [])
       params.mode = draft.geo_mode
@@ -1220,6 +1283,7 @@ const confirmSettings = async (): Promise<void> => {
       if (val !== null && val !== undefined) params[key] = draft[key]
       else delete params[key]
     }
+    writeIfChanged(params, 'cc_session_anomaly', draft.cc_session_anomaly, true)
   }
   if (hasBlockPage.value) {
     if (draft.block_page > 0) params.block_page = draft.block_page
@@ -1253,11 +1317,15 @@ const confirmSettings = async (): Promise<void> => {
 .cc-scale-card-rps { display: flex; align-items: baseline; gap: var(--sp-4); margin: 2px 0; font-variant-numeric: tabular-nums; }
 .cc-scale-card-rps strong { font-size: var(--fs-stat); line-height: 1.2; color: var(--el-color-primary); font-weight: 600; }
 .cc-scale-card-unit { font-size: var(--fs-caption); color: var(--text-secondary); }
-.cc-scale-card-mult { margin-left: auto; font-size: var(--fs-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.cc-scale-card-sub { font-size: var(--fs-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cc-scale-card-base { margin-left: auto; font-size: var(--fs-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cc-scale-card-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--fs-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; line-height: 1.45; }
+.cc-scale-card-sub .is-override-on { color: var(--el-color-primary); font-weight: 600; }
+.cc-sep { color: var(--text-secondary); opacity: 0.6; }
+.cc-preview-stale { margin-top: var(--sp-6); font-size: var(--fs-caption); color: var(--el-color-warning); }
 .cc-overrides-box { margin: var(--sp-4) 0 var(--sp-8); border: 1px dashed var(--border-subtle); padding: var(--sp-4) var(--sp-12); }
 .cc-overrides-bar { display: flex; align-items: center; gap: var(--sp-12); }
 .cc-overrides-state { font-size: var(--fs-caption); color: var(--text-secondary); }
+.cc-reset-overrides { margin-left: auto; }
 .scenario-form-section { min-width: 0; }
 .scenario-form-section + .scenario-form-section { margin-top: var(--sp-16); }
 .scenario-inline-link { margin-left: var(--sp-8); }

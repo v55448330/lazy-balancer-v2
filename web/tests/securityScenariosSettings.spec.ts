@@ -127,8 +127,9 @@ test('DS-SN-5 确定只写该场景参数对象：按 settings 键收集并归�
   }
   assert.match(saveBody, /Object\.assign\(params, scenarioCommitLevelParams\(levelKeys, levelDraft, currentLevelDefaults\.value\)\)/, '档位参数经 scenarioCommitLevelParams 写回 params')
   assert.match(saveBody, /if \(levelKeys\.includes\(key\)\) continue/, 'settings 循环跳过档位键防二次写入')
-  // 归一化：路径前缀以 / 开头（登录路径与 CC 路径豁免同口径）、条数与状态码限界（上限常量声明于脚本前部）
-  assert.match(saveBody, /key === 'exempt_paths'\) params\.exempt_paths = draft\.exempt_paths\.map\(\(item\) => item\.trim\(\)\)\.filter\(\(item\) => item\.startsWith\('\/'\)\)/)
+  // 归一化：路径豁免非 / 开头或超 8 条先提示拦截（不静默丢弃，DS-SN-34），登录路径保留前缀限界、状态码限界
+  assert.match(saveBody, /exemptPathsInvalid[\s\S]*?toast\.warning|toast\.warning\(t\('app\.security\.scenarios\.settings\.note\.exemptPathsInvalid'\)\)/)
+  assert.doesNotMatch(saveBody, /key === 'exempt_paths'\)\s*params\.exempt_paths = [^\n]*startsWith\('\/'\)/)
   assert.match(saveBody, /key === 'block_page'\)[\s\S]{0,120}params\.block_page = draft\.block_page/)
   // 信任地址：场景不再提供「引用名单」入口，confirmSettings 不收集该键；存量参数经基线透传（见 DS-SN-5/18）。
   assert.doesNotMatch(saveBody, /trust_list_refs/, '场景不再收集引用名单')

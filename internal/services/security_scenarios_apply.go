@@ -33,6 +33,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
@@ -173,6 +174,7 @@ type scenarioSite struct {
 	Domain     string
 	AltDomains []string
 	EnableTLS  bool
+	Enabled    bool
 }
 
 // scenarioBindingRow 绑定行（JOIN 策略行取托管身份与类型，供单选位判定）。
@@ -190,27 +192,39 @@ type scenarioCurrentState struct {
 	sites              []scenarioSite
 	rows               []*models.SecurityPolicy // scenario_key 非空的托管策略行
 	bindings           map[string][]scenarioBindingRow
-	requests           map[string]float64
-	nodes              int
+	estimates          map[string]scenarioTrafficEstimate
+	statsAvailable     bool
 	autoban            AutobanConfig
 	trustedProxy       TrustedProxyConfig
 	intent             models.SecurityScenarioIntent
 	neverWrittenIntent bool
 }
 
+// siteEstimate 返回某站点流量预估；统计通道可用但该站无记录时按零流量站点返回可用结果。
+func (s *scenarioCurrentState) siteEstimate(caddyID string) scenarioTrafficEstimate {
+	if est, ok := s.estimates[caddyID]; ok {
+		return est
+	}
+	if s.statsAvailable {
+		return scenarioTrafficEstimate{Requests7D: 0, RPS: 0, Scale: SecurityScenarioScaleForRPS(0), Available: true, Method: scenarioEstimateMethodDailyAvg}
+	}
+	return scenarioTrafficEstimate{Requests7D: 0, RPS: 0, Scale: "", Available: false, Method: ""}
+}
+
 // loadScenarioCurrentState 一次装载全部现状事实。
 func loadScenarioCurrentState() (*scenarioCurrentState, error) {
+	estimates, statsAvailable := securityScenarioTrafficEstimates(time.Now())
 	state := &scenarioCurrentState{
-		bindings: map[string][]scenarioBindingRow{},
-		requests: securityScenarioRequests7D(),
-		nodes:    securityScenarioNodeCount(),
+		bindings:       map[string][]scenarioBindingRow{},
+		estimates:      estimates,
+		statsAvailable: statsAvailable,
 	}
 	if db.DB == nil {
 		return nil, fmt.Errorf("场景防护: 数据库未装配")
 	}
 	// lb_rules.id 是主键迁移前的历史列（新行恒 NULL，禁止新消费）：数值站点键取 rowid，
 	// 站点身份仍是 caddy_id。
-	siteRows, err := db.DB.Query(`SELECT rowid, caddy_id, name, COALESCE(protocol,''), COALESCE(domain,''), COALESCE(enable_tls,0) FROM lb_rules ORDER BY rowid ASC`)
+	siteRows, err := db.DB.Query(`SELECT rowid, caddy_id, name, COALESCE(protocol,''), COALESCE(domain,''), COALESCE(enable_tls,0), COALESCE(enabled,1) FROM lb_rules ORDER BY rowid ASC`)
 	if err != nil {
 		return nil, fmt.Errorf("读取站点清单: %w", err)
 	}
@@ -218,7 +232,7 @@ func loadScenarioCurrentState() (*scenarioCurrentState, error) {
 	for siteRows.Next() {
 		var site scenarioSite
 		var domains string
-		if err := siteRows.Scan(&site.ID, &site.CaddyID, &site.Name, &site.Protocol, &domains, &site.EnableTLS); err != nil {
+		if err := siteRows.Scan(&site.ID, &site.CaddyID, &site.Name, &site.Protocol, &domains, &site.EnableTLS, &site.Enabled); err != nil {
 			return nil, fmt.Errorf("扫描站点行: %w", err)
 		}
 		// domain 列为逗号分隔域名清单：首段=主域名，其余=别名。
@@ -584,16 +598,20 @@ func scenarioEnabledSetFrom(effective map[string]bool) map[string]bool {
 }
 
 // scenarioSiteScale 站点规模：意图 sites 手动指定优先（scale_source=manual），
-// 否则按近 7 天请求数自动估计（auto）。返回规模键、来源与每节点 rps 展示值。
+// 否则按流量预估结果自动估计（auto）。返回规模键、来源与参考 rps 展示值。
 // 手动档的 rps 仍按实测流量计算（规模档不改变流量事实）。
-func scenarioSiteScale(site scenarioSite, intent models.SecurityScenarioIntent, requests map[string]float64, nodes int) (scale, source string, rps float64, err error) {
-	scale, rps = SecurityScenarioScaleFor(requests[site.CaddyID], nodes)
+func scenarioSiteScale(site scenarioSite, intent models.SecurityScenarioIntent, est scenarioTrafficEstimate) (scale, source string, rps float64, err error) {
+	scale = est.Scale
+	rps = est.RPS
+	if scale == "" {
+		scale = models.SecurityScenarioScalePersonal
+	}
 	if raw, ok := intent.Sites[site.CaddyID]; ok && len(raw) > 0 {
 		var params struct {
 			Scale string `json:"scale"`
 		}
 		if err := json.Unmarshal(raw, &params); err == nil && params.Scale != "" {
-			if _, err := SecurityScenarioScaleProfileFor(params.Scale, nodes); err != nil {
+			if _, err := SecurityScenarioScaleProfileFor(params.Scale, 1); err != nil {
 				return "", "", 0, err
 			}
 			return params.Scale, ScenarioScaleSourceManual, rps, nil
@@ -758,6 +776,9 @@ func normalizeScenarioIntent(input models.SecurityScenarioIntent) (models.Securi
 		return intent, &ValidationError{Key: "security.scenarioModeInvalid", Args: []any{intent.Mode}}
 	}
 	if _, err := SecurityScenarioResolveStrength(intent); err != nil {
+		return intent, err
+	}
+	if err := scenarioCCParamsValidate(intent); err != nil {
 		return intent, err
 	}
 	// 虚拟补丁需要专业版授权：无授权不得新打开（与规则包写路径同一判定
@@ -1683,7 +1704,7 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 	// ④ 绑定：范围内站点绑定启用场景的托管行。每站点用「全局开关叠站点覆盖」
 	// （scenarioSiteEnabledFor）：全局关、站点强制开的场景照常绑定。
 	for _, site := range inScope {
-		siteScale, _, _, err := scenarioSiteScale(*site, intent, state.requests, state.nodes)
+		siteScale, _, _, err := scenarioSiteScale(*site, intent, state.siteEstimate(site.CaddyID))
 		if err != nil {
 			return nil, err
 		}

@@ -58,7 +58,8 @@ const (
 	ScenarioSettingWAFCheckResponse        = "waf_check_response"     // webAttack：检查响应体
 	ScenarioSettingCCMinRequests           = "cc_min_requests"        // cc：最小触发请求数覆盖
 	ScenarioSettingCC4xxCount              = "cc_4xx_count"           // cc：4xx 计数阈值覆盖（0=不按次数）
-	ScenarioSettingCCQueueWaitSec          = "cc_queue_wait_sec"      // cc：排队等待时长秒数覆盖（0=内置默认）
+	ScenarioSettingCCQueueWaitSec          = "cc_queue_wait_sec"      // cc：排队等待时长秒数覆盖（0=自动取 CC 窗口）
+	ScenarioSettingCCSessionAnomaly        = "cc_session_anomaly"     // cc：多 UA 会话异常检测开关（默认开，关闭写 false 生效）
 	ScenarioSettingDetectionOnly           = "detection_only"         // virtualPatch：规则包按仅检测模式运行
 	ScenarioSettingTrustEntries            = "trust_entries"          // trustSources：内置信任名单的条目编辑（增删 / 导入导出，直接编辑固定名单）
 	ScenarioSettingGeoMode                 = "mode"                   // geo：拦截所选（deny）/仅允许所选（allow）
@@ -150,7 +151,7 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 		Produces: []string{SecurityScenarioProduceCRSExclusions}, Settings: []string{ScenarioSettingFalsePositiveCategories}},
 	{Key: models.SecurityScenarioCC, Tab: models.SecurityScenarioTabTraffic, DefaultOn: true, HasCard: true,
 		Produces:    []string{SecurityScenarioProduceCC},
-		Settings:    []string{ScenarioSettingTriggerAction, ScenarioSettingHumanVerifyType, ScenarioSettingExemptPaths, ScenarioSettingBlockPage, ScenarioSettingCCMinRequests, ScenarioSettingCC4xxCount, ScenarioSettingCCQueueWaitSec},
+		Settings:    []string{ScenarioSettingTriggerAction, ScenarioSettingHumanVerifyType, ScenarioSettingExemptPaths, ScenarioSettingBlockPage, ScenarioSettingCCMinRequests, ScenarioSettingCC4xxCount, ScenarioSettingCCQueueWaitSec, ScenarioSettingCCSessionAnomaly},
 		HasStrength: true, HasTriggerAction: true},
 	{Key: models.SecurityScenarioPathRateLimit, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceCC}, Settings: []string{ScenarioSettingEntries, ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage},
@@ -301,7 +302,7 @@ func securityScenarioBaseDefaultParams(scenarioKey string) (json.RawMessage, boo
 			"crawler_engines": []string{},
 		}), true
 	case models.SecurityScenarioCC:
-		return marshal(map[string]any{"trigger_action": "challenge", "human_verify_type": "slider", "exempt_paths": []string{}}), true
+		return marshal(map[string]any{"trigger_action": "challenge", "human_verify_type": "slider", "exempt_paths": []string{}, "cc_session_anomaly": true}), true
 	case models.SecurityScenarioTrustSources:
 		return marshal(map[string]any{"trust_list_refs": []int64{}}), true
 	case models.SecurityScenarioResponseHeaders:

@@ -20,8 +20,8 @@ func TestSecurityScenarioScaleProfilesSingleNode(t *testing.T) {
 		count4xx int
 		ua       int
 	}{
-		{models.SecurityScenarioScalePersonal, 10, 20, 20, 90, 30, 5},
-		{models.SecurityScenarioScaleBusiness, 10, 20, 40, 80, 0, 5},
+		{models.SecurityScenarioScalePersonal, 10, 20, 20, 90, 30, 8},
+		{models.SecurityScenarioScaleBusiness, 10, 20, 40, 80, 0, 8},
 		{models.SecurityScenarioScaleHeavy, 10, 50, 120, 80, 0, 10},
 		{models.SecurityScenarioScaleAPI, 10, 50, 100, 0, 200, 3},
 	}
@@ -47,7 +47,7 @@ func TestSecurityScenarioScaleProfileNodeSharing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("读取失败: %v", err)
 	}
-	if p.RPSLimit != 7 || p.MinRequests != 7 || p.Count4xx != 10 || p.UAThreshold != 2 || p.Window != 10 || p.Ratio4xx != 90 {
+	if p.RPSLimit != 7 || p.MinRequests != 7 || p.Count4xx != 10 || p.UAThreshold != 3 || p.Window != 10 || p.Ratio4xx != 90 {
 		t.Fatalf("3 节点均摊不符: %+v", p)
 	}
 	// 下限保护：节点数极大时样本下限不为 0。
@@ -68,41 +68,29 @@ func TestSecurityScenarioScaleProfileNodeSharing(t *testing.T) {
 	}
 }
 
-// TestSecurityScenarioScaleForBoundaries 档位阈值 = 相邻基准 rps 的几何中点：
-// 20/40 → √800 ≈ 28.284，40/120 → √4800 ≈ 69.282。恰好中点归高档。
+// TestSecurityScenarioScaleForBoundaries 分档阈值按参考速率 <20 / 20..60 / ≥60 划档，
+// 恰在分界点归高档（2026-12-29 裁定口径：不按节点数除均，下界对齐小型基准 20）。
 func TestSecurityScenarioScaleForBoundaries(t *testing.T) {
-	const week = 7 * 24 * 3600
-	t1 := math.Sqrt(20 * 40)
-	t2 := math.Sqrt(40 * 120)
 	cases := []struct {
-		requests float64
-		nodes    int
-		want     string
+		rps  float64
+		want string
 	}{
-		{t1 * week, 1, models.SecurityScenarioScaleBusiness},          // 恰在 20/40 中点 → business
-		{(t1 - 0.01) * week, 1, models.SecurityScenarioScalePersonal}, // 中点之下 → personal
-		{t2 * week, 1, models.SecurityScenarioScaleHeavy},             // 恰在 40/120 中点 → heavy
-		{(t2 - 0.01) * week, 1, models.SecurityScenarioScaleBusiness},
-		{0, 1, models.SecurityScenarioScalePersonal},
-		{t1 * week * 2, 2, models.SecurityScenarioScaleBusiness}, // 两节点均摊后仍在中点
-		{t1 * week, 2, models.SecurityScenarioScalePersonal},     // 均摊减半落到中点之下
+		{20, models.SecurityScenarioScaleBusiness},
+		{19.99, models.SecurityScenarioScalePersonal},
+		{60, models.SecurityScenarioScaleHeavy},
+		{59.99, models.SecurityScenarioScaleBusiness},
+		{0, models.SecurityScenarioScalePersonal},
 	}
 	for _, tc := range cases {
-		scale, rps := SecurityScenarioScaleFor(tc.requests, tc.nodes)
-		if scale != tc.want {
-			t.Fatalf("requests=%v nodes=%d: 档位=%s, want %s (rps=%v)", tc.requests, tc.nodes, scale, tc.want, rps)
-		}
-		wantRPS := tc.requests / week / float64(maxInt(tc.nodes, 1))
-		if math.Abs(rps-wantRPS) > 1e-9 {
-			t.Fatalf("requests=%v nodes=%d: rps=%v, want %v", tc.requests, tc.nodes, rps, wantRPS)
+		if scale := SecurityScenarioScaleForRPS(tc.rps); scale != tc.want {
+			t.Fatalf("rps=%v: 档位=%s, want %s", tc.rps, scale, tc.want)
 		}
 	}
 }
 
 // TestSecurityScenarioScaleForNeverReturnsAPI 自动估计只在 personal/business/heavy 三档里选。
 func TestSecurityScenarioScaleForNeverReturnsAPI(t *testing.T) {
-	scale, _ := SecurityScenarioScaleFor(math.MaxFloat64/4, 1)
-	if scale != models.SecurityScenarioScaleHeavy {
+	if scale := SecurityScenarioScaleForRPS(math.MaxFloat64 / 4); scale != models.SecurityScenarioScaleHeavy {
 		t.Fatalf("超大流量应归 heavy, got %s", scale)
 	}
 }

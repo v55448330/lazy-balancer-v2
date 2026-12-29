@@ -51,10 +51,22 @@
           <div class="site-scale-cell">
             <div class="site-scale-main">
               <el-select
+                :model-value="bizTypeOf(row as SecurityScenarioSite)"
+                size="small"
+                class="site-type-select"
+                :disabled="!canWrite || row.protocol === 'tcp' || row.enabled === false"
+                :aria-label="t('app.security.scenarios.sites.colBizType')"
+                @update:model-value="onBizTypeSelect(row as SecurityScenarioSite, String($event))"
+              >
+                <el-option value="web" :label="t('app.security.scenarios.sites.bizWeb')" />
+                <el-option value="api" :label="t('app.security.scenarios.sites.bizApi')" />
+              </el-select>
+              <el-select
+                v-if="bizTypeOf(row as SecurityScenarioSite) !== 'api'"
                 :model-value="scaleSelectValueOf(row as SecurityScenarioSite)"
                 size="small"
                 class="site-scale-select"
-                :disabled="!canWrite || row.protocol === 'tcp'"
+                :disabled="!canWrite || row.protocol === 'tcp' || row.enabled === false"
                 :aria-label="t('app.security.scenarios.sites.colScale')"
                 @update:model-value="onScaleSelect(row as SecurityScenarioSite, String($event))"
               >
@@ -62,8 +74,9 @@
                   <span class="scale-opt-label">{{ t('app.security.scenarios.sites.source.auto') }}</span>
                   <span class="scale-opt-hint">{{ t('app.security.scenarios.sites.autoCurrentHint', { scale: scenarioScaleLabel(estimatedScaleOf(row as SecurityScenarioSite)) }) }}</span>
                 </el-option>
-                <el-option v-for="scale in SCENARIO_SCALE_KEYS" :key="scale" :value="scale" :label="scenarioScaleLabel(scale)" />
+                <el-option v-for="scale in SCENARIO_WEB_SCALE_KEYS" :key="scale" :value="scale" :label="scenarioScaleLabel(scale)" />
               </el-select>
+              <span v-else class="site-api-note">{{ t('app.security.scenarios.sites.apiBaselineHint') }}</span>
             </div>
             <div class="site-scale-traffic">
               <el-tooltip placement="top" :show-after="200" :content="t('app.security.scenarios.sites.trafficTip')">
@@ -111,7 +124,7 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import TablePager from '@/components/common/TablePager.vue'
 import { useClampedPagination } from '@/composables/useClampedPagination'
 import { formatInt } from '@/utils/formatInt'
-import { SCENARIO_SCALE_KEYS, filterScenarioSites, scenarioNameLabel, scenarioScaleLabel, scenarioWord, siteHasOverride, siteOverrideKeys, type ScenarioSiteIntent } from './scenarioVocabulary.ts'
+import { SCENARIO_WEB_SCALE_KEYS, filterScenarioSites, scenarioNameLabel, scenarioScaleLabel, scenarioWord, siteHasOverride, siteOverrideKeys, type ScenarioSiteIntent } from './scenarioVocabulary.ts'
 import type { SecurityScenarioSite } from '@/api/securityScenarios'
 
 const props = defineProps<{
@@ -144,11 +157,23 @@ const onScaleSelect = (site: SecurityScenarioSite, value: string): void => {
   if (value === SCALE_AUTO_VALUE) emit('scale-auto', site)
   else emit('scale', site, value)
 }
-const trafficSummary = (row: SecurityScenarioSite): string =>
-  t('app.security.scenarios.sites.trafficSummary', {
+// 业务形态与流量规模解耦（DS-SN-34）：api 是业务形态（读本地意图 scale==='api'），
+// 切回网页删除手动 scale 回自动预估；流量规模下拉只放三档网页规模档。
+const bizTypeOf = (site: SecurityScenarioSite): string => (siteIntentOf(site).scale === 'api' ? 'api' : 'web')
+const onBizTypeSelect = (site: SecurityScenarioSite, value: string): void => {
+  if (value === 'api') emit('scale', site, 'api')
+  else emit('scale-auto', site)
+}
+
+const trafficSummary = (row: SecurityScenarioSite): string => {
+  if (row.protocol === 'tcp') return t('app.security.scenarios.sites.tcpTrafficNA')
+  if (row.enabled === false) return t('app.security.scenarios.sites.disabledTrafficNA')
+  if (row.stats_available === false) return t('app.security.scenarios.sites.statsUnavailable')
+  return t('app.security.scenarios.sites.trafficSummary', {
     total: formatInt(Math.max(0, Math.round(Number(row.requests_7d) || 0))),
     rps: (Number(row.requests_per_second) || 0).toFixed(2),
   })
+}
 
 // 筛选 / 分页 / 多选（DS-SN-12）：全部是显示态，不写意图。
 const search = ref('')
@@ -206,6 +231,8 @@ const rowClass = ({ row }: { row: unknown }): string =>
 .site-scale-traffic-text { font-size: var(--fs-note); color: var(--text-secondary); cursor: default; }
 /* 被排除的站点整行弱化（事实列仍可读）。 */
 .scenario-sites-table :deep(tr.is-scope-excluded) { opacity: 0.55; }
-.site-scale-select { width: 120px; }
+.site-scale-select { width: 168px; }
+.site-type-select { width: 108px; }
+.site-api-note { font-size: var(--fs-note); color: var(--text-secondary); white-space: nowrap; }
 .site-unsupported-line { line-height: 1.5; }
 </style>

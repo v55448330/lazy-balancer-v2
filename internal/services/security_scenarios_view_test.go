@@ -57,9 +57,9 @@ var scenarioViewContractKeys = map[string][]string{
 	"scenarios[]":                   {"key", "enabled", "customized", "params_customized", "policy_ids", "site_count", "site_total", "site_in_scope", "scale_effective", "headers_effective", "block_page", "panel_guard", "threat_lists", "available", "unavailable_reason", "trust_entry_count", "current_params", "blacklist_list_id"},
 	"scenarios[].block_page":        {"id", "name", "content_type", "response_mode", "name_key"},
 	"scenarios[].panel_guard":       {"mfa_write_guard", "mfa_lockout_enabled", "admin_tls_enabled"},
-	"scenarios[].scale_effective[]": {"window", "min_requests", "rps_limit", "ratio_4xx", "count_4xx", "ua_threshold", "session_anomaly", "max_active", "queue_capacity", "queue_ttl_minutes"},
+	"scenarios[].scale_effective[]": {"window", "min_requests", "rps_limit", "base_rps_limit", "queue_wait_sec", "ratio_4xx", "count_4xx", "ua_threshold", "session_anomaly", "max_active", "queue_capacity", "queue_ttl_minutes"},
 	"scenarios[].headers_effective": {"hsts_enabled", "hsts_max_age", "csp_mode", "csp_template", "frame_ancestors", "hide_server_tokens"},
-	"sites[]":                       {"site_id", "caddy_id", "name", "protocol", "domain", "scale", "scale_source", "estimated_scale", "requests_per_second", "requests_7d", "protected_count", "bound", "unsupported", "enable_tls"},
+	"sites[]":                       {"site_id", "caddy_id", "name", "protocol", "domain", "scale", "scale_source", "estimated_scale", "requests_per_second", "requests_7d", "stats_available", "estimate_method", "enabled", "protected_count", "bound", "unsupported", "enable_tls"},
 	"conflicts[]":                   {"code", "scenario", "site_id", "policy_id", "detail"},
 }
 

@@ -95,6 +95,8 @@ type SecurityScenarioScaleEffective struct {
 	Window          int  `json:"window"`
 	MinRequests     int  `json:"min_requests"`
 	RPSLimit        int  `json:"rps_limit"`
+	BaseRPSLimit    int  `json:"base_rps_limit"`
+	QueueWaitSec    int  `json:"queue_wait_sec"`
 	Ratio4xx        int  `json:"ratio_4xx"`
 	Count4xx        int  `json:"count_4xx"`
 	UAThreshold     int  `json:"ua_threshold"`
@@ -266,6 +268,9 @@ type SecurityScenarioSiteView struct {
 	EstimatedScale    string          `json:"estimated_scale"`
 	RequestsPerSecond float64         `json:"requests_per_second"`
 	Requests7D        int64           `json:"requests_7d"`
+	StatsAvailable    bool            `json:"stats_available"`
+	EstimateMethod    string          `json:"estimate_method"`
+	Enabled           bool            `json:"enabled"`
 	ProtectedCount    int             `json:"protected_count"`
 	Bound             map[string]bool `json:"bound"`
 	Unsupported       []string        `json:"unsupported"`
@@ -388,6 +393,8 @@ func scenarioScaleEffectiveForCC(intent models.SecurityScenarioIntent) ([]Securi
 		out = append(out, SecurityScenarioScaleEffective{
 			Window: p.CCRPSWindow, MinRequests: p.CCMinRequests,
 			RPSLimit:        p.CCRPSLimit,
+			BaseRPSLimit:    profiles[i].RPSLimit,
+			QueueWaitSec:    p.CCQueueWaitSec,
 			Ratio4xx:        p.CC4xxRatio,
 			Count4xx:        p.CC4xxCount,
 			UAThreshold:     p.CCSessionUAThreshold,
@@ -803,16 +810,18 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 	sites := make([]SecurityScenarioSiteView, 0, len(state.sites))
 	for i := range state.sites {
 		site := state.sites[i]
-		scale, source, rps, err := scenarioSiteScale(site, intent, state.requests, state.nodes)
+		est := state.siteEstimate(site.CaddyID)
+		scale, source, rps, err := scenarioSiteScale(site, intent, est)
 		if err != nil {
 			return nil, err
 		}
-		estimatedScale, _ := SecurityScenarioScaleFor(state.requests[site.CaddyID], state.nodes)
+		estimatedScale := est.Scale
 		view := SecurityScenarioSiteView{
 			SiteID: site.ID, CaddyID: site.CaddyID, Name: site.Name,
 			Protocol: site.Protocol, Domain: site.Domain,
 			Scale: scale, ScaleSource: source, EstimatedScale: estimatedScale,
-			RequestsPerSecond: rps, Requests7D: int64(state.requests[site.CaddyID]),
+			RequestsPerSecond: rps, Requests7D: est.Requests7D,
+			StatsAvailable: est.Available, EstimateMethod: est.Method, Enabled: site.Enabled,
 			Bound: map[string]bool{}, Unsupported: []string{}, EnableTLS: site.EnableTLS,
 		}
 		headersHSTS := scenarioResponseHeadersEnablesHSTS(intent)

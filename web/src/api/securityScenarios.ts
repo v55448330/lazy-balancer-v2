@@ -175,6 +175,8 @@ export interface SecurityScenarioScaleEffective {
   window: number
   min_requests: number
   rps_limit: number
+  base_rps_limit?: number
+  queue_wait_sec?: number
   ratio_4xx: number
   count_4xx: number
   ua_threshold: number
@@ -197,6 +199,9 @@ export interface SecurityScenarioSite {
   estimated_scale?: string
   requests_per_second: number
   requests_7d: number
+  stats_available?: boolean
+  estimate_method?: string
+  enabled?: boolean
   protected_count: number
   bound: Record<string, boolean>
   unsupported: string[]
