@@ -436,6 +436,23 @@ test('DS-SN-33 规模生效参数表：按 scaleEffective 非空驱动且与量�
   assert.match(dialog, /const entryScalePreviewVisible = computed\(\(\) => props\.scaleEffective\.length > 0\)/, '覆盖后端返回 scale_effective 的全部 CC 家族场景（不再写死 waitingRoom）')
   assert.match(dialog, /v-if="entryScalePreviewVisible"/, '模板表单项与隐藏量宽器共用 entryScalePreviewVisible')
   assert.match(dialog, /class="scale-effective-table"/, '渲染规模参数对照表')
+  const levelSectionStart = dialog.indexOf('      <div v-if="hasLevelSection"')
+  const bizSectionStart = dialog.indexOf('<div v-if="hasBizSection"')
+  assert.ok(levelSectionStart >= 0 && bizSectionStart > levelSectionStart, '分区 1 与分区 2 代码锚点存在')
+  // 分区 1 外层 div 缩进 6 空格，内部嵌套闭合均为 >=8 空格，故首个 \n      </div> 即分区 1 闭合位置。
+  const outsideLevelSection = (src: string): boolean => {
+    const s = src.indexOf('      <div v-if="hasLevelSection"')
+    const end = src.indexOf('\n      </div>', s)
+    const pos = src.indexOf('<table class="scale-effective-table">')
+    return s >= 0 && end > s && pos > end
+  }
+  assert.equal(outsideLevelSection(dialog), true, '规模参数表必须在 hasLevelSection 分区闭合之后（无档位场景 pathRateLimit 隐藏分区时仍能显示）')
+  // 判别自检：把规模表项移回分区 1 闭合之前后判据必须判失败
+  const tableItem = dialog.match(/<el-form-item v-if="entryScalePreviewVisible"[\s\S]*?<\/el-form-item>/)![0]
+  const movedOut = dialog.replace(tableItem, '')
+  const endInMoved = movedOut.indexOf('\n      </div>', levelSectionStart)
+  const injected = movedOut.slice(0, endInMoved) + tableItem + movedOut.slice(endInMoved)
+  assert.equal(outsideLevelSection(injected), false, '判别自检：规模表塞进分区 1 内部时必须判失败')
   assert.match(dialog, /settings\.note\.scaleMatrixNote/, '附规模生效与手动覆盖关系说明')
   const { label } = { label: '' }
   void label

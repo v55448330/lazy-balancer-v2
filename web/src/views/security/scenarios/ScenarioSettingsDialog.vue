@@ -82,26 +82,6 @@
           <el-input-number v-model="draft.ttl_minutes" :min="0" :max="1440" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
           <FormNote :text="t('app.security.scenarios.settings.note.ttl_minutes_unit')" />
         </el-form-item>
-        <el-form-item v-if="entryScalePreviewVisible" :label="t('app.security.scenarios.settings.label.scalePreview')">
-          <div class="scale-effective-wrap">
-            <table class="scale-effective-table">
-              <thead>
-                <tr>
-                  <th scope="col">{{ t('app.security.scenarios.sites.colScale') }}</th>
-                  <th v-for="sc in scales" :key="sc.key" scope="col">{{ scenarioScaleLabel(sc.key) }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="row in scaleMatrixRows" :key="row.key">
-                  <th scope="row">{{ row.label }}</th>
-                  <td v-for="(cell, idx) in row.cells" :key="idx">{{ cell }}</td>
-                </tr>
-              </tbody>
-            </table>
-            <FormNote block scope="field"><p>{{ t('app.security.scenarios.settings.note.scaleMatrixNote') }}</p></FormNote>
-          </div>
-        </el-form-item>
-
         <el-form-item v-if="levelParamKeys.includes('autoban_threshold')" :label="t('app.security.scenarios.settings.label.autoban_threshold')">
           <el-input-number v-model="levelDraft.autoban_threshold" :min="1" :max="10000" :step="1" controls-position="right" style="width: var(--form-control-w-short)" />
           <FormNote :text="t('app.security.scenarios.settings.note.autoban_threshold_unit')" />
@@ -207,6 +187,26 @@
       </div>
 
       <!-- 分区 2：防护选项（业务参数、地域级联、管理后台保护、受信代理请求参数） -->
+        <el-form-item v-if="entryScalePreviewVisible" :label="t('app.security.scenarios.settings.label.scalePreview')">
+          <div class="scale-effective-wrap">
+            <table class="scale-effective-table">
+              <thead>
+                <tr>
+                  <th scope="col">{{ t('app.security.scenarios.sites.colScale') }}</th>
+                  <th v-for="sc in scales" :key="sc.key" scope="col">{{ scenarioScaleLabel(sc.key) }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in scaleMatrixRows" :key="row.key">
+                  <th scope="row">{{ row.label }}</th>
+                  <td v-for="(cell, idx) in row.cells" :key="idx">{{ cell }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <FormNote block scope="field"><p>{{ t('app.security.scenarios.settings.note.scaleMatrixNote') }}</p></FormNote>
+          </div>
+        </el-form-item>
+
       <div v-if="hasBizSection" class="scenario-form-section">
         <DialogSectionHeader :title="t('app.security.scenarios.settings.section.biz')" />
         <el-form-item v-if="levelParamKeys.includes('hide_server_tokens')" :label="t('app.security.scenarios.settings.label.hide_server_tokens')">

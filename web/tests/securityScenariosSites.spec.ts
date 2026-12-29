@@ -69,7 +69,8 @@ test('DS-SN-33 规模列：默认纯文本 + 预估流量副行，点手动指�
   assert.match(table, /<el-option v-for="scale in SCENARIO_SCALE_KEYS"[\s\S]*?:label="scenarioScaleLabel\(scale\)" \/>/)
   assert.match(table, /@click="cancelManualScale"/)
   // 恢复自动仅手动时出现
-  assert.match(table, /v-if="hasLocalScale\(row as SecurityScenarioSite\) \|\| row\.scale_source === 'manual'"[\s\S]*?@click="emit\('scale-auto', row as SecurityScenarioSite\)"/)
+  assert.match(table, /v-if="hasLocalScale\(row as SecurityScenarioSite\)"[\s\S]*?@click="emit\('scale-auto', row as SecurityScenarioSite\)"/)
+  assert.doesNotMatch(table, /v-if="hasLocalScale\(row as SecurityScenarioSite\) \|\| row\.scale_source === 'manual'"/, '恢复自动删键后按钮立即隐藏，不残留按旧快照显示')
   // 预估流量副行：近 7 天总请求与均摊 RPS 同时展示，悬停说明口径
   assert.match(table, /trafficSummary\(row as SecurityScenarioSite\)/)
   assert.match(table, /sites\.trafficTip/)

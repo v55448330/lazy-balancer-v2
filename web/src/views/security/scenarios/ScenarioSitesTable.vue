@@ -54,7 +54,7 @@
               <StatusTag :tone="stateTone(displayScaleSourceOf(row as SecurityScenarioSite))" disable-transitions>{{ sourceLabel(displayScaleSourceOf(row as SecurityScenarioSite)) }}</StatusTag>
               <el-button size="small" link type="primary" :disabled="!canWrite || row.protocol === 'tcp'" @click="startManualScale(row as SecurityScenarioSite)">{{ t('app.security.scenarios.sites.manualScale') }}</el-button>
               <!-- 手动指定后可恢复自动估计（只删意图里的 scale 键，保留开关覆盖）。 -->
-              <el-button v-if="hasLocalScale(row as SecurityScenarioSite) || row.scale_source === 'manual'" size="small" link type="primary" :disabled="!canWrite" @click="emit('scale-auto', row as SecurityScenarioSite)">
+              <el-button v-if="hasLocalScale(row as SecurityScenarioSite)" size="small" link type="primary" :disabled="!canWrite" @click="emit('scale-auto', row as SecurityScenarioSite)">
                 {{ t('app.security.scenarios.sites.restoreAuto') }}
               </el-button>
             </div>
