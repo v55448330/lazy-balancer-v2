@@ -732,10 +732,10 @@ func TestUpdateConfigDrift_releasesLockBeforeAuditIO(t *testing.T) {
 // 且看门狗自己的任务日志留「未完成」摘要行。常驻任务的错误不再进 task_runs
 // （约定接受：看门狗不再有独立的失败运行行）。
 func TestConfigWatchdog_uncheckedRoundIsReported(t *testing.T) {
-	// Given：引擎已装配（DB 初始化、任务日志目录已注入）+ Caddy admin 不可达
+	// Given：隔离 DB 就绪、任务日志目录已注入、无后台常驻巡检节拍竞争 + Caddy admin 不可达
 	newTaskLogDir(t)
 	resetConfigWatchdogForTest(t)
-	_ = newWireTestEngine(t)
+	setupIsolatedDB(t)
 	oldURL := watchdogAdminURLValue
 	t.Cleanup(func() { watchdogAdminURLValue = oldURL })
 	watchdogAdminURLValue = "http://127.0.0.1:1"
@@ -765,7 +765,7 @@ func TestConfigWatchdog_uncheckedRoundIsReported(t *testing.T) {
 func TestConfigWatchdog_checkedRoundSucceeds(t *testing.T) {
 	newTaskLogDir(t)
 	resetConfigWatchdogForTest(t)
-	_ = newWireTestEngine(t)
+	setupIsolatedDB(t)
 	server := fakeCaddyWithRoutes(t, emptyCaddyConfig)
 	oldURL := watchdogAdminURLValue
 	t.Cleanup(func() { watchdogAdminURLValue = oldURL })

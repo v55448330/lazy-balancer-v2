@@ -89,9 +89,11 @@ func openHumanAttributionFixture(t *testing.T) (mainDB, metricsDB *sql.DB) {
 			t.Fatalf("create metrics schema %q: %v", ddl, err)
 		}
 	}
+	drainSystemAuditBuffer()
 	oldDB, oldMetricsDB := DB, MetricsDB
 	DB, MetricsDB = mainDB, metricsDB
 	t.Cleanup(func() {
+		drainSystemAuditBuffer()
 		_ = mainDB.Close()
 		_ = metricsDB.Close()
 		DB, MetricsDB = oldDB, oldMetricsDB

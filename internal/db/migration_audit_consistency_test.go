@@ -430,6 +430,8 @@ func securityEventStartupAudits(t *testing.T) []string {
 func TestHumanEventMigrations_recordSystemAudit(t *testing.T) {
 	dir := t.TempDir()
 	preserveDatabaseHandles(t)
+	// 排空前序用例残留的全局内存审计缓冲，确保只统计本次全新库启动产生的审计
+	drainSystemAuditBuffer()
 	if err := Initialize(dir); err != nil {
 		t.Fatalf("initialize: %v", err)
 	}
