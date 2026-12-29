@@ -273,10 +273,42 @@ func TestSecurityScenarioApplySiteOverrides(t *testing.T) {
 		t.Fatalf("站点 B 跟随全局（地域关），不应绑定地域托管策略")
 	}
 
-	// 目标：B 强制关 CC（全局开）→ B 不绑任何 CC 策略；A 照常绑。
+	// 目标：B 只强制关卡 1（cc），但卡 2（errorRateLimit 异常行为限制）跟随全局仍开启：
+	// B 仍需绑定共享 CC 行跑卡 2，但 B 的 Caddy lb_human 产物中速率判据必须为 0、4xx 判据保留；A 速率判据正常。
 	for id := range scenarioBoundPolicyIDs(t, "lb_so_b") {
 		if row := scenarioPolicyRowByID(t, id); row.ScenarioKey == models.SecurityScenarioCC {
-			t.Fatalf("站点 B 强制关 CC，不应绑定 CC 策略 #%d", id)
+			goto bSharedRowChecked
+		}
+	}
+	t.Fatalf("站点 B 卡 2（异常行为限制）仍开启，应绑定共享 CC 策略行")
+bSharedRowChecked:
+	hB := buildHumanHandler("lb_so_b", GetSecurityPoliciesForRule("lb_so_b"))
+	if hB == nil {
+		t.Fatalf("站点 B 应发射 lb_human handler（卡 2 开启）")
+	}
+	if rps, _ := hB["cc_rps_limit"].(int); rps != 0 {
+		t.Fatalf("站点 B 关卡 1 后引擎产物 cc_rps_limit 应为 0（速率判据关闭），实际 %v", hB["cc_rps_limit"])
+	}
+	if r4, _ := hB["cc_4xx_ratio"].(int); r4 <= 0 {
+		t.Fatalf("站点 B 卡 2 开启时引擎产物 cc_4xx_ratio 应保留正值，实际 %v", hB["cc_4xx_ratio"])
+	}
+	hA := buildHumanHandler("lb_so_a", GetSecurityPoliciesForRule("lb_so_a"))
+	if hA == nil {
+		t.Fatalf("站点 A 应发射 lb_human handler")
+	}
+	if rpsA, _ := hA["cc_rps_limit"].(int); rpsA <= 0 {
+		t.Fatalf("站点 A 未关卡 1，引擎产物 cc_rps_limit 应大于 0，实际 %v", hA["cc_rps_limit"])
+	}
+
+	// 追加：站点 B 把卡 1 与卡 2 同时强制关 → 不再绑定任何 CC 策略行。
+	intentB := intent
+	intentB.Sites["lb_so_b"] = json.RawMessage(`{"scale":"personal","enabled":{"cc":false,"errorRateLimit":false}}`)
+	if _, err := ApplySecurityScenarios(intentB, false, 8); err != nil {
+		t.Fatalf("apply double-off override: %v", err)
+	}
+	for id := range scenarioBoundPolicyIDs(t, "lb_so_b") {
+		if row := scenarioPolicyRowByID(t, id); row.ScenarioKey == models.SecurityScenarioCC {
+			t.Fatalf("站点 B 同时关闭卡 1 与卡 2 后，不应再绑定 CC 策略 #%d", id)
 		}
 	}
 	ccBound := false

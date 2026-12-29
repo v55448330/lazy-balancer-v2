@@ -306,6 +306,7 @@ func loadScenarioCurrentState() (*scenarioCurrentState, error) {
 	}
 	state.neverWrittenIntent = neverWritten
 	state.intent = state.resolveIntent(intent, neverWritten)
+	applyTrafficAutotuneRuntimeEstimates(state)
 	return state, nil
 }
 
@@ -331,12 +332,41 @@ func (s *scenarioCurrentState) resolveIntent(stored models.SecurityScenarioInten
 			continue
 		}
 		on := entry.DefaultOn
+		if legacy && entry.Key == models.SecurityScenarioErrorRateLimit {
+			// 存量绑定推导：先取旧状态码限次绑定事实（无绑定为 false），循环后再按旧 CC 开关并入异常判据。
+			on = false
+		}
 		if legacy || entry.Key == models.SecurityScenarioAutoban {
 			if current, has := s.scenarioCurrentSwitch(entry.Key); has {
 				on = current
 			}
 		}
 		intent.Enabled[entry.Key] = on
+	}
+	if legacy {
+		// 从未写过意图但已有绑定的存量部署：按双卡迁移契约推导异常行为限制卡开关与参数。
+		ccNow := intent.Enabled[models.SecurityScenarioCC]
+		errNow := intent.Enabled[models.SecurityScenarioErrorRateLimit]
+		statusBoundOn := false
+		if v, has := s.scenarioCurrentSwitch(models.SecurityScenarioErrorRateLimit); has {
+			statusBoundOn = v
+		}
+		if ccNow {
+			intent.Enabled[models.SecurityScenarioErrorRateLimit] = true
+		}
+		anomParams := map[string]any{"status_rate_limit_enabled": statusBoundOn}
+		if !ccNow && errNow {
+			anomParams["cc_4xx_ratio"] = 0
+			anomParams["cc_4xx_count"] = 0
+			anomParams["cc_session_anomaly"] = false
+		}
+		if raw, err := json.Marshal(anomParams); err == nil {
+			if intent.Params == nil {
+				intent.Params = map[string]json.RawMessage{}
+			}
+			intent.Params[models.SecurityScenarioErrorRateLimit] = raw
+		}
+		intent.IntentVersion = 2
 	}
 	return intent
 }
@@ -794,6 +824,7 @@ func normalizeScenarioIntent(input models.SecurityScenarioIntent) (models.Securi
 			return intent, &ValidationError{Key: "security.rulePackProFeatureRequired"}
 		}
 	}
+	intent.IntentVersion = 2
 	return intent, nil
 }
 
@@ -1064,8 +1095,10 @@ func (p *scenarioPlan) resolvePolicyRef(scenarioKey, name string, state *scenari
 }
 
 // scenarioCCFamilyMerged 组装 CC 家族合并模板：cc 基线（四条规模档）+ 启用
-// 家族场景的路径规则贡献（拼接）与等待室配置（覆盖）。模板契约：家族四条
-// 基础字段逐字段一致，只差 CCPathRules 与 QueueConfig。
+// 家族场景的路径规则贡献（拼接）与等待室配置（覆盖）。
+// 判据分工：卡 1（cc）决定 RPS 速率阈值（关时 RPSLimit=0，引擎原生跳过突刺判据）与统一
+// 托管动作/拦截页；卡 2（errorRateLimit 异常行为限制）决定 4xx 比例/次数、样本下限与多 UA
+// 开关（关时全部置零/false 关闭判据）。任一卡开启则 CCDetectEnabled 总开关开启。
 func scenarioCCFamilyMerged(intent models.SecurityScenarioIntent, strength SecurityScenarioStrength, effective map[string]bool) ([]models.SecurityPolicy, error) {
 	family, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioCC, intent)
 	if err != nil {
@@ -1104,13 +1137,50 @@ func scenarioCCFamilyMerged(intent models.SecurityScenarioIntent, strength Secur
 			}
 		}
 	}
-	// CC 流量检测只跟随 cc 场景自身的全局生效开关（只开登录防爆破等子场景不跑 CC 检测）；
-	// 路径规则与等待室在引擎侧独立于 CC 检测开关运行，照常合并下发。
-	ccDetect := effective[models.SecurityScenarioCC] && !scenarioObservationModeFor(intent, models.SecurityScenarioCC)
+	anom, errAnom := scenarioAnomalyCardParams(intent)
+	if errAnom != nil {
+		return nil, errAnom
+	}
+	observation := scenarioObservationModeFor(intent, models.SecurityScenarioCC)
+	ccOn := effective[models.SecurityScenarioCC]
+	errOn := effective[models.SecurityScenarioErrorRateLimit]
 	for i := range family {
-		family[i].CCDetectEnabled = ccDetect
+		projectScenarioCCRowChecks(&family[i], ccOn, errOn, observation, anom)
 	}
 	return family, nil
+}
+
+// projectScenarioCCRowChecks 对一条策略行的 CC 阈值判据列按「CC 卡开关 / 异常卡开关 / 观察模式」
+// 与卡 2 参数覆盖原地投影（卡 1 关只清零 RPSLimit、卡 2 关清零 4xx 与多 UA，互不串扰）。
+func projectScenarioCCRowChecks(p *models.SecurityPolicy, ccOn, errOn, observation bool, anom scenarioAnomalyOverrides) {
+	p.CCDetectEnabled = (ccOn || errOn) && !observation
+	if observation {
+		return
+	}
+	if !ccOn {
+		p.CCRPSLimit = 0
+	}
+	if errOn {
+		if anom.ratio != nil {
+			p.CC4xxRatio = *anom.ratio
+		}
+		if anom.count != nil {
+			p.CC4xxCount = *anom.count
+		}
+		if anom.minReq != nil {
+			p.CCMinRequests = *anom.minReq
+		}
+		if anom.ua != nil {
+			p.CCSessionUAThreshold = *anom.ua
+		}
+		if anom.session != nil {
+			p.CCSessionAnomaly = *anom.session
+		}
+	} else {
+		p.CC4xxRatio = 0
+		p.CC4xxCount = 0
+		p.CCSessionAnomaly = false
+	}
 }
 
 // scenarioMergePathRules 拼接两份路径规则 JSON（契约：规则 id 带场景前缀，不撞）。

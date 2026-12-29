@@ -145,7 +145,7 @@ func registerRuntimeLifecycleTasks(te *taskengine.Engine, taskLoopPrefs map[stri
 		ID:          "runtime-config-refresh",
 		Family:      "system",
 		Name:        "运行态巡检",
-		Description: "每 2s 探测 Caddy 重启触发文件，命中后经任务引擎重新载入配置（失败指数退避 2s→30s）；每 30s 读取配置并应用到进程（运行日志滚动阈值、面板时区、IP 地理库来源形态）；每 60s 比对运行中 Caddy 配置与数据库期望配置（漂移时面板横幅告警），并清理已过窗的登录限流内存桶、落库 API Key 最近使用时间；每小时清理过期吊销的 JWT 与过期的集群注册密钥，并检查授权到期（提醒续期、到期后回到社区版）与 API 密钥临期（每日至多提醒一次）。调度不可关闭",
+		Description: "每 2s 探测 Caddy 重启触发文件，命中后经任务引擎重新载入配置（失败指数退避 2s→30s）；每 30s 读取配置并应用到进程（运行日志滚动阈值、面板时区、IP 地理库来源形态）；每 60s 比对运行中 Caddy 配置与数据库期望配置（漂移时面板横幅告警），并清理已过窗的登录限流内存桶、落库 API Key 最近使用时间；每小时清理过期吊销的 JWT 与过期的集群注册密钥，并检查授权到期（提醒续期、到期后回到社区版）与 API 密钥临期（每日至多提醒一次）；每 5 分钟评估智能流量预估与规模档位（仅主节点写，本地授权位门控，支持离线授权）。调度不可关闭",
 		Category:    "系统",
 		Kind:        taskengine.KindDaemon,
 		Run: func(rc taskengine.RunContext) error {

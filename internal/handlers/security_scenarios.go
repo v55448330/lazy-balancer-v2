@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -69,6 +70,10 @@ func (h *Handlers) PreviewSecurityScenarioScale(c *gin.Context) {
 	intent = intent.Normalized()
 	if level := strings.TrimSpace(c.Query("level")); level != "" {
 		intent.LevelOverrides[key] = level
+		if key == models.SecurityScenarioErrorRateLimit {
+			// 异常行为限制与 CC 共享同一强度倍率，预览倍率覆盖作用于 CC 主行。
+			intent.LevelOverrides[models.SecurityScenarioCC] = level
+		}
 	}
 	if rawParams := strings.TrimSpace(c.Query("params")); rawParams != "" {
 		var pm map[string]json.RawMessage
@@ -94,6 +99,85 @@ func (h *Handlers) PreviewSecurityScenarioScale(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"key": key, "items": items}})
+}
+
+// GetSecurityScenarioAutotune 查询智能流量预估建议、档位分布、近 7 天曲线与最近 3 次调整记录（只读组）。
+func (h *Handlers) GetSecurityScenarioAutotune(c *gin.Context) {
+	view, err := services.GetTrafficAutotuneView(strings.TrimSpace(c.Query("caddy_id")), time.Now())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
+		return
+	}
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: view})
+}
+
+// UpdateSecurityScenarioAutotune 保存智能流量预估模式（off/advise/auto），无对应离线或在线授权位时返回 403。
+func (h *Handlers) UpdateSecurityScenarioAutotune(c *gin.Context) {
+	if rejectWriteDuringImport(c, "backup.importInProgressScenarioApply") {
+		return
+	}
+	if !guardConfiguredJSONBody(c) {
+		return
+	}
+	var req struct {
+		Mode string `json:"mode"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "common.invalidRequestParams"))
+		return
+	}
+	view, err := services.UpdateTrafficAutotuneMode(req.Mode, contextUserID(c))
+	if err != nil {
+		var ve *services.ValidationError
+		if errors.As(err, &ve) {
+			status := http.StatusBadRequest
+			if ve.Key == "security.trafficAutotuneLicenseRequired" {
+				status = http.StatusForbidden
+			}
+			c.JSON(status, serviceErrResponse(status, err))
+			return
+		}
+		recordAudit(c, "更新失败", "场景防护", services.AuditTextDetail("audit.scenarioFallbackOps"))
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
+		return
+	}
+	recordAudit(c, "更新", "场景防护", services.AuditTextDetail("audit.scenarioFallbackOps"))
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: view})
+}
+
+// ApplySecurityScenarioAutotune 应用预估建议（单站/全部）、解锁单站手动锁定或回退上次档位调整。
+func (h *Handlers) ApplySecurityScenarioAutotune(c *gin.Context) {
+	if rejectWriteDuringImport(c, "backup.importInProgressScenarioApply") {
+		return
+	}
+	if !guardConfiguredJSONBody(c) {
+		return
+	}
+	var req struct {
+		Action  string `json:"action"`
+		CaddyID string `json:"caddy_id"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "common.invalidRequestParams"))
+		return
+	}
+	view, err := services.ApplyTrafficAutotuneAction(req.Action, req.CaddyID, contextUserID(c))
+	if err != nil {
+		var ve *services.ValidationError
+		if errors.As(err, &ve) {
+			status := http.StatusBadRequest
+			if ve.Key == "security.trafficAutotuneLicenseRequired" {
+				status = http.StatusForbidden
+			}
+			c.JSON(status, serviceErrResponse(status, err))
+			return
+		}
+		recordAudit(c, "更新失败", "场景防护", services.AuditTextDetail("audit.scenarioFallbackOps"))
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
+		return
+	}
+	recordAudit(c, "更新", "场景防护", services.AuditTextDetail("audit.scenarioFallbackOps"))
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: view})
 }
 
 // scenarioDryRunParam 解析 dry_run 查询参数（缺省 false；契约取值 true|false）。

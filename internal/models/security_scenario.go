@@ -97,6 +97,9 @@ type SecurityScenarioIntent struct {
 	CustomizeAllowed map[string]bool            `json:"customize_allowed"`
 	Params           map[string]json.RawMessage `json:"params"`
 	Sites            map[string]json.RawMessage `json:"sites"`
+	// IntentVersion 意图结构版本：0/1=旧版（4xx 与多 UA 归 CC 卡），2=双卡拆分版
+	// （4xx 比例/次数/样本/多 UA 归异常行为限制卡 errorRateLimit）。
+	IntentVersion int `json:"intent_version,omitempty"`
 }
 
 // DefaultSecurityScenarioIntent 零值语义：标准强度、拦截模式、全站范围；

@@ -1124,6 +1124,8 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				// 与单场景恢复标准；服务层自取 CaddyOpLock，重载经
 				// SetSecurityScenarioReloader 注入（cmd/server/main.go）。
 				admin.PUT("/security/scenarios/apply", h.ApplySecurityScenarios)
+				admin.PUT("/security/scenarios/autotune", h.UpdateSecurityScenarioAutotune)
+				admin.PUT("/security/scenarios/autotune/apply", h.ApplySecurityScenarioAutotune)
 				admin.POST("/security/scenarios/:key/reset", h.ResetSecurityScenario)
 				admin.PUT("/security/crs/auto-update", h.UpdateCRSAutoUpdate)
 				admin.PUT("/security/crs/schedule", h.UpdateCRSSchedule)
@@ -1287,6 +1289,7 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				business.GET("/security/scenarios", h.ListSecurityScenarios)
 				// 场景规模生效阈值预览（纯内存只读计算，与 GET /security/scenarios 同只读开放口径）。
 				business.GET("/security/scenarios/scale-preview", h.PreviewSecurityScenarioScale)
+				business.GET("/security/scenarios/autotune", h.GetSecurityScenarioAutotune)
 				business.GET("/security/overview", h.GetSecurityOverview)
 				// 威胁大屏：聚合 + 增量事件流（只读，从节点可读）
 				business.GET("/security/overview/threat-screen", h.GetSecurityThreatScreen)

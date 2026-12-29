@@ -1535,42 +1535,17 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 		}
 		family = append(family, p)
 	}
-	// CC 可选阈值覆盖（仅显式给出的键覆盖全部规模行；未给的键按各规模基准）。
-	ccWin, ccRatio, ccUA, errC := scenarioCCOptionalThresholds(intent)
-	if errC != nil {
-		return nil, errC
+	// 卡 1（CC 流量防护）只覆盖统计窗口与排队等待；4xx/样本/多 UA 由卡 2（异常行为限制）接管。
+	ccWin, qwaitOpt, errRate := scenarioCCCardWindowAndQueue(intent)
+	if errRate != nil {
+		return nil, errRate
 	}
 	for i := range family {
 		if ccWin != nil {
 			family[i].CCRPSWindow = *ccWin
 		}
-		if ccRatio != nil {
-			family[i].CC4xxRatio = *ccRatio
-		}
-		if ccUA != nil {
-			family[i].CCSessionUAThreshold = *ccUA
-		}
-	}
-	minReqOpt, cnt4xxOpt, qwaitOpt, errX := scenarioCCExtraThresholds(intent)
-	if errX != nil {
-		return nil, errX
-	}
-	saOpt, errSA := scenarioCCSessionAnomalyParam(intent)
-	if errSA != nil {
-		return nil, errSA
-	}
-	for i := range family {
-		if minReqOpt != nil {
-			family[i].CCMinRequests = *minReqOpt
-		}
-		if cnt4xxOpt != nil {
-			family[i].CC4xxCount = *cnt4xxOpt
-		}
 		if qwaitOpt != nil {
 			family[i].CCQueueWaitSec = *qwaitOpt
-		}
-		if saOpt != nil {
-			family[i].CCSessionAnomaly = *saOpt
 		}
 	}
 	// CC 家族四条行都归 cc 场景：观察判定取 cc 的生效档（覆盖优先）。
@@ -1777,6 +1752,13 @@ func scenarioLoginProtectRules(strength SecurityScenarioStrength, intent models.
 // （窗口/次数/状态码为场景设置项）。
 func scenarioErrorRateLimitRules(intent models.SecurityScenarioIntent) ([]scenarioPathRule, error) {
 	const key = models.SecurityScenarioErrorRateLimit
+	anom, errAnom := scenarioAnomalyCardParams(intent)
+	if errAnom != nil {
+		return nil, errAnom
+	}
+	if anom.statusRate != nil && !*anom.statusRate {
+		return nil, nil
+	}
 	// 窗口/状态码/次数与档位推荐同一来源（scenarioLevelParamsEffective），显式参数严格校验不静默回退。
 	lv, err := scenarioLevelParamsEffective(intent, key)
 	if err != nil {
@@ -2908,69 +2890,111 @@ func scenarioBlockResponseModeFor(intent models.SecurityScenarioIntent, key stri
 	return "", &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"block_response_mode"}}
 }
 
-func scenarioCCOptionalThresholds(intent models.SecurityScenarioIntent) (win *int, ratio *int, ua *int, err error) {
-	raw, ok := intent.Params[models.SecurityScenarioCC]
-	if !ok || len(raw) == 0 {
-		return nil, nil, nil, nil
-	}
-	var m map[string]json.RawMessage
-	if json.Unmarshal(raw, &m) != nil {
-		return nil, nil, nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioCC}}
-	}
-	parseOpt := func(k string, lo, hi int) (*int, error) {
-		b, has := m[k]
-		if !has || len(b) == 0 || string(b) == "null" {
-			return nil, nil
-		}
-		var n int
-		if json.Unmarshal(b, &n) != nil || n < lo || n > hi {
-			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{k}}
-		}
-		return &n, nil
-	}
-	if win, err = parseOpt("cc_window_sec", 1, 300); err != nil {
-		return nil, nil, nil, err
-	}
-	if ratio, err = parseOpt("cc_4xx_ratio", 0, 100); err != nil {
-		return nil, nil, nil, err
-	}
-	if ua, err = parseOpt("cc_ua_threshold", 1, 1000); err != nil {
-		return nil, nil, nil, err
-	}
-	return win, ratio, ua, nil
-}
-
-// scenarioCCSessionAnomalyParam 解析 CC 多 UA 会话异常开关覆盖（未给/null 返回 nil 跟随基准）。
-func scenarioCCSessionAnomalyParam(intent models.SecurityScenarioIntent) (*bool, error) {
-	raw, ok := intent.Params[models.SecurityScenarioCC]
-	if !ok || len(raw) == 0 {
+func parseOptionalScenarioInt(m map[string]json.RawMessage, key string, lo, hi int) (*int, error) {
+	b, has := m[key]
+	if !has || len(b) == 0 || string(b) == "null" {
 		return nil, nil
 	}
-	var m map[string]json.RawMessage
-	if json.Unmarshal(raw, &m) != nil {
-		return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioCC}}
+	var n int
+	if json.Unmarshal(b, &n) != nil || n < lo || n > hi {
+		return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
 	}
-	b, has := m["cc_session_anomaly"]
+	return &n, nil
+}
+
+func parseOptionalScenarioBool(m map[string]json.RawMessage, key string) (*bool, error) {
+	b, has := m[key]
 	if !has || len(b) == 0 || string(b) == "null" {
 		return nil, nil
 	}
 	var v bool
 	if err := json.Unmarshal(b, &v); err != nil {
-		return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"cc_session_anomaly"}}
+		return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
 	}
 	return &v, nil
 }
 
+func scenarioParamsObject(intent models.SecurityScenarioIntent, scenarioKey string) (map[string]json.RawMessage, error) {
+	raw, ok := intent.Params[scenarioKey]
+	if !ok || len(raw) == 0 {
+		return map[string]json.RawMessage{}, nil
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil {
+		return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{scenarioKey}}
+	}
+	if m == nil {
+		m = map[string]json.RawMessage{}
+	}
+	return m, nil
+}
+
+// scenarioCCCardWindowAndQueue 卡 1（CC 流量防护）窗口与排队等待覆盖（未给/null 跟随基准）。
+func scenarioCCCardWindowAndQueue(intent models.SecurityScenarioIntent) (win *int, qwait *int, err error) {
+	m, err := scenarioParamsObject(intent, models.SecurityScenarioCC)
+	if err != nil {
+		return nil, nil, err
+	}
+	win, err = parseOptionalScenarioInt(m, "cc_window_sec", 1, 300)
+	if err != nil {
+		return nil, nil, err
+	}
+	qwait, err = parseOptionalScenarioInt(m, "cc_queue_wait_sec", 0, 300)
+	if err != nil {
+		return nil, nil, err
+	}
+	return win, qwait, nil
+}
+
+type scenarioAnomalyOverrides struct {
+	ratio      *int
+	count      *int
+	minReq     *int
+	ua         *int
+	session    *bool
+	statusRate *bool
+}
+
+// scenarioAnomalyCardParams 卡 2（异常行为限制，errorRateLimit）异常判据与状态码限次子开关覆盖。
+func scenarioAnomalyCardParams(intent models.SecurityScenarioIntent) (scenarioAnomalyOverrides, error) {
+	var out scenarioAnomalyOverrides
+	m, err := scenarioParamsObject(intent, models.SecurityScenarioErrorRateLimit)
+	if err != nil {
+		return out, err
+	}
+	if out.ratio, err = parseOptionalScenarioInt(m, "cc_4xx_ratio", 0, 100); err != nil {
+		return out, err
+	}
+	// cc_4xx_count 合法域：0（关）或 5..500（1..4 会被引擎抬到 5，拒收避免假预览）。
+	if rawC, hasC := m["cc_4xx_count"]; hasC && len(rawC) > 0 && string(rawC) != "null" {
+		var n int
+		if json.Unmarshal(rawC, &n) != nil || n < 0 || (n > 0 && n < 5) || n > 500 {
+			return out, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"cc_4xx_count"}}
+		}
+		out.count = &n
+	}
+	if out.minReq, err = parseOptionalScenarioInt(m, "cc_min_requests", 5, 500); err != nil {
+		return out, err
+	}
+	if out.ua, err = parseOptionalScenarioInt(m, "cc_ua_threshold", 1, 1000); err != nil {
+		return out, err
+	}
+	if out.session, err = parseOptionalScenarioBool(m, "cc_session_anomaly"); err != nil {
+		return out, err
+	}
+	if out.statusRate, err = parseOptionalScenarioBool(m, "status_rate_limit_enabled"); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
 // scenarioCCParamsValidate 纯参数校验（不依赖场景是否启用）：意图写入入口统一调用，
-// 保证关闭状态下的 CC 参数也不会以引擎不支持的值写入存储。
+// 保证关闭状态下的卡 1 与卡 2 参数也不会以引擎不支持的值写入存储。
 func scenarioCCParamsValidate(intent models.SecurityScenarioIntent) error {
-	if _, _, _, err := scenarioCCOptionalThresholds(intent); err != nil {
+	if _, _, err := scenarioCCCardWindowAndQueue(intent); err != nil {
 		return err
 	}
-	if _, _, _, err := scenarioCCExtraThresholds(intent); err != nil {
-		return err
-	}
-	if _, err := scenarioCCSessionAnomalyParam(intent); err != nil {
+	if _, err := scenarioAnomalyCardParams(intent); err != nil {
 		return err
 	}
 	return nil
@@ -3217,41 +3241,4 @@ func scenarioBlockStatusCodeOptional(intent models.SecurityScenarioIntent, scena
 func scenarioBlockStatusCodeParam(intent models.SecurityScenarioIntent, scenarioKey string) (int, error) {
 	n, _, err := scenarioBlockStatusCodeOptional(intent, scenarioKey)
 	return n, err
-}
-
-func scenarioCCExtraThresholds(intent models.SecurityScenarioIntent) (minReq, cnt4xx, qwait *int, err error) {
-	raw, ok := intent.Params[models.SecurityScenarioCC]
-	if !ok || len(raw) == 0 {
-		return nil, nil, nil, nil
-	}
-	var m map[string]json.RawMessage
-	if json.Unmarshal(raw, &m) != nil {
-		return nil, nil, nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioCC}}
-	}
-	parse := func(k string, lo, hi int) (*int, error) {
-		b, has := m[k]
-		if !has || len(b) == 0 || string(b) == "null" {
-			return nil, nil
-		}
-		var n int
-		if json.Unmarshal(b, &n) != nil || n < lo || n > hi {
-			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{k}}
-		}
-		return &n, nil
-	}
-	if minReq, err = parse("cc_min_requests", 5, 500); err != nil {
-		return nil, nil, nil, err
-	}
-	// cc_4xx_count 的 0 表示关闭次数判定（引擎值域 0 或 5..500；1..4 会被引擎改写为 5，拒收避免假预览）。
-	if rawC, hasC := m["cc_4xx_count"]; hasC && len(rawC) > 0 && string(rawC) != "null" {
-		var n int
-		if json.Unmarshal(rawC, &n) != nil || n < 0 || (n > 0 && n < 5) || n > 500 {
-			return nil, nil, nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"cc_4xx_count"}}
-		}
-		cnt4xx = &n
-	}
-	if qwait, err = parse("cc_queue_wait_sec", 0, 300); err != nil {
-		return nil, nil, nil, err
-	}
-	return minReq, cnt4xx, qwait, nil
 }

@@ -289,3 +289,60 @@ export async function previewScenarioScale(input: { key?: string; level?: string
   const response = await request.get<APIResponse<{ key: string; items: SecurityScenarioScaleEffective[] }>>(`/security/scenarios/scale-preview?${query.toString()}`)
   return requiredScenarioData(response).items ?? []
 }
+
+export interface TrafficAutotuneSiteItem {
+  site_id: number
+  caddy_id: string
+  name: string
+  domain: string
+  current_scale: string
+  scale_source: string
+  locked: boolean
+  current_rps_limit: number
+  suggested_scale: string
+  suggested_rps: number
+  suggested_rps_limit: number
+  p85_rps: number
+  daily_avg_rps: number
+  covered_hours: number
+  sample_enough: boolean
+  method: string
+  stats_available: boolean
+  status: string
+}
+
+export interface TrafficAutotuneView {
+  licensed: boolean
+  mode: string
+  stored_mode: string
+  license_fallback: boolean
+  last_eval_at: string
+  stats_available: boolean
+  summary: { personal: number; business: number; heavy: number; pending: number }
+  sites: TrafficAutotuneSiteItem[]
+  history: Array<{ time: string; source: string; changed_sites: number; reason?: string }>
+  timeline: {
+    caddy_id?: string
+    points: Array<{ ts: number; rps: number }>
+    current_rps_limit: number
+    suggested_rps_limit: number
+  }
+}
+
+export async function getTrafficAutotune(caddyId?: string): Promise<TrafficAutotuneView> {
+  const query = new URLSearchParams()
+  if (caddyId) query.set('caddy_id', caddyId)
+  const qs = query.toString()
+  const response = await request.get<APIResponse<TrafficAutotuneView>>(`/security/scenarios/autotune${qs ? `?${qs}` : ''}`)
+  return requiredScenarioData(response)
+}
+
+export async function updateTrafficAutotuneMode(mode: string): Promise<TrafficAutotuneView> {
+  const response = await request.put<APIResponse<TrafficAutotuneView>>('/security/scenarios/autotune', { mode })
+  return requiredScenarioData(response)
+}
+
+export async function applyTrafficAutotuneAction(action: 'apply_suggested' | 'unlock_site' | 'revert', caddyId?: string): Promise<TrafficAutotuneView> {
+  const response = await request.put<APIResponse<TrafficAutotuneView>>('/security/scenarios/autotune/apply', { action, caddy_id: caddyId ?? '' })
+  return requiredScenarioData(response)
+}

@@ -31,56 +31,60 @@ const (
 
 // 设置项键（场景设置弹框的稳定码；参数 JSON 形状见 SecurityScenarioDefaultParams）。
 const (
-	ScenarioSettingProtectedExtensions     = "protected_extensions"   // hotlink：保护扩展名
-	ScenarioSettingAllowedOrigins          = "allowed_origins"        // hotlink/csrf：允许来源
-	ScenarioSettingMethods                 = "methods"                // csrf：校验方法
-	ScenarioSettingTriggerAction           = "trigger_action"         // cc：触发动作
-	ScenarioSettingEntries                 = "entries"                // pathRateLimit：条目表
-	ScenarioSettingLoginPaths              = "login_paths"            // loginProtect：登录路径
-	ScenarioSettingStatusCodes             = "status_codes"           // errorRateLimit：状态码
-	ScenarioSettingWindowSec               = "window_sec"             // errorRateLimit：窗口
-	ScenarioSettingMaxRequests             = "max_requests"           // errorRateLimit：次数
-	ScenarioSettingMaxActive               = "max_active"             // waitingRoom：站点进入名额
-	ScenarioSettingCapacity                = "capacity"               // waitingRoom：队列上限
-	ScenarioSettingRegions                 = "regions"                // geo：地区
-	ScenarioSettingAdminPaths              = "admin_paths"            // adminProtect：后台路径
-	ScenarioSettingAllowedAddresses        = "allowed_addresses"      // adminProtect：允许地址
-	ScenarioSettingXContentTypeOptions     = "x_content_type_options" // responseHeaders：X-Content-Type-Options
-	ScenarioSettingReferrerPolicy          = "referrer_policy"        // responseHeaders：Referrer-Policy
-	ScenarioSettingXFrameOptions           = "x_frame_options"        // responseHeaders：X-Frame-Options
-	ScenarioSettingHSTS                    = "hsts"                   // responseHeaders：HSTS（开关/有效期/含子域）
-	ScenarioSettingCSP                     = "csp"                    // responseHeaders：CSP（模式/模板/值/配置）
-	ScenarioSettingBlockPage               = "block_page"             // 通用：拦截页引用（缺省=场景默认页）
-	ScenarioSettingTTLMinutes              = "ttl_minutes"            // waitingRoom：排队通行有效期（分钟，0=跟随规模档基准）
-	ScenarioSettingTrustListRefs           = "trust_list_refs"        // trustSources：内置信任名单之外的引用名单（存量意图参数，模板仍读取；场景不再提供选择入口）
-	ScenarioSettingTrustDetection          = "trust_detection"        // trustSources：保留检测记录（true=DetectionOnly 记录不拦截，false=直通）
-	ScenarioSettingBlockStatusCode         = "block_status_code"      // 非 CC 拦截场景：拦截状态码（0=默认 403，值域见 ValidBlockStatusCode）
-	ScenarioSettingWAFCheckResponse        = "waf_check_response"     // webAttack：检查响应体
-	ScenarioSettingCCMinRequests           = "cc_min_requests"        // cc：最小触发请求数覆盖
-	ScenarioSettingCC4xxCount              = "cc_4xx_count"           // cc：4xx 计数阈值覆盖（0=不按次数）
-	ScenarioSettingCCQueueWaitSec          = "cc_queue_wait_sec"      // cc：排队等待时长秒数覆盖（0=自动取 CC 窗口）
-	ScenarioSettingCCSessionAnomaly        = "cc_session_anomaly"     // cc：多 UA 会话异常检测开关（默认开，关闭写 false 生效）
-	ScenarioSettingDetectionOnly           = "detection_only"         // virtualPatch：规则包按仅检测模式运行
-	ScenarioSettingTrustEntries            = "trust_entries"          // trustSources：内置信任名单的条目编辑（增删 / 导入导出，直接编辑固定名单）
-	ScenarioSettingGeoMode                 = "mode"                   // geo：拦截所选（deny）/仅允许所选（allow）
-	ScenarioSettingCrawlerExempt           = "crawler_exempt"         // geo：搜索引擎爬虫豁免
-	ScenarioSettingCrawlerEngines          = "crawler_engines"        // geo：豁免引擎清单（空=全部）
-	ScenarioSettingExemptPaths             = "exempt_paths"           // cc：人机验证路径豁免
-	ScenarioSettingHumanVerifyType         = "human_verify_type"      // cc：人机验证方式（slider/js；challenge 子参数）
-	ScenarioSettingAutobanThreshold        = "autoban_threshold"      // autoban：触发阈值（次/窗口），覆盖档位值
-	ScenarioSettingAutobanDuration         = "autoban_duration"       // autoban：封禁时长，覆盖档位值
-	ScenarioSettingSiteType                = "site_type"              // responseHeaders：站点类型（general / static / api）
-	ScenarioSettingFalsePositiveCategories = "fp_categories"          // falsePositive：误报类别清单（类别稳定码数组）
-	ScenarioSettingHideServerTokens        = "hide_server_tokens"     // dataLeak：隐藏服务器标识
-	ScenarioSettingTPHeaders               = "tp_headers"             // trustedProxy：接受的请求头
-	ScenarioSettingMFAWriteGuard           = "mfa_write_guard"        // adminProtect：写操作验证
-	ScenarioSettingMFALockout              = "mfa_lockout_enabled"    // adminProtect：登录失败锁定
-	ScenarioSettingSensitiveCategories     = "sf_categories"          // sensitiveFiles：拦截类别清单（缺省全部）
-	ScenarioSettingTrustedProxyRanges      = "tp_ranges"              // trustedProxy：受信网段（内联 + 引用名单）
-	ScenarioSettingTrustedProxyStrict      = "tp_strict"              // trustedProxy：严格模式（只信任受信代理传来的 XFF）
-	ScenarioSettingThreatListRefs          = "list_refs"              // threatIntel：勾选的名单数字 id（缺省=全部社区威胁名单）
-	ScenarioSettingThreatACLMode           = "acl_mode"               // threatIntel：仅拦截名单内（deny）/仅放行名单内（allow）
-	ScenarioSettingBlockResponseMode       = "block_response_mode"    // 通用：拦截响应形态（auto/html/json）
+	ScenarioSettingProtectedExtensions     = "protected_extensions"      // hotlink：保护扩展名
+	ScenarioSettingAllowedOrigins          = "allowed_origins"           // hotlink/csrf：允许来源
+	ScenarioSettingMethods                 = "methods"                   // csrf：校验方法
+	ScenarioSettingTriggerAction           = "trigger_action"            // cc：触发动作
+	ScenarioSettingEntries                 = "entries"                   // pathRateLimit：条目表
+	ScenarioSettingLoginPaths              = "login_paths"               // loginProtect：登录路径
+	ScenarioSettingStatusCodes             = "status_codes"              // errorRateLimit：状态码
+	ScenarioSettingWindowSec               = "window_sec"                // errorRateLimit：窗口
+	ScenarioSettingMaxRequests             = "max_requests"              // errorRateLimit：次数
+	ScenarioSettingMaxActive               = "max_active"                // waitingRoom：站点进入名额
+	ScenarioSettingCapacity                = "capacity"                  // waitingRoom：队列上限
+	ScenarioSettingRegions                 = "regions"                   // geo：地区
+	ScenarioSettingAdminPaths              = "admin_paths"               // adminProtect：后台路径
+	ScenarioSettingAllowedAddresses        = "allowed_addresses"         // adminProtect：允许地址
+	ScenarioSettingXContentTypeOptions     = "x_content_type_options"    // responseHeaders：X-Content-Type-Options
+	ScenarioSettingReferrerPolicy          = "referrer_policy"           // responseHeaders：Referrer-Policy
+	ScenarioSettingXFrameOptions           = "x_frame_options"           // responseHeaders：X-Frame-Options
+	ScenarioSettingHSTS                    = "hsts"                      // responseHeaders：HSTS（开关/有效期/含子域）
+	ScenarioSettingCSP                     = "csp"                       // responseHeaders：CSP（模式/模板/值/配置）
+	ScenarioSettingBlockPage               = "block_page"                // 通用：拦截页引用（缺省=场景默认页）
+	ScenarioSettingTTLMinutes              = "ttl_minutes"               // waitingRoom：排队通行有效期（分钟，0=跟随规模档基准）
+	ScenarioSettingTrustListRefs           = "trust_list_refs"           // trustSources：内置信任名单之外的引用名单（存量意图参数，模板仍读取；场景不再提供选择入口）
+	ScenarioSettingTrustDetection          = "trust_detection"           // trustSources：保留检测记录（true=DetectionOnly 记录不拦截，false=直通）
+	ScenarioSettingBlockStatusCode         = "block_status_code"         // 非 CC 拦截场景：拦截状态码（0=默认 403，值域见 ValidBlockStatusCode）
+	ScenarioSettingWAFCheckResponse        = "waf_check_response"        // webAttack：检查响应体
+	ScenarioSettingCCMinRequests           = "cc_min_requests"           // cc：最小触发请求数覆盖
+	ScenarioSettingCC4xxCount              = "cc_4xx_count"              // cc：4xx 计数阈值覆盖（0=不按次数）
+	ScenarioSettingCCQueueWaitSec          = "cc_queue_wait_sec"         // cc：排队等待时长秒数覆盖（0=自动取 CC 窗口）
+	ScenarioSettingCCSessionAnomaly        = "cc_session_anomaly"        // errorRateLimit：多 UA 会话异常检测开关（默认开，关闭写 false 生效）
+	ScenarioSettingCCWindowSec             = "cc_window_sec"             // cc：统计窗口秒数覆盖（跟随规模档基准可留空）
+	ScenarioSettingCC4xxRatio              = "cc_4xx_ratio"              // errorRateLimit：4xx 比例阈值覆盖（0=不按比例）
+	ScenarioSettingCCUAThreshold           = "cc_ua_threshold"           // errorRateLimit：多 UA 数阈值覆盖
+	ScenarioSettingStatusRateLimitEnabled  = "status_rate_limit_enabled" // errorRateLimit：折叠子区「指定状态码限次」独立开关
+	ScenarioSettingDetectionOnly           = "detection_only"            // virtualPatch：规则包按仅检测模式运行
+	ScenarioSettingTrustEntries            = "trust_entries"             // trustSources：内置信任名单的条目编辑（增删 / 导入导出，直接编辑固定名单）
+	ScenarioSettingGeoMode                 = "mode"                      // geo：拦截所选（deny）/仅允许所选（allow）
+	ScenarioSettingCrawlerExempt           = "crawler_exempt"            // geo：搜索引擎爬虫豁免
+	ScenarioSettingCrawlerEngines          = "crawler_engines"           // geo：豁免引擎清单（空=全部）
+	ScenarioSettingExemptPaths             = "exempt_paths"              // cc：人机验证路径豁免
+	ScenarioSettingHumanVerifyType         = "human_verify_type"         // cc：人机验证方式（slider/js；challenge 子参数）
+	ScenarioSettingAutobanThreshold        = "autoban_threshold"         // autoban：触发阈值（次/窗口），覆盖档位值
+	ScenarioSettingAutobanDuration         = "autoban_duration"          // autoban：封禁时长，覆盖档位值
+	ScenarioSettingSiteType                = "site_type"                 // responseHeaders：站点类型（general / static / api）
+	ScenarioSettingFalsePositiveCategories = "fp_categories"             // falsePositive：误报类别清单（类别稳定码数组）
+	ScenarioSettingHideServerTokens        = "hide_server_tokens"        // dataLeak：隐藏服务器标识
+	ScenarioSettingTPHeaders               = "tp_headers"                // trustedProxy：接受的请求头
+	ScenarioSettingMFAWriteGuard           = "mfa_write_guard"           // adminProtect：写操作验证
+	ScenarioSettingMFALockout              = "mfa_lockout_enabled"       // adminProtect：登录失败锁定
+	ScenarioSettingSensitiveCategories     = "sf_categories"             // sensitiveFiles：拦截类别清单（缺省全部）
+	ScenarioSettingTrustedProxyRanges      = "tp_ranges"                 // trustedProxy：受信网段（内联 + 引用名单）
+	ScenarioSettingTrustedProxyStrict      = "tp_strict"                 // trustedProxy：严格模式（只信任受信代理传来的 XFF）
+	ScenarioSettingThreatListRefs          = "list_refs"                 // threatIntel：勾选的名单数字 id（缺省=全部社区威胁名单）
+	ScenarioSettingThreatACLMode           = "acl_mode"                  // threatIntel：仅拦截名单内（deny）/仅放行名单内（allow）
+	ScenarioSettingBlockResponseMode       = "block_response_mode"       // 通用：拦截响应形态（auto/html/json）
 )
 
 // SecurityScenarioCatalogEntry 目录条目：一个场景的稳定事实。
@@ -151,7 +155,7 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 		Produces: []string{SecurityScenarioProduceCRSExclusions}, Settings: []string{ScenarioSettingFalsePositiveCategories}},
 	{Key: models.SecurityScenarioCC, Tab: models.SecurityScenarioTabTraffic, DefaultOn: true, HasCard: true,
 		Produces:    []string{SecurityScenarioProduceCC},
-		Settings:    []string{ScenarioSettingTriggerAction, ScenarioSettingHumanVerifyType, ScenarioSettingExemptPaths, ScenarioSettingBlockPage, ScenarioSettingCCMinRequests, ScenarioSettingCC4xxCount, ScenarioSettingCCQueueWaitSec, ScenarioSettingCCSessionAnomaly},
+		Settings:    []string{ScenarioSettingTriggerAction, ScenarioSettingHumanVerifyType, ScenarioSettingExemptPaths, ScenarioSettingBlockPage, ScenarioSettingCCWindowSec, ScenarioSettingCCQueueWaitSec},
 		HasStrength: true, HasTriggerAction: true},
 	{Key: models.SecurityScenarioPathRateLimit, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceCC}, Settings: []string{ScenarioSettingEntries, ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage},
@@ -159,9 +163,9 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 	{Key: models.SecurityScenarioLoginProtect, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceCC}, Settings: []string{ScenarioSettingLoginPaths, ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage},
 		SharesPolicyWith: models.SecurityScenarioCC, HasStrength: true},
-	{Key: models.SecurityScenarioErrorRateLimit, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
+	{Key: models.SecurityScenarioErrorRateLimit, Tab: models.SecurityScenarioTabTraffic, DefaultOn: true, HasCard: true,
 		Produces:         []string{SecurityScenarioProduceCC},
-		Settings:         []string{ScenarioSettingStatusCodes, ScenarioSettingWindowSec, ScenarioSettingMaxRequests, ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage},
+		Settings:         []string{ScenarioSettingCC4xxRatio, ScenarioSettingCC4xxCount, ScenarioSettingCCMinRequests, ScenarioSettingCCSessionAnomaly, ScenarioSettingCCUAThreshold, ScenarioSettingStatusRateLimitEnabled, ScenarioSettingStatusCodes, ScenarioSettingWindowSec, ScenarioSettingMaxRequests, ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage},
 		SharesPolicyWith: models.SecurityScenarioCC, HasStrength: true},
 	{Key: models.SecurityScenarioWaitingRoom, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces:         []string{SecurityScenarioProduceCC},
@@ -287,9 +291,11 @@ func securityScenarioBaseDefaultParams(scenarioKey string) (json.RawMessage, boo
 		return marshal(map[string]any{"categories": []string{"version_control", "env", "htpasswd", "key_dirs", "editor", "dump", "exposed_entry"}}), true
 	case models.SecurityScenarioErrorRateLimit:
 		return marshal(map[string]any{
-			"status_codes": []int{401, 403, 404, 429},
-			"window_sec":   60,
-			"max_requests": 60,
+			"status_codes":              []int{401, 403, 404, 429},
+			"window_sec":                60,
+			"max_requests":              60,
+			"status_rate_limit_enabled": false,
+			"cc_session_anomaly":        true,
 		}), true
 	case models.SecurityScenarioWaitingRoom:
 		// 名额/容量按规模档×强度在模板层计算；ttl_minutes=0 跟随规模档通行有效期基准。
@@ -302,7 +308,7 @@ func securityScenarioBaseDefaultParams(scenarioKey string) (json.RawMessage, boo
 			"crawler_engines": []string{},
 		}), true
 	case models.SecurityScenarioCC:
-		return marshal(map[string]any{"trigger_action": "challenge", "human_verify_type": "slider", "exempt_paths": []string{}, "cc_session_anomaly": true}), true
+		return marshal(map[string]any{"trigger_action": "challenge", "human_verify_type": "slider", "exempt_paths": []string{}}), true
 	case models.SecurityScenarioTrustSources:
 		return marshal(map[string]any{"trust_list_refs": []int64{}}), true
 	case models.SecurityScenarioResponseHeaders:

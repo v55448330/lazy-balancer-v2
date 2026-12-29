@@ -500,6 +500,7 @@ func init() {
 	Register("backup.importInProgressUpdatePolicyRulePacks", "配置导入进行中，暂不能修改策略的规则包选择")
 	Register("security.rulePackNeedWafPolicy", "托管防护规则包只能配置在内容防护（WAF）阶段的策略上")
 	Register("security.rulePackProFeatureRequired", "使用托管防护规则包需要专业版授权")
+	Register("security.trafficAutotuneLicenseRequired", "智能流量预估需有效专业版授权或离线授权包")
 	Register("security.rulePackRefsInvalid", "规则包选择不合法：%s")
 	Register("auth.oidcLoginTooFrequent", "登录请求过于频繁，请稍后再试")
 	Register("auth.oidcUnreachable", "OIDC 服务不可达，请检查配置")

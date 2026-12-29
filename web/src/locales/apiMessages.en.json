@@ -1737,6 +1737,7 @@
   "security.scenarioOverrideInvalid": "Strength parameter %q is out of range: %v",
   "security.scenarioOverrideUnknown": "Unknown strength parameter %q",
   "security.scenarioParamInvalid": "Invalid parameters for scenario %q: check that every setting is within its allowed range",
+  "security.trafficAutotuneLicenseRequired": "Traffic autotune requires a valid Pro license or an offline license package",
   "security.scenarioPolicyLocked": "This policy is managed by scenario protection (scenario %s, policy #%d); this operation is not allowed",
   "security.scenarioScaleUnknown": "Unknown scale tier %q",
   "security.scenarioSiteInvalid": "Site #%v has no primary domain",

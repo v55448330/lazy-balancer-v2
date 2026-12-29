@@ -52,6 +52,9 @@ const (
 	// FeatureTechnicalSupport 技术支持服务（授权服务项）：展示归「云端管理与持续服务」组
 	// （scope=cloud）；服务本身不依赖云端连接。
 	FeatureTechnicalSupport = "technical_support"
+	// FeatureTrafficAutotune 智能流量预估：本地按近 7 天净业务流量自动保守调整 CC 阈值的第 9 项能力，
+	// 支持纯离线授权包授予，不依赖云端连接或 AgentToken。
+	FeatureTrafficAutotune = "traffic_autotune"
 )
 
 // AllFeatures 签发侧可授予的全部特性（顺序即对外的展示顺序）。
@@ -64,6 +67,7 @@ var AllFeatures = []string{
 	FeatureSecurityAudit,
 	FeatureCrowdTelemetry,
 	FeatureTechnicalSupport,
+	FeatureTrafficAutotune,
 }
 
 // Status 当前实例的授权状态。

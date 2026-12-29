@@ -39,8 +39,8 @@ test('DS-SN-34 覆盖值域与引擎真实可执行域前后端一致（含判�
   assert.match(itemBlock(dialog, 'cc_4xx_count'), /:min="0"\s+:max="500"/, 'cc_4xx_count 前端必须 0–500（0 为关）')
 
   // 后端同源值域（跨栈对表，杜绝前端改了后端没改）
-  assert.ok(goTemplates.includes('parseOpt("cc_ua_threshold", 1, 1000)'), '后端 ua 值域必须 1..1000')
-  assert.ok(goTemplates.includes('parse("cc_min_requests", 5, 500)'), '后端 min_requests 值域必须 5..500')
+  assert.ok(goTemplates.includes('parseOptionalScenarioInt(m, "cc_ua_threshold", 1, 1000)'), '后端 ua 值域必须 1..1000')
+  assert.ok(goTemplates.includes('parseOptionalScenarioInt(m, "cc_min_requests", 5, 500)'), '后端 min_requests 值域必须 5..500')
   assert.ok(goTemplates.includes('n > 0 && n < 5'), '后端必须拒收会被引擎改写为 5 的 1..4 次数值')
 
   // 判别自检：退回旧越界上限必须判失败
@@ -54,14 +54,17 @@ function assertOkUa(block: string): void {
 
 test('DS-SN-34 多 UA 开关双向持久化与一键恢复跟随规模（含判别自检）', () => {
   const dialog = code(DIALOG)
-  assert.match(dialog, /v-model="draft\.cc_session_anomaly"/, '高级覆盖必须有 cc_session_anomaly 开关控件')
-  assert.ok(dialog.includes("writeIfChanged(params, 'cc_session_anomaly', draft.cc_session_anomaly, true)"), '保存必须写 false 关闭生效（默认 true 删键）')
+  const splitCards = code('src/views/security/scenarios/scenarioSplitCards.ts')
+  assert.match(dialog, /v-model="draft\.cc_session_anomaly"/, '卡 2 必须有 cc_session_anomaly 开关控件')
+  assert.ok(splitCards.includes('params.cc_session_anomaly = false') && splitCards.includes('delete params.cc_session_anomaly'), '保存必须写 false 关闭生效（默认 true 删键）')
   const resetFn = section(dialog, 'const resetCCOverrides =', '\nconst ')
-  assert.ok(resetFn.includes('for (const k of CC_OVERRIDE_KEYS) draft[k] = null'), 'resetCCOverrides 必须把 CC_OVERRIDE_KEYS 全部键置 null')
-  assert.ok(resetFn.includes('draft.cc_session_anomaly = true'), 'resetCCOverrides 必须把多 UA 恢复为默认开启')
-  const overrideKeysDecl = section(dialog, 'const CC_OVERRIDE_KEYS =', '] as const')
-  for (const k of ['cc_window_sec', 'cc_4xx_ratio', 'cc_ua_threshold', 'cc_min_requests', 'cc_4xx_count', 'cc_queue_wait_sec']) {
-    assert.ok(overrideKeysDecl.includes(`'${k}'`), `CC_OVERRIDE_KEYS 必须包含 ${k}（resetCCOverrides 遍历它）`)
+  assert.ok(resetFn.includes('for (const k of CC_CARD_OVERRIDE_KEYS) draft[k] = null'), '卡 1 resetCCOverrides 必须把卡 1 覆盖键置 null')
+  const ccKeysDecl = section(splitCards, 'export const CC_CARD_OVERRIDE_KEYS', '] as const')
+  const anomKeysDecl = section(splitCards, 'export const ANOMALY_CARD_OVERRIDE_KEYS', '] as const')
+  assert.ok(ccKeysDecl.includes("'cc_window_sec'") && ccKeysDecl.includes("'cc_queue_wait_sec'"), '卡 1 覆盖键为窗口与排队')
+  for (const k of ['cc_4xx_ratio', 'cc_ua_threshold', 'cc_min_requests', 'cc_4xx_count']) {
+    assert.ok(anomKeysDecl.includes(`'${k}'`), `卡 2 异常键必须包含 ${k}`)
+    assert.ok(!ccKeysDecl.includes(`'${k}'`), `卡 1 覆盖键不得混入异常键 ${k}`)
   }
   assert.match(dialog, /@click="resetCCOverrides"/, '高级覆盖栏必须有恢复跟随规模按钮')
   assert.ok(zhSettings.label.cc_session_anomaly && enSettings.label.cc_session_anomaly, '多 UA 词条 zh/en 必须有')

@@ -198,7 +198,10 @@ func TestScenarioCatalog_ccDefaultParamsFollowScaleBaseline(t *testing.T) {
 func TestScenarioScaleEffective_onlyCCReturnsRealMergedThresholds(t *testing.T) {
 	intent := models.DefaultSecurityScenarioIntent()
 	intent.LevelOverrides[models.SecurityScenarioCC] = models.SecurityScenarioStrengthRelaxed // 倍率 ×2
-	intent.Params[models.SecurityScenarioCC] = json.RawMessage(`{"cc_4xx_ratio":70}`)
+	intent.Enabled[models.SecurityScenarioCC] = true
+	intent.Enabled[models.SecurityScenarioErrorRateLimit] = true
+	intent.Params[models.SecurityScenarioCC] = json.RawMessage(`{"cc_window_sec":12}`)
+	intent.Params[models.SecurityScenarioErrorRateLimit] = json.RawMessage(`{"cc_4xx_ratio":70}`)
 
 	items := scenarioScaleEffectiveItems(intent, models.SecurityScenarioCC)
 	if len(items) != 4 {
@@ -209,14 +212,20 @@ func TestScenarioScaleEffective_onlyCCReturnsRealMergedThresholds(t *testing.T) 
 		if it.RPSLimit != wantRPS[i] {
 			t.Errorf("第 %d 档 RPSLimit = %d，want %d", i, it.RPSLimit, wantRPS[i])
 		}
-		if it.Ratio4xx != 70 {
-			t.Errorf("第 %d 档 Ratio4xx = %d，want 70（显式覆盖必须反映在预览值中）", i, it.Ratio4xx)
+		if it.Window != 12 {
+			t.Errorf("第 %d 档 Window = %d，want 12（卡 1 显式窗口覆盖反映在预览）", i, it.Window)
 		}
+		if it.Ratio4xx != 70 {
+			t.Errorf("第 %d 档 Ratio4xx = %d，want 70（卡 2 显式比例覆盖反映在合并预览）", i, it.Ratio4xx)
+		}
+	}
+	if anomItems := scenarioScaleEffectiveItems(intent, models.SecurityScenarioErrorRateLimit); len(anomItems) != 4 || anomItems[0].Ratio4xx != 70 {
+		t.Errorf("errorRateLimit 卡预览应返回合并后 4 档且 Ratio4xx=70，got %d 项", len(anomItems))
 	}
 
 	for _, key := range []string{
 		models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect,
-		models.SecurityScenarioErrorRateLimit, models.SecurityScenarioWaitingRoom,
+		models.SecurityScenarioWaitingRoom,
 		models.SecurityScenarioWebAttack, models.SecurityScenarioAutoban,
 	} {
 		if got := scenarioScaleEffectiveItems(intent, key); len(got) != 0 {

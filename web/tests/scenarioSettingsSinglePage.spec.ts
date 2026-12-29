@@ -314,8 +314,11 @@ test('9 block_response_mode：非 stage2 场景三按钮统一词条，auto 默�
   assert.ok(saveBody.includes("if (draft.block_response_mode !== 'auto') params.block_response_mode = draft.block_response_mode"))
   assert.ok(saveBody.includes('else delete params.block_response_mode'))
   assert.ok(dialog.includes("draft.block_response_mode = params.block_response_mode === 'html' || params.block_response_mode === 'json' ? params.block_response_mode : 'auto'"))
+  assert.ok(saveBody.includes('applySplitCardOverrides(params, props.entry.key, draft)'), '双卡参数必须经归属函数写入保存')
+  const splitSrc = code('src/views/security/scenarios/scenarioSplitCards.ts')
+  assert.ok(splitSrc.includes('target[key] = val'), '归属函数必须把非空草稿值写入目标参数')
   for (const key of ['cc_window_sec', 'cc_4xx_ratio', 'cc_ua_threshold']) {
-    assert.ok(dialog.includes(`draft.${key}`) && saveBody.includes(`params[key] = draft[key]`))
+    assert.ok(dialog.includes(`draft.${key}`) && splitSrc.includes(key), `双卡键 ${key} 必须在弹框控件与归属函数中一致在场`)
   }
 
   // 全部静态 settings 词条引用必须能在 zh 现有词条或 /tmp/i18n-fe1.json 中解析（防裸键上线）
@@ -436,7 +439,7 @@ test('DS-SN-33 CC 生效预览胶囊与留空覆盖替代大表；业务区不�
   // 1. 5×6 静态规模表彻底移除
   assert.doesNotMatch(dialog, /scale-effective-table|entryScalePreviewVisible|scaleMatrixNote/, '不再渲染误导性的静态规模基准大表')
   // 2. CC 顶部紧凑实时预览：只在 cc 场景渲染、位于分区 1 内（cc_multiplier 之后）、数值来自后端 previewScenarioScale
-  assert.match(dialog, /<div v-if="entry\.key === 'cc'" class="cc-scale-preview"[^>]*>/, 'CC 弹框显示生效预览胶囊条')
+  assert.match(dialog, /<div v-if="entry\.key === 'cc' \|\| entry\.key === 'errorRateLimit'" class="cc-scale-preview"[^>]*>/, 'CC 与异常行为限制弹框均显示各自生效预览胶囊条')
   const multPos = dialog.indexOf("levelParamKeys.includes('cc_multiplier')")
   const previewPos = dialog.indexOf('data-testid="cc-scale-preview"')
   const bizPos = dialog.indexOf('<div v-if="hasBizSection"')
@@ -447,10 +450,11 @@ test('DS-SN-33 CC 生效预览胶囊与留空覆盖替代大表；业务区不�
   // 3. 单项覆盖收进折叠区，留空（null）删键跟随规模基准
   assert.match(dialog, /:value-on-clear="null"/, 'el-input-number 清空后为 null')
   assert.match(dialog, /v-show="ccOverridesExpanded"/, '单项覆盖位于可折叠高级区')
-  assert.match(dialog, /if \(val !== null && val !== undefined\) params\[key\] = draft\[key\][\s\S]*?else delete params\[key\]/, '留空删 params 键不写默认覆盖值')
+  const splitCardsSrc = code('src/views/security/scenarios/scenarioSplitCards.ts')
+  assert.match(splitCardsSrc, /if \(val !== null && val !== undefined && Number\.isFinite\(val\)\) target\[key\] = val[\s\S]*?else delete target\[key\]/, '留空删 params 键不写默认覆盖值')
   // 判别自检：把留空保存退回「不等于默认值就写」必须被识别
-  const badSave = dialog.replace('val !== null && val !== undefined', 'true')
-  assert.doesNotMatch(badSave, /if \(val !== null && val !== undefined\) params\[key\] = draft\[key\]/, '自检：留空写入覆盖键的旧逻辑应判失败')
+  const badSave = splitCardsSrc.replace('val !== null && val !== undefined && Number.isFinite(val)', 'true')
+  assert.doesNotMatch(badSave, /if \(val !== null && val !== undefined && Number\.isFinite\(val\)\)/, '自检：留空写入覆盖键的旧逻辑应判失败')
 
   // 4. BIZ_SECTION_KEYS 必须包含全部业务区开关（修虚拟补丁仅检测/检查响应体被外层吞掉的缺陷）
   const bizKeysMatch = dialog.match(/const BIZ_SECTION_KEYS = \[([\s\S]*?)\]/)![1]

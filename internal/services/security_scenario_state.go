@@ -38,13 +38,109 @@ func loadSecurityScenarioIntent() (models.SecurityScenarioIntent, bool, error) {
 		log.Printf("WARN: 场景防护意图 JSON 损坏，回落默认意图: %v", jsonErr)
 		return models.DefaultSecurityScenarioIntent(), true, nil
 	}
+	// 仅对用户真实保存过的旧版 JSON（updated_at 非空且无 intent_version 键）做读时内存迁移；
+	// 读路径绝不写库（不改 updated_at/neverWritten 语义）；写路径 Save 落库时统一写入 intent_version。
+	if updatedAt != "" {
+		var rawFields map[string]json.RawMessage
+		hasVer := false
+		if json.Unmarshal([]byte(raw), &rawFields) == nil {
+			_, hasVer = rawFields["intent_version"]
+		}
+		if !hasVer {
+			intent = migrateScenarioIntentSplitCards(intent)
+		}
+	}
 	return intent.Normalized(), updatedAt == "", nil
+}
+
+// migrateScenarioIntentSplitCards 把 v1 场景意图一次性升级为双卡拆分格式（幂等）：
+//   - 旧 CC 已开：自动开启异常行为限制卡并带入原 4xx/样本/多 UA 显式覆盖（防护不缩水），
+//     原「指定状态码限次」只有旧卡已开时才开启其子开关（不新增限次拦截）；
+//   - 旧 CC 未开但旧状态码卡已开：保留原状态码限次行为，显式写 4xx 比例=0、次数=0、多 UA=false，
+//     不新增拦截判据；两者都关则显式关闭异常卡。
+func migrateScenarioIntentSplitCards(intent models.SecurityScenarioIntent) models.SecurityScenarioIntent {
+	if intent.IntentVersion >= 2 {
+		return intent
+	}
+	if intent.Enabled == nil {
+		intent.Enabled = map[string]bool{}
+	}
+	ccOn := true // 旧版 cc DefaultOn=true
+	if v, ok := intent.Enabled[models.SecurityScenarioCC]; ok {
+		ccOn = v
+	}
+	errOn := false // 旧版 errorRateLimit DefaultOn=false
+	if v, ok := intent.Enabled[models.SecurityScenarioErrorRateLimit]; ok {
+		errOn = v
+	}
+	if intent.Params == nil {
+		intent.Params = map[string]json.RawMessage{}
+	}
+	oldCC := map[string]json.RawMessage{}
+	if raw, ok := intent.Params[models.SecurityScenarioCC]; ok && len(raw) > 0 {
+		_ = json.Unmarshal(raw, &oldCC)
+	}
+	oldAnom := map[string]json.RawMessage{}
+	if raw, ok := intent.Params[models.SecurityScenarioErrorRateLimit]; ok && len(raw) > 0 {
+		_ = json.Unmarshal(raw, &oldAnom)
+	}
+	newCC := map[string]json.RawMessage{}
+	for k, v := range oldCC {
+		newCC[k] = v
+	}
+	newAnom := map[string]json.RawMessage{}
+	for k, v := range oldAnom {
+		newAnom[k] = v
+	}
+	anomalyKeys := []string{"cc_4xx_ratio", "cc_4xx_count", "cc_min_requests", "cc_session_anomaly", "cc_ua_threshold"}
+	for _, k := range anomalyKeys {
+		delete(newCC, k)
+	}
+	if ccOn {
+		intent.Enabled[models.SecurityScenarioCC] = true
+		intent.Enabled[models.SecurityScenarioErrorRateLimit] = true
+		for _, k := range anomalyKeys {
+			if v, ok := oldCC[k]; ok && len(v) > 0 && string(v) != "null" {
+				newAnom[k] = v
+			}
+		}
+	} else {
+		intent.Enabled[models.SecurityScenarioCC] = false
+		intent.Enabled[models.SecurityScenarioErrorRateLimit] = errOn
+		if errOn {
+			newAnom["cc_4xx_ratio"] = json.RawMessage("0")
+			newAnom["cc_4xx_count"] = json.RawMessage("0")
+			newAnom["cc_session_anomaly"] = json.RawMessage("false")
+		}
+	}
+	statusOn := errOn
+	if b, ok := oldAnom["status_rate_limit_enabled"]; ok {
+		if string(b) == "true" {
+			statusOn = true
+		} else if string(b) == "false" {
+			statusOn = false
+		}
+	}
+	if sb, err := json.Marshal(statusOn); err == nil {
+		newAnom["status_rate_limit_enabled"] = sb
+	}
+	if ccB, err := json.Marshal(newCC); err == nil {
+		intent.Params[models.SecurityScenarioCC] = ccB
+	}
+	if anB, err := json.Marshal(newAnom); err == nil {
+		intent.Params[models.SecurityScenarioErrorRateLimit] = anB
+	}
+	intent.IntentVersion = 2
+	return intent
 }
 
 // SaveSecurityScenarioIntent 单行 upsert（事务内）：id=1 恒单行。写入侧不做
 // 业务语义校验（强度/模式取值门归场景应用层），本层只负责原子落库与审计列
 // （updated_by/updated_at 同语句重写，单行表写即 bump 集群版本）。
 func SaveSecurityScenarioIntent(intent models.SecurityScenarioIntent, updatedBy int64) error {
+	if intent.IntentVersion < 2 {
+		intent.IntentVersion = 2
+	}
 	payload, err := json.Marshal(intent)
 	if err != nil {
 		return fmt.Errorf("序列化场景防护意图: %w", err)

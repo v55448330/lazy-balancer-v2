@@ -43,12 +43,12 @@ test('8 项安全策略覆盖缺口在场景弹框有对应控件与校验（自
   for (const needle of requiredItems) {
     assert.ok(src.includes(needle), `弹框缺少覆盖表单项: ${needle}`)
   }
-  // 保存分支确实写入这些键（含 CC 扩展键循环）
+  // 保存分支确实写入这些键（CC/异常卡归属键经 applySplitCardOverrides 统一写入）
   assert.match(src, /writeIfChanged\(params,\s*'block_status_code'/)
   assert.match(src, /writeIfChanged\(params,\s*'trust_detection'/)
   assert.match(src, /writeIfChanged\(params,\s*'waf_check_response'/)
   assert.match(src, /writeIfChanged\(params,\s*'detection_only'/)
-  assert.match(src, /'cc_min_requests',\s*'cc_4xx_count',\s*'cc_queue_wait_sec'/)
+  assert.match(src, /applySplitCardOverrides\(params, props\.entry\.key, draft\)/)
 })
 
 test('新增场景表单项标签不超过 6 个汉字且词条无直角引号（zh/en 成对）', async () => {

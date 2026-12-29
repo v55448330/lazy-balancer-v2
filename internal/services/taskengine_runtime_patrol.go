@@ -81,6 +81,25 @@ var (
 			TaskLogfWarn(RuntimeConfigRefreshTaskID, "apikey-expiry", "API 密钥临期预警未完成: %v", err)
 		}
 	}
+	// 智能流量预估子步骤：5 分钟墙钟到期执行，仅主节点写配置；auto 模式切档写业务事件行。
+	runtimePatrolAutotuneNextDue atomic.Int64
+	runtimePatrolAutotuneStep    = func(ctx context.Context) {
+		if db.DB == nil || ctx.Err() != nil {
+			return
+		}
+		isMaster, roleErr := db.IsMasterNode(ctx, db.DB)
+		if roleErr != nil || !isMaster {
+			return
+		}
+		n, err := evaluateTrafficAutotunePatrol(runtimePatrolClock())
+		if err != nil {
+			TaskLogfWarn(RuntimeConfigRefreshTaskID, "traffic-autotune", "流量预估与档位评估未完成: %v", err)
+			return
+		}
+		if n > 0 {
+			TaskLogf(RuntimeConfigRefreshTaskID, "traffic-autotune", "流量预估自动调整：按近 7 天净业务流量切换 %d 个站点的规模档", n)
+		}
+	}
 
 	// runtimePatrolCaddyRestartRunning Caddy 重启处理在途单飞标记。
 	runtimePatrolCaddyRestartRunning atomic.Bool
@@ -104,6 +123,7 @@ func runtimePatrolRearm() {
 	// 两个到期子步骤启动后满一小时才首轮（原周期任务的口径；授权状态在启动期
 	// 已由授权对账收敛，这里不抢启动期的资源）。
 	runtimePatrolExpiryStepsNextDue.Store(now.Add(runtimePatrolExpiryStepsInterval).UnixNano())
+	runtimePatrolAutotuneNextDue.Store(now.Add(scenarioScaleEstimateInterval).UnixNano())
 	// 心跳自本轮启动起满一个间隔才写第一条；窗口计数从零开始。
 	runtimePatrolHeartbeatNextDue.Store(now.Add(runtimePatrolHeartbeatInterval).UnixNano())
 	runtimePatrolRefreshRuns.Store(0)
@@ -155,6 +175,9 @@ func runtimePatrolTick(ctx context.Context) error {
 		runWithStepTimeout(ctx, "license", func() { runtimePatrolLicenseStep(ctx) })
 		runWithStepTimeout(ctx, "apikey-expiry", func() { runtimePatrolAPIKeyStep(ctx) })
 	}
+	if runtimePatrolDue(&runtimePatrolAutotuneNextDue, now, scenarioScaleEstimateInterval) {
+		runWithStepTimeout(ctx, "traffic-autotune", func() { runtimePatrolAutotuneStep(ctx) })
+	}
 	runtimePatrolHeartbeat(now)
 	return watchResult
 }
@@ -163,9 +186,9 @@ func runtimePatrolTick(ctx context.Context) error {
 // 让日志在首条心跳（一小时后）之前就有业务内容。
 func logRuntimePatrolStarted() {
 	secs := func(d time.Duration) int64 { return int64(d / time.Second) }
-	TaskLogf(RuntimeConfigRefreshTaskID, "startup", "巡检启动：每 %d 秒探测 Caddy 重启；参数刷新 %d 秒、配置漂移检查 %d 秒、请求面清扫 %d 秒；授权到期检查与 API 密钥临期预警每 %s一轮；无事件时每 %s一条心跳",
+	TaskLogf(RuntimeConfigRefreshTaskID, "startup", "巡检启动：每 %d 秒探测 Caddy 重启；参数刷新 %d 秒、配置漂移检查 %d 秒、请求面清扫 %d 秒；授权到期检查与 API 密钥临期预警每 %s一轮；流量预估与档位评估每 %s一轮；无事件时每 %s一条心跳",
 		secs(runtimePatrolTickInterval), secs(runtimePatrolRefreshInterval), secs(runtimePatrolWatchdogInterval),
-		secs(runtimePatrolSweepInterval), heartbeatWindowText(runtimePatrolExpiryStepsInterval), heartbeatWindowText(runtimePatrolHeartbeatInterval))
+		secs(runtimePatrolSweepInterval), heartbeatWindowText(runtimePatrolExpiryStepsInterval), heartbeatWindowText(scenarioScaleEstimateInterval), heartbeatWindowText(runtimePatrolHeartbeatInterval))
 }
 
 // runtimePatrolHeartbeat 无事件时每小时一条心跳行：给出参数刷新与请求面清扫在窗口内

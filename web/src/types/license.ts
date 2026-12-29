@@ -13,6 +13,7 @@ export type LicenseFeature =
   | 'security_audit'
   | 'crowd_telemetry'
   | 'technical_support'
+  | 'traffic_autotune'
 
 /** 授权期限类型（缺省 = annual，按年；仅在类型契约内消费，不跨文件导出）。 */
 type LicenseTermType = 'annual' | 'perpetual'
@@ -26,7 +27,7 @@ interface LicenseStatus {
   license_key?: string
   customer?: string
   features: LicenseFeature[]
-  /** 全量专业能力目录：社区版同样返回八项，enabled 表达当前授权。 */
+  /** 全量专业能力目录：社区版同样返回九项，enabled 表达当前授权。 */
   feature_catalog?: LicenseFeatureCatalogEntry[]
   expires_at?: string
   /** 按年 = 有效期即更新服务期；永久 = 以 update_service_until 为准。 */

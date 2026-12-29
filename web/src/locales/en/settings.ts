@@ -1037,7 +1037,8 @@ export default {
           "cloud_mgmt": "Multi-cluster cloud management",
           "security_audit": "Cloud security assessment",
           "crowd_telemetry": "Threat intelligence sharing",
-          "technical_support": "Technical support service"
+          "technical_support": "Technical support service",
+          "traffic_autotune": "Smart Traffic Autotune"
         },
         "featureDescriptions": {
           "unlimited_nodes": "No limits on clusters, master/follower nodes or centrally managed deployments",
@@ -1047,7 +1048,8 @@ export default {
           "cloud_mgmt": "View multi-cluster topology and node health, and manage remote upgrades from one place",
           "security_audit": "Verify domain ownership, scan TLS and HTTP exposure, and receive a risk report with remediation guidance",
           "crowd_telemetry": "Shares anonymized threat evidence only after explicit privacy consent; not presented as a capability benefit",
-          "technical_support": "Professional support from the LazySoft team while the licence is valid: faster troubleshooting and configuration help, with priority handling for critical security matters"
+          "technical_support": "Professional support from the LazySoft team while the licence is valid: faster troubleshooting and configuration help, with priority handling for critical security matters",
+          "traffic_autotune": "Estimates and conservatively adjusts CC protection thresholds from 7-day clean business traffic, with one-click rollback to the previous profile"
         }
       },
       "cloudService": {

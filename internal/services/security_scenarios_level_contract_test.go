@@ -90,8 +90,11 @@ func TestScenarioLevelParamsConsumedByTemplates(t *testing.T) {
 
 	// cc: cc_window_sec / cc_4xx_ratio / cc_ua_threshold 显式覆盖被模板消费
 	ccIntent := models.DefaultSecurityScenarioIntent()
-	ccIntent.Params[models.SecurityScenarioCC] = json.RawMessage(`{"cc_window_sec":15,"cc_4xx_ratio":55,"cc_ua_threshold":9}`)
-	ccPols, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioCC, ccIntent)
+	ccIntent.Enabled[models.SecurityScenarioCC] = true
+	ccIntent.Enabled[models.SecurityScenarioErrorRateLimit] = true
+	ccIntent.Params[models.SecurityScenarioCC] = json.RawMessage(`{"cc_window_sec":15}`)
+	ccIntent.Params[models.SecurityScenarioErrorRateLimit] = json.RawMessage(`{"cc_4xx_ratio":55,"cc_ua_threshold":9}`)
+	ccPols, err := scenarioCCFamilyMerged(ccIntent, mustScenarioStrength(t, ccIntent), scenarioEffectiveEnabled(ccIntent))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +103,7 @@ func TestScenarioLevelParamsConsumedByTemplates(t *testing.T) {
 		if p.CCDetectEnabled {
 			foundCC = true
 			if p.CCRPSWindow != 15 || p.CC4xxRatio != 55 || p.CCSessionUAThreshold != 9 {
-				t.Fatalf("CC 显式阈值未被模板消费: win=%d ratio=%d ua=%d", p.CCRPSWindow, p.CC4xxRatio, p.CCSessionUAThreshold)
+				t.Fatalf("拆分后显式阈值未被消费: win=%d ratio=%d ua=%d", p.CCRPSWindow, p.CC4xxRatio, p.CCSessionUAThreshold)
 			}
 		}
 	}

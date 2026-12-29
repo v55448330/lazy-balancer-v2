@@ -565,8 +565,9 @@ func TestScenarioBusinessWaitingRoomFalsePositiveAndCCDetect(t *testing.T) {
 	// 只开 loginProtect 不开 cc：共享 CC 行 CCDetectEnabled=false 且带登录路径规则。
 	ccIntent := models.DefaultSecurityScenarioIntent()
 	ccIntent.Enabled = map[string]bool{
-		models.SecurityScenarioCC:           false,
-		models.SecurityScenarioLoginProtect: true,
+		models.SecurityScenarioCC:             false,
+		models.SecurityScenarioErrorRateLimit: false,
+		models.SecurityScenarioLoginProtect:   true,
 	}
 	ccEff := scenarioEffectiveEnabled(ccIntent)
 	merged, err := scenarioCCFamilyMerged(ccIntent, mustScenarioStrength(t, ccIntent), ccEff)

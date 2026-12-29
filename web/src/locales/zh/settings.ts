@@ -1037,7 +1037,8 @@ export default {
           "cloud_mgmt": "多集群云管理",
           "security_audit": "云端安全检查",
           "crowd_telemetry": "威胁情报共享",
-          "technical_support": "技术支持服务"
+          "technical_support": "技术支持服务",
+          "traffic_autotune": "智能流量预估"
         },
         "featureDescriptions": {
           "unlimited_nodes": "不限制集群、主从节点及集中纳管数量，按业务规模自由扩展",
@@ -1047,7 +1048,8 @@ export default {
           "cloud_mgmt": "统一查看多集群拓扑与节点状态，并进行远程升级和集中管理",
           "security_audit": "验证域名资产，执行 TLS 与 HTTP 安全扫描，输出风险报告和整改建议",
           "crowd_telemetry": "在明确隐私授权后共享脱敏威胁证据，不参与能力目录展示",
-          "technical_support": "授权期内由 LazySoft 团队提供专业技术支持：问题排查与配置协助响应更及时，重大安全事项优先处理"
+          "technical_support": "授权期内由 LazySoft 团队提供专业技术支持：问题排查与配置协助响应更及时，重大安全事项优先处理",
+          "traffic_autotune": "根据近 7 天净业务流量自动预估并保守调整 CC 防护阈值，支持一键回退上次档位"
         }
       },
       "cloudService": {

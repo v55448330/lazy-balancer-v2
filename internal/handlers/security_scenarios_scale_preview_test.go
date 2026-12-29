@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -24,7 +25,7 @@ func TestSecurityScenarioScalePreviewEndpoint_realValuesAndValidation(t *testing
 		return rec
 	}
 
-	q := "?key=cc&level=relaxed&params=" + url.QueryEscape(`{"cc_4xx_ratio":70}`)
+	q := "?key=cc&level=relaxed&params=" + url.QueryEscape(`{"cc_window_sec":10}`)
 	rec := do(q)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
@@ -48,15 +49,38 @@ func TestSecurityScenarioScalePreviewEndpoint_realValuesAndValidation(t *testing
 	}
 	wantRPS := []int{40, 80, 240, 200}
 	for i, it := range body.Data.Items {
-		if it.RPSLimit != wantRPS[i] || it.Ratio4xx != 70 {
-			t.Fatalf("items[%d] = %+v, want rps=%d ratio=70", i, it, wantRPS[i])
+		if it.RPSLimit != wantRPS[i] || it.Window != 10 {
+			t.Fatalf("items[%d] = %+v, want rps=%d window=10", i, it, wantRPS[i])
 		}
 	}
 
-	// 非 cc 场景返回空 items。
-	recNon := do("?key=errorRateLimit")
+	// 异常行为限制卡预览（带 level 倍率与卡 2 参数覆盖）返回合并后四档。
+	recAnom := do("?key=errorRateLimit&level=relaxed&params=" + url.QueryEscape(`{"cc_4xx_ratio":70}`))
+	if recAnom.Code != http.StatusOK {
+		t.Fatalf("errorRateLimit preview status=%d body=%s", recAnom.Code, recAnom.Body.String())
+	}
+	var anomBody struct {
+		Data struct {
+			Items []struct {
+				RPSLimit int `json:"rps_limit"`
+				Ratio4xx int `json:"ratio_4xx"`
+			} `json:"items"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(recAnom.Body.Bytes(), &anomBody); err != nil {
+		t.Fatalf("decode anomaly preview: %v", err)
+	}
+	if len(anomBody.Data.Items) != 4 || anomBody.Data.Items[0].Ratio4xx != 70 || anomBody.Data.Items[0].RPSLimit != 40 {
+		t.Fatalf("anomaly preview items mismatch: %+v", anomBody.Data.Items)
+	}
+
+	// 非 CC/异常卡场景返回空 items。
+	recNon := do("?key=loginProtect")
 	if recNon.Code != http.StatusOK {
-		t.Fatalf("non-cc status=%d", recNon.Code)
+		t.Fatalf("loginProtect preview status=%d", recNon.Code)
+	}
+	if strings.Contains(recNon.Body.String(), `"rps_limit":40`) {
+		t.Fatalf("loginProtect preview must return empty items, got %s", recNon.Body.String())
 	}
 
 	// 畸形 params 非 JSON 对象 → 400。
@@ -68,7 +92,7 @@ func TestSecurityScenarioScalePreviewEndpoint_realValuesAndValidation(t *testing
 		t.Fatalf("unknown key want 400, got %d", recKey.Code)
 	}
 	// 越界参数（cc_4xx_ratio=150）→ 400 稳定键。
-	if recOver := do("?params=" + url.QueryEscape(`{"cc_4xx_ratio":150}`)); recOver.Code != http.StatusBadRequest {
+	if recOver := do("?key=errorRateLimit&params=" + url.QueryEscape(`{"cc_4xx_ratio":150}`)); recOver.Code != http.StatusBadRequest {
 		t.Fatalf("out-of-range want 400, got %d (%s)", recOver.Code, recOver.Body.String())
 	}
 }

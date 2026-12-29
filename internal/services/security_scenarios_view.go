@@ -372,15 +372,16 @@ func scenarioHeadersEffectiveJSON(intent models.SecurityScenarioIntent) Security
 }
 
 // scenarioScaleEffectiveItems 某场景在其生效强度档下的四档推荐值（档位序）。
-// 只对 CC 主场景（cc）产出：直接映射与模板 scenarioCCFamilyTemplates 同源算出的
-// 四条规模策略行阈值（含强度倍率与显式覆盖参数后的最终生效值），不再返回静态基准。
-// 其它场景一律返回空切片（分路径/登录/4xx 的路径规则不分规模，不展示无关 CC 基线表）。
+// 仅 CC 主卡与异常行为限制卡产出（两者共享合并判据视图）：映射合并模板算出的
+// 四条规模策略行最终生效值（含强度倍率与显式覆盖参数）；其它场景一律返回空切片。
 func scenarioScaleEffectiveForCC(intent models.SecurityScenarioIntent) ([]SecurityScenarioScaleEffective, error) {
 	strength, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioCC)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := scenarioCCFamilyTemplates(models.SecurityScenarioCC, intent, strength)
+	intent = intent.Normalized()
+	effective := scenarioEnabledWithDefaults(intent.Enabled)
+	rows, err := scenarioCCFamilyMerged(intent, strength, effective)
 	if err != nil {
 		return nil, err
 	}
@@ -408,7 +409,7 @@ func scenarioScaleEffectiveForCC(intent models.SecurityScenarioIntent) ([]Securi
 }
 
 func scenarioScaleEffectiveItems(intent models.SecurityScenarioIntent, key string) []SecurityScenarioScaleEffective {
-	if key != models.SecurityScenarioCC {
+	if key != models.SecurityScenarioCC && key != models.SecurityScenarioErrorRateLimit {
 		return []SecurityScenarioScaleEffective{}
 	}
 	items, err := scenarioScaleEffectiveForCC(intent)
@@ -425,9 +426,14 @@ func ScenarioScaleEffectivePreview(key string, intent models.SecurityScenarioInt
 		return nil, &ValidationError{Key: "security.scenarioKeyUnknown", Args: []any{key}}
 	}
 	intent = intent.Normalized()
-	if key != models.SecurityScenarioCC {
+	if key != models.SecurityScenarioCC && key != models.SecurityScenarioErrorRateLimit {
 		return []SecurityScenarioScaleEffective{}, nil
 	}
+	// 弹框预览的是「本卡参数开启时」的效果：草稿视本卡为开启（不写库），保证未保存开关时预览非空真值。
+	if intent.Enabled == nil {
+		intent.Enabled = map[string]bool{}
+	}
+	intent.Enabled[key] = true
 	return scenarioScaleEffectiveForCC(intent)
 }
 
@@ -693,6 +699,8 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 	}
 	intent := state.intent
 	viewIntent := intent
+	// IntentVersion 仅用于本地持久化格式版本识别，不进入对外 intent JSON 契约。
+	viewIntent.IntentVersion = 0
 	viewIntent.Enabled = map[string]bool{}
 	for k, v := range intent.Enabled {
 		viewIntent.Enabled[k] = v

@@ -234,10 +234,12 @@ var auditRoutePolicies = map[string]AuditPolicy{
 	// 场景防护应用/恢复（计划第 4 节，handler 显式留痕「应用/恢复标准」）：
 	// dry_run=true 是预览（零写入零留痕，与其它预览类接口口径一致）——分类
 	// 按 PUT 路由整体登记 Explicit，预览不留痕由 handler 分流承担。
-	"PUT /api/v1/security/scenarios/apply":       AuditPolicyExplicit,
-	"POST /api/v1/security/scenarios/:key/reset": AuditPolicyExplicit,
-	"PUT /api/v1/security/crs/auto-update":       AuditPolicyExplicit,
-	"PUT /api/v1/security/crs/schedule":          AuditPolicyExplicit,
+	"PUT /api/v1/security/scenarios/apply":          AuditPolicyExplicit,
+	"PUT /api/v1/security/scenarios/autotune":       AuditPolicyExplicit,
+	"PUT /api/v1/security/scenarios/autotune/apply": AuditPolicyExplicit,
+	"POST /api/v1/security/scenarios/:key/reset":    AuditPolicyExplicit,
+	"PUT /api/v1/security/crs/auto-update":          AuditPolicyExplicit,
+	"PUT /api/v1/security/crs/schedule":             AuditPolicyExplicit,
 	// 三库手动更新端点：审计由任务体 defer 单记（2026-09-29 约定 +
 	// 收敛——handler 补记已撤，operator 经 RunContext 归人）——中间件不记。
 	"POST /api/v1/security/crs/update":             AuditPolicySkip,

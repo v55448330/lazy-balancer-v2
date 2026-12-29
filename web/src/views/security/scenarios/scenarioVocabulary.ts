@@ -748,9 +748,11 @@ export const scenarioHeroKvSummary = (
       )
     case 'cc': {
       const mult = typeof p.cc_multiplier === 'number' ? p.cc_multiplier : (typeof level?.cc_multiplier === 'number' ? level.cc_multiplier : 1)
+      const winSec = typeof p.cc_window_sec === 'number' && p.cc_window_sec > 0 ? p.cc_window_sec : 10
+      const action = opts.triggerActionLabel || (typeof p.trigger_action === 'string' && p.trigger_action ? p.trigger_action : hkText('ruleActionBlock'))
       return pack(
-        hero(String(mult), hkText('uMult'), opts.triggerActionLabel || hkText('ruleActionBlock'), num(p.cc_min_requests, 0) === '0' ? hkText('sameOrigin') : num(p.cc_min_requests), hkText('lMinReq')),
-        [labelOfSetting('trigger_action'), opts.triggerActionLabel || (typeof p.trigger_action === 'string' && p.trigger_action ? p.trigger_action : hkText('ruleActionBlock'))],
+        hero(String(mult), hkText('uMult'), action, hkText('winSecFmt', { n: winSec }), hkText('lWinSec')),
+        [labelOfSetting('trigger_action'), action],
         [labelOfSetting('exempt_paths'), count('exempt_paths') > 0 ? hkText('nEntries', { n: count('exempt_paths') }) : '0'],
         [bpLabel, page]
       )
@@ -769,13 +771,21 @@ export const scenarioHeroKvSummary = (
         [hkText('lHttpCode'), code],
         [bpLabel, page]
       )
-    case 'errorRateLimit':
+    case 'errorRateLimit': {
+      const ratio = typeof p.cc_4xx_ratio === 'number' ? p.cc_4xx_ratio : 80
+      const cnt = typeof p.cc_4xx_count === 'number' && p.cc_4xx_count > 0 ? `${p.cc_4xx_count} ${hkText('timesUnit')}` : hkText('followBase')
+      const ua = p.cc_session_anomaly === false ? hkText('uaOffShort') : hkText('uaOnShort')
+      const subOn = p.status_rate_limit_enabled === true
+      const subInfo = subOn
+        ? `${typeof p.max_requests === 'number' ? p.max_requests : 0} · ${count('status_codes')}`
+        : hkText('subOffShort')
       return pack(
-        hero(num(p.max_requests), hkText('uReqCount'), hkText('windowCaption', { s: num(p.window_sec) }), hkText('nItems', { n: count('status_codes') }), hkText('lStatusCodes')),
-        [labelOfSetting('window_sec'), `${num(p.window_sec)}s`],
-        [hkText('lHttpCode'), code],
-        [bpLabel, page]
+        hero(ratio > 0 ? String(ratio) : '0', '%', ratio > 0 ? hkText('lRatio4xx') : hkText('offShort'), ratio > 0 ? `${ratio}%` : '—', hkText('uRatioPct')),
+        [labelOfSetting('cc_4xx_count'), cnt],
+        [labelOfSetting('cc_ua_threshold'), ua],
+        subOn ? [labelOfSetting('status_codes'), subInfo] : [labelOfSetting('block_page'), page]
       )
+    }
     case 'waitingRoom':
       return pack(
         hero(num(p.max_active), hkText('uSlots'), opts.enabled ? hkText('onCap') : hkText('offCap'), num(p.capacity), hkText('lQueueCap')),

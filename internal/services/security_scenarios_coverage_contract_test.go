@@ -126,40 +126,57 @@ func TestScenarioTrustSourcesTrustDetectionParam(t *testing.T) {
 }
 
 func TestScenarioCCExtendedParamsOptionalOverrideConsumed(t *testing.T) {
-	settingKeys := []string{}
+	var ccKeys, anomKeys []string
 	for _, item := range securityScenarioCatalog {
 		if item.Key == models.SecurityScenarioCC {
-			settingKeys = item.Settings
+			ccKeys = item.Settings
+		}
+		if item.Key == models.SecurityScenarioErrorRateLimit {
+			anomKeys = item.Settings
 		}
 	}
-	joinedSettings := strings.Join(settingKeys, ",")
-	defRaw, _ := SecurityScenarioDefaultParams(models.SecurityScenarioCC)
-	for _, k := range []string{"cc_min_requests", "cc_4xx_count", "cc_queue_wait_sec"} {
-		if !strings.Contains(joinedSettings, k) {
-			t.Fatalf("cc Settings missing %s: %s", k, joinedSettings)
+	joinedCC := strings.Join(ccKeys, ",")
+	joinedAnom := strings.Join(anomKeys, ",")
+	ccDef, _ := SecurityScenarioDefaultParams(models.SecurityScenarioCC)
+	anomDef, _ := SecurityScenarioDefaultParams(models.SecurityScenarioErrorRateLimit)
+	for _, k := range []string{"cc_window_sec", "cc_queue_wait_sec"} {
+		if !strings.Contains(joinedCC, k) {
+			t.Fatalf("cc Settings missing %s: %s", k, joinedCC)
 		}
-		if strings.Contains(string(defRaw), `"`+k+`"`) {
-			t.Fatalf("cc default_params 不应预填可选覆盖键 %s（留空才跟随各规模基准）: %s", k, string(defRaw))
+		if strings.Contains(string(ccDef), `"`+k+`"`) {
+			t.Fatalf("cc default_params 不应预填可选覆盖键 %s: %s", k, string(ccDef))
+		}
+	}
+	for _, k := range []string{"cc_4xx_ratio", "cc_4xx_count", "cc_min_requests", "cc_ua_threshold"} {
+		if !strings.Contains(joinedAnom, k) {
+			t.Fatalf("errorRateLimit Settings missing %s: %s", k, joinedAnom)
+		}
+		if strings.Contains(string(anomDef), `"`+k+`"`) {
+			t.Fatalf("errorRateLimit default_params 不应预填可选覆盖键 %s: %s", k, string(anomDef))
 		}
 	}
 
 	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled[models.SecurityScenarioCC] = true
+	intent.Enabled[models.SecurityScenarioErrorRateLimit] = true
 	putScenarioParam(t, &intent, models.SecurityScenarioCC, map[string]any{
-		"cc_window_sec": 12, "cc_4xx_ratio": 65, "cc_ua_threshold": 4,
-		"cc_min_requests": 15, "cc_4xx_count": 50, "cc_queue_wait_sec": 30,
+		"cc_window_sec": 12, "cc_queue_wait_sec": 30,
+	})
+	putScenarioParam(t, &intent, models.SecurityScenarioErrorRateLimit, map[string]any{
+		"cc_4xx_ratio": 65, "cc_ua_threshold": 4, "cc_min_requests": 15, "cc_4xx_count": 50,
 	})
 	strength, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioCC)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pols, err := scenarioCCFamilyTemplates(models.SecurityScenarioCC, intent, strength)
+	pols, err := scenarioCCFamilyMerged(intent, strength, scenarioEffectiveEnabled(intent))
 	if err != nil || len(pols) != 4 {
-		t.Fatalf("cc family err=%v len=%d", err, len(pols))
+		t.Fatalf("cc family merged err=%v len=%d", err, len(pols))
 	}
 	for _, p := range pols {
 		if p.CCRPSWindow != 12 || p.CC4xxRatio != 65 || p.CCSessionUAThreshold != 4 ||
 			p.CCMinRequests != 15 || p.CC4xxCount != 50 || p.CCQueueWaitSec != 30 {
-			t.Fatalf("cc row %q did not consume params: win=%d ratio=%d ua=%d min=%d cnt=%d qwait=%d",
+			t.Fatalf("merged row %q did not consume split params: win=%d ratio=%d ua=%d min=%d cnt=%d qwait=%d",
 				p.Name, p.CCRPSWindow, p.CC4xxRatio, p.CCSessionUAThreshold, p.CCMinRequests, p.CC4xxCount, p.CCQueueWaitSec)
 		}
 	}

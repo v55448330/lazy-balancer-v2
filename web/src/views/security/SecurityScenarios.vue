@@ -116,6 +116,7 @@
       :current-params="settingsEntry ? (stateOf(settingsEntry.key)?.current_params ?? {}) : {}"
       :scene-enabled="settingsEntry ? intent.enabled[settingsEntry.key] === true : false"
       @save="applySettings"
+      @autotune-changed="fetchData"
     />
     <ScenarioApplyDialog v-model:visible="applyVisible" :mode="applyMode" :result="applyResult ?? emptyApplyResult" :summary="changeLines" :sites="view?.sites ?? []" @confirm="confirmApply" />
 

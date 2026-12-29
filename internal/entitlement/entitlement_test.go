@@ -254,7 +254,7 @@ func TestFeatureCatalog_usesRuntimeGatesAndCloudScopes(t *testing.T) {
 func TestAllFeatures_matchesTheLicenseClaim(t *testing.T) {
 	want := []string{
 		FeatureUnlimitedNodes, FeatureOIDC, FeatureCommercialWAF, FeatureCommercialIP,
-		FeatureCloudMgmt, FeatureSecurityAudit, FeatureCrowdTelemetry, FeatureTechnicalSupport,
+		FeatureCloudMgmt, FeatureSecurityAudit, FeatureCrowdTelemetry, FeatureTechnicalSupport, "traffic_autotune",
 	}
 	if len(AllFeatures) != len(want) {
 		t.Fatalf("特性清单=%v，应为 %v", AllFeatures, want)
@@ -302,14 +302,59 @@ func TestFeatureCatalog_technicalSupportDisplaysUnderCloudGroup(t *testing.T) {
 	SetProvider(communityProvider{})
 	t.Cleanup(func() { SetProvider(nil) })
 	catalog := FeatureCatalog()
-	if len(catalog) == 0 || catalog[len(catalog)-1].Key != FeatureTechnicalSupport {
-		t.Fatalf("the catalog must end with %q (stable display order); got %v", FeatureTechnicalSupport, catalog)
+	if len(catalog) < 2 || catalog[len(catalog)-2].Key != FeatureTechnicalSupport {
+		t.Fatalf("technical support must stay at penultimate position before traffic_autotune; got %v", catalog)
 	}
-	entry := catalog[len(catalog)-1]
+	entry := catalog[len(catalog)-2]
 	if entry.Enabled {
 		t.Fatal("community edition must report technical support as not included")
 	}
 	if entry.Scope != "cloud" {
 		t.Fatalf("technical_support scope=%q, want cloud (displayed under the cloud management group)", entry.Scope)
+	}
+}
+
+type offlineTrafficAutoTuneProvider struct {
+	communityProvider
+	features map[string]bool
+}
+
+func (p offlineTrafficAutoTuneProvider) FeatureEnabled(f string) bool {
+	return p.features[f]
+}
+
+func (p offlineTrafficAutoTuneProvider) Status() Status {
+	return Status{Edition: "pro", Active: true, Features: []string{"traffic_autotune"}}
+}
+
+func TestTrafficAutotuneCatalogScopeAndOfflineGate(t *testing.T) {
+	if len(AllFeatures) != 9 || AllFeatures[len(AllFeatures)-1] != "traffic_autotune" {
+		t.Fatalf("AllFeatures must have 9 items ending with traffic_autotune, got %v", AllFeatures)
+	}
+	foundNodeScope := false
+	for _, entry := range FeatureCatalog() {
+		if entry.Key == "traffic_autotune" {
+			foundNodeScope = true
+			if entry.Scope != "node" {
+				t.Fatalf("traffic_autotune scope=%q, want node (works offline without cloud connection)", entry.Scope)
+			}
+		}
+	}
+	if !foundNodeScope {
+		t.Fatalf("FeatureCatalog() missing traffic_autotune entry")
+	}
+
+	SetProvider(offlineTrafficAutoTuneProvider{features: map[string]bool{"traffic_autotune": true}})
+	t.Cleanup(func() { SetProvider(nil) })
+	if !FeatureEnabled("traffic_autotune") {
+		t.Fatal("offline license carrying traffic_autotune must enable it without CloudOptIn or AgentToken")
+	}
+	if FeatureEnabled("cloud_mgmt") {
+		t.Fatal("traffic_autotune-only offline license must not implicitly unlock other features")
+	}
+
+	SetProvider(offlineTrafficAutoTuneProvider{features: map[string]bool{"oidc": true}})
+	if FeatureEnabled("traffic_autotune") {
+		t.Fatal("legacy license without traffic_autotune must not implicitly gain traffic_autotune")
 	}
 }
