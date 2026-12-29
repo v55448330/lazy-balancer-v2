@@ -993,7 +993,7 @@ export default {
         "cloudOptInSaved": "Cloud service setting saved",
         "lastHeartbeat": "Last heartbeat",
         "machineFingerprint": "Machine fingerprint",
-        "machineFingerprintHint": "Provide this machine fingerprint when exporting an offline license package.",
+        "machineFingerprintHint": "Provide this machine fingerprint when exporting an offline license package. If online activation reports it is bound to another license, unbind the original node in the admin console first.",
         "copyFingerprint": "Copy",
         "fingerprintCopied": "Machine fingerprint copied",
         "nodeGroup": "Node security and access",
@@ -1012,7 +1012,7 @@ export default {
         "offlineBtn": "Import offline pack",
         "offlineHint": "For nodes that cannot reach the cloud: export an offline license pack from the cloud console and import it here.",
         "deactivateBtn": "Clear license",
-        "deactivateConfirm": "This node returns to Community and Pro capabilities stop immediately. Clear the license?",
+        "deactivateConfirm": "This node returns to Community and Pro capabilities stop immediately. Clearing removes only the local license and does not release its cloud binding; unbind this machine fingerprint in the admin console before binding another key. Clear the license?",
         "deactivateTitle": "Clear license",
         "cloudStates": {
           "disabled": "Disabled",

@@ -1276,6 +1276,7 @@
   "license.crowdConsentRequired": "Consent to the data-sharing terms is required before turning on threat data sharing",
   "license.crowdTelemetryUnavailable": "This license does not include threat data sharing",
   "license.deactivateFailed": "Failed to clear the license: %s",
+  "license.fingerprintBoundOtherLicense": "This machine fingerprint is bound to another license. Unbind the original node in the admin console before activating.",
   "license.invalidOfflinePack": "The offline license pack is not a valid JSON object",
   "license.licenseKeyRequired": "Enter a license key",
   "license.manifestKeyMissing": "The cloud signing public key is not configured, so cloud-delivered content cannot be verified",

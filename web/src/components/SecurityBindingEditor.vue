@@ -721,9 +721,10 @@ const submit = async (): Promise<void> => {
 
 .bind-stage-group--readonly { border-style: dashed; }
 .bind-mixed-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.readonly-banner { margin: 0 0 var(--sp-12); padding: var(--sp-8) var(--sp-12); background: var(--el-color-primary-light-9, var(--primary-bg)); color: var(--text-primary, var(--el-text-color-primary)); font-size: var(--fs-note); border-left: 2px solid var(--primary); }
+.readonly-bound-list { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow-y: auto; border: 1px solid var(--border-subtle); }
+.readonly-bound-item { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8); padding: var(--sp-8) var(--sp-12); border-bottom: 1px solid var(--border-subtle); }
+.readonly-bound-item:last-child { border-bottom: none; }
+.readonly-bound-item .picker-rule-meta { margin-left: 0; overflow-wrap: anywhere; }
+.readonly-empty { margin-top: var(--sp-12); text-align: center; color: var(--text-secondary); }
 </style>
-
-.readonly-banner { margin: 0 0 var(--sp-8); padding: var(--sp-8) var(--sp-12); background: var(--el-color-primary-light-9, var(--primary-bg)); color: var(--text-regular); font-size: var(--fs-note); border-left: 2px solid var(--primary); }
-.readonly-bound-list { list-style: none; margin: var(--sp-8) 0 0; padding: 0; max-height: 420px; overflow-y: auto; }
-.readonly-bound-item { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-8) var(--sp-12); border-bottom: 1px solid var(--border-subtle); }
-.readonly-empty { margin-top: var(--sp-12); text-align: center; }

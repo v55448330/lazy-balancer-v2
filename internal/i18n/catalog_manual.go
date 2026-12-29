@@ -457,6 +457,7 @@ func init() {
 	Register("license.licenseKeyRequired", "请输入授权密钥")
 	Register("license.activationUnavailable", "当前实例无法激活授权：未安装授权能力组件、未配置云端签名公钥，或机器指纹不可用")
 	Register("license.activationFailed", "授权激活失败：%s")
+	Register("license.fingerprintBoundOtherLicense", "该机器指纹已绑定其他授权，请先在运营后台解除原节点绑定后再激活")
 	Register("license.cloudUnreachable", "无法连接 LazySoft 云端，请检查网络或云端地址配置")
 	Register("license.cloudOptInUnavailable", "当前授权或节点状态不允许变更云端服务开关")
 	Register("license.cloudServicesOff", "云服务已关闭，该功能不可用；请先在基础设置的云服务中开启")

@@ -195,6 +195,7 @@ export interface SecurityScenarioSite {
   scale: string
   scale_source: 'auto' | 'manual'
   requests_per_second: number
+  requests_7d: number
   protected_count: number
   bound: Record<string, boolean>
   unsupported: string[]

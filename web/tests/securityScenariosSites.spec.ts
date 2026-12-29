@@ -37,7 +37,7 @@ test('DS-SN-7 四列结构与列宽登记', () => {
   // 96/300/96/120，合计 612；表头四字 84 ≤ 96）
   assert.match(table, /<el-table-column :label="t\('app\.security\.scenarios\.sites\.colScope'\)" width="96">/, '参与防护列（多选列之后）')
   assert.match(table, /<el-table-column :label="t\('app\.security\.scenarios\.sites\.colSite'\)" min-width="220" show-overflow-tooltip>/)
-  assert.match(table, /:label="t\('app\.security\.scenarios\.sites\.colScale'\)" width="300">/)
+  assert.match(table, /:label="t\('app\.security\.scenarios\.sites\.colScale'\)" width="340">/)
   // 数值列只挂 is-num（表头与内容一律左对齐，禁 align，DS-TB-2/3 现行口径）
   assert.match(table, /class-name="is-num" :label="t\('app\.security\.scenarios\.sites\.colProtected'\)" width="96"/)
   assert.doesNotMatch(table, /align=/)
@@ -47,21 +47,44 @@ test('DS-SN-7 四列结构与列宽登记', () => {
   assert.doesNotMatch(elasticProtected, /colProtected'\)" width="96"/)
 })
 
-test('DS-SN-7 规模就地改手动：四档下拉 + 来源标签 + 恢复自动仅手动时出现', () => {
+test('DS-SN-33 规模列：默认纯文本 + 预估流量副行，点手动指定才出下拉；恢复自动保留 enabled 覆盖（含判别自检）', () => {
   const table = code(TABLE)
-  assert.match(table, /:model-value="row\.scale"[\s\S]*?@update:model-value="emit\('scale', row as SecurityScenarioSite, String\(\$event\)\)"/)
+  // 非编辑态显示纯文本档位而非下拉框
+  const idleStart = table.indexOf('v-if="editingScaleKey !== row.caddy_id"')
+  assert.ok(idleStart >= 0, '非编辑态分支存在')
+  const idleBlock = table.slice(idleStart, table.indexOf('editingScaleKey === row.caddy_id', idleStart))
+  assert.ok(idleBlock.length > 50, '非编辑态分支非空')
+  assert.match(idleBlock, /scenarioScaleLabel\(row\.scale\)/, '非编辑态纯文本显示档位名')
+  assert.doesNotMatch(idleBlock, /<el-select/, '自动估计/未编辑时不得常显规模下拉框')
+  assert.match(table, /<StatusTag :tone="stateTone\(row\.scale_source\)"[\s\S]*?sourceLabel\(row\.scale_source\)/)
+  // 点击「手动指定」进入编辑态，编辑态才渲染四档下拉与取消
+  assert.match(table, /@click="startManualScale\(row as SecurityScenarioSite\)"[\s\S]*?sites\.manualScale/)
+  assert.match(table, /v-if="editingScaleKey === row\.caddy_id"[\s\S]*?<el-select[\s\S]*?@update:model-value="pickManualScale\(row as SecurityScenarioSite, String\(\$event\)\)"/)
   assert.equal(SCENARIO_SCALE_KEYS.length, 4)
   assert.match(table, /<el-option v-for="scale in SCENARIO_SCALE_KEYS"[\s\S]*?:label="scenarioScaleLabel\(scale\)" \/>/)
-  assert.match(table, /<StatusTag :tone="stateTone\(row\.scale_source\)"[\s\S]*?sourceLabel\(row\.scale_source\)/)
+  assert.match(table, /@click="cancelManualScale"/)
+  // 恢复自动仅手动时出现
   assert.match(table, /v-if="row\.scale_source === 'manual'"[\s\S]*?@click="emit\('scale-auto', row as SecurityScenarioSite\)"/)
-  // 只读节点禁改
-  assert.match(table, /:disabled="!canWrite"[\s\S]*?:aria-label="t\('app\.security\.scenarios\.sites\.colScale'\)"/)
-  // 页面接线：手动指定写 intent.sites，恢复自动删键
+  // 预估流量副行：近 7 天总请求与均摊 RPS 同时展示，悬停说明口径
+  assert.match(table, /trafficSummary\(row as SecurityScenarioSite\)/)
+  assert.match(table, /sites\.trafficTip/)
+  assert.match(table, /row\.requests_7d/)
+  assert.match(table, /row\.requests_per_second/)
+  // 判别自检：把非编辑态换成常显下拉框后，非编辑态断言必须失败
+  const alwaysSelect = table.replace('<span class="site-scale-name">{{ scenarioScaleLabel(row.scale) }}</span>', '<el-select :model-value="row.scale" />')
+  const badStart = alwaysSelect.indexOf('v-if="editingScaleKey !== row.caddy_id"')
+  assert.match(alwaysSelect.slice(badStart, alwaysSelect.indexOf('editingScaleKey === row.caddy_id', badStart)), /<el-select/, '自检样本确实含下拉')
+
+  // 页面接线：合并写 scale 保留 enabled；恢复自动经纯函数删 scale 且不残留 undefined
   const page = code(PAGE)
-  const setBody = page.slice(page.indexOf('const setSiteScale'), page.indexOf('// 恢复标准是服务端动作'))
   assert.match(page, /@scale="\(site, scale\) => setSiteScale\(site\.caddy_id, scale\)"/, '意图键取 caddy_id（契约）')
-  assert.match(setBody, /intent\.value\.sites\[siteKey\] = \{ scale \}/)
-  assert.match(setBody, /delete intent\.value\.sites\[siteKey\]/)
+  const setStart = page.indexOf('const setSiteScale')
+  assert.ok(setStart >= 0 && page.indexOf('const clearSiteScale') > setStart, 'setSiteScale / clearSiteScale 函数名锚点保留')
+  const scaleFns = page.slice(page.indexOf('const writeSiteScale'), page.indexOf('// 恢复标准是服务端动作'))
+  assert.match(scaleFns, /withSiteScale\(intent\.value\.sites\[siteKey\], scale\)/)
+  assert.match(scaleFns, /delete intent\.value\.sites\[siteKey\]/)
+  assert.match(scaleFns, /const setSiteScale = \(siteKey: string, scale: string\): void => writeSiteScale\(siteKey, scale\)/)
+  assert.match(scaleFns, /const clearSiteScale = \(siteKey: string\): void => writeSiteScale\(siteKey\)/)
 })
 
 test('DS-SN-7 参与防护：默认开，关=排除名单加 caddy_id，被排除行整行弱化', () => {

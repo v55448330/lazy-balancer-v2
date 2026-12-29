@@ -934,6 +934,8 @@ export default {
    "cc_queue_wait_sec": "Queue wait",
    },
      "inheritBlockPage": "Inherit default",
+     "scaleRow": { "rate": "CC rate", "ratio4xx": "4xx ratio", "count4xx": "4xx count", "ua": "UA threshold" },
+     "scaleCell": { "rate": "{rps}/{win}s", "percent": "{v}%" },
      "blockPageMissing": "Requires {widget}",
      "note": {
             "tp_headers": "Checked in order; first non-empty header used.",
@@ -1010,6 +1012,7 @@ export default {
      "geoAllowEmptyRegions": "Regions cannot be empty when geo mode is allow only.",
      "block_page_path_rate_reject": "Reject entries use this block page; challenge/queue entries use their widget pages. Default = built-in default page.",
       "scalePreviewFollow": "Following level recommendations: each scale uses its own slot and queue baselines.",
+      "scaleMatrixNote": "Scale applies to CC family scenarios via scale-bound policy rows; manually set parameters override all scale tiers.",
       "scalePreviewOverride": "Manual overrides apply the same slot and queue limits to every scale; values equal to level recommendations follow per-scale sizing.",
     "hsts_include_subdomains": "Applies HSTS to subdomains when HSTS is on.",
     "referrer_policy": "Referrer-Policy header policy.",
@@ -1206,7 +1209,11 @@ export default {
      "colUnsupported": "Unsupported",
      "empty": "No sites",
      "restoreAuto": "Auto",
-     "source": { "auto": "Estimated", "manual": "Manual" }
+     "source": { "auto": "Estimated", "manual": "Manual" },
+     "manualScale": "Set manually",
+     "trafficSummary": "7d: {total} reqs · {rps} RPS avg",
+     "trafficTip": "Basis: total requests over the last 7 days divided by 7 days and cluster node count. Auto estimation yields Personal, Business or Heavy; API is manual only. Scale applies to CC family scenarios only.",
+     "overrideScale": "Scale set manually to {scale}"
     },
     "scale": { "personal": "Personal", "business": "Business", "heavy": "Heavy", "api": "API" },
     "fpCategory": {

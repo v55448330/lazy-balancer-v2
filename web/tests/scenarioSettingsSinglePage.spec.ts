@@ -303,12 +303,12 @@ test('9 block_response_mode：非 stage2 场景三按钮统一词条，auto 默�
   assertBlockResponseButtons(dialog)
   assert.throws(() => assertBlockResponseButtons(dialog.replace('value="json"', 'value="xml"')), /radio-button/)
 
-  const keysSection = section(dialog, 'const BLOCK_RESPONSE_SCENARIO_KEYS', '\n]')
-  const keys = [...keysSection.matchAll(/'([A-Za-z]+)'/g)].map((m) => m[1]!)
-  assert.deepEqual(keys.slice().sort(), ['csrf', 'dataLeak', 'errorRateLimit', 'geo', 'hotlink', 'loginProtect', 'pathRateLimit', 'sensitiveFiles', 'threatIntel', 'virtualPatch', 'webAttack'].sort())
-  for (const noResp of ['cc', 'adminProtect', 'waitingRoom', 'autoban', 'falsePositive']) {
-    assert.ok(!keys.includes(noResp), `场景 ${noResp} 不显示拦截响应三按钮`)
-  }
+  // DS-SN-33：前后端单源——显隐只看后端 entry.settings 是否声明 block_response_mode，不再用前端硬编码键表
+  assert.doesNotMatch(dialog, /BLOCK_RESPONSE_SCENARIO_KEYS/, '前端硬编码 BLOCK_RESPONSE_SCENARIO_KEYS 已退役')
+  assert.match(dialog, /const showBlockResponseMode = computed\(\(\) => has\('block_response_mode'\)\)/, 'showBlockResponseMode 由 entry.settings 单源驱动')
+  // 判别自检：若退回按场景键硬编码判断，上述单源断言必须失败
+  const hardcoded = dialog.replace("computed(() => has('block_response_mode'))", "computed(() => ['webAttack', 'loginProtect'].includes(props.entry.key))")
+  assert.doesNotMatch(hardcoded, /const showBlockResponseMode = computed\(\(\) => has\('block_response_mode'\)\)/)
 
   const saveBody = section(dialog, 'const confirmSettings', '</script>')
   assert.ok(saveBody.includes("if (draft.block_response_mode !== 'auto') params.block_response_mode = draft.block_response_mode"))
@@ -377,13 +377,13 @@ test('8b buildGeoRegionOptions 分支补全：无 opts / 缺 t / 缺 cities / �
   assert.notEqual(enFallback[0]!.label, enFallback[1]!.label)
 })
 
-test('收口A：管理后台保护不显示拦截响应分区，TLS 并入唯一主表单共享标签列宽且无 JS 补丁', () => {
+test('收口A：管理后台保护不显示拦截响应分区（settings 无 block_response_mode 声明），TLS 并入唯一主表单共享标签列宽且无 JS 补丁', () => {
   const dialog = code(DIALOG)
-  const m = dialog.match(/const BLOCK_RESPONSE_SCENARIO_KEYS[^=]*=\s*\[([\s\S]*?)\]/)
-  assert.ok(m, 'BLOCK_RESPONSE_SCENARIO_KEYS 数组存在')
-  assert.ok(!m![1].includes("'adminProtect'"), 'adminProtect 是面板端口守卫、无 HTTP 策略行，不得显示 block_response_mode 控件')
-  // 判别自检：把 adminProtect 塞回数组字符串必须被同一断言识别
-  assert.ok((m![1] + "'adminProtect'").includes("'adminProtect'"))
+  assert.doesNotMatch(dialog, /const BLOCK_RESPONSE_SCENARIO_KEYS/, '不再存在硬编码拦截响应场景列表')
+  assert.match(dialog, /const showBlockResponseMode = computed\(\(\) => has\('block_response_mode'\)\)/, 'adminProtect 因后端 settings 不含 block_response_mode 而不显示三按钮')
+  // 判别自检：若把判定改成写死场景键数组，单源断言立即失败
+  const hacked = dialog.replace("has('block_response_mode')", "!['adminProtect'].includes(props.entry.key)")
+  assert.doesNotMatch(hacked, /const showBlockResponseMode = computed\(\(\) => has\('block_response_mode'\)\)/)
   // 面板 TLS 按裁定移回管理后台保护场景弹框并受场景开关控制，基础设置页不再重复挂载
   assert.match(dialog, /<PanelTlsSettings[^>]*scene-enabled/, '场景弹框须挂载 PanelTlsSettings 并传入场景开关状态 scene-enabled')
   assert.doesNotMatch(code('src/views/Settings.vue'), /<PanelTlsSettings/, '基础设置页不再挂载 PanelTlsSettings（已移回场景弹框受场景开关控制）')
@@ -429,4 +429,16 @@ test('收口D：拦截响应三按钮字段用简短行内说明，不直接拼�
   const { default: zh } = await import('../src/locales/zh/security.ts')
   const zk = (zh as any).app.security.scenarios.settings.note.block_response_mode_short
   assert.ok(typeof zk === 'string' && zk.length <= 30 && zk.length >= 8, `短说明长度需在 8–30 字符便于行内单行: ${zk}`)
+})
+
+test('DS-SN-33 规模生效参数表：按 scaleEffective 非空驱动且与量宽器同源（含判别自检）', () => {
+  const dialog = code(DIALOG)
+  assert.match(dialog, /const entryScalePreviewVisible = computed\(\(\) => props\.scaleEffective\.length > 0\)/, '覆盖后端返回 scale_effective 的全部 CC 家族场景（不再写死 waitingRoom）')
+  assert.match(dialog, /v-if="entryScalePreviewVisible"/, '模板表单项与隐藏量宽器共用 entryScalePreviewVisible')
+  assert.match(dialog, /class="scale-effective-table"/, '渲染规模参数对照表')
+  assert.match(dialog, /settings\.note\.scaleMatrixNote/, '附规模生效与手动覆盖关系说明')
+  const { label } = { label: '' }
+  void label
+  const oldOnly = dialog.replace('props.scaleEffective.length > 0', "props.entry.key === 'waitingRoom'")
+  assert.doesNotMatch(oldOnly, /const entryScalePreviewVisible = computed\(\(\) => props\.scaleEffective\.length > 0\)/, '自检：退回只给 waitingRoom 显示的旧写法应判失败')
 })

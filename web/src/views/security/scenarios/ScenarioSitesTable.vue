@@ -46,24 +46,36 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column :label="t('app.security.scenarios.sites.colScale')" width="300">
+      <el-table-column :label="t('app.security.scenarios.sites.colScale')" width="340">
         <template #default="{ row }">
           <div class="site-scale-cell">
-            <el-select
-              :model-value="row.scale"
-              size="small"
-              class="site-scale-select"
-              :disabled="!canWrite || row.protocol === 'tcp'"
-              :aria-label="t('app.security.scenarios.sites.colScale')"
-              @update:model-value="emit('scale', row as SecurityScenarioSite, String($event))"
-            >
-              <el-option v-for="scale in SCENARIO_SCALE_KEYS" :key="scale" :value="scale" :label="scenarioScaleLabel(scale)" />
-            </el-select>
-            <StatusTag :tone="stateTone(row.scale_source)" disable-transitions>{{ sourceLabel(row.scale_source) }}</StatusTag>
-            <!-- 手动指定后可恢复自动估计（删除意图里的该键）。 -->
-            <el-button v-if="row.scale_source === 'manual'" size="small" link type="primary" :disabled="!canWrite" @click="emit('scale-auto', row as SecurityScenarioSite)">
-              {{ t('app.security.scenarios.sites.restoreAuto') }}
-            </el-button>
+            <div v-if="editingScaleKey !== row.caddy_id" class="site-scale-main">
+              <span class="site-scale-name">{{ scenarioScaleLabel(row.scale) }}</span>
+              <StatusTag :tone="stateTone(row.scale_source)" disable-transitions>{{ sourceLabel(row.scale_source) }}</StatusTag>
+              <el-button size="small" link type="primary" :disabled="!canWrite || row.protocol === 'tcp'" @click="startManualScale(row as SecurityScenarioSite)">{{ t('app.security.scenarios.sites.manualScale') }}</el-button>
+              <!-- 手动指定后可恢复自动估计（只删意图里的 scale 键，保留开关覆盖）。 -->
+              <el-button v-if="row.scale_source === 'manual'" size="small" link type="primary" :disabled="!canWrite" @click="emit('scale-auto', row as SecurityScenarioSite)">
+                {{ t('app.security.scenarios.sites.restoreAuto') }}
+              </el-button>
+            </div>
+            <div v-if="editingScaleKey === row.caddy_id" class="site-scale-edit">
+              <el-select
+                :model-value="row.scale"
+                size="small"
+                class="site-scale-select"
+                :disabled="!canWrite || row.protocol === 'tcp'"
+                :aria-label="t('app.security.scenarios.sites.colScale')"
+                @update:model-value="pickManualScale(row as SecurityScenarioSite, String($event))"
+              >
+                <el-option v-for="scale in SCENARIO_SCALE_KEYS" :key="scale" :value="scale" :label="scenarioScaleLabel(scale)" />
+              </el-select>
+              <el-button size="small" link @click="cancelManualScale">{{ t('app.security.scenarios.common.cancel') }}</el-button>
+            </div>
+            <div class="site-scale-traffic">
+              <el-tooltip placement="top" :show-after="200" :content="t('app.security.scenarios.sites.trafficTip')">
+                <span class="site-scale-traffic-text">{{ trafficSummary(row as SecurityScenarioSite) }}</span>
+              </el-tooltip>
+            </div>
           </div>
         </template>
       </el-table-column>
@@ -105,6 +117,7 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import TablePager from '@/components/common/TablePager.vue'
 import { useClampedPagination } from '@/composables/useClampedPagination'
 import { stateTone } from '@/utils/statusTone'
+import { formatInt } from '@/utils/formatInt'
 import { SCENARIO_SCALE_KEYS, filterScenarioSites, scenarioNameLabel, scenarioScaleLabel, scenarioWord, siteHasOverride, siteOverrideKeys, type ScenarioSiteIntent } from './scenarioVocabulary.ts'
 import type { SecurityScenarioSite } from '@/api/securityScenarios'
 
@@ -131,6 +144,24 @@ const TABLE_HEIGHT = 480
 
 const sourceLabel = (source: string): string => scenarioWord(`app.security.scenarios.sites.source.${source}`, source)
 
+// 规模列交互：默认纯文本档位，点「手动指定」才原地展开四档下拉。
+const editingScaleKey = ref('')
+const startManualScale = (site: SecurityScenarioSite): void => {
+  editingScaleKey.value = site.caddy_id
+}
+const pickManualScale = (site: SecurityScenarioSite, scale: string): void => {
+  emit('scale', site, scale)
+  editingScaleKey.value = ''
+}
+const cancelManualScale = (): void => {
+  editingScaleKey.value = ''
+}
+const trafficSummary = (row: SecurityScenarioSite): string =>
+  t('app.security.scenarios.sites.trafficSummary', {
+    total: formatInt(Math.max(0, Math.round(Number(row.requests_7d) || 0))),
+    rps: (Number(row.requests_per_second) || 0).toFixed(2),
+  })
+
 // 筛选 / 分页 / 多选（DS-SN-12）：全部是显示态，不写意图。
 const search = ref('')
 const protocolFilter = ref<'all' | 'http' | 'tcp'>('all')
@@ -155,9 +186,12 @@ const bulkSetScope = (on: boolean): void => {
 const siteIntentOf = (site: SecurityScenarioSite): ScenarioSiteIntent => props.siteIntents[site.caddy_id] ?? {}
 const overrideSummary = (site: SecurityScenarioSite): string => {
   const intent = siteIntentOf(site)
-  return siteOverrideKeys(intent)
-    .map((key) => `${scenarioNameLabel(key)}：${scenarioWord(`app.security.scenarios.sites.override.${intent.enabled?.[key] ? 'forceOn' : 'forceOff'}`, '')}`)
-    .join('；')
+  const parts: string[] = []
+  if (intent.scale) parts.push(t('app.security.scenarios.sites.overrideScale', { scale: scenarioScaleLabel(intent.scale) }))
+  for (const key of siteOverrideKeys(intent)) {
+    parts.push(`${scenarioNameLabel(key)}：${scenarioWord(`app.security.scenarios.sites.override.${intent.enabled?.[key] ? 'forceOn' : 'forceOff'}`, '')}`)
+  }
+  return parts.join('；')
 }
 const countSummary = computed(() =>
   t('app.security.scenarios.sites.countSummary', { total: props.sites.length, shown: filteredSites.value.length }),
@@ -175,7 +209,11 @@ const rowClass = ({ row }: { row: unknown }): string =>
 .site-name-line { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
 .site-name { font-size: var(--fs-body); color: var(--text-primary); }
 .site-domain { font-size: var(--fs-caption); color: var(--text-secondary); }
-.site-scale-cell { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
+.site-scale-cell { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); min-width: 0; }
+.site-scale-main, .site-scale-edit { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8); min-width: 0; }
+.site-scale-name { font-weight: 500; color: var(--text-primary); }
+.site-scale-traffic { line-height: 1.4; }
+.site-scale-traffic-text { font-size: var(--fs-note); color: var(--text-secondary); cursor: default; }
 /* 被排除的站点整行弱化（事实列仍可读）。 */
 .scenario-sites-table :deep(tr.is-scope-excluded) { opacity: 0.55; }
 .site-scale-select { width: 120px; }

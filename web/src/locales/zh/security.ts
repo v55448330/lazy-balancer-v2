@@ -922,7 +922,7 @@ export default {
       "sf_categories": "拦截类别",
      "cspTemplate": "CSP 模板",
      "ttl_minutes": "排队时限",
-     "scalePreview": "规模预览",
+     "scalePreview": "规模参数",
    "hsts_include_subdomains": "含子域名",
    "referrer_policy": "来源策略",
    "block_status_code": "拦截状态码",
@@ -934,6 +934,8 @@ export default {
    "cc_queue_wait_sec": "排队时长",
    },
      "inheritBlockPage": "继承默认",
+     "scaleRow": { "rate": "CC 速率", "ratio4xx": "4xx 比例", "count4xx": "4xx 次数", "ua": "多 UA 阈值" },
+     "scaleCell": { "rate": "{rps} 次/{win}秒", "percent": "{v}%" },
      "blockPageMissing": "需 {widget} 组件",
      "note": {
       "tp_headers": "按顺序读取，取首个非空请求头。",
@@ -1010,6 +1012,7 @@ export default {
      "geoAllowEmptyRegions": "地域模式为仅允许所选时，地区不能为空。",
      "block_page_path_rate_reject": "拒绝条目使用此拦截页；挑战/排队动作条目使用对应组件页；继承默认 = 默认拦截页。",
       "scalePreviewFollow": "未手动偏离档位推荐时，各规模按自身基准名额与队列分别生效。",
+      "scaleMatrixNote": "规模只作用于 CC 家族场景并绑定对应规模策略行；手动指定的参数对所有规模统一生效。",
       "scalePreviewOverride": "手动指定后所有规模的站点统一使用此名额与队列上限；等于档位推荐值时按各站点规模分别计算。",
     "hsts_include_subdomains": "HSTS 开启时对子域名同时生效。",
     "referrer_policy": "来源响应头的下发策略。",
@@ -1206,7 +1209,11 @@ export default {
      "colUnsupported": "不支持项",
      "empty": "暂无站点",
      "restoreAuto": "恢复自动",
-     "source": { "auto": "自动估计", "manual": "手动指定" }
+     "source": { "auto": "自动估计", "manual": "手动指定" },
+     "manualScale": "手动指定",
+     "trafficSummary": "近 7 天 {total} 次 · 均摊 {rps} RPS",
+     "trafficTip": "均摊口径：近 7 天请求总数 ÷ 7 天 ÷ 集群节点数。自动估计产出小型、企业或大型，API 仅支持手动指定；规模只作用于 CC 家族场景。",
+     "overrideScale": "规模：手动指定为 {scale}"
     },
     "scale": { "personal": "小型", "business": "企业", "heavy": "大型", "api": "API" },
     "fpCategory": {

@@ -170,6 +170,10 @@ func (h *Handlers) LicenseDeactivate(c *gin.Context) {
 func (h *Handlers) respondLicenseCloudError(c *gin.Context, err error) {
 	var cloudErr *services.LazySoftCloudError
 	if errors.As(err, &cloudErr) && cloudErr.Status < http.StatusInternalServerError {
+		if cloudErr.Code == "fingerprint_bound_other_license" {
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "license.fingerprintBoundOtherLicense"))
+			return
+		}
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "license.activationFailed", cloudErr.Message))
 		return
 	}

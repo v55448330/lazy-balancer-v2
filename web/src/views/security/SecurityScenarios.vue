@@ -444,13 +444,17 @@ const applySettings = (params: Record<string, unknown>, level: string, mode: str
   }
 }
 
-const setSiteScale = (siteKey: string, scale: string): void => {
-  intent.value.sites[siteKey] = { scale }
+import { withSiteScale } from './scenarios/scenarioVocabulary'
+
+const writeSiteScale = (siteKey: string, scale?: string): void => {
+  const next = withSiteScale(intent.value.sites[siteKey], scale)
+  if (next === undefined) delete intent.value.sites[siteKey]
+  else intent.value.sites[siteKey] = next
 }
 
-const clearSiteScale = (siteKey: string): void => {
-  delete intent.value.sites[siteKey]
-}
+const setSiteScale = (siteKey: string, scale: string): void => writeSiteScale(siteKey, scale)
+
+const clearSiteScale = (siteKey: string): void => writeSiteScale(siteKey)
 
 // 参与防护（DS-SN-7）：关 = 排除名单加 caddy_id，开 = 移除；scope.all 恒 true，
 // 不引入新语义。这是未应用的本地变更（DS-SN-3）。

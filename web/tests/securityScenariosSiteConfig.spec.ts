@@ -19,6 +19,7 @@ import {
   setScenarioSiteOverride,
   siteHasOverride,
   siteOverrideKeys,
+  withSiteScale,
   type ScenarioSiteIntent,
 } from '../src/views/security/scenarios/scenarioVocabulary.ts'
 
@@ -80,6 +81,21 @@ test('DS-SN-13 纯函数：覆盖只记与全局不同的项；跟随全局即�
   assert.equal(next.scale, 'business', '同站点其它键（规模）保留')
 })
 
+test('DS-SN-33 已单独配置含手动规模；withSiteScale 写删规模不丢 enabled 覆盖', () => {
+  assert.equal(siteHasOverride({ scale: 'api' }), true, '仅手动指定规模也算已单独配置')
+  assert.equal(siteHasOverride({}), false)
+  assert.deepEqual(siteOverrideKeys({ scale: 'api' }), [], 'siteOverrideKeys 仍只返回场景开关键（不误把 scale 当场景键）')
+  const base: ScenarioSiteIntent = { enabled: { geo: false } }
+  const manual = withSiteScale(base, 'business')
+  assert.deepEqual(manual, { scale: 'business', enabled: { geo: false } }, '指定规模保留已有开关覆盖')
+  assert.deepEqual(base, { enabled: { geo: false } }, '入参不被改写')
+  const restored = withSiteScale(manual, undefined)
+  assert.deepEqual(restored, { enabled: { geo: false } })
+  assert.equal('scale' in restored!, false, '恢复自动后不得残留 scale 键（含 undefined）')
+  const gone = withSiteScale({ scale: 'api' }, undefined)
+  assert.equal(gone, undefined, '无任何剩余覆盖时返回 undefined 供页面删整个条目')
+})
+
 test('DS-SN-13 只改本地意图：弹框保存写 intent.sites，不调写接口', () => {
   const page = code(PAGE)
   assert.match(page, /@save-config="applySiteConfig"/, '页面接线')
@@ -97,4 +113,9 @@ test('DS-SN-13 站点名旁「已单独配置」标记，悬停列出覆盖的�
   assert.match(table, /v-if="siteHasOverride\(siteIntentOf\(row as SecurityScenarioSite\)\)"/, '有覆盖才显示标记')
   assert.match(table, /sites\.overrideBadge'\)/, '标记词条')
   assert.match(table, /:content="overrideSummary\(row as SecurityScenarioSite\)"/, '悬停列出覆盖场景')
+  assert.match(table, /sites\.overrideScale/, '悬停摘要含手动规模段')
+  assert.match(table, /intent\.scale/, '悬停摘要按 intent.scale 拼接规模覆盖')
+  // 判别自检：去掉规模分支后 overrideSummary 不再满足上述键引用检查
+  const noScale = table.replace("t('app.security.scenarios.sites.overrideScale'", "t('app.security.scenarios.sites.overrideBadge'")
+  assert.doesNotMatch(noScale, /sites\.overrideScale/)
 })

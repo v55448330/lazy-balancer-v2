@@ -377,6 +377,11 @@ func scenarioVirtualPackTemplate(intent models.SecurityScenarioIntent, packs []e
 	p.Mode = "custom_only"
 	p.RulePackRefs = string(refs)
 	p.BlockPageID = models.BlockPageDefaultID
+	respModeVP, errRMVP := scenarioBlockResponseModeFor(intent, models.SecurityScenarioVirtualPatch)
+	if errRMVP != nil {
+		return nil, errRMVP
+	}
+	p.BlockResponseMode = respModeVP
 	bscVP, errBscVP := scenarioBlockStatusCodeParam(intent, models.SecurityScenarioVirtualPatch)
 	if errBscVP != nil {
 		return nil, errBscVP

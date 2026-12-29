@@ -264,6 +264,7 @@ type SecurityScenarioSiteView struct {
 	Scale             string          `json:"scale"`
 	ScaleSource       string          `json:"scale_source"`
 	RequestsPerSecond float64         `json:"requests_per_second"`
+	Requests7D        int64           `json:"requests_7d"`
 	ProtectedCount    int             `json:"protected_count"`
 	Bound             map[string]bool `json:"bound"`
 	Unsupported       []string        `json:"unsupported"`
@@ -367,7 +368,7 @@ func scenarioHeadersEffectiveJSON(intent models.SecurityScenarioIntent) Security
 // scenarioScaleEffectiveItems 某场景在其生效强度档下的四档推荐值（档位序）。
 // 只对消费规模档的场景产出（CC 家族 / 等待室），其余场景返回空切片。
 func scenarioScaleEffectiveItems(intent models.SecurityScenarioIntent, key string) []SecurityScenarioScaleEffective {
-	if key != models.SecurityScenarioCC && key != models.SecurityScenarioWaitingRoom {
+	if key != models.SecurityScenarioCC && scenarioOwnedRowKeys(key)[0] != models.SecurityScenarioCC {
 		return []SecurityScenarioScaleEffective{}
 	}
 	strength, err := SecurityScenarioStrengthFor(intent, key)
@@ -781,7 +782,7 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 		view := SecurityScenarioSiteView{
 			SiteID: site.ID, CaddyID: site.CaddyID, Name: site.Name,
 			Protocol: site.Protocol, Domain: site.Domain,
-			Scale: scale, ScaleSource: source, RequestsPerSecond: rps,
+			Scale: scale, ScaleSource: source, RequestsPerSecond: rps, Requests7D: int64(state.requests[site.CaddyID]),
 			Bound: map[string]bool{}, Unsupported: []string{}, EnableTLS: site.EnableTLS,
 		}
 		headersHSTS := scenarioResponseHeadersEnablesHSTS(intent)

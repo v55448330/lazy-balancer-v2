@@ -128,10 +128,10 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 	// webAttack 没有设置弹框项：它的全部可配置项是规则选择（按组 / 按条），归场景
 	// 规则弹框；intent.params.webAttack.attack_types 仍由模板消费。
 	{Key: models.SecurityScenarioWebAttack, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
-		Produces: []string{SecurityScenarioProduceWAF}, Settings: []string{ScenarioSettingBlockPage, ScenarioSettingWAFCheckResponse, ScenarioSettingBlockStatusCode},
+		Produces: []string{SecurityScenarioProduceWAF}, Settings: []string{ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage, ScenarioSettingWAFCheckResponse, ScenarioSettingBlockStatusCode},
 		HasStrength: true, HasMode: true},
 	{Key: models.SecurityScenarioDataLeak, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
-		Produces: []string{SecurityScenarioProduceWAFResponse}, Settings: []string{ScenarioSettingBlockPage, ScenarioSettingHideServerTokens},
+		Produces: []string{SecurityScenarioProduceWAFResponse}, Settings: []string{ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage, ScenarioSettingHideServerTokens},
 		HasStrength: true, HasMode: true},
 	{Key: models.SecurityScenarioResponseHeaders, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
 		Produces:    []string{SecurityScenarioProduceResponseHeaders},
@@ -139,14 +139,14 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 		HasStrength: true},
 	{Key: models.SecurityScenarioSensitiveFiles, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
 		Produces: []string{SecurityScenarioProduceCustomRules},
-		Settings: []string{ScenarioSettingBlockPage, ScenarioSettingSensitiveCategories, ScenarioSettingBlockStatusCode},
+		Settings: []string{ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage, ScenarioSettingSensitiveCategories, ScenarioSettingBlockStatusCode},
 		HasMode:  true},
 	{Key: models.SecurityScenarioHotlink, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceSiteRules},
-		Settings: []string{ScenarioSettingProtectedExtensions, ScenarioSettingAllowedOrigins, ScenarioSettingBlockPage, ScenarioSettingBlockStatusCode}},
+		Settings: []string{ScenarioSettingBlockResponseMode, ScenarioSettingProtectedExtensions, ScenarioSettingAllowedOrigins, ScenarioSettingBlockPage, ScenarioSettingBlockStatusCode}},
 	{Key: models.SecurityScenarioCSRF, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceSiteRules},
-		Settings: []string{ScenarioSettingMethods, ScenarioSettingAllowedOrigins, ScenarioSettingBlockPage, ScenarioSettingBlockStatusCode}},
+		Settings: []string{ScenarioSettingBlockResponseMode, ScenarioSettingMethods, ScenarioSettingAllowedOrigins, ScenarioSettingBlockPage, ScenarioSettingBlockStatusCode}},
 	{Key: models.SecurityScenarioFalsePositive, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
 		Produces: []string{SecurityScenarioProduceCRSExclusions}, Settings: []string{ScenarioSettingFalsePositiveCategories}},
 	{Key: models.SecurityScenarioCC, Tab: models.SecurityScenarioTabTraffic, DefaultOn: true, HasCard: true,
@@ -176,7 +176,7 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 		Settings: []string{ScenarioSettingThreatListRefs, ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage, ScenarioSettingBlockStatusCode}, SupportsTCP: true},
 	{Key: models.SecurityScenarioGeo, Tab: models.SecurityScenarioTabAccess, DefaultOn: false, HasCard: true,
 		Produces:    []string{SecurityScenarioProduceAccessControl},
-		Settings:    []string{ScenarioSettingRegions, ScenarioSettingGeoMode, ScenarioSettingCrawlerExempt, ScenarioSettingCrawlerEngines, ScenarioSettingBlockPage, ScenarioSettingBlockStatusCode},
+		Settings:    []string{ScenarioSettingBlockResponseMode, ScenarioSettingRegions, ScenarioSettingGeoMode, ScenarioSettingCrawlerExempt, ScenarioSettingCrawlerEngines, ScenarioSettingBlockPage, ScenarioSettingBlockStatusCode},
 		SupportsTCP: true},
 	{Key: models.SecurityScenarioAdminProtect, Tab: models.SecurityScenarioTabAccess, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProducePanelGuard},
@@ -193,7 +193,7 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 	// 规则弹框。需要专业版授权：默认不推荐开启（新实例的推荐组合里不含它），
 	// 无授权时应用层拒绝新打开。
 	{Key: models.SecurityScenarioVirtualPatch, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
-		Produces: []string{SecurityScenarioProduceRulePacks}, Settings: []string{ScenarioSettingBlockPage, ScenarioSettingDetectionOnly, ScenarioSettingBlockStatusCode}},
+		Produces: []string{SecurityScenarioProduceRulePacks}, Settings: []string{ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage, ScenarioSettingDetectionOnly, ScenarioSettingBlockStatusCode}},
 	{Key: models.SecurityScenarioListLinkage, DefaultOn: true, HasCard: false,
 		Produces: []string{SecurityScenarioProduceAccessControl}, SupportsTCP: true},
 }

@@ -993,7 +993,7 @@ export default {
         "cloudOptInSaved": "云服务设置已保存",
         "lastHeartbeat": "最近心跳",
         "machineFingerprint": "机器指纹",
-        "machineFingerprintHint": "导出离线授权包时需要提供本机的机器指纹。",
+        "machineFingerprintHint": "导出离线授权包时需要提供本机的机器指纹。若在线激活提示已绑定其他授权，请先在运营后台解除原节点绑定。",
         "copyFingerprint": "复制",
         "fingerprintCopied": "机器指纹已复制",
         "nodeGroup": "节点安全与接入",
@@ -1012,7 +1012,7 @@ export default {
         "offlineBtn": "导入离线授权包",
         "offlineHint": "无法访问云端的节点：在云端控制台导出离线授权包后在此导入。",
         "deactivateBtn": "清除授权",
-        "deactivateConfirm": "清除后回到社区版，专业版能力将立即停用。确定清除授权？",
+        "deactivateConfirm": "清除后回到社区版，专业版能力将立即停用。清除仅移除本机授权、不解除云端指纹绑定；换绑其他密钥前请先在运营后台解除该机器指纹的原绑定。确定清除授权？",
         "deactivateTitle": "清除授权",
         "cloudStates": {
           "disabled": "已停用",

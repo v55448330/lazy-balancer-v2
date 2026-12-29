@@ -24,6 +24,26 @@ test('场景策略行显示绑定规则入口，打开的绑定弹框为只读�
   assert.match(ed, /if \(props\.readonly\) return/, '只读时 submit 函数首行拦截不落写请求')
 })
 
+test('只读绑定列表样式全部位于 scoped style 块内，</style> 后无游离 CSS（含判别自检）', () => {
+  const ed = code('src/components/SecurityBindingEditor.vue')
+  const assertStylesInside = (src: string): void => {
+    const lastClose = src.lastIndexOf('</style>')
+    assert.ok(lastClose >= 0, '存在 </style>')
+    assert.equal(src.slice(lastClose + '</style>'.length).trim(), '', '</style> 之后不得残留游离 CSS')
+    const styleOpen = src.lastIndexOf('<style scoped>')
+    const scoped = src.slice(styleOpen, lastClose)
+    for (const cls of ['.readonly-banner', '.readonly-bound-list', '.readonly-bound-item', '.readonly-empty']) {
+      assert.ok(scoped.includes(`${cls} {`), `${cls} 必须在 <style scoped> 内声明`)
+    }
+  }
+  assertStylesInside(ed)
+  // 判别自检：把 .readonly-banner 规则移到 </style> 外必须被判据抓住
+  const broken = ed
+    .replace(/\.readonly-banner\s*\{[^}]*\}/, '')
+    .replace('</style>', '</style>\n.readonly-banner { margin: 0; }')
+  assert.throws(() => assertStylesInside(broken), /游离 CSS|必须在 <style scoped> 内声明/)
+})
+
 test('点场景标题打开的编辑弹框禁止保存策略', () => {
   const src = code('src/views/security/SecurityPolicies.vue')
   assert.match(src, /:disabled="isReadOnly \|\| editingPolicyLocked"/, '保存按钮在场景托管编辑态禁用')

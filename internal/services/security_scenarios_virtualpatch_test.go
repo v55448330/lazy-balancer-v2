@@ -31,9 +31,9 @@ func TestSecurityScenarioCatalog_virtualPatchEntry(t *testing.T) {
 	if len(entry.Produces) != 1 || entry.Produces[0] != SecurityScenarioProduceRulePacks {
 		t.Fatalf("virtual patch produces exactly one rule-pack policy, got %v", entry.Produces)
 	}
-	// 拦截页引用是规则库行的唯一设置项（规则选择仍归规则弹框）。
-	if len(entry.Settings) != 3 || entry.Settings[0] != ScenarioSettingBlockPage || entry.Settings[1] != ScenarioSettingDetectionOnly {
-		t.Fatalf("virtual patch settings should be [block_page detection_only block_status_code], got %v", entry.Settings)
+	// 设置项 = 拦截响应、拦截页、规则包仅检测开关与拦截状态码（规则选择归规则弹框）。
+	if len(entry.Settings) != 4 || entry.Settings[0] != ScenarioSettingBlockResponseMode || entry.Settings[1] != ScenarioSettingBlockPage || entry.Settings[2] != ScenarioSettingDetectionOnly || entry.Settings[3] != ScenarioSettingBlockStatusCode {
+		t.Fatalf("virtual patch settings should be [block_response_mode block_page detection_only block_status_code], got %v", entry.Settings)
 	}
 	if entry.SharesPolicyWith != "" {
 		t.Fatalf("virtual patch has its own managed policy; it shares with nobody, got %q", entry.SharesPolicyWith)

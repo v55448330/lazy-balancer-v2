@@ -82,10 +82,23 @@
           <el-input-number v-model="draft.ttl_minutes" :min="0" :max="1440" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
           <FormNote :text="t('app.security.scenarios.settings.note.ttl_minutes_unit')" />
         </el-form-item>
-        <el-form-item v-if="entry.key === 'waitingRoom'" :label="t('app.security.scenarios.settings.label.scalePreview')">
-          <div class="scenario-scale-preview">
-            <div v-for="row in waitingRoomScalePreview" :key="row.key" class="scenario-scale-preview-row">{{ row.text }}</div>
-            <FormNote :text="t(isScaleParamsOverridden ? 'app.security.scenarios.settings.note.scalePreviewOverride' : 'app.security.scenarios.settings.note.scalePreviewFollow')" />
+        <el-form-item v-if="entryScalePreviewVisible" :label="t('app.security.scenarios.settings.label.scalePreview')">
+          <div class="scale-effective-wrap">
+            <table class="scale-effective-table">
+              <thead>
+                <tr>
+                  <th scope="col">{{ t('app.security.scenarios.sites.colScale') }}</th>
+                  <th v-for="sc in scales" :key="sc.key" scope="col">{{ scenarioScaleLabel(sc.key) }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in scaleMatrixRows" :key="row.key">
+                  <th scope="row">{{ row.label }}</th>
+                  <td v-for="(cell, idx) in row.cells" :key="idx">{{ cell }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <FormNote block scope="field"><p>{{ t('app.security.scenarios.settings.note.scaleMatrixNote') }}</p></FormNote>
           </div>
         </el-form-item>
 
@@ -561,11 +574,7 @@ interface ScenarioSettingsDraft {
 const SCENARIO_ENTRY_LIMIT = 50
 const SCENARIO_PREFIX_LIMIT = 8
 
-/** 「拦截响应」三按钮适用的非 stage2 拦截类场景（stage2 四场景由处置动作决定形态，不显示）。 */
-const BLOCK_RESPONSE_SCENARIO_KEYS: readonly string[] = [
-  'webAttack', 'dataLeak', 'sensitiveFiles', 'hotlink', 'csrf', 'geo', 'threatIntel', 'virtualPatch',
-  'loginProtect', 'errorRateLimit', 'pathRateLimit',
-]
+/** 「拦截响应」三按钮显隐由后端目录 settings 的 block_response_mode 声明单源决定。 */
 
 /** 补拦截页下拉的策略/规则类场景（含防盗链/CSRF/登录防爆破/4xx 限流；不依赖目录 Settings 时序，adminProtect 除外）。 */
 
@@ -661,7 +670,7 @@ const has = (key: string): boolean => props.entry.settings.includes(key)
 const hasLevel = computed(() => props.entry.has_strength)
 const levelParamKeys = computed(() => props.entry.level_param_keys ?? [])
 const hasBlockPage = computed(() => has('block_page'))
-const showBlockResponseMode = computed(() => BLOCK_RESPONSE_SCENARIO_KEYS.includes(props.entry.key))
+const showBlockResponseMode = computed(() => has('block_response_mode'))
 
 // 条件显隐表单的标签列宽稳定：隐藏量宽器只渲染随场景/档位键变化的可能标签（不含运行草稿值），
 // 一次测出最大标签宽度并经 CSS 变量固定 label 宽度，切换触发动作等条件项时整表不偏移。
@@ -679,7 +688,7 @@ const MEASURABLE_OTHER_KEYS = [
   'regions', 'crawler_exempt', 'allowed_addresses', 'mfa_write_guard', 'mfa_lockout_enabled',
   'tp_strict', 'block_page', 'block_status_code', 'trust_detection', 'waf_check_response', 'detection_only',
 ]
-const entryScalePreviewVisible = computed(() => props.entry.key === 'waitingRoom')
+const entryScalePreviewVisible = computed(() => props.scaleEffective.length > 0)
 const measurableLabels = computed(() => {
   const out: string[] = []
   if (hasLevel.value) out.push(t('app.security.scenarios.settings.label.level'))
@@ -815,12 +824,34 @@ const isScaleParamsOverridden = computed(() =>
   levelDraft.max_active !== undefined && levelDraft.max_active !== currentLevelDefaults.value.max_active ||
   levelDraft.capacity !== undefined && levelDraft.capacity !== currentLevelDefaults.value.capacity,
 )
-const waitingRoomScalePreview = computed(() => props.scales.map((sc, i) => {
-  const eff = props.scaleEffective?.[i]
-  const maxActive = isScaleParamsOverridden.value ? Number(levelDraft.max_active ?? 0) : (eff?.max_active ?? Number(levelDraft.max_active ?? 0))
-  const capacity = isScaleParamsOverridden.value ? Number(levelDraft.capacity ?? 0) : (eff?.queue_capacity ?? Number(levelDraft.capacity ?? 0))
-  return { key: sc.key, text: `${scenarioScaleLabel(sc.key)}：${maxActive} / ${capacity}` }
-}))
+const scaleMatrixRows = computed(() => {
+  const cols = props.scales
+  const eff = props.scaleEffective
+  const countCell = (pick: (e: NonNullable<(typeof eff)[number]>) => number): string[] =>
+    cols.map((_, i) => (eff[i] ? String(pick(eff[i]!)) : '—'))
+  const activeOverride = isScaleParamsOverridden.value && levelParamKeys.value.includes('max_active')
+  const capOverride = isScaleParamsOverridden.value && levelParamKeys.value.includes('capacity')
+  return [
+    {
+      key: 'rate',
+      label: t('app.security.scenarios.settings.scaleRow.rate'),
+      cells: cols.map((_, i) => (eff[i] ? t('app.security.scenarios.settings.scaleCell.rate', { rps: eff[i]!.rps_limit, win: eff[i]!.window }) : '—')),
+    },
+    { key: 'ratio4xx', label: t('app.security.scenarios.settings.scaleRow.ratio4xx'), cells: cols.map((_, i) => (eff[i] ? t('app.security.scenarios.settings.scaleCell.percent', { v: eff[i]!.ratio_4xx }) : '—')) },
+    { key: 'count4xx', label: t('app.security.scenarios.settings.scaleRow.count4xx'), cells: countCell((e) => e.count_4xx) },
+    { key: 'ua', label: t('app.security.scenarios.settings.scaleRow.ua'), cells: countCell((e) => e.ua_threshold) },
+    {
+      key: 'max_active',
+      label: t('app.security.scenarios.settings.label.max_active'),
+      cells: cols.map((_, i) => (activeOverride ? String(Number(levelDraft.max_active ?? 0)) : (eff[i] ? String(eff[i]!.max_active) : '—'))),
+    },
+    {
+      key: 'capacity',
+      label: t('app.security.scenarios.settings.label.capacity'),
+      cells: cols.map((_, i) => (capOverride ? String(Number(levelDraft.capacity ?? 0)) : (eff[i] ? String(eff[i]!.queue_capacity) : '—'))),
+    },
+  ]
+})
 const cspTemplateNote = computed(() => {
   const base = t('app.security.scenarios.settings.note.cspTemplate', { mode: t('app.security.scenarios.siteTypeNote.' + (draft.site_type || 'general')) })
   return levelDraft.csp_mode === 'off' ? `${base} ${t('app.security.scenarios.settings.note.cspTemplateOffHint')}` : base
@@ -1141,6 +1172,11 @@ const confirmSettings = async (): Promise<void> => {
 
 <style scoped>
 .scenario-settings-scroll { max-height: 72vh; overflow-y: auto; overflow-x: hidden; }
+.scale-effective-wrap { display: flex; flex-direction: column; align-items: flex-start; width: 100%; }
+.scale-effective-table { border-collapse: collapse; width: 100%; font-size: var(--fs-note); color: var(--text-primary); }
+.scale-effective-table th, .scale-effective-table td { border: 1px solid var(--border-subtle); padding: var(--sp-4, 4px) var(--sp-8); text-align: left; font-weight: 400; white-space: nowrap; }
+.scale-effective-table thead th { font-weight: 500; background: var(--el-fill-color-light, var(--surface-hover)); }
+.scale-effective-table tbody th { font-weight: 500; color: var(--text-secondary); }
 .scenario-form-section { min-width: 0; }
 .scenario-form-section + .scenario-form-section { margin-top: var(--sp-16); }
 .scenario-inline-link { margin-left: var(--sp-8); }

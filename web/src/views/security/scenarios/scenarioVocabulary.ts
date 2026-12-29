@@ -1073,8 +1073,17 @@ export const setScenarioSiteOverride = (site: ScenarioSiteIntent, scenarioKey: s
 /** 覆盖的场景键（按对象键序）。 */
 export const siteOverrideKeys = (site: ScenarioSiteIntent): string[] => Object.keys(site.enabled ?? {})
 
-/** 该站点是否有任何覆盖。 */
-export const siteHasOverride = (site: ScenarioSiteIntent): boolean => siteOverrideKeys(site).length > 0
+/** 该站点是否有任何覆盖（手动规模或场景开关覆盖）。 */
+export const siteHasOverride = (site: ScenarioSiteIntent): boolean => Boolean(site.scale) || siteOverrideKeys(site).length > 0
+
+/** 写或清除站点规模覆盖（scale 传 undefined = 恢复自动），保留已有 enabled 覆盖；无剩余覆盖时返回 undefined。 */
+export const withSiteScale = (site: ScenarioSiteIntent | undefined, scale?: string): ScenarioSiteIntent | undefined => {
+  const next: ScenarioSiteIntent = { ...(site ?? {}) }
+  if (scale === undefined) delete next.scale
+  else next.scale = scale
+  if (!next.scale && Object.keys(next.enabled ?? {}).length === 0) return undefined
+  return next
+}
 
 /** 目录里与站点级配置有关的三个事实（与后端目录同源）：有卡片的场景、是否支持 TCP。
  * 自动封禁是全局配置（没有站点绑定），不进站点级弹框。 */
