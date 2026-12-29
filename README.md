@@ -258,9 +258,9 @@ docker compose build lazy-balancer
 #    面板显示带 -beta 后缀；正式版不带）——判定口径「tag == APP_VERSION」
 docker buildx build --platform linux/amd64,linux/arm64 \
   --build-context pro="${PRO_REPO:-../lazy-balancer-pro}" \
-  --build-arg VERSION=v2.5.2 \
+  --build-arg VERSION=v2.5.3-beta \
   --provenance=false --sbom=false \
-  -t v55448330/lazy-balancer-v2:v2.5.2 --push .   # 当前发布 tag
+  -t v55448330/lazy-balancer-v2:v2.5.3-beta --push .   # 当前发布 tag
 ```
 </details>
 
