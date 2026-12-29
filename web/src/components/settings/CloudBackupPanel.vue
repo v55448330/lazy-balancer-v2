@@ -34,6 +34,11 @@
             <el-button size="small" type="primary" plain @click="copyRecoveryKey">{{ t('app.settings.cloudBackup.copyBtn') }}</el-button>
           </div>
         </template>
+        <div class="recovery-key-manage">
+          <el-button size="small" plain type="danger" :loading="resettingKey" :disabled="busy || !loaded" @click="requestResetRecoveryKey">
+            {{ t('app.settings.cloudBackup.resetKeyBtn') }}
+          </el-button>
+        </div>
         <!-- 历史区标题行给出上次 / 下次备份，表头之下是与本地页签同一份历史表。 -->
         <section class="cloud-backup-list-section">
           <DialogSectionHeader :title="t('app.settings.basic.autoBackup.history')" :description="cloudHistorySummary" />
@@ -80,13 +85,53 @@
       <el-button size="default" type="primary" :loading="downloading" @click="downloadToFile">{{ t('app.settings.basic.autoBackup.download') }}</el-button>
     </template>
   </el-dialog>
+
+  <!-- 备份恢复密钥保存向导：长期解包密钥只显示一次，复制/下载后勾选离线保存确认方可完成关闭。 -->
+  <el-dialog
+    v-model="keyWizardVisible"
+    width="min(640px, 94vw)"
+    class="dlg-form"
+    append-to-body
+    :show-close="false"
+    :close-on-click-modal="false"
+    :close-on-press-escape="false"
+  >
+    <template #header>
+      <DialogHeader :icon="Key" :title="t('app.settings.cloudBackup.keyWizardTitle')" />
+    </template>
+    <FormNote block tone="warning"><p>{{ t('app.settings.cloudBackup.keyWizardNote') }}</p></FormNote>
+    <div class="recovery-key-wizard-body">
+      <code class="recovery-key-text">{{ recoveryKeyValue }}</code>
+      <div class="recovery-key-wizard-actions">
+        <el-button size="default" plain @click="copyRecoveryKey">{{ t('app.settings.cloudBackup.copyBtn') }}</el-button>
+        <el-button size="default" plain @click="downloadRecoveryKey">{{ t('app.settings.cloudBackup.downloadKeyBtn') }}</el-button>
+        <FormNote v-if="downloaded" :text="t('app.settings.cloudBackup.downloadKeyDone')" />
+      </div>
+      <el-checkbox v-model="keySavedAck">{{ t('app.settings.cloudBackup.keySavedAckLabel') }}</el-checkbox>
+    </div>
+    <template #footer>
+      <el-button size="default" type="primary" :disabled="!keySavedAck" @click="closeKeyWizard">{{ t('app.settings.cloudBackup.keyWizardDoneBtn') }}</el-button>
+    </template>
+  </el-dialog>
+
+  <!-- 恢复密钥此前已生成：说明只显示一次与恢复解密机制，提供重置入口。 -->
+  <el-dialog v-model="keyExistsVisible" width="min(640px, 94vw)" class="dlg-form" append-to-body :close-on-click-modal="false">
+    <template #header>
+      <DialogHeader :icon="Key" :title="t('app.settings.cloudBackup.keyExistsTitle')" />
+    </template>
+    <FormNote block><p>{{ t('app.settings.cloudBackup.keyExistsNote') }}</p></FormNote>
+    <template #footer>
+      <el-button size="default" plain type="danger" :loading="resettingKey" @click="requestResetRecoveryKey">{{ t('app.settings.cloudBackup.resetKeyBtn') }}</el-button>
+      <el-button size="default" type="primary" @click="keyExistsVisible = false">{{ t('app.settings.cloudBackup.keyExistsContinueBtn') }}</el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { useI18n } from 'vue-i18n'
-import { Download } from '@element-plus/icons-vue'
+import { Download, Key } from '@element-plus/icons-vue'
 
 import DialogHeader from '@/components/DialogHeader.vue'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
@@ -136,9 +181,14 @@ const recoveryLoading = ref(false)
 const listLoading = ref(false)
 const downloading = ref(false)
 const recoveryKeyValue = ref('')
+const keyWizardVisible = ref(false)
+const keySavedAck = ref(false)
+const downloaded = ref(false)
+const keyExistsVisible = ref(false)
+const resettingKey = ref(false)
 let recoveryGeneration = 0
 let disposed = false
-const busy = computed(() => saving.value || running.value || deleting.value || recoveryLoading.value || listLoading.value || downloading.value)
+const busy = computed(() => saving.value || running.value || deleting.value || recoveryLoading.value || listLoading.value || downloading.value || resettingKey.value)
 // 页脚动作的统一禁用态：未读到可用状态（读取失败 / 云端不可用）或已有动作在途时不可再发。
 const blocked = computed(() => busy.value || !loaded.value)
 // 保存另需备份范围至少选一类（与本地页签同口径）。
@@ -292,11 +342,14 @@ onMounted(() => {
 
 const saveSettings = async (): Promise<void> => {
   if (!props.licensed || props.disabled || saving.value || !loaded.value || !sectionsValid.value) return
+  const wasEnabled = form.value.enabled
   saving.value = true
   try {
     await request.put('/settings/cloud-backup', { ...form.value, sections: formSections.value })
     mfaAwareSuccess(t('app.settings.cloudBackup.saved'))
     await fetchStatus()
+    // 首次从 enabled=false 切换为 enabled=true 并成功保存：引导离线保存恢复密钥。
+    if (!wasEnabled && form.value.enabled) await promptInitialRecoveryKey()
   } catch {
     // 全局拦截器展示稳定消息键；表单保留用户已填值。
   } finally {
@@ -340,6 +393,18 @@ const runNow = async (): Promise<void> => {
   }
 }
 
+const openKeyWizard = (key: string): void => {
+  if (!key) return
+  recoveryKeyValue.value = key
+  keySavedAck.value = false
+  downloaded.value = false
+  keyExistsVisible.value = false
+  keyWizardVisible.value = true
+}
+
+const isRecoveryKeyShownOnceError = (error: unknown): boolean =>
+  error instanceof ApiRequestError && error.status === 409 && error.messageKey === 'cloudbackup.recoveryKeyShownOnce'
+
 const showRecoveryKey = async (): Promise<void> => {
   if (!props.licensed || props.disabled || recoveryLoading.value || !loaded.value) return
   const generation = ++recoveryGeneration
@@ -347,11 +412,16 @@ const showRecoveryKey = async (): Promise<void> => {
   try {
     const res = await request.get<APIResponse<{ recovery_key: string }>>('/settings/cloud-backup/recovery-key', { silent: true })
     if (generation !== recoveryGeneration || disposed) return
-    recoveryKeyValue.value = res.data?.recovery_key ?? ''
+    const key = res.data?.recovery_key ?? ''
+    recoveryKeyValue.value = key
+    if (key) openKeyWizard(key)
   } catch (error) {
     if (generation !== recoveryGeneration || disposed) return
-    if (error instanceof ApiRequestError && error.status === 409 && error.messageKey === 'cloudBackup.recoveryKeyShownOnce') {
-      toast.warning(t('app.settings.cloudBackup.shownOnceNotice'))
+    if (isRecoveryKeyShownOnceError(error)) {
+      toast.warning(t('app.settings.cloudBackup.recoveryKeyShownOnceHint'))
+      keyExistsVisible.value = true
+    } else {
+      toast.warning(t('app.settings.cloudBackup.recoveryKeyFetchFailed'))
     }
   } finally {
     if (generation === recoveryGeneration) recoveryLoading.value = false
@@ -360,6 +430,69 @@ const showRecoveryKey = async (): Promise<void> => {
 
 const copyRecoveryKey = async (): Promise<void> => {
   if (await copyText(recoveryKeyValue.value)) mfaAwareSuccess(t('app.settings.cloudBackup.copied'))
+}
+
+const promptInitialRecoveryKey = async (): Promise<void> => {
+  try {
+    const res = await request.get<APIResponse<{ recovery_key: string }>>('/settings/cloud-backup/recovery-key', { silent: true })
+    if (disposed) return
+    if (res.data?.recovery_key) openKeyWizard(res.data.recovery_key)
+  } catch (error) {
+    if (disposed) return
+    if (isRecoveryKeyShownOnceError(error)) {
+      toast.warning(t('app.settings.cloudBackup.shownOnceNotice'))
+      keyExistsVisible.value = true
+    } else {
+      toast.warning(t('app.settings.cloudBackup.recoveryKeyFetchFailed'))
+    }
+  }
+}
+
+const closeKeyWizard = (): void => {
+  if (!keySavedAck.value) return
+  keyWizardVisible.value = false
+  keySavedAck.value = false
+}
+
+const downloadRecoveryKey = (): void => {
+  if (!recoveryKeyValue.value) return
+  const blob = new Blob([`${recoveryKeyValue.value}\n`], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  try {
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'lazy-balancer-backup-recovery-key.txt'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+  downloaded.value = true
+}
+
+const requestResetRecoveryKey = async (): Promise<void> => {
+  if (!props.licensed || resettingKey.value) return
+  try {
+    await ElMessageBox.confirm(t('app.settings.cloudBackup.resetKeyConfirm'), t('app.settings.cloudBackup.resetKeyBtn'), {
+      type: 'warning',
+      confirmButtonText: t('app.settings.cloudBackup.resetKeyBtn'),
+      cancelButtonText: t('app.settings.basic.actions.cancel'),
+    })
+  } catch {
+    return
+  }
+  resettingKey.value = true
+  try {
+    const res = await request.post<APIResponse<{ recovery_key: string }>>('/settings/cloud-backup/recovery-key/reset', { confirm: true })
+    keyExistsVisible.value = false
+    openKeyWizard(res.data?.recovery_key ?? '')
+    await fetchStatus()
+  } catch {
+    // 全局拦截器展示 400/409/502 等稳定消息键；本地公钥已由后端回滚保护。
+  } finally {
+    resettingKey.value = false
+  }
 }
 
 const restoreVisible = ref(false)
@@ -432,6 +565,8 @@ onUnmounted(() => {
   disposed = true
   recoveryGeneration++
   recoveryKeyValue.value = ''
+  keyWizardVisible.value = false
+  keyExistsVisible.value = false
 })
 
 defineExpose({ fetchStatus, saveSettings, runNow, showRecoveryKey, saving, running, recoveryLoading, busy, blocked, saveDisabled })
@@ -442,4 +577,8 @@ defineExpose({ fetchStatus, saveSettings, runNow, showRecoveryKey, saving, runni
 .recovery-key-panel { display: flex; align-items: center; gap: var(--sp-12); }
 .recovery-key-panel .license-code { flex: 1; }
 .cloud-backup-list-section { margin-top: 16px; margin-bottom: var(--sp-12); }
+.recovery-key-manage { margin-top: var(--sp-8); }
+.recovery-key-wizard-body { display: flex; flex-direction: column; gap: var(--sp-12); margin-top: var(--sp-12); }
+.recovery-key-text { font-size: var(--fs-body); overflow-wrap: anywhere; user-select: all; }
+.recovery-key-wizard-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8); }
 </style>

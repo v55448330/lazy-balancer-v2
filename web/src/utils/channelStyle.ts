@@ -101,6 +101,8 @@ export const buildChannelStyleConfig = (
   headers: Record<string, string>,
   extras: Record<string, unknown> = {},
 ): Record<string, unknown> => {
+  // 云端通道无 URL/密钥/格式样式：规则模板统一走规则的 channel_templates（≤4000 字节）。
+  if (typ === 'cloud') return {}
   const out: Record<string, unknown> = { ...extras }
   if (typ === 'webhook') {
     if (form.payload_template.trim()) out.payload_template = form.payload_template

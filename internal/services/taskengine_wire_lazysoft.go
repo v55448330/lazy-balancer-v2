@@ -93,6 +93,7 @@ type CloudHeartbeatNode struct {
 	LastSeen  string          `json:"last_seen"`
 	LBVersion string          `json:"lb_version"`
 	Health    json.RawMessage `json:"health,omitempty"`
+	IPAddress string          `json:"ip_address,omitempty"`
 }
 
 type CloudNodeMetrics struct {
@@ -113,6 +114,19 @@ type CloudNodeMetrics struct {
 	CrowdOptIn     bool             `json:"crowd_opt_in"`
 	ConsentVersion string           `json:"consent_version,omitempty"`
 	BackupLastAt   string           `json:"backup_last_at,omitempty"`
+
+	MemoryPercent float64                 `json:"memory_percent,omitempty"`
+	Hostname      string                  `json:"hostname,omitempty"`
+	OSVersion     string                  `json:"os_version,omitempty"`
+	CaddyVersion  string                  `json:"caddy_version,omitempty"`
+	LocalIPs      []string                `json:"local_ips,omitempty"`
+	Arch          string                  `json:"arch,omitempty"`
+	CPUCores      int                     `json:"cpu_cores,omitempty"`
+	IPLists       []CloudIPListSummary    `json:"ip_lists,omitempty"`
+	CertSummary   map[string]int          `json:"cert_summary,omitempty"`
+	Certs         []CloudCertSummaryItem  `json:"certs,omitempty"`
+	ProxySummary  map[string]int          `json:"proxy_summary,omitempty"`
+	ProxyRules    []CloudProxyRuleSummary `json:"proxy_rules,omitempty"`
 }
 
 var (
@@ -169,7 +183,7 @@ func currentLazySoftReloader() func() error {
 // cloudAgentEligible 代理可连接的条件：本节点云服务已开启，且有注入的运行体、授权含
 // 云端纳管、有凭据。
 func cloudAgentEligible() bool {
-	return CloudOptIn() && cloudAgentCredentialsReady()
+	return CloudMgmtLinkEnabled() && cloudAgentCredentialsReady()
 }
 
 // cloudCredentialsPresent 本节点是否持有云端凭据（代理令牌，或集群注册凭据）：持有即是
@@ -192,7 +206,7 @@ func cloudAgentIneligibleReason() string {
 	switch {
 	case !entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt):
 		return "未获云端纳管授权"
-	case !CloudOptIn():
+	case !CloudMgmtLinkEnabled():
 		return "云服务未开启"
 	case !cloudCredentialsPresent():
 		return "缺少云端凭据"
@@ -204,7 +218,7 @@ func cloudAgentIneligibleReason() string {
 // cloudAgentNodeQualified 节点侧的连接条件（授权、云服务开关、凭据）是否满足——不含
 // 代理运行体是否已注入：运行体由专业版叠加层注入，循环体会在体内等到它。
 func cloudAgentNodeQualified() bool {
-	return entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt) && CloudOptIn() && cloudCredentialsPresent()
+	return entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt) && CloudMgmtLinkEnabled() && cloudCredentialsPresent()
 }
 
 var (
@@ -301,6 +315,9 @@ func ExecuteCloudCommand(ctx context.Context, commandType string, payload json.R
 		}
 		return map[string]any{"restarting": true}, func() { host.RestartService("cloud") }, nil
 	case "sync_ip_lists", "sync_policy":
+		if err := requireCloudMasterWrite(); err != nil {
+			return nil, nil, err
+		}
 		host := currentCloudCommandHost()
 		if host == nil {
 			return nil, nil, errors.New("当前装配不支持云端下发名单与策略")
@@ -329,6 +346,9 @@ func ExecuteCloudCommand(ctx context.Context, commandType string, payload json.R
 		return executeSyncSettingsCommand(ctx, payload)
 	case "forget_cluster_pins":
 		return executeForgetClusterPinsCommand(ctx, payload)
+	case "sync_ip_list", "precheck_security_policy", "apply_security_policy",
+		"proxy_rule_action", "cert_action", "run_cloud_backup":
+		return executeCloudOpsCommand(commandType, payload)
 	}
 	return nil, nil, fmt.Errorf("不支持的云端指令 %q", commandType)
 }
@@ -405,7 +425,8 @@ func CloudHeartbeatMetrics() CloudNodeMetrics {
 		metrics.IPFeedVersion = feed.Version
 	}
 	metrics.SlaveNodes = approvedSlaveNodes()
-	metrics.RuleHits = recentRuleHits(ruleHitRetentionDays)
+	metrics.RuleHits = ruleHitsForHeartbeat(time.Now())
+	applyCloudOpsHeartbeatMetrics(&metrics)
 	if crowd := CrowdTelemetryStatus(); crowd.OptIn {
 		metrics.CrowdOptIn = true
 		metrics.ConsentVersion = crowd.Consent.Version
@@ -445,7 +466,7 @@ func cloudHeartbeatTopology() []CloudHeartbeatNode {
 	if err := database.QueryRow(`SELECT COALESCE(sync_interval,?) FROM global_config WHERE id=1`, db.DefaultSyncInterval).Scan(&syncInterval); err != nil {
 		return out
 	}
-	rows, err := database.Query(`SELECT id, COALESCE(name,''), COALESCE(is_approved,0), COALESCE(health_json,''), last_seen FROM nodes ORDER BY id`)
+	rows, err := database.Query(`SELECT id, COALESCE(name,''), COALESCE(is_approved,0), COALESCE(health_json,''), last_seen, COALESCE(ip_address,'') FROM nodes ORDER BY id`)
 	if err != nil {
 		return out
 	}
@@ -457,7 +478,7 @@ func cloudHeartbeatTopology() []CloudHeartbeatNode {
 		var lastSeen sql.NullTime
 		var healthText string
 		node := CloudHeartbeatNode{Role: "slave"}
-		if err := rows.Scan(&id, &node.Name, &approved, &healthText, &lastSeen); err != nil {
+		if err := rows.Scan(&id, &node.Name, &approved, &healthText, &lastSeen, &node.IPAddress); err != nil {
 			continue
 		}
 		node.NodeKey = fmt.Sprintf("slave-%d", id)

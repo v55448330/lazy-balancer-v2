@@ -886,21 +886,22 @@ var apiDocRetryByMethod = map[string]string{
 // 语义边界：PUT/PATCH/DELETE 的文案由 apiDocRetryByMethod 派生，不进本表。
 var createLikeWriteDocRoutes = map[string]struct{}{
 	// 云备份三端点：POST 文案是「触发/取回/还原」而不是兜底创建类，显式登记以免落进默认分支。
-	"POST /settings/cloud-backup/run":             {},
-	"POST /settings/cloud-backup/restore/preview": {},
-	"POST /settings/cloud-backup/restore":         {},
-	"POST /settings/cloud-backup/download":        {},
-	"POST /security/events/:id/false-positive":    {},
-	"POST /auth/login":                            {},
-	"POST /auth/ticket-login":                     {},
-	"POST /auth/mfa/verify":                       {},
-	"POST /auth/mfa/setup":                        {},
-	"POST /auth/mfa/activate":                     {},
-	"POST /auth/mfa/disable":                      {},
-	"POST /auth/mfa/recovery-codes":               {},
-	"POST /auth/mfa/verify-step":                  {},
-	"POST /users/:id/mfa/reset":                   {},
-	"POST /auth/setup":                            {},
+	"POST /settings/cloud-backup/run":                {},
+	"POST /settings/cloud-backup/recovery-key/reset": {},
+	"POST /settings/cloud-backup/restore/preview":    {},
+	"POST /settings/cloud-backup/restore":            {},
+	"POST /settings/cloud-backup/download":           {},
+	"POST /security/events/:id/false-positive":       {},
+	"POST /auth/login":                               {},
+	"POST /auth/ticket-login":                        {},
+	"POST /auth/mfa/verify":                          {},
+	"POST /auth/mfa/setup":                           {},
+	"POST /auth/mfa/activate":                        {},
+	"POST /auth/mfa/disable":                         {},
+	"POST /auth/mfa/recovery-codes":                  {},
+	"POST /auth/mfa/verify-step":                     {},
+	"POST /users/:id/mfa/reset":                      {},
+	"POST /auth/setup":                               {},
 	// 集群事件/统计上报：幂等机器接口（spool 批次 batch_id 去重 / (date,node)
 	// upsert；自动封禁证据批按 (节点, 批次号) 幂等），重试语义=可安全重试，
 	// 登记后不再落 POST 兜底「创建类」文案。

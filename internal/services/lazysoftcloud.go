@@ -84,6 +84,11 @@ func (c *LazySoftCloudClient) Activate(ctx context.Context, req LazySoftActivate
 	return c.do(ctx, http.MethodPost, "/api/v1/edge/activate", req, false)
 }
 
+// PostCloudNotification 向云控上报一条云端通知通道事件（需节点凭据）。
+func (c *LazySoftCloudClient) PostCloudNotification(ctx context.Context, payload any) (json.RawMessage, error) {
+	return c.do(ctx, http.MethodPost, "/api/v1/edge/notifications", payload, true)
+}
+
 // ListRulePacks 列出云端公布的商业规则包目录（需节点凭据）。
 func (c *LazySoftCloudClient) ListRulePacks(ctx context.Context) ([]LazySoftRulePack, error) {
 	raw, err := c.do(ctx, http.MethodGet, "/api/v1/edge/rule-packs", nil, true)

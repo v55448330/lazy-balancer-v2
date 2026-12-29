@@ -220,6 +220,8 @@ export interface CloudBackupItem {
 export interface CloudBackupSettingsResponse {
   /** 授权态（顶层冗余；false = 云备份不可用，界面按专业版提示处理）。 */
   licensed?: boolean
+  /** 本节点已持有租户恢复公钥（true 不代表用户仍离线保存着私钥/恢复密钥）。 */
+  recovery_key_initialized?: boolean
   enabled: boolean
   /** 计划与本地自动备份同一组字段（两个页签共用一份表单）。 */
   frequency: string

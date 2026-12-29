@@ -89,12 +89,14 @@ func useExtendedCloudHost(t *testing.T, host CloudCommandHost) {
 	t.Cleanup(func() { SetCloudCommandHost(nil) })
 }
 
-func TestCloudCommandCapabilities_allEleven(t *testing.T) {
+func TestCloudCommandCapabilities_masterList(t *testing.T) {
+	setupIsolatedDB(t)
 	want := []string{
-		"reload_config", "update_rule_packs", "update_ip_feed",
-		"sync_ip_lists", "sync_policy", "collect_diagnostics",
-		"restart_service", "service_control", "app_upgrade",
-		"sync_settings", "forget_cluster_pins",
+		"reload_config", "update_rule_packs", "update_ip_feed", "collect_diagnostics",
+		"restart_service", "service_control", "app_upgrade", "forget_cluster_pins",
+		"sync_settings", "sync_ip_lists", "sync_policy",
+		"sync_ip_list", "apply_security_policy", "proxy_rule_action", "cert_action",
+		"run_cloud_backup", "precheck_security_policy",
 	}
 	got := CloudCommandCapabilities()
 	if !reflect.DeepEqual(got, want) {
@@ -105,7 +107,6 @@ func TestCloudCommandCapabilities_allEleven(t *testing.T) {
 		t.Fatal("CloudCommandCapabilities() 每次必须返回独立切片")
 	}
 
-	setupIsolatedDB(t)
 	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
 	useFakeCloudHost(t, &fakeCloudCommandHost{})
 	res, _, err := ExecuteCloudCommand(context.Background(), "collect_diagnostics", nil)

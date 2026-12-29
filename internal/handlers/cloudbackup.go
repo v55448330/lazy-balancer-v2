@@ -94,6 +94,7 @@ func (h *Handlers) CloudBackupSettings(c *gin.Context) {
 	state, _ := services.CloudBackupRunState()
 	licensed := services.CloudBackupLicensed()
 	data["licensed"] = licensed
+	data["recovery_key_initialized"] = tenantPubInitialized(h)
 	data["enabled"] = enabled
 	data["frequency"] = plan.Frequency
 	data["time"] = plan.Time

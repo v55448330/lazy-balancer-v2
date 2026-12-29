@@ -30,6 +30,7 @@ export const channelTargetKey = (typ: string): string => {
     case 'email': return 'email'
     case 'qq': return 'openid'
     case 'feishu': return 'receive_id'
+    case 'cloud': return 'scope'
     default: return 'target'
   }
 }
@@ -38,6 +39,10 @@ export const channelTargetKey = (typ: string): string => {
 // 其余形态（含未脱敏态的空目标）保持原行为提交 target。
 export const channelEditPayload = (draft: ChannelEditDraft): ChannelEditPayload => {
   const payload: ChannelEditPayload = { name: draft.name.trim() }
+  if (draft.type === 'cloud') {
+    payload.target = JSON.stringify({ scope: 'tenant' })
+    return payload
+  }
   const target = draft.targetValue.trim()
   if (!(draft.targetMasked && target === '')) {
     let merged: Record<string, unknown> = {}

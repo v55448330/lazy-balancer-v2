@@ -670,7 +670,7 @@ func TestAuditPolicyListsEqual(t *testing.T) {
 		// +2 Explicit −1：场景防护应用/恢复（PUT /security/scenarios/apply、
 		// POST /security/scenarios/:key/reset，handler 显式留痕）入表；默认策略
 		// 逐项创建 apply-defaults 随该接口下线删除（场景防护取代）。
-		wantExplicit = 143
+		wantExplicit = 144
 		wantGeneric  = 8
 		wantSkip     = 25
 	)

@@ -11,7 +11,7 @@ type NotificationLevel = 'info' | 'warn' | 'critical'
 export type DeliveryStatus = 'pending' | 'sent' | 'partial' | 'failed' | 'dead'
 
 /** 通道类型（internal/handlers/notification_channels.go 白名单）。 */
-export type NotificationChannelType = 'webhook' | 'email' | 'qq' | 'feishu'
+export type NotificationChannelType = 'webhook' | 'email' | 'qq' | 'feishu' | 'cloud'
 
 /** GET /notification/channels 行（管理员视角非属主 target 脱敏）。 */
 export interface NotificationChannel {

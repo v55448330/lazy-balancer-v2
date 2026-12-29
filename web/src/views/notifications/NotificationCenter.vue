@@ -793,10 +793,12 @@ const tplHints = computed<string[]>(() => {
   if (typ === 'email') hints.push(t('app.notification.rules.tplSubjectHint'))
   if (typ === 'qq') hints.push(t('app.notification.rules.tplQqMdHint'))
   if (typ === 'feishu') hints.push(t('app.notification.rules.tplFeishuMdHint'))
+  if (typ === 'cloud') hints.push(t('app.notification.rules.tplCloudHint'))
   if (tplMode.value === 'rule') hints.push(t('app.notification.rules.templateHint'))
   else if (tplDailyMode.value === 'modules') hints.push(t('app.notification.daily.templateInactiveHint'))
   else if (isBotChannel(typ)) hints.push(t('app.notification.daily.contentTemplateHint'))
   else if (typ === 'webhook') hints.push(t('app.notification.daily.webhookTplHint'))
+  else if (typ === 'cloud') hints.push(t('app.notification.rules.templateHint'))
   else hints.push(t('app.notification.daily.emailTplHint'))
   return hints
 })

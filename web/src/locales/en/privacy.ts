@@ -61,7 +61,7 @@ export default {
           diagnostics: {
             title: 'Diagnostics receipt',
             summary: 'A diagnostics command issued from the cloud returns a one-shot snapshot of this node\u2019s runtime state for remote troubleshooting; it is sent only when the node receives that command.',
-            fields: 'version, node_name, uptime_seconds, node_mode, edition, features, license_active, rule_packs, ip_feed, ip_feed.version, ip_feed.generated_at, ip_feed.tier1_count, ip_feed.tier2_count, ip_feed.synced_at, metrics, tasks, tasks.total, tasks.running, tasks.stopped_by_engine',
+            fields: 'version, node_name, uptime_seconds, node_mode, edition, features, license_active, rule_packs, ip_feed, ip_feed.version, ip_feed.generated_at, ip_feed.tier1_count, ip_feed.tier2_count, ip_feed.synced_at, metrics, tasks, tasks.total, tasks.running, tasks.stopped_by_engine, command_caps',
             detail: 'Sub-fields of metrics and ip_feed mean the same as the heartbeat fields in \u201cOperations and management\u201d; the receipt contains no IPs, domains or URIs.',
           },
           security: {

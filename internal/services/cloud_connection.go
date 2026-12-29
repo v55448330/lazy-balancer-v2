@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"sync"
@@ -102,6 +103,28 @@ func CloudOptInSwitch() bool {
 func CloudOptIn() bool {
 	enabled, consentVersion := cloudOptInState()
 	return enabled && consentVersion == CloudConsentTextVersion
+}
+
+// CloudMgmtLinkEnabled 云端管理连接（WS agent 心跳/指令/云端通知通道）是否允许建立。
+// 与众包匿名遥测同意严格分离：本机已开 CloudOptIn 即可；从节点只要具备 cloud_mgmt
+// 授权与集群注册身份（ClusterID + EnrollmentToken）且云端源已配置，即可直连云控
+// 上报本机统计并执行服务操作类指令——绝不因此打开从节点的众包 opt_in 或 cloud_opt_in。
+func CloudMgmtLinkEnabled() bool {
+	if CloudOptIn() {
+		return true
+	}
+	database := db.GetDB()
+	if database == nil || !entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt) {
+		return false
+	}
+	isMaster, err := RoleOf(context.Background(), database)
+	if err != nil || isMaster {
+		return false
+	}
+	if strings.TrimSpace(entitlement.ClusterID()) == "" || strings.TrimSpace(entitlement.EnrollmentToken()) == "" {
+		return false
+	}
+	return strings.TrimSpace(LazySoftCloudURL()) != ""
 }
 
 // CloudConsentStale 开关开着，但确认记录落后于当前隐私文本版本：界面据此引导重新确认。

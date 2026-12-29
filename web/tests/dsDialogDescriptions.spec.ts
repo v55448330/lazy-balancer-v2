@@ -92,14 +92,15 @@ const headerViolations = (blocks: DialogBlock[]): string[] => {
   return out
 }
 
-test('DD-1：76 个弹框全部使用 DialogHeader、无裸标题', () => {
+test('DD-1：78 个弹框全部使用 DialogHeader、无裸标题', () => {
   const blocks = dialogBlocks()
   // 规则库五个更新详情弹框收敛为一个共享组件（RuleLibUpdateDialog）后：71 − 5 + 1；关闭云服务确认弹框 +1；
   // 云备份并入备份与还原弹框（原云备份弹框 −1），两个隐私确认共用一个弹框（−1），云备份下载弹框 +1；
   // 默认策略弹框下线（DS-RH-12，入口由场景防护页取代）：67 − 1；
   // 场景防护页新增三个弹框（强度 / 场景设置 / 应用预览与结果）：66 + 3。
   // 规则集页按 ID 查规则原文弹框 +1（场景设置 MFA 范围弹框与面板证书弹框均由原位置迁入，净数不变）：73 + 1 = 74；场景卡片新增两个只读明细弹框后 = 76。
-  assert.equal(blocks.length, 76, `弹框清单变化（${blocks.length}）：新增/删除弹框须同步 DS 审计台账`)
+  // 云备份恢复密钥保存向导与「已存在」提示弹框各 +1（78）。
+  assert.equal(blocks.length, 78, `弹框清单变化（${blocks.length}）：新增/删除弹框须同步 DS 审计台账`)
   assert.deepEqual(headerViolations(blocks), [])
   // R-1 变异：裸标题 / 缺头，必须判红。
   assert.ok(headerViolations([{ file: 'x', line: 1, text: `<el-dialog :title="t('a')"><div /></el-dialog>` }]).length >= 1)
@@ -170,7 +171,7 @@ const labelViolations = (blocks: DialogBlock[]): string[] => {
 
 test('DD-3：弹框内每个字段都有可见标签', () => {
   const blocks = dialogBlocks()
-  assert.ok(blocks.length === 76)
+  assert.ok(blocks.length === 78)
   assert.deepEqual(labelViolations(blocks), [])
   // R-1 变异：裸字段必须判红；#label 插槽放行。
   assert.equal(labelViolations([{ file: 'x', line: 1, text: '<el-form-item><el-input /></el-form-item>' }]).length, 1)

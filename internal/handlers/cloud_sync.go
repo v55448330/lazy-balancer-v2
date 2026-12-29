@@ -44,9 +44,10 @@ func (r *capturedResponse) WriteHeader(code int)        { r.status = code }
 
 // cloudEnvelope 面板统一应答形态里同步用得到的字段。
 type cloudEnvelope struct {
-	Code    int             `json:"code"`
-	Message string          `json:"message"`
-	Data    json.RawMessage `json:"data"`
+	Code       int             `json:"code"`
+	Message    string          `json:"message"`
+	MessageKey string          `json:"message_key"`
+	Data       json.RawMessage `json:"data"`
 }
 
 // cloudCall 以面板内部身份调用一个 handler，返回状态码与应答。请求体为 nil 表示没有

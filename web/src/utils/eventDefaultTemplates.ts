@@ -39,6 +39,10 @@ export const defaultEventTpl = (typ: string, lang: EventTplLang): string => {
       `> {{brand}} ${L.notifyCenter}`,
     ].join('\n')
   }
+  if (typ === 'cloud') {
+    // 云端专属通知卡片：默认纯文本只带标题、正文与节点；与后端 defaultEventTemplate("cloud") 逐字等价。
+    return '{{title}}\n\n{{body}}\n\n{{node}}'
+  }
   if (typ === 'feishu') {
     // 卡片原生版式（2026-12-08 e2e 实测约定）：正文裸放（多行正文包 **…** 是
     // 坏 markdown），分隔面由卡片结构承载；标签列表 + 页脚引用收尾。

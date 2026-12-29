@@ -1091,6 +1091,7 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				admin.PUT("/settings/cloud-backup", h.UpdateCloudBackupSettings)
 				admin.POST("/settings/cloud-backup/run", h.RunCloudBackupNow)
 				admin.GET("/settings/cloud-backup/recovery-key", h.CloudBackupRecoveryKey)
+				admin.POST("/settings/cloud-backup/recovery-key/reset", h.CloudBackupRecoveryKeyReset)
 				admin.POST("/settings/cloud-backup/restore/preview", h.CloudBackupRestorePreview)
 				admin.POST("/settings/cloud-backup/restore", h.CloudBackupRestore)
 				admin.POST("/settings/cloud-backup/download", h.CloudBackupDownload)

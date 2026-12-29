@@ -25,6 +25,7 @@ import (
 	"lazy-balancer-v2/internal/accesslog"
 	"lazy-balancer-v2/internal/apimsg"
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/models"
 	"lazy-balancer-v2/internal/notify"
 	"lazy-balancer-v2/internal/services"
@@ -181,6 +182,9 @@ func (h *Handlers) ListNotificationChannels(c *gin.Context) {
 // app_secret 键、接收者与 app_id 原样保留供编辑回填（maskFeishuSecret）。
 // JSON 解析失败的存量行与畸形 JSON 走通用首尾掩码。
 func maskChannelTarget(typ, target string) string {
+	if typ == "cloud" {
+		return `{"scope":"tenant"}`
+	}
 	if typ == channelTypeEmail {
 		var m map[string]any
 		if json.Unmarshal([]byte(target), &m) == nil {
@@ -327,11 +331,26 @@ func targetContainsMaskedValue(raw, masked string) bool {
 
 // validateChannelTarget 通道目标 JSON 校验（按类型的最小契约）。
 func validateChannelTarget(typ, raw string) error {
+	if typ == "cloud" && strings.TrimSpace(raw) == "" {
+		return nil
+	}
 	var m map[string]any
 	if err := json.Unmarshal([]byte(raw), &m); err != nil {
 		return err
 	}
 	switch typ {
+	case "cloud":
+		for k := range m {
+			if k != "scope" {
+				return errors.New("cloud 通道 target 仅允许 scope 键")
+			}
+		}
+		if s, ok := m["scope"]; ok {
+			scopeStr, isStr := s.(string)
+			if !isStr || (scopeStr != "" && scopeStr != "tenant") {
+				return errors.New("cloud 通道 scope 仅支持 tenant")
+			}
+		}
 	case channelTypeWebhook:
 		if u, _ := m["url"].(string); !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
 			return errors.New("webhook 通道需要 http(s) URL")
@@ -428,14 +447,27 @@ func (h *Handlers) CreateNotificationChannel(c *gin.Context) {
 		return
 	}
 	switch req.Type {
-	case channelTypeWebhook, channelTypeEmail, channelTypeQQ, channelTypeFeishu:
+	case channelTypeWebhook, channelTypeEmail, channelTypeQQ, channelTypeFeishu, "cloud":
 	default:
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.unsupportedChannelType"))
 		return
 	}
+	if req.Type == "cloud" {
+		if !services.CloudOptIn() || strings.TrimSpace(entitlement.AgentToken()) == "" {
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "notify.cloudChannelRequiresService"))
+			return
+		}
+		if strings.TrimSpace(req.Target) == "" {
+			req.Target = `{"scope":"tenant"}`
+		}
+	}
 	if err := validateChannelTarget(req.Type, req.Target); err != nil {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.channelTargetValidationFailed", apimsg.ErrMsg(err)))
 		return
+	}
+	if req.Type == "cloud" {
+		// 归一为唯一规范形态，保证 UNIQUE(user_id,type,target) 幂等与列表展示稳定。
+		req.Target = `{"scope":"tenant"}`
 	}
 	// 属主即操作者：非管理员的 webhook 只能指向公网地址，且不得提交机器人凭据键
 	// （机器人凭据只能来自本人扫码，由保存路径钉入）。
@@ -610,6 +642,9 @@ func (h *Handlers) UpdateNotificationChannel(c *gin.Context) {
 		} else if err := validateChannelTarget(typ, req.Target); err != nil {
 			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.channelTargetValidationFailed", apimsg.ErrMsg(err)))
 			return
+		}
+		if typ == "cloud" {
+			req.Target = `{"scope":"tenant"}`
 		}
 		if !admin {
 			if err := rejectNonAllowedKeys(typ, req.Target); err != nil {
@@ -927,6 +962,16 @@ func validateChannelStyle(typ string, raw json.RawMessage) (string, error) {
 			out[k] = sv
 		case "content_template", "daily_content_template":
 			// 事件正文模板与日报正文模板（日报卡写入口）同门校验。
+			if typ == "cloud" {
+				if k == "daily_content_template" {
+					return "", errors.New("云端通道日报模板请走规则 channel_templates")
+				}
+				if len(sv) > 4000 {
+					return "", errors.New("content_template 过长（≤4000）")
+				}
+				out[k] = sv
+				continue
+			}
 			if typ != "qq" && typ != channelTypeFeishu {
 				return "", errors.New("content_template 仅 QQ/飞书通道支持")
 			}
@@ -1100,7 +1145,7 @@ func validateRuleChannelTemplates(database *sql.DB, userID int64, tpls map[strin
 			if err := probeWebhookPayloadTemplate(tpl); err != nil {
 				return &ruleTemplateValidationError{key: "notify.ruleTemplateInvalidJson"}
 			}
-		case "email":
+		case "email", "cloud":
 			if len(tpl) > 4000 {
 				return &ruleTemplateValidationError{key: "notify.ruleTemplateTooLong"}
 			}

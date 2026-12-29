@@ -15,6 +15,8 @@ export const channelTypeLabel = (t: TranslateFn, typ: string | undefined | null)
       return t('app.notification.channels.typeFeishu')
     case 'qq':
       return t('app.notification.channels.typeQQ')
+    case 'cloud':
+      return t('app.notification.channels.typeCloud')
     case 'wx_clawbot':
       return t('app.notification.channels.typeWxRetired')
     case '':

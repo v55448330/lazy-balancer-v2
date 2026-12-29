@@ -11,18 +11,30 @@ import (
 	"regexp"
 )
 
-// 支持的全部云端指令（固定顺序，与云端控制台指令目录同步）。
-var cloudCommandCapabilityList = []string{
-	"reload_config", "update_rule_packs", "update_ip_feed",
-	"sync_ip_lists", "sync_policy", "collect_diagnostics",
-	"restart_service", "service_control", "app_upgrade",
-	"sync_settings", "forget_cluster_pins",
+// cloudMasterCapabilityList 主节点支持的全部云端指令（固定顺序）。
+var cloudMasterCapabilityList = []string{
+	"reload_config", "update_rule_packs", "update_ip_feed", "collect_diagnostics",
+	"restart_service", "service_control", "app_upgrade", "forget_cluster_pins",
+	"sync_settings", "sync_ip_lists", "sync_policy",
+	"sync_ip_list", "apply_security_policy", "proxy_rule_action", "cert_action",
+	"run_cloud_backup", "precheck_security_policy",
 }
 
-// CloudCommandCapabilities 返回本节点支持的云端指令列表（每次返回独立切片）。
+// cloudSlaveCapabilityList 从节点只执行本机服务运维指令（配置写类走主从同步，不在从节点执行）。
+var cloudSlaveCapabilityList = []string{
+	"reload_config", "update_rule_packs", "update_ip_feed", "collect_diagnostics",
+	"restart_service", "service_control", "app_upgrade", "forget_cluster_pins",
+}
+
+// CloudCommandCapabilities 返回角色过滤后的云端指令能力列表（每次返回独立切片）：
+// 主节点返回全部支持指令；从节点（含角色不可判定）只返回服务操作类指令。
 func CloudCommandCapabilities() []string {
-	out := make([]string, len(cloudCommandCapabilityList))
-	copy(out, cloudCommandCapabilityList)
+	src := cloudSlaveCapabilityList
+	if cloudNodeIsMaster() {
+		src = cloudMasterCapabilityList
+	}
+	out := make([]string, len(src))
+	copy(out, src)
 	return out
 }
 

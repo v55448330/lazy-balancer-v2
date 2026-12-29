@@ -163,6 +163,9 @@
             <FormNote v-if="fsPairPhase === 'confirmed' && drawerForm.targetValue" :text="t('app.notification.channels.bindReceiverCaptured', { id: drawerForm.targetValue })" class="bind-receiver" />
           </div>
         </template>
+        <template v-else-if="drawerForm.type === 'cloud'">
+          <FormNote block><p>{{ t('app.notification.channels.cloudChannelHint') }}</p></FormNote>
+        </template>
         <template v-else>
           <el-divider />
           <div class="bind-area bind-center">
@@ -272,6 +275,7 @@
           </el-form-item>
         </el-form>
       </template>
+      <FormNote v-else-if="editTarget && drawerForm.type === 'cloud'" block><p>{{ t('app.notification.channels.cloudChannelHint') }}</p></FormNote>
       <FormNote v-else-if="editTarget" block><p>{{ t('app.notification.channels.botProtocolHint') }}</p></FormNote>
       <template #footer>
         <el-button size="default" @click="drawerVisible = false">{{ t('app.notification.channels.cancel') }}</el-button>
@@ -285,7 +289,7 @@
 import EmptyState from '@/components/common/EmptyState.vue'
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChatDotRound, CopyDocument, Edit, Link, Message, Plus, Promotion } from '@element-plus/icons-vue'
+import { ChatDotRound, Cloudy, CopyDocument, Edit, Link, Message, Plus, Promotion } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
 import { formatDate } from '@/utils/date'
 import FormNote from '@/components/common/FormNote.vue'
@@ -312,7 +316,7 @@ import { toast } from '@/utils/feedback'
 const { t } = useI18n()
 const authStore = useAuthStore()
 
-const CHANNEL_TYPES: readonly NotificationChannelType[] = ['webhook', 'email', 'qq', 'feishu']
+const CHANNEL_TYPES: readonly NotificationChannelType[] = ['webhook', 'email', 'qq', 'feishu', 'cloud']
 
 const loading = ref(false)
 const loadError = ref(false)
@@ -378,6 +382,7 @@ const typeIcon = (typ: NotificationChannelType) => {
     case 'webhook': return Link
     case 'email': return Message
     case 'feishu': return Promotion
+    case 'cloud': return Cloudy
     default: return ChatDotRound
   }
 }
@@ -387,11 +392,13 @@ const targetLabelShort = (typ: NotificationChannelType): string => {
     case 'webhook': return 'URL'
     case 'email': return '@'
     case 'feishu': return 'ID'
+    case 'cloud': return t('app.notification.channels.cloudTargetLabel')
     default: return 'OpenID'
   }
 }
 const targetField = (typ: NotificationChannelType): string => channelTargetKey(typ)
 const parseTargetValue = (ch: NotificationChannel): string => {
+  if (ch.type === 'cloud') return t('app.notification.channels.cloudScopeTenant')
   try {
     const parsed = JSON.parse(ch.target) as Record<string, unknown>
     const value = parsed[targetField(ch.type)]
@@ -411,6 +418,7 @@ const displayTarget = (ch: NotificationChannel): string => {
 
 // 卡片传输摘要（QQ=Markdown 固定；飞书=消息形态三选一；webhook=请求方式、email=正文格式）
 const transportSummary = (ch: NotificationChannel): string => {
+  if (ch.type === 'cloud') return t('app.notification.channels.cloudTransportSummary')
   let sc: Record<string, string> = {}
   try { sc = JSON.parse(ch.style_config || '{}') as Record<string, string> } catch { sc = {} }
   if (ch.type === 'webhook') return (sc.method || 'POST').toUpperCase()
@@ -509,6 +517,7 @@ const saving = ref(false)
 const canSave = computed(() => {
   if (drawerForm.value.name.trim() === '') return false
   const typ = drawerForm.value.type
+  if (typ === 'cloud') return true
   // 飞书：新建须配对 confirmed（捕获 receive_id）+ 三键齐；编辑须 app_id/接收者
   // 齐（app_secret 可空=沿用库内；接收者变更允许直接编辑——凭据随通道自带，
   // 无服务端钉定面，与 QQ 重绑机制不同）。
@@ -588,12 +597,13 @@ const saveDrawer = async (): Promise<void> => {
       return JSON.stringify(ft)
     }
     const key = ({ webhook: 'url', email: 'email', qq: 'openid' } as Record<string, string>)[drawerForm.value.type] ?? 'target'
-    const target = drawerForm.value.type === 'feishu' ? feishuTarget() : JSON.stringify({ [key]: drawerForm.value.targetValue.trim() })
+    const target = drawerForm.value.type === 'cloud' ? JSON.stringify({ scope: 'tenant' })
+      : drawerForm.value.type === 'feishu' ? feishuTarget() : JSON.stringify({ [key]: drawerForm.value.targetValue.trim() })
     if (editing) {
       // 编辑：名称/样式一次提交（样式全量覆盖=所见即所存）；target 由脱敏态
       // 决定——脱敏且未重新输入=省略键，防止脱敏串回写覆盖真实目标。
       // 飞书不走 channelEditPayload（单键合并形态）：三键+可选密钥结构化提交。
-      const payload = drawerForm.value.type === 'feishu'
+      const payload = drawerForm.value.type === 'cloud' || drawerForm.value.type === 'feishu'
         ? { name: drawerForm.value.name.trim(), target, style_config: buildStyleConfig() }
         : {
             ...channelEditPayload({

@@ -71,7 +71,7 @@ export const mergeChannelTemplateDrafts = (
 const HTML_TAG = /<\/?[a-zA-Z!][^<>]*>/
 export const ruleTemplateIsHtml = (tpl: string): boolean => HTML_TAG.test(tpl)
 
-// 通道模板字节上限（与后端保存门同口径）：机器人(QQ/飞书) ≤2000、邮件 ≤4000、
+// 通道模板字节上限（与后端保存门同口径）：机器人(QQ/飞书) ≤2000、邮件与云端 ≤4000、
 // webhook 不限（保存时校验占位符替换后可解析）。日报卡与规则弹框共用。
 export const channelTemplateByteLimit = (type: string): number =>
-  type === 'qq' || type === 'feishu' ? 2000 : type === 'email' ? 4000 : 0
+  type === 'qq' || type === 'feishu' ? 2000 : type === 'email' || type === 'cloud' ? 4000 : 0

@@ -462,6 +462,9 @@ func templateDate(msg Message, ts time.Time) string {
 // 日报不走此回退（渲染底座已含分节+署名）。
 func defaultEventTemplate(typ string) string {
 	switch typ {
+	case ChannelTypeCloud:
+		// 云端正文由云控 CloudNoticeCard 组件按 template_style=cloud_v1 渲染；此处仅作文本兜底。
+		return "{{title}}\n\n{{body}}\n\n{{node}}"
 	case "qq":
 		// markdown 版式（2026-11-22 定稿样稿逐字）：## 标题 → --- → 加粗正文
 		// → --- → 加粗标签列表（级别去 ⚠️、冒号后留一空格）→ --- → 品牌

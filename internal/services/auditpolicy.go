@@ -142,13 +142,14 @@ var auditRoutePolicies = map[string]AuditPolicy{
 	"PUT /api/v1/license/cloud-opt-in":                AuditPolicyExplicit,
 	// 云备份与规则误报（2026-12-15）：handler 显式记审计（更新/还原/标记）；
 	// 立即备份经 TriggerTaskAsync 的审计上下文归人。
-	"PUT /api/v1/settings/cloud-backup":               AuditPolicyExplicit,
-	"POST /api/v1/settings/cloud-backup/run":          AuditPolicyExplicit,
-	"POST /api/v1/settings/cloud-backup/restore":      AuditPolicyExplicit,
-	"POST /api/v1/settings/cloud-backup/download":     AuditPolicyExplicit,
-	"DELETE /api/v1/settings/cloud-backup/:id":        AuditPolicyExplicit,
-	"POST /api/v1/security/events/:id/false-positive": AuditPolicyExplicit,
-	"PUT /api/v1/security/policies/:id/rule-packs":    AuditPolicyExplicit,
+	"PUT /api/v1/settings/cloud-backup":                     AuditPolicyExplicit,
+	"POST /api/v1/settings/cloud-backup/run":                AuditPolicyExplicit,
+	"POST /api/v1/settings/cloud-backup/recovery-key/reset": AuditPolicyExplicit,
+	"POST /api/v1/settings/cloud-backup/restore":            AuditPolicyExplicit,
+	"POST /api/v1/settings/cloud-backup/download":           AuditPolicyExplicit,
+	"DELETE /api/v1/settings/cloud-backup/:id":              AuditPolicyExplicit,
+	"POST /api/v1/security/events/:id/false-positive":       AuditPolicyExplicit,
+	"PUT /api/v1/security/policies/:id/rule-packs":          AuditPolicyExplicit,
 	// 大屏流量采集租约：UI 生命周期内部动作（打开申请/关闭释放），
 	// 高频且无安全语义，显式跳过审计。
 	"POST /api/v1/security/overview/threat-screen/collector":   AuditPolicySkip,
