@@ -50,6 +50,29 @@
           <el-input-number v-model="levelDraft.cc_multiplier" :min="0.5" :max="10" :step="0.25" controls-position="right" style="width: var(--form-control-w-short)" />
           <FormNote :text="t('app.security.scenarios.settings.note.cc_multiplier_unit')" />
         </el-form-item>
+        <!-- CC 实际生效预览：默认只展示当前有站点使用的规模档，数值由后端按当前草稿实时算回（与模板同源）。 -->
+        <div v-if="entry.key === 'cc'" class="cc-scale-preview" data-testid="cc-scale-preview">
+          <div class="cc-scale-preview-head">
+            <span class="cc-scale-preview-title">{{ t('app.security.scenarios.settings.label.scalePreview') }}</span>
+            <span class="cc-scale-preview-rule">{{ t('app.security.scenarios.settings.note.ccScaleRule') }}</span>
+            <el-button v-if="ccPreviewCanToggleScope" link type="primary" size="small" @click="showAllScaleCards = !showAllScaleCards">
+              {{ showAllScaleCards ? t('app.security.scenarios.settings.note.ccShowActiveScales') : t('app.security.scenarios.settings.note.ccShowAllScales') }}
+            </el-button>
+          </div>
+          <div class="cc-scale-cards">
+            <div v-for="card in ccPreviewCards" :key="card.scaleKey" class="cc-scale-card">
+              <div class="cc-scale-card-top">
+                <span class="cc-scale-card-name">{{ scenarioScaleLabel(card.scaleKey) }}</span>
+                <span v-if="card.siteCount > 0" class="cc-scale-card-sites">{{ t('app.security.scenarios.settings.note.ccSitesCount', { n: card.siteCount }) }}</span>
+              </div>
+              <div class="cc-scale-card-rps">
+                <strong>{{ card.item.rps_limit }}</strong><span class="cc-scale-card-unit">rps</span>
+                <span class="cc-scale-card-mult">×{{ previewMultiplier }}</span>
+              </div>
+              <div class="cc-scale-card-sub">{{ t('app.security.scenarios.settings.note.ccCardBrief', { win: card.item.window, ratio: card.item.ratio_4xx, ua: card.item.ua_threshold }) }}</div>
+            </div>
+          </div>
+        </div>
         <el-form-item v-if="levelParamKeys.includes('login_failures')" :label="t('app.security.scenarios.settings.label.login_failures')">
           <el-input-number v-model="levelDraft.login_failures" :min="1" :max="100000" :step="1" controls-position="right" style="width: var(--form-control-w-short)" />
           <FormNote :text="t('app.security.scenarios.settings.note.login_failures_unit')" />
@@ -150,33 +173,42 @@
           </el-form-item>
         </template>
 
-        <!-- CC 非档位可选业务覆盖：等于 default_params 代表默认值时不写键。 -->
-        <template v-if="entry.key === 'cc'">
+        <!-- CC 非档位可选覆盖收进高级折叠：留空（null）= 各规模行取各自规模基准，填值才统一覆盖四行。 -->
+        <div v-if="entry.key === 'cc'" class="cc-overrides-box">
+          <div class="cc-overrides-bar">
+            <el-button size="small" link type="primary" :aria-expanded="ccOverridesExpanded" @click="ccOverridesExpanded = !ccOverridesExpanded">
+              {{ t('app.security.scenarios.settings.note.ccOverridesToggle') }}
+            </el-button>
+            <span class="cc-overrides-state">{{ hasAnyCCOverride ? t('app.security.scenarios.settings.note.ccOverrideActive') : t('app.security.scenarios.settings.note.ccOverrideAuto') }}</span>
+          </div>
+          <div v-show="ccOverridesExpanded" class="cc-overrides-body">
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_window_sec')">
-            <el-input-number v-model="draft.cc_window_sec" :min="1" :max="300" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <el-input-number v-model="draft.cc_window_sec" :value-on-clear="null" :placeholder="t('app.security.scenarios.settings.note.followScaleBaseline')" :min="1" :max="300" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_window_sec_unit')" />
           </el-form-item>
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_4xx_ratio')">
-            <el-input-number v-model="draft.cc_4xx_ratio" :min="0" :max="100" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <el-input-number v-model="draft.cc_4xx_ratio" :value-on-clear="null" :placeholder="t('app.security.scenarios.settings.note.followScaleBaseline')" :min="0" :max="100" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_4xx_ratio_unit')" />
           </el-form-item>
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_ua_threshold')">
-            <el-input-number v-model="draft.cc_ua_threshold" :min="1" :max="10000" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <el-input-number v-model="draft.cc_ua_threshold" :value-on-clear="null" :placeholder="t('app.security.scenarios.settings.note.followScaleBaseline')" :min="1" :max="10000" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_ua_threshold_unit')" />
           </el-form-item>
                   <el-form-item :label="t('app.security.scenarios.settings.label.cc_min_requests')">
-            <el-input-number v-model="draft.cc_min_requests" :min="0" :max="100000" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <el-input-number v-model="draft.cc_min_requests" :value-on-clear="null" :placeholder="t('app.security.scenarios.settings.note.followScaleBaseline')" :min="0" :max="100000" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_min_requests_unit')" />
           </el-form-item>
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_4xx_count')">
-            <el-input-number v-model="draft.cc_4xx_count" :min="0" :max="1000000" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <el-input-number v-model="draft.cc_4xx_count" :value-on-clear="null" :placeholder="t('app.security.scenarios.settings.note.followScaleBaseline')" :min="0" :max="1000000" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_4xx_count_unit')" />
           </el-form-item>
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_queue_wait_sec')">
-            <el-input-number v-model="draft.cc_queue_wait_sec" :min="0" :max="300" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <el-input-number v-model="draft.cc_queue_wait_sec" :value-on-clear="null" :placeholder="t('app.security.scenarios.settings.note.followScaleBaseline')" :min="0" :max="300" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_queue_wait_sec_unit')" />
           </el-form-item>
-</template>
+          <FormNote block><p>{{ t('app.security.scenarios.settings.note.ccOverrideTip') }}</p></FormNote>
+          </div>
+        </div>
 
         <el-form-item v-if="has('site_type')" :label="t('app.security.scenarios.settings.label.cspTemplate')">
           <el-radio-group v-model="draft.site_type">
@@ -187,25 +219,6 @@
       </div>
 
       <!-- 分区 2：防护选项（业务参数、地域级联、管理后台保护、受信代理请求参数） -->
-        <el-form-item v-if="entryScalePreviewVisible" :label="t('app.security.scenarios.settings.label.scalePreview')">
-          <div class="scale-effective-wrap">
-            <table class="scale-effective-table">
-              <thead>
-                <tr>
-                  <th scope="col">{{ t('app.security.scenarios.sites.colScale') }}</th>
-                  <th v-for="sc in scales" :key="sc.key" scope="col">{{ scenarioScaleLabel(sc.key) }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="row in scaleMatrixRows" :key="row.key">
-                  <th scope="row">{{ row.label }}</th>
-                  <td v-for="(cell, idx) in row.cells" :key="idx">{{ cell }}</td>
-                </tr>
-              </tbody>
-            </table>
-            <FormNote block scope="field"><p>{{ t('app.security.scenarios.settings.note.scaleMatrixNote') }}</p></FormNote>
-          </div>
-        </el-form-item>
 
       <div v-if="hasBizSection" class="scenario-form-section">
         <DialogSectionHeader :title="t('app.security.scenarios.settings.section.biz')" />
@@ -444,7 +457,7 @@
             <el-button size="small" link type="danger" @click="loadBlockPages">{{ t('app.security.scenarios.page.loadFailed') }} · {{ t('app.security.scenarios.common.retry') }}</el-button>
           </div>
           <FormNote v-if="blockPageIncompatible" tone="warning" :text="t('app.security.scenarios.settings.note.block_page_incompatible')" />
-          <FormNote v-else :text="t(`app.security.scenarios.settings.note.${blockPageNoteKey}`, { name: defaultBlockPageName })" />
+          <FormNote v-else :text="blockPageShortNote" :title="t(`app.security.scenarios.settings.note.${blockPageNoteKey}`, { name: defaultBlockPageName })" />
         </el-form-item>
       </div>
     </el-form>
@@ -495,7 +508,8 @@ import { request } from '@/utils/api'
 import { CDN_PRESETS } from '@/utils/caddyDefaults'
 import type { APIResponse } from '@/types'
 import { MFA_SCOPE_GROUPS } from '@/utils/mfaScopeGroups'
-import type { SecurityScenarioCatalogEntry, ScenarioThreatListOption } from '@/api/securityScenarios'
+import { previewScenarioScale } from '@/api/securityScenarios'
+import type { SecurityScenarioCatalogEntry, ScenarioThreatListOption, SecurityScenarioSite } from '@/api/securityScenarios'
 import {
   SCENARIO_ACTIONS,
   SCENARIO_CRAWLER_ENGINE_OPTIONS,
@@ -541,9 +555,9 @@ interface ScenarioSettingsDraft {
   human_verify_type: string
   entries: ScenarioEntryDraft[]
   login_paths: string[]
-  cc_window_sec: number
-  cc_4xx_ratio: number
-  cc_ua_threshold: number
+  cc_window_sec: number | null
+  cc_4xx_ratio: number | null
+  cc_ua_threshold: number | null
   ttl_minutes: number
   regions: string[]
   geo_mode: 'deny' | 'allow'
@@ -565,9 +579,9 @@ interface ScenarioSettingsDraft {
   trust_detection: boolean
   waf_check_response: boolean
   detection_only: boolean
-  cc_min_requests: number
-  cc_4xx_count: number
-  cc_queue_wait_sec: number
+  cc_min_requests: number | null
+  cc_4xx_count: number | null
+  cc_queue_wait_sec: number | null
 }
 
 /** 条目上限：路径规则 50 条、单条前缀 1–8 个。 */
@@ -635,6 +649,7 @@ const props = defineProps<{
   hstsOptions?: Array<{ days: number; seconds: number }>
   currentParams?: Record<string, unknown>
   sceneEnabled?: boolean
+  sites?: SecurityScenarioSite[]
 }>()
 
 const emit = defineEmits<{
@@ -688,7 +703,6 @@ const MEASURABLE_OTHER_KEYS = [
   'regions', 'crawler_exempt', 'allowed_addresses', 'mfa_write_guard', 'mfa_lockout_enabled',
   'tp_strict', 'block_page', 'block_status_code', 'trust_detection', 'waf_check_response', 'detection_only',
 ]
-const entryScalePreviewVisible = computed(() => props.scaleEffective.length > 0)
 const measurableLabels = computed(() => {
   const out: string[] = []
   if (hasLevel.value) out.push(t('app.security.scenarios.settings.label.level'))
@@ -710,7 +724,6 @@ const measurableLabels = computed(() => {
       out.push(t(`app.security.scenarios.settings.label.${k}`))
     }
   }
-  if (entryScalePreviewVisible.value) out.push(t('app.security.scenarios.settings.label.scalePreview'))
   if (showBlockResponseMode.value) out.push(t('app.security.policies.bp.responseLabel'))
   return out
 })
@@ -733,7 +746,7 @@ const hasLevelSection = computed(() => hasLevel.value || props.entry.has_mode ||
 const BIZ_SECTION_KEYS = [
   'hide_server_tokens', 'protected_extensions', 'allowed_origins', 'methods', 'login_paths', 'exempt_paths',
   'fp_categories', 'sf_categories', 'regions', 'crawler_exempt', 'allowed_addresses', 'mfa_write_guard',
-  'mfa_lockout_enabled', 'tp_strict', 'tp_headers',
+  'mfa_lockout_enabled',   'tp_strict', 'tp_headers', 'waf_check_response', 'detection_only', 'trust_detection',
 ]
 const hasBizSection = computed(() => BIZ_SECTION_KEYS.some((key) => has(key)) || props.entry.key === 'adminProtect')
 const hasResponseSection = computed(() => showBlockResponseMode.value || hasBlockPage.value)
@@ -750,9 +763,9 @@ const draft = reactive<ScenarioSettingsDraft>({
   human_verify_type: 'slider',
   entries: [],
   login_paths: [],
-  cc_window_sec: 0,
-  cc_4xx_ratio: 0,
-  cc_ua_threshold: 0,
+  cc_window_sec: null,
+  cc_4xx_ratio: null,
+  cc_ua_threshold: null,
   ttl_minutes: 0,
   regions: [],
   geo_mode: 'deny',
@@ -774,9 +787,9 @@ const draft = reactive<ScenarioSettingsDraft>({
   trust_detection: false,
   waf_check_response: false,
   detection_only: false,
-  cc_min_requests: 20,
-  cc_4xx_count: 0,
-  cc_queue_wait_sec: 0,
+  cc_min_requests: null,
+  cc_4xx_count: null,
+  cc_queue_wait_sec: null,
 })
 const threatListCards = computed(() => scenarioThreatListCards(props.threatLists))
 
@@ -820,37 +833,80 @@ const onLevelChange = (value: string | number | boolean | undefined): void => {
   for (const k of levelParamKeys.value) levelDraft[k] = Array.isArray(defs[k]) ? [...(defs[k] as unknown[])] : JSON.parse(JSON.stringify(defs[k]))
 }
 
-const isScaleParamsOverridden = computed(() =>
-  levelDraft.max_active !== undefined && levelDraft.max_active !== currentLevelDefaults.value.max_active ||
-  levelDraft.capacity !== undefined && levelDraft.capacity !== currentLevelDefaults.value.capacity,
+// CC 实际生效预览状态与防抖请求：预览数值只取后端按当前草稿算回的结果，前端不重复实现阈值公式。
+const CC_OVERRIDE_KEYS = ['cc_window_sec', 'cc_4xx_ratio', 'cc_ua_threshold', 'cc_min_requests', 'cc_4xx_count', 'cc_queue_wait_sec'] as const
+const previewItems = ref<ScenarioScaleEffectiveItem[]>(props.scaleEffective)
+const showAllScaleCards = ref(false)
+const ccOverridesExpanded = ref(false)
+let previewTimer: ReturnType<typeof setTimeout> | undefined
+let previewSeq = 0
+
+const hasAnyCCOverride = computed(() => CC_OVERRIDE_KEYS.some((k) => draft[k] !== null && draft[k] !== undefined))
+const previewMultiplier = computed(() => Number(levelDraft.cc_multiplier ?? 1))
+
+const ccSiteCounts = computed<Map<string, number>>(() => {
+  const counts = new Map<string, number>()
+  for (const s of props.sites ?? []) {
+    if (Array.isArray(s.unsupported) && s.unsupported.includes('cc')) continue
+    if (s.scale) counts.set(s.scale, (counts.get(s.scale) ?? 0) + 1)
+  }
+  return counts
+})
+
+const ccPreviewCards = computed(() => {
+  const scales = props.scales.length > 0 ? props.scales.map((s) => s.key) : ['personal', 'business', 'heavy', 'api']
+  const allCards = scales.map((scaleKey, idx) => ({
+    scaleKey,
+    item: previewItems.value[idx] ?? { window: 10, ratio_4xx: 0, ua_threshold: 0, rps_limit: 0 },
+    siteCount: ccSiteCounts.value.get(scaleKey) ?? 0,
+  }))
+  if (showAllScaleCards.value) return allCards
+  const activeOnly = allCards.filter((c) => c.siteCount > 0)
+  if (activeOnly.length > 0) return activeOnly
+  // 无站点数据时回退展示企业基准档一卡，不铺开四张空卡。
+  return allCards.filter((c) => c.scaleKey === 'business')
+})
+const ccPreviewCanToggleScope = computed(() => {
+  let used = 0
+  for (const n of ccSiteCounts.value.values()) if (n > 0) used += 1
+  return used >= 1 && used < 4
+})
+
+const buildCCPreviewParams = (): Record<string, unknown> => {
+  const out: Record<string, unknown> = {}
+  for (const k of CC_OVERRIDE_KEYS) {
+    const v = draft[k]
+    if (v !== null && v !== undefined) out[k] = v
+  }
+  return Object.assign(out, scenarioCommitLevelParams(levelParamKeys.value, levelDraft, currentLevelDefaults.value))
+}
+
+const requestScalePreviewNow = async (seq: number): Promise<void> => {
+  try {
+    const items = await previewScenarioScale({
+      key: 'cc',
+      level: draftLevel.value || props.level,
+      params: buildCCPreviewParams(),
+    })
+    if (seq === previewSeq && props.visible) previewItems.value = items
+  } catch {
+    // 输入过程中的临时越界值由后端校验拒绝（400），静默保留上一次合法预览，不弹错误 toast。
+  }
+}
+
+const scheduleScalePreview = (): void => {
+  if (props.entry.key !== 'cc' || !props.visible) return
+  if (previewTimer) clearTimeout(previewTimer)
+  const seq = ++previewSeq
+  previewTimer = setTimeout(() => { void requestScalePreviewNow(seq) }, 250)
+}
+
+watch(
+  () => [draftLevel.value, levelDraft.cc_multiplier, draft.cc_window_sec, draft.cc_4xx_ratio, draft.cc_ua_threshold, draft.cc_min_requests, draft.cc_4xx_count, draft.cc_queue_wait_sec],
+  scheduleScalePreview,
 )
-const scaleMatrixRows = computed(() => {
-  const cols = props.scales
-  const eff = props.scaleEffective
-  const countCell = (pick: (e: NonNullable<(typeof eff)[number]>) => number): string[] =>
-    cols.map((_, i) => (eff[i] ? String(pick(eff[i]!)) : '—'))
-  const activeOverride = isScaleParamsOverridden.value && levelParamKeys.value.includes('max_active')
-  const capOverride = isScaleParamsOverridden.value && levelParamKeys.value.includes('capacity')
-  return [
-    {
-      key: 'rate',
-      label: t('app.security.scenarios.settings.scaleRow.rate'),
-      cells: cols.map((_, i) => (eff[i] ? t('app.security.scenarios.settings.scaleCell.rate', { rps: eff[i]!.rps_limit, win: eff[i]!.window }) : '—')),
-    },
-    { key: 'ratio4xx', label: t('app.security.scenarios.settings.scaleRow.ratio4xx'), cells: cols.map((_, i) => (eff[i] ? t('app.security.scenarios.settings.scaleCell.percent', { v: eff[i]!.ratio_4xx }) : '—')) },
-    { key: 'count4xx', label: t('app.security.scenarios.settings.scaleRow.count4xx'), cells: countCell((e) => e.count_4xx) },
-    { key: 'ua', label: t('app.security.scenarios.settings.scaleRow.ua'), cells: countCell((e) => e.ua_threshold) },
-    {
-      key: 'max_active',
-      label: t('app.security.scenarios.settings.label.max_active'),
-      cells: cols.map((_, i) => (activeOverride ? String(Number(levelDraft.max_active ?? 0)) : (eff[i] ? String(eff[i]!.max_active) : '—'))),
-    },
-    {
-      key: 'capacity',
-      label: t('app.security.scenarios.settings.label.capacity'),
-      cells: cols.map((_, i) => (capOverride ? String(Number(levelDraft.capacity ?? 0)) : (eff[i] ? String(eff[i]!.queue_capacity) : '—'))),
-    },
-  ]
+watch(() => props.visible, (open) => {
+  if (!open && previewTimer) clearTimeout(previewTimer)
 })
 const cspTemplateNote = computed(() => {
   const base = t('app.security.scenarios.settings.note.cspTemplate', { mode: t('app.security.scenarios.siteTypeNote.' + (draft.site_type || 'general')) })
@@ -902,6 +958,13 @@ const blockPageOptions = computed(() => {
 })
 const blockPageIncompatible = computed(() => hasBlockPage.value && draft.block_page !== 0 && !filteredBlockPages.value.some((p) => p.id === draft.block_page))
 const blockPageNoteKey = computed(() => (props.entry.key === 'cc' ? 'block_page_cc' : props.entry.key === 'pathRateLimit' ? 'block_page_path_rate_reject' : 'block_page'))
+// 拦截页右侧短说明（≤14 字保证行内不折行），完整口径放悬停 title。
+const blockPageShortNote = computed(() => {
+  if (props.entry.key === 'pathRateLimit' || props.entry.key === 'loginProtect' || props.entry.key === 'errorRateLimit') {
+    return t('app.security.scenarios.settings.note.blockPageRateShort')
+  }
+  return t('app.security.scenarios.settings.note.blockPageDefaultShort', { name: defaultBlockPageName.value })
+})
 
 const loadBlockPages = async (): Promise<void> => {
   blockPagesLoadFailed.value = false
@@ -973,9 +1036,9 @@ watch(
     draftMode.value = props.mode
     draft.entries = asEntries(params.entries)
     draft.login_paths = asStringList(params.login_paths)
-    draft.cc_window_sec = asNumber(params.cc_window_sec, defaultValue('cc_window_sec'))
-    draft.cc_4xx_ratio = asNumber(params.cc_4xx_ratio, defaultValue('cc_4xx_ratio'))
-    draft.cc_ua_threshold = asNumber(params.cc_ua_threshold, defaultValue('cc_ua_threshold'))
+    draft.cc_window_sec = typeof params.cc_window_sec === 'number' ? params.cc_window_sec : null
+    draft.cc_4xx_ratio = typeof params.cc_4xx_ratio === 'number' ? params.cc_4xx_ratio : null
+    draft.cc_ua_threshold = typeof params.cc_ua_threshold === 'number' ? params.cc_ua_threshold : null
     draft.ttl_minutes = asNumber(params.ttl_minutes, defaultValue('ttl_minutes'))
     const rawRegions = Array.isArray(params.regions) ? asStringList(params.regions) : asStringList(cur.regions ?? props.entry.default_params?.regions)
     draft.regions = toGeoCascaderModel(rawRegions, regionTree.value.countries ?? [])
@@ -983,9 +1046,13 @@ watch(
     draft.trust_detection = params.trust_detection === true
     draft.waf_check_response = params.waf_check_response === true
     draft.detection_only = params.detection_only === true
-    draft.cc_min_requests = asNumber(params.cc_min_requests, defaultValue('cc_min_requests'))
-    draft.cc_4xx_count = asNumber(params.cc_4xx_count, defaultValue('cc_4xx_count'))
-    draft.cc_queue_wait_sec = asNumber(params.cc_queue_wait_sec, defaultValue('cc_queue_wait_sec'))
+    draft.cc_min_requests = typeof params.cc_min_requests === 'number' ? params.cc_min_requests : null
+    draft.cc_4xx_count = typeof params.cc_4xx_count === 'number' ? params.cc_4xx_count : null
+    draft.cc_queue_wait_sec = typeof params.cc_queue_wait_sec === 'number' ? params.cc_queue_wait_sec : null
+    previewItems.value = props.scaleEffective
+    showAllScaleCards.value = false
+    ccOverridesExpanded.value = hasAnyCCOverride.value
+    previewSeq += 1
     const gm = typeof params.mode === 'string' ? params.mode : (typeof params.geo_mode === 'string' ? params.geo_mode : 'deny')
     draft.geo_mode = gm === 'allow' ? 'allow' : 'deny'
     draft.crawler_exempt = params.crawler_exempt === true
@@ -1149,7 +1216,8 @@ const confirmSettings = async (): Promise<void> => {
   }
   if (props.entry.key === 'cc') {
     for (const key of ['cc_window_sec', 'cc_4xx_ratio', 'cc_ua_threshold', 'cc_min_requests', 'cc_4xx_count', 'cc_queue_wait_sec'] as const) {
-      if (draft[key] !== defaultValue(key)) params[key] = draft[key]
+      const val = draft[key]
+      if (val !== null && val !== undefined) params[key] = draft[key]
       else delete params[key]
     }
   }
@@ -1172,11 +1240,24 @@ const confirmSettings = async (): Promise<void> => {
 
 <style scoped>
 .scenario-settings-scroll { max-height: 72vh; overflow-y: auto; overflow-x: hidden; }
-.scale-effective-wrap { display: flex; flex-direction: column; align-items: flex-start; width: 100%; }
-.scale-effective-table { border-collapse: collapse; width: 100%; font-size: var(--fs-note); color: var(--text-primary); }
-.scale-effective-table th, .scale-effective-table td { border: 1px solid var(--border-subtle); padding: var(--sp-4, 4px) var(--sp-8); text-align: left; font-weight: 400; white-space: nowrap; }
-.scale-effective-table thead th { font-weight: 500; background: var(--el-fill-color-light, var(--surface-hover)); }
-.scale-effective-table tbody th { font-weight: 500; color: var(--text-secondary); }
+.cc-scale-preview { margin: var(--sp-4) 0 var(--sp-8); padding: var(--sp-8) var(--sp-12); border: 1px solid var(--border-subtle); background: var(--el-fill-color-light); }
+.cc-scale-preview-head { display: flex; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-6); }
+.cc-scale-preview-title { font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); white-space: nowrap; }
+.cc-scale-preview-rule { font-size: var(--fs-caption); color: var(--text-secondary); }
+.cc-scale-preview-head .el-button { margin-left: auto; }
+.cc-scale-cards { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.cc-scale-card { flex: 1 1 150px; min-width: 140px; padding: var(--sp-6) var(--sp-8); border: 1px solid var(--border-subtle); background: var(--el-bg-color); }
+.cc-scale-card-top { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-6); }
+.cc-scale-card-name { font-size: var(--fs-note); font-weight: 600; color: var(--text-secondary); }
+.cc-scale-card-sites { font-size: var(--fs-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.cc-scale-card-rps { display: flex; align-items: baseline; gap: var(--sp-4); margin: 2px 0; font-variant-numeric: tabular-nums; }
+.cc-scale-card-rps strong { font-size: var(--fs-stat); line-height: 1.2; color: var(--el-color-primary); font-weight: 600; }
+.cc-scale-card-unit { font-size: var(--fs-caption); color: var(--text-secondary); }
+.cc-scale-card-mult { margin-left: auto; font-size: var(--fs-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.cc-scale-card-sub { font-size: var(--fs-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cc-overrides-box { margin: var(--sp-4) 0 var(--sp-8); border: 1px dashed var(--border-subtle); padding: var(--sp-4) var(--sp-12); }
+.cc-overrides-bar { display: flex; align-items: center; gap: var(--sp-12); }
+.cc-overrides-state { font-size: var(--fs-caption); color: var(--text-secondary); }
 .scenario-form-section { min-width: 0; }
 .scenario-form-section + .scenario-form-section { margin-top: var(--sp-16); }
 .scenario-inline-link { margin-left: var(--sp-8); }

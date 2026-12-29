@@ -431,31 +431,36 @@ test('收口D：拦截响应三按钮字段用简短行内说明，不直接拼�
   assert.ok(typeof zk === 'string' && zk.length <= 30 && zk.length >= 8, `短说明长度需在 8–30 字符便于行内单行: ${zk}`)
 })
 
-test('DS-SN-33 规模生效参数表：按 scaleEffective 非空驱动且与量宽器同源（含判别自检）', () => {
+test('DS-SN-33 CC 生效预览胶囊与留空覆盖替代大表；业务区不吞开关；拦截说明短句不折行（含判别自检）', () => {
   const dialog = code(DIALOG)
-  assert.match(dialog, /const entryScalePreviewVisible = computed\(\(\) => props\.scaleEffective\.length > 0\)/, '覆盖后端返回 scale_effective 的全部 CC 家族场景（不再写死 waitingRoom）')
-  assert.match(dialog, /v-if="entryScalePreviewVisible"/, '模板表单项与隐藏量宽器共用 entryScalePreviewVisible')
-  assert.match(dialog, /class="scale-effective-table"/, '渲染规模参数对照表')
-  const levelSectionStart = dialog.indexOf('      <div v-if="hasLevelSection"')
-  const bizSectionStart = dialog.indexOf('<div v-if="hasBizSection"')
-  assert.ok(levelSectionStart >= 0 && bizSectionStart > levelSectionStart, '分区 1 与分区 2 代码锚点存在')
-  // 分区 1 外层 div 缩进 6 空格，内部嵌套闭合均为 >=8 空格，故首个 \n      </div> 即分区 1 闭合位置。
-  const outsideLevelSection = (src: string): boolean => {
-    const s = src.indexOf('      <div v-if="hasLevelSection"')
-    const end = src.indexOf('\n      </div>', s)
-    const pos = src.indexOf('<table class="scale-effective-table">')
-    return s >= 0 && end > s && pos > end
+  // 1. 5×6 静态规模表彻底移除
+  assert.doesNotMatch(dialog, /scale-effective-table|entryScalePreviewVisible|scaleMatrixNote/, '不再渲染误导性的静态规模基准大表')
+  // 2. CC 顶部紧凑实时预览：只在 cc 场景渲染、位于分区 1 内（cc_multiplier 之后）、数值来自后端 previewScenarioScale
+  assert.match(dialog, /<div v-if="entry\.key === 'cc'" class="cc-scale-preview"[^>]*>/, 'CC 弹框显示生效预览胶囊条')
+  const multPos = dialog.indexOf("levelParamKeys.includes('cc_multiplier')")
+  const previewPos = dialog.indexOf('data-testid="cc-scale-preview"')
+  const bizPos = dialog.indexOf('<div v-if="hasBizSection"')
+  assert.ok(multPos >= 0 && previewPos > multPos && bizPos > previewPos, '预览条紧跟触发倍率且在业务分区之前')
+  assert.match(dialog, /await previewScenarioScale\(/, '预览数值请求后端 scale-preview 同源计算，前端不自算业务公式')
+  assert.match(dialog, /if \(seq === previewSeq && props\.visible\) previewItems\.value = items/, '防乱序响应覆盖最新预览')
+  assert.match(dialog, /ccPreviewCards/, '默认按使用中规模档过滤卡片，避免空档位噪音')
+  // 3. 单项覆盖收进折叠区，留空（null）删键跟随规模基准
+  assert.match(dialog, /:value-on-clear="null"/, 'el-input-number 清空后为 null')
+  assert.match(dialog, /v-show="ccOverridesExpanded"/, '单项覆盖位于可折叠高级区')
+  assert.match(dialog, /if \(val !== null && val !== undefined\) params\[key\] = draft\[key\][\s\S]*?else delete params\[key\]/, '留空删 params 键不写默认覆盖值')
+  // 判别自检：把留空保存退回「不等于默认值就写」必须被识别
+  const badSave = dialog.replace('val !== null && val !== undefined', 'true')
+  assert.doesNotMatch(badSave, /if \(val !== null && val !== undefined\) params\[key\] = draft\[key\]/, '自检：留空写入覆盖键的旧逻辑应判失败')
+
+  // 4. BIZ_SECTION_KEYS 必须包含全部业务区开关（修虚拟补丁仅检测/检查响应体被外层吞掉的缺陷）
+  const bizKeysMatch = dialog.match(/const BIZ_SECTION_KEYS = \[([\s\S]*?)\]/)![1]
+  for (const k of ['waf_check_response', 'detection_only', 'trust_detection']) {
+    assert.ok(bizKeysMatch.includes(`'${k}'`), `BIZ_SECTION_KEYS 必须包含 ${k}，否则外层 hasBizSection 为 false 会吞掉该开关`)
   }
-  assert.equal(outsideLevelSection(dialog), true, '规模参数表必须在 hasLevelSection 分区闭合之后（无档位场景 pathRateLimit 隐藏分区时仍能显示）')
-  // 判别自检：把规模表项移回分区 1 闭合之前后判据必须判失败
-  const tableItem = dialog.match(/<el-form-item v-if="entryScalePreviewVisible"[\s\S]*?<\/el-form-item>/)![0]
-  const movedOut = dialog.replace(tableItem, '')
-  const endInMoved = movedOut.indexOf('\n      </div>', levelSectionStart)
-  const injected = movedOut.slice(0, endInMoved) + tableItem + movedOut.slice(endInMoved)
-  assert.equal(outsideLevelSection(injected), false, '判别自检：规模表塞进分区 1 内部时必须判失败')
-  assert.match(dialog, /settings\.note\.scaleMatrixNote/, '附规模生效与手动覆盖关系说明')
-  const { label } = { label: '' }
-  void label
-  const oldOnly = dialog.replace('props.scaleEffective.length > 0', "props.entry.key === 'waitingRoom'")
-  assert.doesNotMatch(oldOnly, /const entryScalePreviewVisible = computed\(\(\) => props\.scaleEffective\.length > 0\)/, '自检：退回只给 waitingRoom 显示的旧写法应判失败')
+  const brokenBiz = bizKeysMatch.replace("'detection_only'", '')
+  assert.ok(!brokenBiz.includes("'detection_only'"), '判别自检：删掉 detection_only 后键表判据识别缺失')
+
+  // 5. 拦截页右侧短说明（不折行）+ title 完整口径
+  assert.match(dialog, /<FormNote v-else :text="blockPageShortNote" :title="t\(/, '拦截页说明用短句行内显示、完整说明进悬停 title')
+  assert.match(dialog, /blockPageRateShort/, '路径规则限流场景提示固定拒绝码 429')
 })

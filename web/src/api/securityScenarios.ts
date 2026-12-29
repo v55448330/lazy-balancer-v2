@@ -194,6 +194,7 @@ export interface SecurityScenarioSite {
   domain: string
   scale: string
   scale_source: 'auto' | 'manual'
+  estimated_scale?: string
   requests_per_second: number
   requests_7d: number
   protected_count: number
@@ -272,4 +273,14 @@ export async function applySecurityScenarios(intent: SecurityScenarioIntent, dry
 export async function resetSecurityScenario(key: string): Promise<SecurityScenarioApplyResult> {
   const response = await request.post<APIResponse<SecurityScenarioApplyResult>>(`/security/scenarios/${encodeURIComponent(key)}/reset`)
   return requiredScenarioData(response)
+}
+
+/** 设置弹框实时预览：按草稿强度档与参数返回各规模档实际生效阈值（纯只读计算，与模板同源）。 */
+export async function previewScenarioScale(input: { key?: string; level?: string; params?: Record<string, unknown> }): Promise<SecurityScenarioScaleEffective[]> {
+  const query = new URLSearchParams()
+  if (input.key) query.set('key', input.key)
+  if (input.level) query.set('level', input.level)
+  if (input.params) query.set('params', JSON.stringify(input.params))
+  const response = await request.get<APIResponse<{ key: string; items: SecurityScenarioScaleEffective[] }>>(`/security/scenarios/scale-preview?${query.toString()}`)
+  return requiredScenarioData(response).items ?? []
 }

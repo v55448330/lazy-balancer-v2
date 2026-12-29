@@ -15,6 +15,7 @@ package handlers
 // 守卫的既有口径：审计与通知正文是内容层，响应面走键化信封）。
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"lazy-balancer-v2/internal/db"
@@ -49,6 +50,50 @@ func (h *Handlers) ListSecurityScenarios(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: view})
+}
+
+// PreviewSecurityScenarioScale 场景规模实际生效阈值预览（纯内存只读计算：
+// 零写库、零重载、零审计、零通知；business GET 只读组，只读 Key/从节点可用）。
+// 查询参数：key（默认 cc）；level（可选强度档覆盖）；params（可选场景参数草稿 JSON 对象，
+// 整体替换 intent.params[key] 后按模板同一函数计算四档真实阈值）。
+func (h *Handlers) PreviewSecurityScenarioScale(c *gin.Context) {
+	key := strings.TrimSpace(c.Query("key"))
+	if key == "" {
+		key = models.SecurityScenarioCC
+	}
+	intent, err := services.LoadSecurityScenarioIntent()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
+		return
+	}
+	intent = intent.Normalized()
+	if level := strings.TrimSpace(c.Query("level")); level != "" {
+		intent.LevelOverrides[key] = level
+	}
+	if rawParams := strings.TrimSpace(c.Query("params")); rawParams != "" {
+		var pm map[string]json.RawMessage
+		if json.Unmarshal([]byte(rawParams), &pm) != nil || pm == nil {
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "common.invalidRequestParams"))
+			return
+		}
+		b, mErr := json.Marshal(pm)
+		if mErr != nil {
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "common.invalidRequestParams"))
+			return
+		}
+		intent.Params[key] = b
+	}
+	items, err := services.ScenarioScaleEffectivePreview(key, intent)
+	if err != nil {
+		var keyed *services.ValidationError
+		if errors.As(err, &keyed) {
+			c.JSON(http.StatusBadRequest, serviceErrResponse(http.StatusBadRequest, err))
+			return
+		}
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
+		return
+	}
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"key": key, "items": items}})
 }
 
 // scenarioDryRunParam 解析 dry_run 查询参数（缺省 false；契约取值 true|false）。

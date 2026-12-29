@@ -59,7 +59,7 @@ var scenarioViewContractKeys = map[string][]string{
 	"scenarios[].panel_guard":       {"mfa_write_guard", "mfa_lockout_enabled", "admin_tls_enabled"},
 	"scenarios[].scale_effective[]": {"window", "min_requests", "rps_limit", "ratio_4xx", "count_4xx", "ua_threshold", "session_anomaly", "max_active", "queue_capacity", "queue_ttl_minutes"},
 	"scenarios[].headers_effective": {"hsts_enabled", "hsts_max_age", "csp_mode", "csp_template", "frame_ancestors", "hide_server_tokens"},
-	"sites[]":                       {"site_id", "caddy_id", "name", "protocol", "domain", "scale", "scale_source", "requests_per_second", "protected_count", "bound", "unsupported"},
+	"sites[]":                       {"site_id", "caddy_id", "name", "protocol", "domain", "scale", "scale_source", "estimated_scale", "requests_per_second", "requests_7d", "protected_count", "bound", "unsupported", "enable_tls"},
 	"conflicts[]":                   {"code", "scenario", "site_id", "policy_id", "detail"},
 }
 
@@ -596,13 +596,13 @@ func TestSecurityScenarioView_scaleEffectiveFollowsScenarioLevel(t *testing.T) {
 		t.Fatalf("scale %s missing", key)
 		return SecurityScenarioScaleEffective{}
 	}
-	// 全局档 = 标准（×1）：生效值 = 规模基准。
+	// 全局档 = 标准（×1）：生效值 = 规模基准；scale_effective 仅 CC 主场景产出。
 	cc, wr, other := pick("")
-	if len(cc) != 4 || len(wr) != 4 {
-		t.Fatalf("cc/waitingRoom 应各有 4 档生效值: cc=%d wr=%d", len(cc), len(wr))
+	if len(cc) != 4 {
+		t.Fatalf("cc 应有 4 档生效值: cc=%d", len(cc))
 	}
-	if len(other) != 0 {
-		t.Fatalf("不消费规模档的场景应为空: webAttack=%d", len(other))
+	if len(other) != 0 || len(wr) != 0 {
+		t.Fatalf("非 CC 主场景 scale_effective 应为空: webAttack=%d waitingRoom=%d", len(other), len(wr))
 	}
 	base, _ := SecurityScenarioScaleProfileFor(models.SecurityScenarioScaleBusiness, 1)
 	std := at(cc, models.SecurityScenarioScaleBusiness)
@@ -610,21 +610,14 @@ func TestSecurityScenarioView_scaleEffectiveFollowsScenarioLevel(t *testing.T) {
 		std.Count4xx != base.Count4xx || std.UAThreshold != base.UAThreshold || std.SessionAnomaly != base.SessionAnomaly {
 		t.Fatalf("标准档 CC 生效值应等于基准: got %+v base %+v", std, base)
 	}
-	if stdWr := at(wr, models.SecurityScenarioScaleBusiness); stdWr.MaxActive != base.MaxActive {
-		t.Fatalf("标准档等待室名额应等于基准: got %d want %d", stdWr.MaxActive, base.MaxActive)
-	}
-	// CC 场景覆盖为宽松（×2）：只有 CC 的速率阈值翻倍；窗口 / 比例 / 次数 / UA 不缩放
-	//（与 CC 家族模板同口径）；等待室不受 CC 覆盖影响（它继承全局档）。
-	cc2, wr2, _ := pick(models.SecurityScenarioStrengthRelaxed)
+	// CC 场景覆盖为宽松（×2）：只有 CC 的速率阈值翻倍；窗口 / 比例 / 次数 / UA 不缩放。
+	cc2, _, _ := pick(models.SecurityScenarioStrengthRelaxed)
 	loose := at(cc2, models.SecurityScenarioScaleBusiness)
 	if loose.RPSLimit != scenarioScaledThreshold(base.RPSLimit, 2) {
 		t.Fatalf("宽松档 CC 速率应为基准×2: got %d want %d", loose.RPSLimit, scenarioScaledThreshold(base.RPSLimit, 2))
 	}
 	if loose.Window != base.Window || loose.Ratio4xx != base.Ratio4xx || loose.Count4xx != base.Count4xx || loose.UAThreshold != base.UAThreshold {
 		t.Fatalf("窗口/比例/次数/UA 不随强度缩放: got %+v", loose)
-	}
-	if at(wr2, models.SecurityScenarioScaleBusiness).MaxActive != base.MaxActive {
-		t.Fatalf("等待室不应受 CC 场景覆盖影响")
 	}
 }
 

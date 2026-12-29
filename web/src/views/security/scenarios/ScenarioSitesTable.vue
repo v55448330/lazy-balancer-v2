@@ -49,27 +49,21 @@
       <el-table-column :label="t('app.security.scenarios.sites.colScale')" width="340">
         <template #default="{ row }">
           <div class="site-scale-cell">
-            <div v-if="editingScaleKey !== row.caddy_id" class="site-scale-main">
-              <span class="site-scale-name">{{ scenarioScaleLabel(displayScaleOf(row as SecurityScenarioSite)) }}</span>
-              <StatusTag :tone="stateTone(displayScaleSourceOf(row as SecurityScenarioSite))" disable-transitions>{{ sourceLabel(displayScaleSourceOf(row as SecurityScenarioSite)) }}</StatusTag>
-              <el-button size="small" link type="primary" :disabled="!canWrite || row.protocol === 'tcp'" @click="startManualScale(row as SecurityScenarioSite)">{{ t('app.security.scenarios.sites.manualScale') }}</el-button>
-              <!-- 手动指定后可恢复自动估计（只删意图里的 scale 键，保留开关覆盖）。 -->
-              <el-button v-if="hasLocalScale(row as SecurityScenarioSite)" size="small" link type="primary" :disabled="!canWrite" @click="emit('scale-auto', row as SecurityScenarioSite)">
-                {{ t('app.security.scenarios.sites.restoreAuto') }}
-              </el-button>
-            </div>
-            <div v-if="editingScaleKey === row.caddy_id" class="site-scale-edit">
+            <div class="site-scale-main">
               <el-select
-                :model-value="row.scale"
+                :model-value="scaleSelectValueOf(row as SecurityScenarioSite)"
                 size="small"
                 class="site-scale-select"
                 :disabled="!canWrite || row.protocol === 'tcp'"
                 :aria-label="t('app.security.scenarios.sites.colScale')"
-                @update:model-value="pickManualScale(row as SecurityScenarioSite, String($event))"
+                @update:model-value="onScaleSelect(row as SecurityScenarioSite, String($event))"
               >
+                <el-option value="auto" :label="t('app.security.scenarios.sites.source.auto')">
+                  <span class="scale-opt-label">{{ t('app.security.scenarios.sites.source.auto') }}</span>
+                  <span class="scale-opt-hint">{{ t('app.security.scenarios.sites.autoCurrentHint', { scale: scenarioScaleLabel(estimatedScaleOf(row as SecurityScenarioSite)) }) }}</span>
+                </el-option>
                 <el-option v-for="scale in SCENARIO_SCALE_KEYS" :key="scale" :value="scale" :label="scenarioScaleLabel(scale)" />
               </el-select>
-              <el-button size="small" link @click="cancelManualScale">{{ t('app.security.scenarios.common.cancel') }}</el-button>
             </div>
             <div class="site-scale-traffic">
               <el-tooltip placement="top" :show-after="200" :content="t('app.security.scenarios.sites.trafficTip')">
@@ -116,10 +110,8 @@ import { useI18n } from 'vue-i18n'
 import StatusTag from '@/components/common/StatusTag.vue'
 import TablePager from '@/components/common/TablePager.vue'
 import { useClampedPagination } from '@/composables/useClampedPagination'
-import { stateTone } from '@/utils/statusTone'
 import { formatInt } from '@/utils/formatInt'
 import { SCENARIO_SCALE_KEYS, filterScenarioSites, scenarioNameLabel, scenarioScaleLabel, scenarioWord, siteHasOverride, siteOverrideKeys, type ScenarioSiteIntent } from './scenarioVocabulary.ts'
-import { siteDisplayScale, siteDisplaySource } from './scenarioVocabulary.ts'
 import type { SecurityScenarioSite } from '@/api/securityScenarios'
 
 const props = defineProps<{
@@ -143,19 +135,14 @@ const { t } = useI18n()
 // 表体高度取全站统一档位的最大档（DS-TB-10）：表头固定、表体内部滚动，筛选行与分页器始终可见。
 const TABLE_HEIGHT = 480
 
-const sourceLabel = (source: string): string => scenarioWord(`app.security.scenarios.sites.source.${source}`, source)
-
-// 规模列交互：默认纯文本档位，点「手动指定」才原地展开四档下拉。
-const editingScaleKey = ref('')
-const startManualScale = (site: SecurityScenarioSite): void => {
-  editingScaleKey.value = site.caddy_id
-}
-const pickManualScale = (site: SecurityScenarioSite, scale: string): void => {
-  emit('scale', site, scale)
-  editingScaleKey.value = ''
-}
-const cancelManualScale = (): void => {
-  editingScaleKey.value = ''
+// 规模列交互（DS-SN-7 修订）：单元格一个下拉，首项「自动预估」（选它删除手动 scale 键），
+// 下接四档手动档；本地意图优先显示，未应用改动立即反映在选中值上。
+const SCALE_AUTO_VALUE = 'auto'
+const scaleSelectValueOf = (site: SecurityScenarioSite): string => siteIntentOf(site).scale || SCALE_AUTO_VALUE
+const estimatedScaleOf = (site: SecurityScenarioSite): string => site.estimated_scale || site.scale
+const onScaleSelect = (site: SecurityScenarioSite, value: string): void => {
+  if (value === SCALE_AUTO_VALUE) emit('scale-auto', site)
+  else emit('scale', site, value)
 }
 const trafficSummary = (row: SecurityScenarioSite): string =>
   t('app.security.scenarios.sites.trafficSummary', {
@@ -185,9 +172,6 @@ const bulkSetScope = (on: boolean): void => {
 }
 // 站点级覆盖（DS-SN-13）：读该站点的意图条目；悬停列出覆盖的场景与方向。
 const siteIntentOf = (site: SecurityScenarioSite): ScenarioSiteIntent => props.siteIntents[site.caddy_id] ?? {}
-const displayScaleOf = (site: SecurityScenarioSite): string => siteDisplayScale(siteIntentOf(site).scale, site.scale)
-const displayScaleSourceOf = (site: SecurityScenarioSite): string => siteDisplaySource(siteIntentOf(site).scale, site.scale_source)
-const hasLocalScale = (site: SecurityScenarioSite): boolean => Boolean(siteIntentOf(site).scale)
 const overrideSummary = (site: SecurityScenarioSite): string => {
   const intent = siteIntentOf(site)
   const parts: string[] = []
@@ -209,6 +193,8 @@ const rowClass = ({ row }: { row: unknown }): string =>
 
 <style scoped>
 .site-count-summary { font-size: var(--fs-note); color: var(--text-secondary); }
+.site-scale-select { width: 160px; }
+.scale-opt-hint { float: right; margin-left: 16px; font-size: var(--fs-caption); color: var(--text-secondary); }
 .site-name-cell { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .site-name-line { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
 .site-name { font-size: var(--fs-body); color: var(--text-primary); }

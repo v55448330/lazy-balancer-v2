@@ -138,8 +138,8 @@ func TestScenarioCCExtendedParamsOptionalOverrideConsumed(t *testing.T) {
 		if !strings.Contains(joinedSettings, k) {
 			t.Fatalf("cc Settings missing %s: %s", k, joinedSettings)
 		}
-		if !strings.Contains(string(defRaw), `"`+k+`"`) {
-			t.Fatalf("cc default_params missing %s: %s", k, string(defRaw))
+		if strings.Contains(string(defRaw), `"`+k+`"`) {
+			t.Fatalf("cc default_params 不应预填可选覆盖键 %s（留空才跟随各规模基准）: %s", k, string(defRaw))
 		}
 	}
 

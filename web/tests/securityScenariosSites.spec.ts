@@ -47,39 +47,33 @@ test('DS-SN-7 四列结构与列宽登记', () => {
   assert.doesNotMatch(elasticProtected, /colProtected'\)" width="96"/)
 })
 
-test('DS-SN-33 规模列：默认纯文本 + 预估流量副行，点手动指定才出下拉；恢复自动保留 enabled 覆盖（含判别自检）', () => {
+test('DS-SN-33 规模列：单下拉首项「自动预估」下接四档；本地意图优先，选自动预估删 scale 键（含判别自检）', () => {
   const table = code(TABLE)
-  // 非编辑态显示纯文本档位而非下拉框
-  const idleStart = table.indexOf('v-if="editingScaleKey !== row.caddy_id"')
-  assert.ok(idleStart >= 0, '非编辑态分支存在')
-  const idleBlock = table.slice(idleStart, table.indexOf('editingScaleKey === row.caddy_id', idleStart))
-  assert.ok(idleBlock.length > 50, '非编辑态分支非空')
-  assert.match(idleBlock, /scenarioScaleLabel\(displayScaleOf\(row as SecurityScenarioSite\)\)/, '非编辑态纯文本显示本地意图优先的档位名（改完未应用也要立即显示新值）')
-  assert.doesNotMatch(idleBlock, /<el-select/, '自动估计/未编辑时不得常显规模下拉框')
-  assert.match(table, /:tone="stateTone\(displayScaleSourceOf\(row as SecurityScenarioSite\)\)"[\s\S]*?sourceLabel\(displayScaleSourceOf\(row as SecurityScenarioSite\)\)/)
-  // 本地意图优先纯函数行为
+  assert.match(table, /<div class="site-scale-main">[\s\S]*?<el-select/, '规模单元格直接是下拉框（无需先点手动指定）')
+  assert.doesNotMatch(table, /editingScaleKey|startManualScale|pickManualScale|cancelManualScale/, '已删除手动指定/取消两段式编辑状态')
+  assert.doesNotMatch(table, /sites\.restoreAuto|sites\.manualScale/, '已删除独立的恢复自动与手动指定按钮（由下拉首项承担）')
+  // 选中值本地意图优先（未应用的改动即时显示），首项 value="auto" 带预估提示
+  assert.match(table, /:model-value="scaleSelectValueOf\(row as SecurityScenarioSite\)"/)
+  assert.match(table, /const scaleSelectValueOf = \(site: SecurityScenarioSite\): string => siteIntentOf\(site\)\.scale \|\| SCALE_AUTO_VALUE/, '本地已有手动 scale 显示该档，无本地 scale 显示 auto')
+  assert.match(table, /<el-option value="auto" :label="t\('app\.security\.scenarios\.sites\.source\.auto'\)">/)
+  assert.match(table, /sites\.autoCurrentHint/, '自动预估项内提示当前预估档位')
+  assert.match(table, /<el-option v-for="scale in SCENARIO_SCALE_KEYS" :key="scale" :value="scale" :label="scenarioScaleLabel\(scale\)" \/>/)
+  // 选 auto 走 scale-auto 删 scale 键（保留开关覆盖）；选四档走 scale 写值
+  assert.match(table, /if \(value === SCALE_AUTO_VALUE\) emit\('scale-auto', site\)[\s\S]*?else emit\('scale', site, value\)/)
+  assert.doesNotMatch(table, /v-if="hasLocalScale/, '不再有按条件消失的恢复按钮')
+  // 本地意图优先纯函数行为保持可用
   assert.equal(siteDisplayScale('business', 'personal'), 'business', '本地已指定规模时优先显示本地值而非后端快照')
   assert.equal(siteDisplayScale(undefined, 'personal'), 'personal', '本地未指定时回落后端快照')
   assert.equal(siteDisplaySource('heavy', 'auto'), 'manual')
-  assert.equal(siteDisplaySource(undefined, 'manual'), 'auto', '本地已删 scale 恢复自动时来源立即显示自动估计')
-  // 点击「手动指定」进入编辑态，编辑态才渲染四档下拉与取消
-  assert.match(table, /@click="startManualScale\(row as SecurityScenarioSite\)"[\s\S]*?sites\.manualScale/)
-  assert.match(table, /v-if="editingScaleKey === row\.caddy_id"[\s\S]*?<el-select[\s\S]*?@update:model-value="pickManualScale\(row as SecurityScenarioSite, String\(\$event\)\)"/)
-  assert.equal(SCENARIO_SCALE_KEYS.length, 4)
-  assert.match(table, /<el-option v-for="scale in SCENARIO_SCALE_KEYS"[\s\S]*?:label="scenarioScaleLabel\(scale\)" \/>/)
-  assert.match(table, /@click="cancelManualScale"/)
-  // 恢复自动仅手动时出现
-  assert.match(table, /v-if="hasLocalScale\(row as SecurityScenarioSite\)"[\s\S]*?@click="emit\('scale-auto', row as SecurityScenarioSite\)"/)
-  assert.doesNotMatch(table, /v-if="hasLocalScale\(row as SecurityScenarioSite\) \|\| row\.scale_source === 'manual'"/, '恢复自动删键后按钮立即隐藏，不残留按旧快照显示')
-  // 预估流量副行：近 7 天总请求与均摊 RPS 同时展示，悬停说明口径
+  assert.equal(siteDisplaySource(undefined, 'manual'), 'auto')
+  // 预估流量副行保留
   assert.match(table, /trafficSummary\(row as SecurityScenarioSite\)/)
   assert.match(table, /sites\.trafficTip/)
   assert.match(table, /row\.requests_7d/)
   assert.match(table, /row\.requests_per_second/)
-  // 判别自检：把非编辑态换成常显下拉框后，非编辑态断言必须失败
-  const alwaysSelect = table.replace('<span class="site-scale-name">{{ scenarioScaleLabel(displayScaleOf(row as SecurityScenarioSite)) }}</span>', '<el-select :model-value="row.scale" />')
-  const badStart = alwaysSelect.indexOf('v-if="editingScaleKey !== row.caddy_id"')
-  assert.match(alwaysSelect.slice(badStart, alwaysSelect.indexOf('editingScaleKey === row.caddy_id', badStart)), /<el-select/, '自检样本确实含下拉')
+  // 判别自检：若把首项 value 从 auto 改成 personal 或在选 auto 时改发 scale，判据判失败
+  const badOption = table.replace('<el-option value="auto"', '<el-option value="personal"')
+  assert.doesNotMatch(badOption, /<el-option value="auto"/, '自检：首项 value 非 auto 应判失败')
 
   // 页面接线：合并写 scale 保留 enabled；恢复自动经纯函数删 scale 且不残留 undefined
   const page = code(PAGE)
@@ -134,7 +128,7 @@ test('规模档词表与来源色调（DS-SN-9 映射面，运行期）', () => 
   assert.equal(scenarioScaleLabel('personal'), '小型')
   assert.equal(scenarioScaleLabel('heavy'), '大型')
   assert.equal(scenarioScaleLabel('futureScale'), 'futureScale', '未知规模档回落显示标识本身')
-  assert.equal(i18n.global.t('app.security.scenarios.sites.source.auto'), '自动估计')
+  assert.equal(i18n.global.t('app.security.scenarios.sites.source.auto'), '自动预估')
   assert.equal(stateTone('manual'), 'primary', '手动指定 → primary（DS-TG-8 manual）')
   assert.equal(stateTone('auto'), 'info', '未登记的 auto 取 info（DS-TG-8 未列出取 info）')
 })

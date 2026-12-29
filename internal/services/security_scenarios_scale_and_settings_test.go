@@ -8,104 +8,219 @@ import (
 	"time"
 
 	"lazy-balancer-v2/internal/db"
-	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/models"
 )
 
-// Given CC 家族 5 个场景与非 CC 家族场景；When 读取规模生效基准；Then 仅 CC 家族 5 个场景返回四档参数。
-func TestScenarioScaleEffective_coversAllCCFamilyMembers(t *testing.T) {
-	intent := models.DefaultSecurityScenarioIntent()
-	ccFamily := []string{
-		models.SecurityScenarioCC, models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect,
-		models.SecurityScenarioErrorRateLimit, models.SecurityScenarioWaitingRoom,
+func scenarioSettingsHas(t *testing.T, scenarioKey, setting string) bool {
+	t.Helper()
+	entry, ok := SecurityScenarioCatalogByKey(scenarioKey)
+	if !ok {
+		t.Fatalf("目录中找不到场景 %s", scenarioKey)
 	}
-	for _, key := range ccFamily {
-		items := scenarioScaleEffectiveItems(intent, key)
-		if len(items) != 4 {
-			t.Errorf("场景 %s scale_effective 长度=%d，want 4（CC 家族全部按规模绑定策略行）", key, len(items))
-			continue
+	for _, s := range entry.Settings {
+		if s == setting {
+			return true
 		}
-		for i, it := range items {
-			if it.Window <= 0 || it.RPSLimit <= 0 {
-				t.Errorf("场景 %s 第 %d 档速率参数无效: %+v", key, i, it)
+	}
+	return false
+}
+
+func sortedKeysOf(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for k, v := range m {
+		if v {
+			out = append(out, k)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// 拦截响应三件套声明集合必须严格等于「后端模板/引擎真实消费」的场景集合：
+//   - block_response_mode：8 个非 stage2 策略行场景 + 3 个路径规则场景（引擎 lbhuman 读 block_response_mode）+ autoban（写名单拦截行）；
+//   - block_status_code：8 个普通策略行场景 + autoban（路径规则 reject 固定 429，不消费该键，不得声明假下拉）；
+//   - 路径规则场景的拦截状态码固定 429（lbhuman/pathrule.go），弹框提示文案需体现。
+func TestScenarioCatalog_blockSettingsMatchEngineConsumption(t *testing.T) {
+	gotResp := map[string]bool{}
+	gotCode := map[string]bool{}
+	gotPage := map[string]bool{}
+	for _, entry := range securityScenarioCatalog {
+		for _, s := range entry.Settings {
+			switch s {
+			case ScenarioSettingBlockResponseMode:
+				gotResp[entry.Key] = true
+			case ScenarioSettingBlockStatusCode:
+				gotCode[entry.Key] = true
+			case ScenarioSettingBlockPage:
+				gotPage[entry.Key] = true
 			}
 		}
 	}
-	for _, key := range []string{models.SecurityScenarioWebAttack, models.SecurityScenarioVirtualPatch, models.SecurityScenarioGeo} {
-		if items := scenarioScaleEffectiveItems(intent, key); len(items) != 0 {
-			t.Errorf("非 CC 家族场景 %s 不应返回规模生效参数，实际 %d 项", key, len(items))
+	wantResp := map[string]bool{}
+	for _, k := range []string{
+		models.SecurityScenarioWebAttack, models.SecurityScenarioDataLeak, models.SecurityScenarioSensitiveFiles,
+		models.SecurityScenarioHotlink, models.SecurityScenarioCSRF, models.SecurityScenarioGeo,
+		models.SecurityScenarioThreatIntel, models.SecurityScenarioVirtualPatch,
+		models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect, models.SecurityScenarioErrorRateLimit,
+		models.SecurityScenarioAutoban,
+	} {
+		wantResp[k] = true
+	}
+	wantCode := map[string]bool{}
+	for _, k := range []string{
+		models.SecurityScenarioWebAttack, models.SecurityScenarioDataLeak, models.SecurityScenarioSensitiveFiles,
+		models.SecurityScenarioHotlink, models.SecurityScenarioCSRF, models.SecurityScenarioGeo,
+		models.SecurityScenarioThreatIntel, models.SecurityScenarioVirtualPatch, models.SecurityScenarioAutoban,
+	} {
+		wantCode[k] = true
+	}
+	if !reflect.DeepEqual(sortedKeysOf(gotResp), sortedKeysOf(wantResp)) {
+		t.Errorf("声明 block_response_mode 的场景 = %v，want %v", sortedKeysOf(gotResp), sortedKeysOf(wantResp))
+	}
+	if !reflect.DeepEqual(sortedKeysOf(gotCode), sortedKeysOf(wantCode)) {
+		t.Errorf("声明 block_status_code 的场景 = %v，want %v（路径规则固定 429 不得声明）", sortedKeysOf(gotCode), sortedKeysOf(wantCode))
+	}
+	for _, k := range []string{models.SecurityScenarioAutoban, models.SecurityScenarioCC, models.SecurityScenarioPathRateLimit, models.SecurityScenarioDataLeak} {
+		if !gotPage[k] {
+			t.Errorf("场景 %s 应声明 block_page", k)
+		}
+	}
+
+	// 策略行类拦截设置落库到策略行：autoban 与 dataLeak 必须真生效（防假设置）。
+	seedPageID := 777
+	scenarioTestEnv(t)
+	if _, err := db.DB.Exec(`INSERT INTO security_block_pages (id, name, content, content_type, is_default, is_builtin) VALUES (?, ?, ?, 'text/html; charset=utf-8', 0, 0)`, seedPageID, "ab-page", "<p>ab-block</p>"); err != nil {
+		t.Fatalf("seed block page: %v", err)
+	}
+
+	autoIntent := models.DefaultSecurityScenarioIntent()
+	autoParams, _ := json.Marshal(map[string]any{
+		"block_response_mode": "json",
+		"block_status_code":   503,
+		"block_page":          seedPageID,
+	})
+	autoIntent.Params[models.SecurityScenarioAutoban] = autoParams
+	autoIntent.Enabled[models.SecurityScenarioAutoban] = true
+	listRows, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioListLinkage, autoIntent)
+	if err != nil || len(listRows) == 0 {
+		t.Fatalf("名单拦截行模板生成失败: n=%d err=%v", len(listRows), err)
+	}
+	listRow := listRows[0]
+	if listRow.BlockPageID != seedPageID || listRow.BlockStatusCode != 503 || listRow.BlockResponseMode != "json" {
+		t.Errorf("自动封禁拦截设置未应用到名单拦截行: got BlockPageID=%d BlockStatusCode=%d BlockResponseMode=%q，want %d/503/json",
+			listRow.BlockPageID, listRow.BlockStatusCode, listRow.BlockResponseMode, seedPageID)
+	}
+
+	dlIntent := models.DefaultSecurityScenarioIntent()
+	dlParams, _ := json.Marshal(map[string]any{"block_status_code": 503, "block_response_mode": "html"})
+	dlIntent.Params[models.SecurityScenarioDataLeak] = dlParams
+	dlRows, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioDataLeak, dlIntent)
+	if err != nil || len(dlRows) == 0 {
+		t.Fatalf("dataLeak 模板生成失败: n=%d err=%v", len(dlRows), err)
+	}
+	if dlRows[0].BlockStatusCode != 503 || dlRows[0].BlockResponseMode != "html" {
+		t.Errorf("dataLeak 拦截响应未生效: got status=%d mode=%q，want 503/html", dlRows[0].BlockStatusCode, dlRows[0].BlockResponseMode)
+	}
+}
+
+// 路径规则场景的 block_response_mode 真实写入 CCPathRules（正对照：证明补声明后绝非假控件）。
+func TestScenarioTemplates_pathRulesConsumeBlockResponseMode(t *testing.T) {
+	intent := models.DefaultSecurityScenarioIntent()
+	for _, tc := range []struct {
+		key    string
+		params map[string]any
+	}{
+		{models.SecurityScenarioPathRateLimit, map[string]any{
+			"entries":             []map[string]any{{"path_prefixes": []string{"/api/"}, "window_sec": 10, "max_requests": 5, "action": "reject"}},
+			"block_response_mode": "json",
+		}},
+		{models.SecurityScenarioLoginProtect, map[string]any{"block_response_mode": "json"}},
+		{models.SecurityScenarioErrorRateLimit, map[string]any{"block_response_mode": "json"}},
+	} {
+		b, _ := json.Marshal(tc.params)
+		in := intent
+		in.Params = map[string]json.RawMessage{}
+		for k, v := range intent.Params {
+			in.Params[k] = v
+		}
+		in.Params[tc.key] = b
+		pols, err := SecurityScenarioPolicyTemplates(tc.key, in)
+		if err != nil || len(pols) == 0 {
+			t.Fatalf("%s 模板生成失败: %v", tc.key, err)
+		}
+		var rules []map[string]any
+		if err := json.Unmarshal(pols[0].CCPathRules, &rules); err != nil || len(rules) == 0 {
+			t.Fatalf("%s CCPathRules 解析失败: %v raw=%s", tc.key, err, pols[0].CCPathRules)
+		}
+		if rules[0]["block_response_mode"] != "json" {
+			t.Errorf("%s 路径规则 block_response_mode = %v，want json", tc.key, rules[0]["block_response_mode"])
 		}
 	}
 }
 
-// Given 场景目录 Settings；When 检查 block_response_mode 声明集合与虚拟补丁模板输出；Then 8 个消费场景全部声明且虚拟补丁模板写出 BlockResponseMode。
-func TestScenarioCatalog_blockResponseModeSettingsMatchConsumption(t *testing.T) {
-	want := map[string]bool{
-		models.SecurityScenarioWebAttack:      true,
-		models.SecurityScenarioDataLeak:       true,
-		models.SecurityScenarioSensitiveFiles: true,
-		models.SecurityScenarioHotlink:        true,
-		models.SecurityScenarioCSRF:           true,
-		models.SecurityScenarioGeo:            true,
-		models.SecurityScenarioThreatIntel:    true,
-		models.SecurityScenarioVirtualPatch:   true,
+// CC 默认参数不得预填规模阈值覆盖键：留空时各规模行取各自基准（4xx 比例 90/80/80/0），
+// 一旦被默认键预填（如 cc_4xx_ratio=80），会把 API 档原本的 0% 覆盖成 80%。
+func TestScenarioCatalog_ccDefaultParamsFollowScaleBaseline(t *testing.T) {
+	raw, ok := SecurityScenarioDefaultParams(models.SecurityScenarioCC)
+	if !ok {
+		t.Fatal("cc 应有默认参数")
 	}
-	got := map[string]bool{}
-	for _, entry := range securityScenarioCatalog {
-		for _, s := range entry.Settings {
-			if s == ScenarioSettingBlockResponseMode {
-				got[entry.Key] = true
-			}
-		}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(got, want) {
-		gotKeys, wantKeys := []string{}, []string{}
-		for k := range got {
-			gotKeys = append(gotKeys, k)
+	for _, k := range []string{"cc_window_sec", "cc_4xx_ratio", "cc_ua_threshold", "cc_min_requests", "cc_4xx_count", "cc_queue_wait_sec"} {
+		if _, exists := m[k]; exists {
+			t.Errorf("cc 默认参数不应预填覆盖键 %s（否则留空跟随规模基准失效）", k)
 		}
-		for k := range want {
-			wantKeys = append(wantKeys, k)
-		}
-		sort.Strings(gotKeys)
-		sort.Strings(wantKeys)
-		t.Errorf("Settings 声明 block_response_mode 的场景 = %v，want %v（只声明给模板真实消费它的非 stage2 场景）", gotKeys, wantKeys)
 	}
 
-	// 模板真实生效：虚拟补丁与其它消费场景显式指定 json 时，生成的策略行 BlockResponseMode 必须为 json。
-	raw, err := json.Marshal(map[string]any{"block_response_mode": "json"})
+	// 合并默认参数后模板产出四行阈值应保留各规模基准差异。
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Params[models.SecurityScenarioCC] = raw
+	strength, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioCC)
 	if err != nil {
 		t.Fatal(err)
 	}
+	rows, err := scenarioCCFamilyTemplates(models.SecurityScenarioCC, intent, strength)
+	if err != nil || len(rows) != 4 {
+		t.Fatalf("cc 模板生成失败: n=%d err=%v", len(rows), err)
+	}
+	wantRatios := []int{90, 80, 80, 0}
+	for i, want := range wantRatios {
+		if rows[i].CC4xxRatio != want {
+			t.Errorf("第 %d 档 CC4xxRatio = %d，want %d（各规模基准）", i, rows[i].CC4xxRatio, want)
+		}
+	}
+}
+
+// 规模实际生效值只对 CC 主场景产出（含强度倍率与显式覆盖后的真值），不再对其它 CC 场景返回误导性静态表。
+func TestScenarioScaleEffective_onlyCCReturnsRealMergedThresholds(t *testing.T) {
 	intent := models.DefaultSecurityScenarioIntent()
-	intent.Params[models.SecurityScenarioVirtualPatch] = raw
-	packs := []entitlement.RulePackInfo{{PackID: "pack-test"}}
-	pols, err := SecurityScenarioPolicyTemplatesForPacks(models.SecurityScenarioVirtualPatch, intent, packs)
-	if err != nil {
-		t.Fatalf("virtualPatch 模板生成失败: %v", err)
+	intent.LevelOverrides[models.SecurityScenarioCC] = models.SecurityScenarioStrengthRelaxed // 倍率 ×2
+	intent.Params[models.SecurityScenarioCC] = json.RawMessage(`{"cc_4xx_ratio":70}`)
+
+	items := scenarioScaleEffectiveItems(intent, models.SecurityScenarioCC)
+	if len(items) != 4 {
+		t.Fatalf("cc scale_effective 长度 = %d，want 4", len(items))
 	}
-	if len(pols) != 1 {
-		t.Fatalf("virtualPatch 模板行数 = %d，want 1", len(pols))
-	}
-	if pols[0].BlockResponseMode != "json" {
-		t.Errorf("virtualPatch 模板 BlockResponseMode = %q，want json（改了拦截响应必须在生成策略时生效）", pols[0].BlockResponseMode)
+	wantRPS := []int{40, 80, 240, 200} // (20/40/120/100) × 2
+	for i, it := range items {
+		if it.RPSLimit != wantRPS[i] {
+			t.Errorf("第 %d 档 RPSLimit = %d，want %d", i, it.RPSLimit, wantRPS[i])
+		}
+		if it.Ratio4xx != 70 {
+			t.Errorf("第 %d 档 Ratio4xx = %d，want 70（显式覆盖必须反映在预览值中）", i, it.Ratio4xx)
+		}
 	}
 
-	// 正对照：webAttack / geo 既有消费场景保持生效。
-	for _, key := range []string{models.SecurityScenarioWebAttack, models.SecurityScenarioGeo} {
-		in := models.DefaultSecurityScenarioIntent()
-		in.Params[key] = raw
-		ps, err := SecurityScenarioPolicyTemplates(key, in)
-		if err != nil || len(ps) == 0 {
-			t.Fatalf("%s 模板生成异常: n=%d err=%v", key, len(ps), err)
-		}
-		found := false
-		for _, p := range ps {
-			if p.BlockResponseMode == "json" {
-				found = true
-			}
-		}
-		if !found {
-			t.Errorf("%s 模板未写出 block_response_mode=json: %+v", key, ps)
+	for _, key := range []string{
+		models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect,
+		models.SecurityScenarioErrorRateLimit, models.SecurityScenarioWaitingRoom,
+		models.SecurityScenarioWebAttack, models.SecurityScenarioAutoban,
+	} {
+		if got := scenarioScaleEffectiveItems(intent, key); len(got) != 0 {
+			t.Errorf("场景 %s 不应再返回 CC 通用规模表数据，实际 %d 项", key, len(got))
 		}
 	}
 }
@@ -157,7 +272,6 @@ func TestSecurityScenarioView_sitesExposeRequests7D(t *testing.T) {
 	if !ok {
 		t.Fatal("缺少站点 lb-req-a")
 	}
-	// 窗口为近 7 天（scenarioStatsWindowDays），d1/d2 在窗口内，oldDate 10 天前在窗口外。
 	if got, exists := a["requests_7d"]; !exists || got.(float64) != 1150000 {
 		t.Fatalf("lb-req-a requests_7d = %v (exists=%v)，want 1150000（近 7 天总请求，不含 10 天前）", got, exists)
 	}

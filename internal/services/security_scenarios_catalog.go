@@ -9,7 +9,6 @@ package services
 
 import (
 	"encoding/json"
-	"lazy-balancer-v2/internal/db"
 
 	"lazy-balancer-v2/internal/models"
 )
@@ -131,7 +130,7 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 		Produces: []string{SecurityScenarioProduceWAF}, Settings: []string{ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage, ScenarioSettingWAFCheckResponse, ScenarioSettingBlockStatusCode},
 		HasStrength: true, HasMode: true},
 	{Key: models.SecurityScenarioDataLeak, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
-		Produces: []string{SecurityScenarioProduceWAFResponse}, Settings: []string{ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage, ScenarioSettingHideServerTokens},
+		Produces: []string{SecurityScenarioProduceWAFResponse}, Settings: []string{ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage, ScenarioSettingHideServerTokens, ScenarioSettingBlockStatusCode},
 		HasStrength: true, HasMode: true},
 	{Key: models.SecurityScenarioResponseHeaders, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
 		Produces:    []string{SecurityScenarioProduceResponseHeaders},
@@ -154,14 +153,14 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 		Settings:    []string{ScenarioSettingTriggerAction, ScenarioSettingHumanVerifyType, ScenarioSettingExemptPaths, ScenarioSettingBlockPage, ScenarioSettingCCMinRequests, ScenarioSettingCC4xxCount, ScenarioSettingCCQueueWaitSec},
 		HasStrength: true, HasTriggerAction: true},
 	{Key: models.SecurityScenarioPathRateLimit, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
-		Produces: []string{SecurityScenarioProduceCC}, Settings: []string{ScenarioSettingEntries, ScenarioSettingBlockPage, ScenarioSettingBlockStatusCode},
+		Produces: []string{SecurityScenarioProduceCC}, Settings: []string{ScenarioSettingEntries, ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage},
 		SharesPolicyWith: models.SecurityScenarioCC},
 	{Key: models.SecurityScenarioLoginProtect, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
-		Produces: []string{SecurityScenarioProduceCC}, Settings: []string{ScenarioSettingLoginPaths, ScenarioSettingBlockPage, ScenarioSettingBlockStatusCode},
+		Produces: []string{SecurityScenarioProduceCC}, Settings: []string{ScenarioSettingLoginPaths, ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage},
 		SharesPolicyWith: models.SecurityScenarioCC, HasStrength: true},
 	{Key: models.SecurityScenarioErrorRateLimit, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces:         []string{SecurityScenarioProduceCC},
-		Settings:         []string{ScenarioSettingStatusCodes, ScenarioSettingWindowSec, ScenarioSettingMaxRequests, ScenarioSettingBlockPage, ScenarioSettingBlockStatusCode},
+		Settings:         []string{ScenarioSettingStatusCodes, ScenarioSettingWindowSec, ScenarioSettingMaxRequests, ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage},
 		SharesPolicyWith: models.SecurityScenarioCC, HasStrength: true},
 	{Key: models.SecurityScenarioWaitingRoom, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces:         []string{SecurityScenarioProduceCC},
@@ -169,7 +168,7 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 		SharesPolicyWith: models.SecurityScenarioCC, HasStrength: true},
 	{Key: models.SecurityScenarioAutoban, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceAutoban},
-		Settings: []string{ScenarioSettingAutobanThreshold, ScenarioSettingAutobanDuration}, SupportsTCP: true,
+		Settings: []string{ScenarioSettingAutobanThreshold, ScenarioSettingAutobanDuration, ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage, ScenarioSettingBlockStatusCode}, SupportsTCP: true,
 		HasStrength: true},
 	{Key: models.SecurityScenarioThreatIntel, Tab: models.SecurityScenarioTabAccess, DefaultOn: true, HasCard: true,
 		Produces: []string{SecurityScenarioProduceAccessControl},
@@ -341,22 +340,18 @@ func SecurityScenarioDefaultParams(scenarioKey string) (json.RawMessage, bool) {
 	switch scenarioKey {
 	case models.SecurityScenarioWebAttack, models.SecurityScenarioDataLeak, models.SecurityScenarioSensitiveFiles,
 		models.SecurityScenarioHotlink, models.SecurityScenarioCSRF, models.SecurityScenarioGeo,
-		models.SecurityScenarioThreatIntel, models.SecurityScenarioVirtualPatch,
-		models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect, models.SecurityScenarioErrorRateLimit:
+		models.SecurityScenarioThreatIntel, models.SecurityScenarioVirtualPatch, models.SecurityScenarioAutoban:
 		if _, has := m["block_response_mode"]; !has {
 			m["block_response_mode"] = "auto"
 		}
 		if _, has := m["block_status_code"]; !has {
 			m["block_status_code"] = 0
 		}
-	case models.SecurityScenarioCC:
-		// 代表基准（企业档）：显式改值覆盖所有规模行，未覆盖按各站点规模基准。
-		m["cc_window_sec"] = 10
-		m["cc_4xx_ratio"] = 80
-		m["cc_ua_threshold"] = 5
-		m["cc_min_requests"] = db.DefaultCCMinRequests
-		m["cc_4xx_count"] = db.DefaultCC4xxCount
-		m["cc_queue_wait_sec"] = 0
+	case models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect, models.SecurityScenarioErrorRateLimit:
+		// 路径规则消费响应方式与拦截页，HTTP 拒绝码固定 429（不预填不生效的状态码键）。
+		if _, has := m["block_response_mode"]; !has {
+			m["block_response_mode"] = "auto"
+		}
 	case models.SecurityScenarioTrustSources:
 		m["trust_detection"] = false
 	}

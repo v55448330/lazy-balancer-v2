@@ -307,6 +307,31 @@ func SecurityScenarioPolicyTemplates(scenarioKey string, intent models.SecurityS
 			}
 		}
 	}
+	// 名单拦截行承载自动封禁命中的拦截（原默认策略「自动封禁联动」已并入该行）：
+	// 拦截页 / 状态码 / 响应方式由自动封禁场景设置驱动（未设置时保持默认 403 与默认拦截页）。
+	if scenarioKey == models.SecurityScenarioListLinkage {
+		respMode, errAB := scenarioBlockResponseModeFor(intent, models.SecurityScenarioAutoban)
+		if errAB != nil {
+			return nil, errAB
+		}
+		page, pageSet, errBP := scenarioBlockPageParam(intent, models.SecurityScenarioAutoban)
+		if errBP != nil {
+			return nil, errBP
+		}
+		bsc, bscSet, errBSC := scenarioBlockStatusCodeOptional(intent, models.SecurityScenarioAutoban)
+		if errBSC != nil {
+			return nil, errBSC
+		}
+		for i := range out {
+			out[i].BlockResponseMode = respMode
+			if pageSet {
+				out[i].BlockPageID = page
+			}
+			if bscSet {
+				out[i].BlockStatusCode = bsc
+			}
+		}
+	}
 	return out, nil
 }
 

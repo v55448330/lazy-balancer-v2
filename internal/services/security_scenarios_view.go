@@ -263,6 +263,7 @@ type SecurityScenarioSiteView struct {
 	Domain            string          `json:"domain"`
 	Scale             string          `json:"scale"`
 	ScaleSource       string          `json:"scale_source"`
+	EstimatedScale    string          `json:"estimated_scale"`
 	RequestsPerSecond float64         `json:"requests_per_second"`
 	Requests7D        int64           `json:"requests_7d"`
 	ProtectedCount    int             `json:"protected_count"`
@@ -366,34 +367,61 @@ func scenarioHeadersEffectiveJSON(intent models.SecurityScenarioIntent) Security
 }
 
 // scenarioScaleEffectiveItems 某场景在其生效强度档下的四档推荐值（档位序）。
-// 只对消费规模档的场景产出（CC 家族 / 等待室），其余场景返回空切片。
+// 只对 CC 主场景（cc）产出：直接映射与模板 scenarioCCFamilyTemplates 同源算出的
+// 四条规模策略行阈值（含强度倍率与显式覆盖参数后的最终生效值），不再返回静态基准。
+// 其它场景一律返回空切片（分路径/登录/4xx 的路径规则不分规模，不展示无关 CC 基线表）。
+func scenarioScaleEffectiveForCC(intent models.SecurityScenarioIntent) ([]SecurityScenarioScaleEffective, error) {
+	strength, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioCC)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := scenarioCCFamilyTemplates(models.SecurityScenarioCC, intent, strength)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) != len(scenarioScaleOrder) {
+		return []SecurityScenarioScaleEffective{}, nil
+	}
+	profiles := SecurityScenarioScaleProfiles()
+	out := make([]SecurityScenarioScaleEffective, 0, len(rows))
+	for i, p := range rows {
+		out = append(out, SecurityScenarioScaleEffective{
+			Window: p.CCRPSWindow, MinRequests: p.CCMinRequests,
+			RPSLimit:        p.CCRPSLimit,
+			Ratio4xx:        p.CC4xxRatio,
+			Count4xx:        p.CC4xxCount,
+			UAThreshold:     p.CCSessionUAThreshold,
+			SessionAnomaly:  p.CCSessionAnomaly,
+			MaxActive:       profiles[i].MaxActive,
+			QueueCapacity:   profiles[i].QueueCapacity,
+			QueueTTLMinutes: profiles[i].QueueTTLMinutes,
+		})
+	}
+	return out, nil
+}
+
 func scenarioScaleEffectiveItems(intent models.SecurityScenarioIntent, key string) []SecurityScenarioScaleEffective {
-	if key != models.SecurityScenarioCC && scenarioOwnedRowKeys(key)[0] != models.SecurityScenarioCC {
+	if key != models.SecurityScenarioCC {
 		return []SecurityScenarioScaleEffective{}
 	}
-	strength, err := SecurityScenarioStrengthFor(intent, key)
+	items, err := scenarioScaleEffectiveForCC(intent)
 	if err != nil {
 		return []SecurityScenarioScaleEffective{}
 	}
-	out := make([]SecurityScenarioScaleEffective, 0, len(scenarioScaleOrder))
-	for _, profile := range SecurityScenarioScaleProfiles() {
-		eff := SecurityScenarioScaleEffective{
-			Window: profile.Window, MinRequests: profile.MinRequests,
-			RPSLimit:        scenarioScaledThreshold(profile.RPSLimit, strength.CCMultiplier),
-			Ratio4xx:        profile.Ratio4xx,
-			Count4xx:        profile.Count4xx,
-			UAThreshold:     profile.UAThreshold,
-			SessionAnomaly:  profile.SessionAnomaly,
-			MaxActive:       profile.MaxActive,
-			QueueCapacity:   profile.QueueCapacity,
-			QueueTTLMinutes: profile.QueueTTLMinutes,
-		}
-		if wait, err := SecurityScenarioWaitingRoomBaseline(profile.Key, strength.WaitingRoomMultiplier); err == nil {
-			eff.MaxActive = wait.MaxActive
-		}
-		out = append(out, eff)
+	return items
+}
+
+// ScenarioScaleEffectivePreview 计算给定草稿意图参数下各规模档的实际生效阈值
+// （只读纯内存计算，与模板同一函数同源；供设置弹框实时预览，未知场景键或越界参数报稳定错误）。
+func ScenarioScaleEffectivePreview(key string, intent models.SecurityScenarioIntent) ([]SecurityScenarioScaleEffective, error) {
+	if _, ok := SecurityScenarioCatalogByKey(key); !ok {
+		return nil, &ValidationError{Key: "security.scenarioKeyUnknown", Args: []any{key}}
 	}
-	return out
+	intent = intent.Normalized()
+	if key != models.SecurityScenarioCC {
+		return []SecurityScenarioScaleEffective{}, nil
+	}
+	return scenarioScaleEffectiveForCC(intent)
 }
 
 // scenarioEnabledFromFacts 场景的「已启用」绑定事实（范围内站点聚合）。
@@ -779,10 +807,12 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 		if err != nil {
 			return nil, err
 		}
+		estimatedScale, _ := SecurityScenarioScaleFor(state.requests[site.CaddyID], state.nodes)
 		view := SecurityScenarioSiteView{
 			SiteID: site.ID, CaddyID: site.CaddyID, Name: site.Name,
 			Protocol: site.Protocol, Domain: site.Domain,
-			Scale: scale, ScaleSource: source, RequestsPerSecond: rps, Requests7D: int64(state.requests[site.CaddyID]),
+			Scale: scale, ScaleSource: source, EstimatedScale: estimatedScale,
+			RequestsPerSecond: rps, Requests7D: int64(state.requests[site.CaddyID]),
 			Bound: map[string]bool{}, Unsupported: []string{}, EnableTLS: site.EnableTLS,
 		}
 		headersHSTS := scenarioResponseHeadersEnablesHSTS(intent)
