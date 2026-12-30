@@ -161,7 +161,6 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 			ScenarioSettingCCWindowSec, ScenarioSettingCCQueueWaitSec,
 			ScenarioSettingCC4xxRatio, ScenarioSettingCC4xxCount, ScenarioSettingCCMinRequests,
 			ScenarioSettingCCSessionAnomaly, ScenarioSettingCCUAThreshold,
-			ScenarioSettingStatusRateLimitEnabled, ScenarioSettingStatusCodes, ScenarioSettingWindowSec, ScenarioSettingMaxRequests,
 			ScenarioSettingExemptPaths, ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage,
 		},
 		HasStrength: true, HasTriggerAction: true},
@@ -314,7 +313,7 @@ func securityScenarioBaseDefaultParams(scenarioKey string) (json.RawMessage, boo
 	case models.SecurityScenarioCC:
 		return marshal(map[string]any{
 			"trigger_action": "challenge", "human_verify_type": "slider", "exempt_paths": []string{},
-			"status_rate_limit_enabled": false, "cc_session_anomaly": true,
+			"cc_session_anomaly": true,
 		}), true
 	case models.SecurityScenarioTrustSources:
 		return marshal(map[string]any{"trust_list_refs": []int64{}}), true
@@ -335,7 +334,7 @@ var scenarioLevelParamKeysByScenario = map[string][]string{
 	models.SecurityScenarioWebAttack:       {"anomaly_threshold", "attack_types", "excluded_categories"},
 	models.SecurityScenarioDataLeak:        {"anomaly_threshold", "hide_server_tokens"},
 	models.SecurityScenarioResponseHeaders: {"hsts_enabled", "hsts_max_age", "csp_mode", "x_frame_options", "x_content_type_options", "hsts_include_subdomains", "referrer_policy"},
-	models.SecurityScenarioCC:              {"cc_multiplier", "cc_4xx_ratio", "cc_min_requests", "cc_ua_threshold", "status_codes", "window_sec", "max_requests"},
+	models.SecurityScenarioCC:              {"cc_multiplier", "cc_window_sec", "cc_4xx_ratio", "cc_min_requests", "cc_ua_threshold"},
 	models.SecurityScenarioLoginProtect:    {"login_failures"},
 	models.SecurityScenarioErrorRateLimit:  {"status_codes", "window_sec", "max_requests"},
 	models.SecurityScenarioWaitingRoom:     {"max_active", "capacity"},

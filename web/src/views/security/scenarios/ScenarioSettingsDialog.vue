@@ -69,9 +69,9 @@
           </el-form-item>
           <template v-if="entry.key === 'cc'">
             <el-form-item :label="t('app.security.scenarios.settings.label.cc_window_sec')" data-test="cc-window-field">
-              <el-input-number v-model="draft.cc_window_sec" :min="1" :max="300" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" @change="onCcWinManualChange" />
-              <FormNote :text="suggestionNoteFor('cc_window_sec', 'app.security.scenarios.settings.note.cc_window_sec_unit')" />
-              <el-button v-if="isWindowCustomized" size="small" link type="primary" class="scenario-inline-link" @click="draft.cc_window_sec = activeWindowBaseline">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
+              <el-input-number v-model="levelDraft.cc_window_sec" :min="1" :max="300" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+              <FormNote :text="t('app.security.scenarios.settings.note.cc_window_sec_unit')" />
+              <el-button v-if="isLevelKeyOverridden('cc_window_sec')" size="small" link type="primary" class="scenario-inline-link" @click="restoreLevelKey('cc_window_sec')">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
             </el-form-item>
             <el-form-item :label="t('app.security.scenarios.settings.label.cc_queue_wait_sec')" data-test="cc-queue-field">
               <el-input-number v-model="draft.cc_queue_wait_sec" :min="0" :max="300" :step="1" :precision="0" :disabled="draft.trigger_action !== 'queue'" controls-position="right" style="width: var(--form-control-w-short)" @change="onCcQueueManualChange" />
@@ -165,38 +165,6 @@
             <FormNote :text="t('app.security.scenarios.settings.note.cc_ua_threshold_unit')" />
             <el-button v-if="isLevelKeyOverridden('cc_ua_threshold')" size="small" link type="primary" class="scenario-inline-link" @click="restoreLevelKey('cc_ua_threshold')">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
           </el-form-item>
-          <!-- 折叠子区：指定状态码限次（独立开关，关闭时不做路径限次拦截） -->
-          <div v-if="has('status_rate_limit_enabled')" class="anom-status-sub-section">
-            <div class="anom-status-sub-bar">
-              <el-button size="small" link type="primary" :aria-expanded="statusSubExpanded" @click="statusSubExpanded = !statusSubExpanded">
-                {{ statusSubExpanded ? t('app.security.scenarios.settings.note.ccCollapseSub') : t('app.security.scenarios.settings.note.ccExpandSub') }}
-              </el-button>
-              <strong class="anom-status-sub-title">{{ t('app.security.scenarios.settings.note.statusSubSection') }}</strong>
-              <span class="anom-status-sub-state">{{ draft.status_rate_limit_enabled ? t('app.security.scenarios.settings.note.subEnabled') : t('app.security.scenarios.settings.note.subDisabled') }}</span>
-            </div>
-            <div v-show="statusSubExpanded" class="anom-status-sub-body">
-              <el-form-item :label="t('app.security.scenarios.settings.label.status_rate_limit_enabled')">
-                <el-switch v-model="draft.status_rate_limit_enabled" data-test="status-rate-limit-enabled" />
-                <FormNote :text="t('app.security.scenarios.settings.note.status_rate_limit_enabled')" />
-              </el-form-item>
-              <template v-if="draft.status_rate_limit_enabled">
-                <el-form-item v-if="levelParamKeys.includes('status_codes')" :label="t('app.security.scenarios.settings.label.status_codes')">
-                  <el-select v-model="levelDraft.status_codes" multiple filterable style="width: var(--form-control-w-mid)">
-                    <el-option v-for="codeOption in SCENARIO_STATUS_CODE_OPTIONS" :key="codeOption" :value="codeOption" :label="String(codeOption)" />
-                  </el-select>
-                  <FormNote :text="t('app.security.scenarios.settings.note.status_codes')" />
-                </el-form-item>
-                <el-form-item v-if="levelParamKeys.includes('window_sec')" :label="t('app.security.scenarios.settings.label.window_sec')">
-                  <el-input-number v-model="levelDraft.window_sec" :min="1" :max="86400" :step="1" controls-position="right" style="width: var(--form-control-w-short)" />
-                  <FormNote :text="t('app.security.scenarios.settings.note.window_sec_unit')" />
-                </el-form-item>
-                <el-form-item v-if="levelParamKeys.includes('max_requests')" :label="t('app.security.scenarios.settings.label.max_requests')">
-                  <el-input-number v-model="levelDraft.max_requests" :min="1" :max="100000" :step="1" controls-position="right" style="width: var(--form-control-w-short)" />
-                  <FormNote :text="t('app.security.scenarios.settings.note.max_requests_unit')" />
-                </el-form-item>
-              </template>
-            </div>
-          </div>
         </template>
 
         <el-form-item v-if="levelParamKeys.includes('max_active')" :label="t('app.security.scenarios.settings.label.max_active')">
@@ -206,6 +174,10 @@
         <el-form-item v-if="levelParamKeys.includes('capacity')" :label="t('app.security.scenarios.settings.label.capacity')">
           <el-input-number v-model="levelDraft.capacity" :min="1" :max="100000" :value-on-clear="1" controls-position="right" style="width: var(--form-control-w-short)" />
           <FormNote :text="t('app.security.scenarios.settings.note.capacity_unit')" />
+        </el-form-item>
+        <el-form-item v-if="entry.key === 'waitingRoom'" :label="t('app.security.scenarios.settings.label.queueDetailLabel')">
+          <el-button type="primary" plain size="small" data-test="settings-queue-live-entry" @click="queueLiveDialogOpen = true">{{ t('app.security.scenarios.settings.note.queueLiveEntry') }}</el-button>
+          <FormNote :text="t('app.security.scenarios.settings.note.queueLiveHint')" />
         </el-form-item>
         <el-form-item v-if="has('ttl_minutes')" :label="t('app.security.scenarios.settings.label.ttl_minutes')">
           <el-input-number v-model="draft.ttl_minutes" :min="0" :max="1440" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
@@ -537,6 +509,7 @@
       <el-button size="default" type="primary" @click="confirmSettings">{{ t('app.security.scenarios.common.confirm') }}</el-button>
     </template>
   </el-dialog>
+  <QueueLiveDialog v-if="entry.key === 'waitingRoom'" v-model="queueLiveDialogOpen" />
 
   <el-dialog v-model="mfaScopeVisible" append-to-body class="dlg-form" width="min(640px, 94vw)">
     <template #header>
@@ -601,6 +574,7 @@ import {
   strengthLevelLabel,
 } from './scenarioVocabulary.ts'
 import type { ScenarioStrengthLevelItem, ScenarioScaleEffectiveItem, ScenarioScaleKeyItem, ScenarioHeadersEffectiveItem } from './scenarioVocabulary.ts'
+import QueueLiveDialog from '@/components/security/QueueLiveDialog.vue'
 import { applySplitCardOverrides, CC_CARD_OVERRIDE_KEYS, buildAutotuneRuleMessage, ccSuggestedValueForKey, ccDominantManualScale, ccDominantScaleKey } from './scenarioSplitCards.ts'
 import type { ScenarioSettingsExtra } from './scenarioSplitCards.ts'
 import { getTrafficAutotune, updateTrafficAutotuneMode, applyTrafficAutotuneAction } from '@/api/securityScenarios'
@@ -801,7 +775,7 @@ const measurableLabels = computed(() => {
   if (has('regions')) out.push(t('app.security.scenarios.settings.label.geo_mode'))
   if (has('tp_headers')) out.push(t('app.security.scenarios.settings.label.tp_preset'))
   if (props.entry.key === 'cc') {
-    for (const k of [...CC_CARD_OVERRIDE_KEYS, 'cc_4xx_ratio', 'cc_4xx_count', 'cc_min_requests', 'cc_session_anomaly', 'cc_ua_threshold', 'status_rate_limit_enabled']) {
+    for (const k of [...CC_CARD_OVERRIDE_KEYS, 'cc_window_sec', 'cc_4xx_ratio', 'cc_4xx_count', 'cc_min_requests', 'cc_session_anomaly', 'cc_ua_threshold']) {
       out.push(t(`app.security.scenarios.settings.label.${k}`))
     }
     out.push(t('app.security.scenarios.settings.label.scaleMode'))
@@ -902,6 +876,7 @@ interface LevelParamsDraft {
   status_codes?: number[]
   window_sec?: number
   max_requests?: number
+  cc_window_sec?: number
   cc_4xx_ratio?: number
   cc_min_requests?: number
   cc_ua_threshold?: number
@@ -1056,7 +1031,7 @@ const runAutotuneAction = async (action: 'apply_suggested' | 'unlock_site' | 're
 // 草稿阈值预览数值只取后端按当前草稿算回的结果，前端不重复实现阈值公式（直接填入窗口/排队/建议说明）。
 const previewItems = ref<ScenarioScaleEffectiveItem[]>(props.scaleEffective)
 const previewMultiplier = computed(() => Number(levelDraft.cc_multiplier ?? 1))
-const statusSubExpanded = ref(false)
+const queueLiveDialogOpen = ref(false)
 let previewTimer: ReturnType<typeof setTimeout> | undefined
 let previewSeq = 0
 
@@ -1084,20 +1059,14 @@ const suggestedRow = computed(() => {
   const idx = Math.max(0, order.indexOf(previewScaleKey.value))
   return (previewItems.value[idx] ?? previewItems.value[1] ?? null) as ScenarioScaleEffectiveItem | null
 })
-const ccWinManual = ref(false)
 const ccQueueManual = ref(false)
-const activeWindowBaseline = computed(() => suggestedRow.value?.window ?? 10)
-const isWindowCustomized = computed(() => draft.cc_window_sec !== null && draft.cc_window_sec !== activeWindowBaseline.value)
 const queueFieldNote = computed(() => suggestionNoteFor('cc_queue_wait_sec', 'app.security.scenarios.settings.note.cc_queue_wait_sec_unit'))
-const onCcWinManualChange = (): void => { ccWinManual.value = true }
 const onCcQueueManualChange = (): void => { ccQueueManual.value = true }
 watch(suggestedRow, (row) => {
   if (!row) return
-  if (!ccWinManual.value) draft.cc_window_sec = row.window ?? 10
   if (!ccQueueManual.value) draft.cc_queue_wait_sec = (row.queue_wait_sec ?? 0) > 0 ? (row.queue_wait_sec as number) : (row.window ?? 10)
 }, { immediate: true })
 watch([scaleModeDraft, manualScaleDraft, draftLevel], () => {
-  ccWinManual.value = false
   ccQueueManual.value = false
 })
 const suggestionNoteFor = (paramKey: string, unitNoteKey: string): string => {
@@ -1144,7 +1113,7 @@ const scheduleScalePreview = (): void => {
 }
 
 watch(
-  () => [draftLevel.value, levelDraft.cc_multiplier, draft.cc_window_sec, draft.cc_4xx_ratio, draft.cc_ua_threshold, draft.cc_min_requests, draft.cc_4xx_count, draft.cc_queue_wait_sec, draft.cc_session_anomaly],
+  () => [draftLevel.value, levelDraft.cc_multiplier, levelDraft.cc_window_sec, levelDraft.cc_4xx_ratio, levelDraft.cc_ua_threshold, levelDraft.cc_min_requests, draft.cc_4xx_count, draft.cc_queue_wait_sec, draft.cc_session_anomaly],
   scheduleScalePreview,
 )
 watch(() => props.visible, (open) => {
@@ -1301,9 +1270,7 @@ watch(
     draft.cc_queue_wait_sec = typeof params.cc_queue_wait_sec === 'number' ? params.cc_queue_wait_sec : null
     draft.status_rate_limit_enabled = typeof params.status_rate_limit_enabled === 'boolean' ? params.status_rate_limit_enabled : false
     previewItems.value = props.scaleEffective
-    ccWinManual.value = false
     ccQueueManual.value = false
-    statusSubExpanded.value = draft.status_rate_limit_enabled
     previewSeq += 1
     const gm = typeof params.mode === 'string' ? params.mode : (typeof params.geo_mode === 'string' ? params.geo_mode : 'deny')
     draft.geo_mode = gm === 'allow' ? 'allow' : 'deny'
@@ -1500,6 +1467,7 @@ const confirmSettings = async (): Promise<void> => {
     for (const key of Object.keys(params)) delete params[key]
     Object.assign(params, nextParams)
   }
+  if (props.entry.key === 'cc') delete params.cc_window_sec
   if (hasBlockPage.value) {
     if (draft.block_page > 0) params.block_page = draft.block_page
     else delete params.block_page
@@ -1533,11 +1501,6 @@ const confirmSettings = async (): Promise<void> => {
 
 <style scoped>
 .scenario-settings-scroll { max-height: 72vh; overflow-y: auto; overflow-x: hidden; }
-.anom-status-sub-section { margin: var(--sp-4) 0 var(--sp-6); padding: var(--sp-6) var(--sp-8); border: 1px solid var(--border-subtle); }
-.anom-status-sub-bar { display: flex; align-items: center; gap: var(--sp-8); }
-.anom-status-sub-title { font-size: var(--fs-body); color: var(--text-primary); }
-.anom-status-sub-state { margin-left: auto; font-size: var(--fs-caption); color: var(--text-secondary); }
-.anom-status-sub-body { margin-top: var(--sp-4); }
 .traffic-autotune-panel { margin: var(--sp-4) 0 var(--sp-6); padding: var(--sp-8) var(--sp-12); border: 1px solid var(--border-subtle); background: var(--el-bg-color); }
 .autotune-head { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
 .autotune-title { font-size: var(--fs-body); color: var(--text-primary); }

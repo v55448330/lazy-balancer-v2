@@ -74,3 +74,14 @@ test('CC 档位自定义判定：阈值绑定与档位参数同一 levelDraft �
   draft.cc_4xx_ratio = 60
   assert.deepEqual(scenarioCommitLevelParams(keys, draft, defaults), {}, '改回档位推荐值后重新判定非自定义')
 })
+
+test('CC 单一 4xx 功能、统计窗口归档位参数与排队明细双入口契约', () => {
+  const dlg = code('src/views/security/scenarios/ScenarioSettingsDialog.vue')
+  const card = code('src/views/security/scenarios/ScenarioCard.vue')
+  assert.ok(!dlg.includes('anom-status-sub-section') && !dlg.includes('statusSubExpanded'), 'CC 弹框不得再嵌套指定状态码限次子区（只有一个 4xx 功能、一个统计窗口）')
+  assert.match(dlg, /v-model="levelDraft\.cc_window_sec"/, '统计窗口必须绑定 levelDraft.cc_window_sec 随强度档与自定义联动')
+  assert.ok(!dlg.includes('ccWinManual'), '统计窗口不再由规模档建议值强制刷写（含关闭规模）')
+  assert.ok(dlg.includes('data-test="settings-queue-live-entry"'), '排队设置弹框内必须有查看实时排队明细入口')
+  assert.ok(dlg.includes('QueueLiveDialog'), '设置弹框须挂载实时排队明细弹框组件')
+  assert.ok(card.includes('data-test="card-queue-detail-btn"'), '排队卡按钮组必须常驻排队详情按钮（不依赖 queueRuntime 非空才显示）')
+})

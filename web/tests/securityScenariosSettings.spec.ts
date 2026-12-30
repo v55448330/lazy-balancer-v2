@@ -32,9 +32,6 @@ const SETTING_KEYS = [
   'entries',
   'login_paths',
   'exempt_paths',
-  'status_codes',
-  'window_sec',
-  'max_requests',
   'max_active',
   'capacity',
   'regions',
@@ -45,7 +42,7 @@ const SETTING_KEYS = [
 ]
 
 // 改由 level_param_keys 驱动的档位参数键（弹框按 levelParamKeys.includes 渲染，保存经 scenarioCommitLevelParams 规范化）。
-const LEVEL_DRIVEN_KEYS = ['status_codes', 'window_sec', 'max_requests', 'max_active', 'capacity']
+const LEVEL_DRIVEN_KEYS = ['max_active', 'capacity']
 
 test('DS-SN-5 字段按目录 settings 渲染：契约键逐一 v-if 守卫', () => {
   const dialog = code(DIALOG)

@@ -78,7 +78,7 @@ export const ccDominantScaleKey = (
   return best
 }
 
-export const CC_CARD_OVERRIDE_KEYS = ['cc_window_sec', 'cc_queue_wait_sec'] as const
+export const CC_CARD_OVERRIDE_KEYS = ['cc_queue_wait_sec'] as const
 export const ANOMALY_CARD_OVERRIDE_KEYS = ['cc_4xx_ratio', 'cc_ua_threshold', 'cc_min_requests', 'cc_4xx_count'] as const
 
 export interface SplitCardOverrideDraft {
@@ -108,7 +108,12 @@ export const applySplitCardOverrides = (
   for (const k of ANOMALY_CARD_OVERRIDE_KEYS) putOptionalNumber(params, k, draft[k])
   if (draft.cc_session_anomaly === false) params.cc_session_anomaly = false
   else delete params.cc_session_anomaly
-  params.status_rate_limit_enabled = draft.status_rate_limit_enabled === true
+  // 4xx 功能合并去重：窗口归档位参数 levelDraft 管理；清除 CC 卡旧状态码限次残键，只留唯一一套 4xx 参数。
+  delete params.cc_window_sec
+  delete params.status_rate_limit_enabled
+  delete params.status_codes
+  delete params.window_sec
+  delete params.max_requests
   return params
 }
 

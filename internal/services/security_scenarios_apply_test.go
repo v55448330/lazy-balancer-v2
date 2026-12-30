@@ -903,11 +903,11 @@ func TestSecurityScenarioApplyFullFlow(t *testing.T) {
 	if !scenarioHasAction(res, ScenarioActionSetAutoban, models.SecurityScenarioAutoban) {
 		t.Fatalf("step2 must set autoban config")
 	}
-	// CC 家族合并：开启状态码限次开关后路径规则三条贡献都在。
+	// CC 家族合并后 4xx 只有一套判据：不再额外注入状态码限次路径规则，仅剩分路径限流与登录保护两条贡献。
 	ccRow := scenarioPolicyRowByID(t, scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioCC)[0])
 	ids := scenarioPathRuleIDsOf(ccRow)
-	if len(ids) != 3 {
-		t.Fatalf("step2 merged path rules=%v, want 3", ids)
+	if len(ids) != 2 {
+		t.Fatalf("step2 merged path rules=%v, want 2 (pathratelimit + loginprotect, no second 4xx rule)", ids)
 	}
 	if !models.QueueConfigWaitingRoomOn(ccRow.QueueConfig) {
 		t.Fatalf("step2 waiting room config expected")

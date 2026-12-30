@@ -61,6 +61,7 @@
       <span v-if="globalScope" class="scenario-card-global-label">{{ t('app.security.scenarios.card.globalEffective') }}</span>
       <el-button v-else size="small" link type="primary" class="scenario-card-scope-btn" :disabled="busy" @click="emit('open-sites')">{{ scopeButtonText }}</el-button>
       <div class="scenario-card-btn-group">
+        <el-button v-if="entry.key === 'waitingRoom'" size="small" data-test="card-queue-detail-btn" @click="queueDialogVisible = true">{{ queueRuntime ? t('app.security.scenarios.card.queueDetailCount', { n: queueRuntime.waiting }) : t('app.security.scenarios.card.queueDetail') }}</el-button>
         <el-button size="small" type="primary" plain :disabled="busy || !canWrite || proLocked" @click="emit('open-settings')">{{ t('app.security.scenarios.card.settings') }}</el-button>
         <el-button v-if="hasRulesEntry" size="small" :disabled="busy || rulesDisabled || proLocked" @click="emit('open-rules')">{{ t('app.security.scenarios.rules.entry') }}</el-button>
       </div>

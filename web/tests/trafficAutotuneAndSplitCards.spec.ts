@@ -24,15 +24,15 @@ test('统一 CC 卡参数保存归属：窗口/排队与判据覆盖统一写入
       status_rate_limit_enabled: true,
     },
   )
-  assert.equal(ccOut.cc_window_sec, 20)
+  assert.equal('cc_window_sec' in ccOut, false, '统计窗口由档位参数 levelDraft 管理，归属覆盖函数不写入')
   assert.equal(ccOut.cc_queue_wait_sec, 15)
   assert.equal(ccOut.cc_4xx_ratio, 50)
   assert.equal(ccOut.cc_min_requests, 30)
   assert.equal(ccOut.cc_ua_threshold, 6)
   assert.equal(ccOut.cc_session_anomaly, false)
-  assert.equal(ccOut.status_rate_limit_enabled, true)
+  assert.equal('status_rate_limit_enabled' in ccOut, false, '状态码限次独立开关已合并去除，不写入')
   assert.equal(ccOut.trigger_action, 'challenge')
-  assert.deepEqual(ccOut.status_codes, [404, 429])
+  assert.equal('status_codes' in ccOut, false, '旧状态码限次残键 status_codes 必须清除（只剩唯一 4xx 功能）')
   assert.equal('cc_4xx_count' in ccOut, false, 'null 值必须删除 cc_4xx_count 键')
 
   const defaultSession = applySplitCardOverrides({}, 'cc', {
@@ -40,7 +40,7 @@ test('统一 CC 卡参数保存归属：窗口/排队与判据覆盖统一写入
     status_rate_limit_enabled: false,
   })
   assert.equal('cc_session_anomaly' in defaultSession, false)
-  assert.equal(defaultSession.status_rate_limit_enabled, false)
+  assert.equal('status_rate_limit_enabled' in defaultSession, false)
 
   const other = applySplitCardOverrides({ x: 1 }, 'loginProtect', { cc_window_sec: 20 })
   assert.deepEqual(other, { x: 1 })
@@ -101,10 +101,10 @@ test('弹框结构守卫：卡 1 主区常显窗口/排队，卡 2 有状态码�
   assert.ok(startIdx > 0, '主区窗口字段存在')
   const endIdx = dialog.indexOf('<div v-if="entry.key === \'cc\' && scaleModeDraft === \'smart\'"', startIdx)
   const ccBox = dialog.slice(startIdx, endIdx > startIdx ? endIdx : startIdx + 3500)
-  assert.ok(ccBox.includes('draft.cc_window_sec') && ccBox.includes('draft.cc_queue_wait_sec'), '主区常显保留窗口与排队准确值')
-  assert.ok(!ccBox.includes('v-model="draft.cc_4xx_ratio"'), '窗口/排队区不得混入卡 2 的 cc_4xx_ratio（判别自检：卡 2 输入框不落在卡 1 容器内）')
+  assert.ok(ccBox.includes('levelDraft.cc_window_sec') && ccBox.includes('draft.cc_queue_wait_sec'), '主区常显保留窗口与排队准确值')
+  assert.ok(!ccBox.includes('v-model="draft.cc_4xx_ratio"'), '窗口/排队区不得混入判据区 cc_4xx_ratio（判别自检）')
 
-  assert.ok(dialog.includes('v-model="draft.status_rate_limit_enabled"'), '卡 2 必须有指定状态码限次独立开关控件')
+  assert.ok(!dialog.includes('v-model="draft.status_rate_limit_enabled"'), '指定状态码限次独立开关已移除（只有一个 4xx 功能）')
   assert.ok(dialog.includes("previewScenarioScale({"), '保留后端实时预览调用')
   assert.ok(dialog.includes('key: previewScenarioKey'), '预览请求 key 必须按当前弹框卡动态计算（卡 1 传 cc、卡 2 传 errorRateLimit）')
 })

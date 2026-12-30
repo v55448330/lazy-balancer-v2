@@ -747,8 +747,10 @@ func TestScenarioBusinessCatalogAndBlockPageFacts(t *testing.T) {
 		}
 	}
 	ccEntryUnified := scenBizDefaultSettingsEntry(t, models.SecurityScenarioCC)
-	if !scenBizHasString(ccEntryUnified.Settings, ScenarioSettingStatusRateLimitEnabled) || !scenBizHasString(ccEntryUnified.Settings, ScenarioSettingStatusCodes) {
-		t.Fatalf("合并后状态码限次参数应统一在 CC 卡 Settings 中: %v", ccEntryUnified.Settings)
+	for _, removed := range []string{ScenarioSettingStatusRateLimitEnabled, ScenarioSettingStatusCodes, ScenarioSettingWindowSec, ScenarioSettingMaxRequests} {
+		if scenBizHasString(ccEntryUnified.Settings, removed) {
+			t.Fatalf("4xx 合并去重后 CC 卡 Settings 不得再含第二套状态码限次参数 %q: %v", removed, ccEntryUnified.Settings)
+		}
 	}
 	if !scenBizDefaultSettingsEntry(t, models.SecurityScenarioCC).HasTriggerAction {
 		t.Fatal("cc HasTriggerAction 应保持 true")

@@ -59,12 +59,12 @@ test('DS-SN-34 多 UA 开关双向持久化与一键恢复跟随规模（含判�
   assert.ok(splitCards.includes('params.cc_session_anomaly = false') && splitCards.includes('delete params.cc_session_anomaly'), '保存必须写 false 关闭生效（默认 true 删键）')
   const ccKeysDecl = section(splitCards, 'export const CC_CARD_OVERRIDE_KEYS', '] as const')
   const anomKeysDecl = section(splitCards, 'export const ANOMALY_CARD_OVERRIDE_KEYS', '] as const')
-  assert.ok(ccKeysDecl.includes("'cc_window_sec'") && ccKeysDecl.includes("'cc_queue_wait_sec'"), '卡 1 覆盖键为窗口与排队')
+  assert.ok(ccKeysDecl.includes("'cc_queue_wait_sec'") && !ccKeysDecl.includes("'cc_window_sec'"), '排队时长走归属覆盖键，统计窗口归档位参数 level_param_keys 管理')
   for (const k of ['cc_4xx_ratio', 'cc_ua_threshold', 'cc_min_requests', 'cc_4xx_count']) {
     assert.ok(anomKeysDecl.includes(`'${k}'`), `卡 2 异常键必须包含 ${k}`)
     assert.ok(!ccKeysDecl.includes(`'${k}'`), `卡 1 覆盖键不得混入异常键 ${k}`)
   }
-  assert.match(dialog, /if \(draft\.cc_window_sec !== null\)|isWindowCustomized/, '窗口常驻准确值偏离基准时可恢复建议值')
+  assert.match(dialog, /isLevelKeyOverridden\('cc_window_sec'\)/, '窗口偏离当前强度档推荐值时可恢复建议值并跳自定义')
   assert.ok(zhSettings.label.cc_session_anomaly && enSettings.label.cc_session_anomaly, '多 UA 词条 zh/en 必须有')
   assert.ok(zhSettings.label.cc_session_anomaly.length <= 6, `标签「${zhSettings.label.cc_session_anomaly}」不能超过 6 字`)
   assert.ok(!/「|」/.test(zhSettings.label.cc_session_anomaly), '标签不得含直角引号')
@@ -98,15 +98,14 @@ test('DS-SN-34 排队时长按动作禁用、触发动作准确说明与拦截�
 test('DS-SN-35 CC 三档规模方式与窗口排队常显准确值（含判别自检）', () => {
   const dialog = code(DIALOG)
   const scaleBlock = section(dialog, 'data-test="cc-scale-mode-group"', '<div v-if="entry.key === \'cc\' && scaleModeDraft === \'smart\'"')
-  assert.ok(scaleBlock.includes('v-model="draft.cc_window_sec"'), '窗口输入框直接绑定准确值草稿')
+  assert.ok(scaleBlock.includes('v-model="levelDraft.cc_window_sec"'), '窗口输入框绑定强度档参数 levelDraft.cc_window_sec（含关闭规模时随档位生效）')
   assert.ok(scaleBlock.includes('v-model="draft.cc_queue_wait_sec"'), '排队输入框直接绑定准确值草稿')
   assert.ok(!scaleBlock.includes('v-show="ccOverridesExpanded"'), '窗口与排队不再藏在折叠高级区')
-  assert.ok(scaleBlock.includes('activeWindowBaseline'), '偏离基准时可恢复准确建议值')
-  assert.match(dialog, /const activeWindowBaseline = computed\(\(\) => suggestedRow\.value\?\.window \?\? 10\)/, '准确窗口基准取后端同源建议行')
-  assert.ok(dialog.includes('watch([scaleModeDraft, manualScaleDraft, draftLevel]'), '切档位或规模时重置手动标记跟随最新准确值')
+  assert.ok(scaleBlock.includes("isLevelKeyOverridden('cc_window_sec')"), '窗口偏离强度档推荐值时可恢复档位建议值并触发自定义')
+  assert.ok(dialog.includes('watch([scaleModeDraft, manualScaleDraft, draftLevel]'), '切档位或规模时重置排队手动标记')
 
-  const bad = scaleBlock.replace('v-model="draft.cc_window_sec"', '')
-  assert.ok(!bad.includes('v-model="draft.cc_window_sec"'), '判别自检：去掉窗口绑定可被识别')
+  const bad = scaleBlock.replace('v-model="levelDraft.cc_window_sec"', '')
+  assert.ok(!bad.includes('v-model="levelDraft.cc_window_sec"'), '判别自检：去掉窗口绑定可被识别')
 })
 
 test('DS-SN-34 路径豁免输入非法明确提示且不静默丢弃（含判别自检）', () => {

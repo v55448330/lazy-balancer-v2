@@ -46,10 +46,15 @@ func TestSplitCards_CatalogOwnershipAndDefaults(t *testing.T) {
 	}
 	for _, want := range []string{
 		"trigger_action", "human_verify_type", "exempt_paths", "block_page", "cc_window_sec", "cc_queue_wait_sec", "block_response_mode", "scale_mode",
-		"cc_min_requests", "cc_4xx_count", "cc_4xx_ratio", "cc_ua_threshold", "cc_session_anomaly", "status_rate_limit_enabled", "status_codes", "window_sec", "max_requests",
+		"cc_min_requests", "cc_4xx_count", "cc_4xx_ratio", "cc_ua_threshold", "cc_session_anomaly",
 	} {
 		if !ccSettings[want] {
 			t.Errorf("unified cc card must own setting %s, settings=%v", want, ccEntry.Settings)
+		}
+	}
+	for _, removed := range []string{"status_rate_limit_enabled", "status_codes", "window_sec", "max_requests"} {
+		if ccSettings[removed] {
+			t.Errorf("removed second 4xx rule setting must not belong to cc card: %s", removed)
 		}
 	}
 	if !ccEntry.DefaultOn {
@@ -62,8 +67,8 @@ func TestSplitCards_CatalogOwnershipAndDefaults(t *testing.T) {
 	}
 	var ccDef map[string]any
 	_ = json.Unmarshal(ccDefRaw, &ccDef)
-	if v, has := ccDef["status_rate_limit_enabled"]; !has || v != false {
-		t.Errorf("fresh unified cc default must explicitly set status_rate_limit_enabled=false (avoid blocking 401/404 by default), got %v", ccDef["status_rate_limit_enabled"])
+	if _, has := ccDef["status_rate_limit_enabled"]; has {
+		t.Errorf("fresh unified cc default must not contain removed second 4xx switch status_rate_limit_enabled, got %v", ccDef)
 	}
 	if v, has := ccDef["cc_session_anomaly"]; !has || v != true {
 		t.Errorf("fresh unified cc default cc_session_anomaly must be true, got %v", v)
@@ -141,16 +146,15 @@ func TestSplitCards_AnomalyBaselinePerScalePreserved(t *testing.T) {
 }
 
 func TestSplitCards_MergeBothOn_StatusSubSwitchControlsRules(t *testing.T) {
-	// Given 两卡都开且状态码限次子开关显式开启；When 合并；Then 路径规则带自定义状态码/窗口/次数，速率与 4xx 同时生效。
+	// 4xx 合并去重后：即使历史参数带旧状态码限次开关，也只跑唯一的 4xx 判据（绝对次数承接 max_requests），不再产出第二条路径限次规则。
 	intent := splitCardIntent(map[string]bool{"cc": true, "errorRateLimit": true}, `{"cc_window_sec":30}`, `{"status_rate_limit_enabled":true,"status_codes":[404,429],"window_sec":45,"max_requests":22}`)
 	rows, err := scenarioCCFamilyMerged(intent, SecurityScenarioStrength{CCMultiplier: 1}, map[string]bool{"cc": true, "errorRateLimit": true})
 	if err != nil {
 		t.Fatalf("merge err: %v", err)
 	}
-	found := false
 	for _, p := range rows {
-		if p.CCRPSLimit <= 0 || (p.CC4xxRatio <= 0 && p.CC4xxCount <= 0) {
-			t.Errorf("both rate and 4xx checks expected active, got rps=%d ratio=%d count=%d", p.CCRPSLimit, p.CC4xxRatio, p.CC4xxCount)
+		if p.CCRPSLimit <= 0 || p.CC4xxCount != 22 {
+			t.Errorf("unified 4xx count must take legacy max_requests=22 and rps active, got rps=%d count=%d", p.CCRPSLimit, p.CC4xxCount)
 		}
 		var rules []scenarioPathRule
 		if err := json.Unmarshal(p.CCPathRules, &rules); err != nil {
@@ -158,15 +162,9 @@ func TestSplitCards_MergeBothOn_StatusSubSwitchControlsRules(t *testing.T) {
 		}
 		for _, r := range rules {
 			if r.ID == "errorratelimit-site" {
-				found = true
-				if r.WindowSec != 45 || r.MaxRequests != 22 || len(r.StatusCodes) != 2 || r.StatusCodes[0] != 404 || r.StatusCodes[1] != 429 {
-					t.Errorf("status rate limit rule params mismatch: %+v", r)
-				}
+				t.Fatalf("second status rate-limit path rule must not be produced after 4xx unification: %+v", r)
 			}
 		}
-	}
-	if !found {
-		t.Fatal("errorratelimit-site path rule expected in merged CCPathRules when sub-switch enabled")
 	}
 }
 
@@ -280,8 +278,8 @@ func TestSplitCards_LoadIntentMigratesPersistedLegacyUsers(t *testing.T) {
 	}
 	ap := map[string]any{}
 	_ = json.Unmarshal(gotB.Params[models.SecurityScenarioCC], &ap)
-	if ap["status_rate_limit_enabled"] != true || ap["cc_4xx_ratio"] != float64(0) || ap["cc_4xx_count"] != float64(0) || ap["cc_session_anomaly"] != false {
-		t.Fatalf("shape B params must keep status limit on and ratio/count/session off: %v", ap)
+	if ap["status_rate_limit_enabled"] == true || ap["cc_4xx_ratio"] != float64(0) || ap["cc_4xx_count"] != float64(15) || ap["cc_session_anomaly"] != false {
+		t.Fatalf("shape B params must fold status limit into unified 4xx count=15 and keep ratio/session off: %v", ap)
 	}
 	codes, ok := ap["status_codes"].([]any)
 	if !ok || len(codes) != 1 || codes[0] != float64(418) {
@@ -293,8 +291,8 @@ func TestSplitCards_LoadIntentMigratesPersistedLegacyUsers(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := loadCCConfig([]*models.SecurityPolicy{&mergedB[0]})
-	if !cfg.Enabled || cfg.Ratio4xx != 0 || cfg.Count4xx != 0 || cfg.SessionAnomaly || !strings.Contains(string(mergedB[0].CCPathRules), "418") {
-		t.Fatalf("shape B engine config must keep ratio/count/session off and status 418 rule active: cfg=%+v rules=%s", cfg, string(mergedB[0].CCPathRules))
+	if !cfg.Enabled || cfg.Ratio4xx != 0 || cfg.Count4xx != 15 || cfg.SessionAnomaly || strings.Contains(string(mergedB[0].CCPathRules), "errorratelimit-site") {
+		t.Fatalf("shape B engine config must run unified 4xx count=15 with ratio/session off and no status path rule: cfg=%+v rules=%s", cfg, string(mergedB[0].CCPathRules))
 	}
 
 	// 形状 C：存量 CC 与旧状态码卡都显式关 → 迁移后异常卡也必须显式关（不被新 DefaultOn=true 误开）。

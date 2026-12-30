@@ -1532,6 +1532,13 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 				return nil, lvErr
 			}
 			p.CC4xxRatio = lvCC["cc_4xx_ratio"].(int)
+			p.CCRPSWindow = lvCC["cc_window_sec"].(int)
+			if anomOverrides.count != nil {
+				p.CC4xxCount = *anomOverrides.count
+			}
+			if anomOverrides.session != nil {
+				p.CCSessionAnomaly = *anomOverrides.session
+			}
 			if anomOverrides.minReq != nil {
 				p.CCMinRequests = *anomOverrides.minReq
 			} else {
@@ -1578,6 +1585,8 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 	for i := range family {
 		if ccWin != nil {
 			family[i].CCRPSWindow = *ccWin
+		} else if w, okW := scenarioLevelWindowDefault(intent, models.SecurityScenarioCC, "cc_window_sec"); okW {
+			family[i].CCRPSWindow = w
 		}
 		if qwaitOpt != nil {
 			family[i].CCQueueWaitSec = *qwaitOpt
@@ -1600,18 +1609,8 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 	}
 	switch scenarioKey {
 	case models.SecurityScenarioCC:
-		anom, err := scenarioAnomalyCardParams(intent)
-		if err != nil {
-			return nil, err
-		}
-		if anom.statusRate == nil || !*anom.statusRate {
-			return family, nil
-		}
-		rules, err := scenarioErrorRateLimitRules(intent)
-		if err != nil {
-			return nil, err
-		}
-		return injectScenarioPathRules(family, rules)
+		// 4xx 功能合并去重：统一 CC 卡只由共窗口/同动作的 CC 判据承担 4xx 检测，不再注入第二条 errorratelimit-site 路径限次规则。
+		return family, nil
 	case models.SecurityScenarioPathRateLimit:
 		rules, err := scenarioPathRateLimitRules(intent)
 		if err != nil {
@@ -1664,6 +1663,31 @@ func scenarioCCLevelThresholdMatrix(level string) (ratio, minReq, ua, offRPS int
 func scenarioCCLevelOffRPS(level string) int {
 	_, _, _, offRPS := scenarioCCLevelThresholdMatrix(level)
 	return offRPS
+}
+
+// scenarioCCWindowForLevel 各强度档默认 CC 统计窗口（秒）：严格档短窗口更灵敏，宽松档长窗口更平滑。
+func scenarioCCWindowForLevel(level string) int {
+	switch level {
+	case models.SecurityScenarioStrengthRelaxed:
+		return 15
+	case models.SecurityScenarioStrengthLenient:
+		return 12
+	case models.SecurityScenarioStrengthStrict:
+		return 8
+	case models.SecurityScenarioStrengthTightest:
+		return 5
+	default: // standard
+		return 10
+	}
+}
+
+func scenarioLevelWindowDefault(intent models.SecurityScenarioIntent, key, field string) (int, bool) {
+	lv, err := scenarioLevelParamsEffective(intent, key)
+	if err != nil {
+		return 0, false
+	}
+	w, ok := lv[field].(int)
+	return w, ok && w > 0
 }
 
 // scenarioScaledThreshold 强度倍率乘在规模基准阈值上（向上取整，下限 1；
@@ -2699,6 +2723,13 @@ func scenarioLevelParamsEffective(intent models.SecurityScenarioIntent, key stri
 		out["cc_4xx_ratio"] = ratioBase
 		out["cc_min_requests"] = minBase
 		out["cc_ua_threshold"] = uaBase
+		winBase := scenarioCCWindowForLevel(strength.Level)
+		if wOpt, errW := parseOptionalScenarioInt(m, "cc_window_sec", 1, 300); errW != nil {
+			return nil, errW
+		} else if wOpt != nil {
+			winBase = *wOpt
+		}
+		out["cc_window_sec"] = winBase
 		codes := slices.Clone(strength.ErrorRateCodes)
 		if len(codes) == 0 {
 			codes = []int{401, 403, 404, 429}
@@ -3118,6 +3149,15 @@ func scenarioAnomalyCardParams(intent models.SecurityScenarioIntent) (scenarioAn
 	}
 	if out.statusRate, err = parseOptionalScenarioBool(m, "status_rate_limit_enabled"); err != nil {
 		return out, err
+	}
+	// 存量兼容：旧「指定状态码限次」开启且未显式给绝对次数时，落在统一 4xx 次数合法域内的 max_requests 原值并入 cc_4xx_count。
+	if out.statusRate != nil && *out.statusRate && out.count == nil {
+		if rawM, hasM := m["max_requests"]; hasM && len(rawM) > 0 && string(rawM) != "null" {
+			var maxR int
+			if json.Unmarshal(rawM, &maxR) == nil && maxR >= 5 && maxR <= 500 {
+				out.count = &maxR
+			}
+		}
 	}
 	return out, nil
 }

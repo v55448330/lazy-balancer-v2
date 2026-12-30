@@ -151,7 +151,7 @@ test('3 单位不进输入框与下拉 label：天数与封禁分钟下拉均为
   assert.equal((anomalyItem.match(/<FormNote /g) ?? []).length, 1, 'anomaly_threshold 只渲染一条 FormNote（推荐值拼进同一行）')
 
   // 单位在说明开头：倍 / 次 / 秒 / 天 等新词条被真实引用
-  for (const noteKey of ['cc_multiplier_unit', 'login_failures_unit', 'window_sec_unit', 'max_requests_unit', 'hsts_max_age_days', 'autoban_duration_minutes_unit', 'autoban_window_minutes_unit']) {
+  for (const noteKey of ['cc_multiplier_unit', 'login_failures_unit', 'cc_window_sec_unit', 'hsts_max_age_days', 'autoban_duration_minutes_unit', 'autoban_window_minutes_unit']) {
     assert.ok(dialog.includes(`app.security.scenarios.settings.note.${noteKey}`), `缺少说明引用 ${noteKey}`)
   }
   // 判别自检：单位回到 option label / 旧下拉时长键 / suffix 都必须判红。
@@ -317,8 +317,9 @@ test('9 block_response_mode：非 stage2 场景三按钮统一词条，auto 默�
   assert.ok(saveBody.includes('applySplitCardOverrides(params, props.entry.key, draft)'), '双卡参数必须经归属函数写入保存')
   const splitSrc = code('src/views/security/scenarios/scenarioSplitCards.ts')
   assert.ok(splitSrc.includes('target[key] = val'), '归属函数必须把非空草稿值写入目标参数')
-  for (const key of ['cc_window_sec', 'cc_4xx_ratio', 'cc_ua_threshold']) {
-    assert.ok(dialog.includes(`draft.${key}`) && splitSrc.includes(key), `双卡键 ${key} 必须在弹框控件与归属函数中一致在场`)
+  assert.ok(dialog.includes('draft.cc_4xx_count') && splitSrc.includes('cc_4xx_count'), '绝对次数业务覆盖键在弹框控件与归属函数中一致在场')
+  for (const lvKey of ['cc_window_sec', 'cc_4xx_ratio', 'cc_ua_threshold', 'cc_min_requests']) {
+    assert.ok(dialog.includes(`levelDraft.${lvKey}`) && dialog.includes('scenarioCommitLevelParams'), `档位参数 ${lvKey} 由 levelDraft 与档位提交函数统一管理`)
   }
 
   // 全部静态 settings 词条引用必须能在 zh 现有词条或 /tmp/i18n-fe1.json 中解析（防裸键上线）
@@ -446,7 +447,7 @@ test('DS-SN-33 CC 生效预览胶囊与留空覆盖替代大表；业务区不�
   for (const mode of ['off', 'manual', 'smart']) {
     assert.ok(dialog.includes(`<el-radio value="${mode}"`), `规模方式包含 ${mode} 档`)
   }
-  assert.match(dialog, /data-test="cc-window-field"[\s\S]*?v-model="draft\.cc_window_sec"/, '统计窗口常驻显示准确值')
+  assert.match(dialog, /data-test="cc-window-field"[\s\S]*?v-model="levelDraft\.cc_window_sec"/, '统计窗口常驻显示档位参数准确值')
   assert.match(dialog, /data-test="cc-queue-field"[\s\S]*?v-model="draft\.cc_queue_wait_sec"/, '排队时长常驻显示准确值')
   assert.match(dialog, /v-if="entry\.key === 'cc' && scaleModeDraft === 'smart'" class="traffic-autotune-panel"/, '仅选中智能流量预估时显示 7 天预估曲线且常显')
   assert.match(dialog, /await previewScenarioScale\(/, '阈值数值请求后端 scale-preview 同源计算，前端不自算业务公式')

@@ -27,11 +27,15 @@ func TestUnifiedCCScenario_catalogAndSettings(t *testing.T) {
 	for _, want := range []string{
 		"trigger_action", "human_verify_type", "scale_mode", "cc_window_sec", "cc_queue_wait_sec",
 		"cc_4xx_ratio", "cc_4xx_count", "cc_min_requests", "cc_session_anomaly", "cc_ua_threshold",
-		"status_rate_limit_enabled", "status_codes", "window_sec", "max_requests",
 		"exempt_paths", "block_response_mode", "block_page",
 	} {
 		if !settings[want] {
 			t.Fatalf("cc.Settings missing unified param %q (got %v)", want, cc.Settings)
+		}
+	}
+	for _, removed := range []string{"status_rate_limit_enabled", "status_codes", "window_sec", "max_requests"} {
+		if settings[removed] {
+			t.Fatalf("cc.Settings must NOT contain removed second 4xx rule key %q (got %v)", removed, cc.Settings)
 		}
 	}
 }
@@ -219,18 +223,11 @@ func TestUnifiedCCScenario_policyProjectionAndPathRuleSwitch(t *testing.T) {
 	if family[0].CC4xxRatio != 0 {
 		t.Fatalf("explicit cc_4xx_ratio=0 override must be honored, got %d", family[0].CC4xxRatio)
 	}
-	rules := parseTestCCRules(t, family[0].CCPathRules)
-	foundStatus := false
-	for _, r := range rules {
-		if r.ID == "errorratelimit-site" {
-			foundStatus = true
-			if r.MaxRequests != 80 || r.WindowSec != 90 || len(r.StatusCodes) != 2 || r.BlockPageHTML != "" {
-				t.Fatalf("status rate-limit rule params or shared block page wrong: %+v", r)
-			}
-		}
+	if rules := parseTestCCRules(t, family[0].CCPathRules); len(rules) != 0 {
+		t.Fatalf("unified 4xx must NOT inject errorratelimit-site path rule even with legacy switch true: %+v", rules)
 	}
-	if !foundStatus {
-		t.Fatalf("status_rate_limit_enabled=true must produce errorratelimit-site rule: %+v", rules)
+	if family[0].CC4xxCount != 80 {
+		t.Fatalf("legacy max_requests=80 must fold into unified CC4xxCount when cc_4xx_count unset, got %d", family[0].CC4xxCount)
 	}
 
 	// Disabled single card clears both RPS and anomaly judgements.
@@ -265,4 +262,141 @@ func parseTestCCRules(t *testing.T, raw json.RawMessage) []scenarioPathRule {
 		t.Fatalf("unmarshal CCPathRules: %v", err)
 	}
 	return out
+}
+
+func TestCCUnifiedSingle4xxFeatureNoStatusRateSubRule(t *testing.T) {
+	setupIsolatedDB(t)
+	intent := models.SecurityScenarioIntent{
+		Strength: models.SecurityScenarioStrengthStandard,
+		Enabled:  map[string]bool{models.SecurityScenarioCC: true},
+		Params: map[string]json.RawMessage{
+			models.SecurityScenarioCC: json.RawMessage(`{"scale_mode":"off","status_rate_limit_enabled":true,"status_codes":[403,404],"window_sec":90,"max_requests":42}`),
+		},
+	}
+	merged := mergeCCAndErrorRateLimitIntent(intent)
+	var ccMap map[string]any
+	if err := json.Unmarshal(merged.Params[models.SecurityScenarioCC], &ccMap); err != nil {
+		t.Fatal(err)
+	}
+	if sw, _ := ccMap["status_rate_limit_enabled"].(bool); sw {
+		t.Fatalf("legacy status_rate_limit_enabled=true must be collapsed to false after merge, got %v", ccMap)
+	}
+	if cnt, _ := ccMap["cc_4xx_count"].(float64); int(cnt) != 42 {
+		t.Fatalf("legacy status rate-limit max_requests=42 must merge into unified cc_4xx_count=42 when unset, got %v", ccMap["cc_4xx_count"])
+	}
+
+	intent = merged
+	eff := scenarioEffectiveEnabled(intent)
+	st, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioCC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	family, err := scenarioCCFamilyMerged(intent, st, eff)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(family) != 4 {
+		t.Fatalf("family rows = %d, want 4", len(family))
+	}
+	for i, row := range family {
+		if rules := parseTestCCRules(t, row.CCPathRules); len(rules) != 0 {
+			t.Fatalf("unified CC must NOT inject second status-rate path rule row %d: %+v", i, rules)
+		}
+	}
+}
+
+func TestCCOffScaleWindowAndAllJudgesFollowStrengthLevel(t *testing.T) {
+	setupIsolatedDB(t)
+	cat, ok := SecurityScenarioCatalogByKey(models.SecurityScenarioCC)
+	if !ok {
+		t.Fatal("cc catalog missing")
+	}
+	keySet := map[string]bool{}
+	for _, k := range cat.LevelParamKeys {
+		keySet[k] = true
+	}
+	if !keySet["cc_window_sec"] {
+		t.Fatalf("cc_window_sec must be a level_param_key so strength level and custom detection control window: %v", cat.LevelParamKeys)
+	}
+	for _, forbidden := range []string{"status_codes", "window_sec", "max_requests"} {
+		if keySet[forbidden] {
+			t.Fatalf("%s belongs to removed status-rate sub rule and must leave cc level_param_keys: %v", forbidden, cat.LevelParamKeys)
+		}
+	}
+
+	levels := []string{
+		models.SecurityScenarioStrengthRelaxed, models.SecurityScenarioStrengthLenient,
+		models.SecurityScenarioStrengthStandard, models.SecurityScenarioStrengthStrict,
+		models.SecurityScenarioStrengthTightest,
+	}
+	winSeen := map[int]bool{}
+	rpsSeen := map[int]bool{}
+	for _, lv := range levels {
+		intent := models.SecurityScenarioIntent{
+			Strength:       lv,
+			LevelOverrides: map[string]string{models.SecurityScenarioCC: lv},
+			Enabled:        map[string]bool{models.SecurityScenarioCC: true},
+			Params: map[string]json.RawMessage{
+				models.SecurityScenarioCC: json.RawMessage(`{"scale_mode":"off"}`),
+			},
+		}
+		intent = intent.Normalized()
+		st, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioCC)
+		if err != nil {
+			t.Fatal(err)
+		}
+		family, err := scenarioCCFamilyMerged(intent, st, scenarioEffectiveEnabled(intent))
+		if err != nil {
+			t.Fatal(err)
+		}
+		lvDef := scenarioLevelDefaultsByLevel(intent)[models.SecurityScenarioCC][lv]
+		wantWin, hasWin := lvDef["cc_window_sec"].(int)
+		if !hasWin || wantWin <= 0 {
+			t.Fatalf("level_defaults for %s missing cc_window_sec: %+v", lv, lvDef)
+		}
+		for i, row := range family {
+			if row.CCRPSWindow != wantWin {
+				t.Fatalf("level %s row %d window = %d, want strength preset %d even when scale_mode=off", lv, i, row.CCRPSWindow, wantWin)
+			}
+		}
+		winSeen[family[0].CCRPSWindow] = true
+		rpsSeen[family[0].CCRPSLimit] = true
+	}
+	if len(winSeen) != 5 {
+		t.Fatalf("5 strength levels must produce 5 distinct windows when scale is off, got %v", winSeen)
+	}
+	if len(rpsSeen) != 5 {
+		t.Fatalf("5 strength levels must produce 5 distinct RPS limits when scale is off, got %v", rpsSeen)
+	}
+}
+
+func TestCCCountAndSessionOverridesReachPolicyRows(t *testing.T) {
+	setupIsolatedDB(t)
+	intent := models.SecurityScenarioIntent{
+		Strength: models.SecurityScenarioStrengthStandard,
+		Enabled:  map[string]bool{models.SecurityScenarioCC: true},
+		Params: map[string]json.RawMessage{
+			models.SecurityScenarioCC: json.RawMessage(`{"scale_mode":"manual","cc_4xx_count":33,"cc_session_anomaly":false,"cc_4xx_ratio":55,"cc_min_requests":25,"cc_ua_threshold":7}`),
+		},
+	}
+	intent = intent.Normalized()
+	st, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioCC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	family, err := scenarioCCFamilyMerged(intent, st, scenarioEffectiveEnabled(intent))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, row := range family {
+		if row.CC4xxCount != 33 {
+			t.Fatalf("row %d CC4xxCount = %d, want explicit override 33", i, row.CC4xxCount)
+		}
+		if row.CCSessionAnomaly {
+			t.Fatalf("row %d CCSessionAnomaly = true, want explicit false override", i)
+		}
+		if row.CC4xxRatio != 55 {
+			t.Fatalf("row %d CC4xxRatio = %d, want 55", i, row.CC4xxRatio)
+		}
+	}
 }

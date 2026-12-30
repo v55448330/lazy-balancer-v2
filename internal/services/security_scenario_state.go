@@ -128,6 +128,31 @@ func mergeCCAndErrorRateLimitIntent(intent models.SecurityScenarioIntent) models
 			newCC["status_rate_limit_enabled"] = json.RawMessage("false")
 		}
 	}
+	// 4xx 功能合并去重：旧状态码限次开关统一折叠进唯一的 4xx 绝对次数，不再保留第二套开关语义。
+	if rawSw, hasSw := newCC["status_rate_limit_enabled"]; hasSw {
+		var swOn bool
+		// 仅合法布尔参与折叠归 false；非法类型原样保留给统一参数校验报 scenarioParamInvalid，不静默吞错。
+		if errUn := json.Unmarshal(rawSw, &swOn); errUn == nil {
+			if swOn {
+				var curCnt float64
+				hasPosCnt := false
+				if rawC, okC := newCC["cc_4xx_count"]; okC && len(rawC) > 0 {
+					if errC := json.Unmarshal(rawC, &curCnt); errC == nil && curCnt > 0 {
+						hasPosCnt = true
+					}
+				}
+				if !hasPosCnt {
+					var maxR float64
+					if rawM, okM := newCC["max_requests"]; okM && len(rawM) > 0 && json.Unmarshal(rawM, &maxR) == nil && maxR >= 5 && maxR <= 500 {
+						if bC, errB := json.Marshal(int(maxR)); errB == nil {
+							newCC["cc_4xx_count"] = bC
+						}
+					}
+				}
+			}
+			newCC["status_rate_limit_enabled"] = json.RawMessage("false")
+		}
+	}
 	if intent.Params == nil {
 		intent.Params = map[string]json.RawMessage{}
 	}
