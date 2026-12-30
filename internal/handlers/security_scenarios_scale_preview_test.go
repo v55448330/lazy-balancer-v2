@@ -74,6 +74,33 @@ func TestSecurityScenarioScalePreviewEndpoint_realValuesAndValidation(t *testing
 		t.Fatalf("anomaly preview items mismatch: %+v", anomBody.Data.Items)
 	}
 
+	// cc_rps_limit 显式覆盖预览原样返回；越界 0 / 100001 返回 400。
+	recRPS := do("?key=cc&params=" + url.QueryEscape(`{"scale_mode":"manual","cc_rps_limit":123}`))
+	if recRPS.Code != http.StatusOK {
+		t.Fatalf("cc_rps_limit preview status=%d body=%s", recRPS.Code, recRPS.Body.String())
+	}
+	var rpsBody struct {
+		Data struct {
+			Items []struct {
+				RPSLimit int `json:"rps_limit"`
+			} `json:"items"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(recRPS.Body.Bytes(), &rpsBody); err != nil || len(rpsBody.Data.Items) != 4 {
+		t.Fatalf("decode rps preview: %v (%s)", err, recRPS.Body.String())
+	}
+	for i, it := range rpsBody.Data.Items {
+		if it.RPSLimit != 123 {
+			t.Fatalf("rps preview items[%d].RPSLimit=%d, want 123", i, it.RPSLimit)
+		}
+	}
+	if recBadRPS := do("?key=cc&params=" + url.QueryEscape(`{"cc_rps_limit":0}`)); recBadRPS.Code != http.StatusBadRequest {
+		t.Fatalf("cc_rps_limit=0 want 400, got %d", recBadRPS.Code)
+	}
+	if recHighRPS := do("?key=cc&params=" + url.QueryEscape(`{"cc_rps_limit":100001}`)); recHighRPS.Code != http.StatusBadRequest {
+		t.Fatalf("cc_rps_limit=100001 want 400, got %d", recHighRPS.Code)
+	}
+
 	// 非 CC/异常卡场景返回空 items。
 	recNon := do("?key=loginProtect")
 	if recNon.Code != http.StatusOK {

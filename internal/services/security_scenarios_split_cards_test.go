@@ -131,15 +131,20 @@ func TestSplitCards_MergeAnomalyOnly_RateDisabledAnomalyActive(t *testing.T) {
 }
 
 func TestSplitCards_4xxCountFollowsStrengthLevelDefault(t *testing.T) {
-	// 标准强度档阈值未覆盖时：4xx 比例与 4xx 次数均取强度档基准（80 / 30），不再按规模表给 30/0/0/200。
+	// 标准强度档未覆盖时：4xx 比例取强度档基准 80 不按规模加成；4xx 次数按强度档基准 30 × 规模系数（0.5/1/2/1.5）再均摊。
 	intent := splitCardIntent(map[string]bool{"cc": true}, `{"trigger_action":"challenge"}`, "")
 	rows, err := scenarioCCFamilyMerged(intent, SecurityScenarioStrength{CCMultiplier: 1}, map[string]bool{"cc": true})
 	if err != nil {
 		t.Fatalf("merge err: %v", err)
 	}
+	nodes := scenarioClusterNodeCount()
+	wantCount := []int{
+		scaleShare(15, scaleShareFloorCount4xx, nodes), scaleShare(30, scaleShareFloorCount4xx, nodes),
+		scaleShare(60, scaleShareFloorCount4xx, nodes), scaleShare(45, scaleShareFloorCount4xx, nodes),
+	}
 	for i := range rows {
-		if rows[i].CC4xxRatio != 80 || rows[i].CC4xxCount != 30 {
-			t.Errorf("row %d baseline mismatch: got ratio=%d count=%d, want ratio=80 count=30", i, rows[i].CC4xxRatio, rows[i].CC4xxCount)
+		if rows[i].CC4xxRatio != 80 || rows[i].CC4xxCount != wantCount[i] {
+			t.Errorf("row %d baseline mismatch: got ratio=%d count=%d, want ratio=80 count=%d", i, rows[i].CC4xxRatio, rows[i].CC4xxCount, wantCount[i])
 		}
 	}
 }

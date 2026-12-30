@@ -281,11 +281,11 @@ func TestSecurityScenarioTemplatesCCFamily(t *testing.T) {
 			t.Fatalf("第 %d 条名称=%q, want %q", i, policies[i].Name, want)
 		}
 	}
-	// 基础 CC 防护种子形态：auto+滑块+检测开；速率按规模 RPS 基准，窗口/比例/次数/UA 取标准强度档基准。
+	// 基础 CC 防护种子形态：auto+滑块+检测开；速率按规模 RPS 基准，窗口/比例取强度档基准，UA/次数按规模加成系数缩放。
 	wantRPS := []int{20, 40, 120, 100}
-	wantUA := []int{8, 8, 8, 8}
+	wantUA := []int{4, 8, 16, 12}
 	want4xxRatio := []int{80, 80, 80, 80}
-	want4xxCount := 30
+	want4xxCount := []int{15, 30, 60, 45}
 	for i, p := range policies {
 		if p.PolicyType != models.PolicyTypeStage2 || p.Mode != "off" {
 			t.Fatalf("CC 策略类型/模式不符: %+v", p)
@@ -297,7 +297,7 @@ func TestSecurityScenarioTemplatesCCFamily(t *testing.T) {
 			t.Fatalf("CC 检测与会话异常应启用: %+v", p)
 		}
 		if p.CCRPSLimit != wantRPS[i] || p.CCRPSWindow != 10 || p.CCSessionUAThreshold != wantUA[i] ||
-			p.CC4xxRatio != want4xxRatio[i] || p.CC4xxCount != want4xxCount {
+			p.CC4xxRatio != want4xxRatio[i] || p.CC4xxCount != want4xxCount[i] {
 			t.Fatalf("CC 阈值（规模基准）不符 [%d]: %+v", i, p)
 		}
 		if p.BlockPageID != models.BlockPageHumanSliderID {

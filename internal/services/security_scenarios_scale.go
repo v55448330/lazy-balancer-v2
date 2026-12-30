@@ -72,6 +72,21 @@ const (
 	scaleShareFloorRPS         = 1
 )
 
+// scenarioCCScaleBonusFactor CC 异常判据计数/样本/UA 基准的规模加成系数（相对中型 business=1.0）：
+// 小型 0.5、中型 1.0、大型 2.0、API 1.5；比例/窗口/多 UA 开关不按规模加成。
+func scenarioCCScaleBonusFactor(scaleKey string) float64 {
+	switch scaleKey {
+	case models.SecurityScenarioScalePersonal:
+		return 0.5
+	case models.SecurityScenarioScaleHeavy:
+		return 2.0
+	case models.SecurityScenarioScaleAPI:
+		return 1.5
+	default:
+		return 1.0
+	}
+}
+
 // scaleShare 与 ccRecommend.ts share() 同语义：value>0 时 max(floor, ceil(value/nodes))。
 // scenarioClusterNodeCount 返回当前集群用于阈值均摊的节点数（本节点 + 已审批从节点，至少 1）。
 func scenarioClusterNodeCount() int {

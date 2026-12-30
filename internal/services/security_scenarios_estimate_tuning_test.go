@@ -149,8 +149,16 @@ func TestScenarioCCTemplateMinRequestsAndUAProfile(t *testing.T) {
 	if len(rows) != 4 {
 		t.Fatalf("expected 4 CC scale rows, got %d", len(rows))
 	}
-	wantMin := []int{20, 20, 20, 20}
-	wantUA := []int{8, 8, 8, 8}
+	// 规模加成：计数/样本/UA 按规模系数 0.5/1.0/2.0/1.5 加成强度档基准（20/8）后均摊。
+	nodes := scenarioClusterNodeCount()
+	wantMin := []int{
+		scaleShare(10, scaleShareFloorMinRequests, nodes), scaleShare(20, scaleShareFloorMinRequests, nodes),
+		scaleShare(40, scaleShareFloorMinRequests, nodes), scaleShare(30, scaleShareFloorMinRequests, nodes),
+	}
+	wantUA := []int{
+		scaleShare(4, scaleShareFloorUAThreshold, nodes), scaleShare(8, scaleShareFloorUAThreshold, nodes),
+		scaleShare(16, scaleShareFloorUAThreshold, nodes), scaleShare(12, scaleShareFloorUAThreshold, nodes),
+	}
 	wantBaseRPS := []int{20, 40, 120, 100}
 	for i, p := range rows {
 		if p.CCMinRequests != wantMin[i] {

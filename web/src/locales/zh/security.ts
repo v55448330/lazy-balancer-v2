@@ -955,6 +955,7 @@ export default {
    "cc_min_requests": "最小请求",
    "cc_4xx_count": "4xx 次数",
    "cc_queue_wait_sec": "排队时长",
+   "cc_rps_limit": "触发速率",
    },
      "inheritBlockPage": "继承默认",
      "scaleRow": { "rate": "CC 速率", "ratio4xx": "4xx 比例", "count4xx": "4xx 次数", "ua": "多 UA 阈值" },
@@ -1134,6 +1135,8 @@ export default {
     "cc4xxCountInvalid": "4xx 次数无效：请填写 0（关闭）或 5–500 的整数",
     "scaleEffectiveSummary": "当前规模：{scale} · 触发速率上限 {rps} RPS · 窗口 {win} 秒",
     "cc_queue_wait_sec_unit": "秒，仅排队动作生效",
+    "cc_rps_limit_unit": "RPS，范围 1–100000；未手改时随规模档与倍率联动",
+    "ccSmartThresholdLocked": "智能预估模式下由预估规模自动控制的阈值已锁定，如需手动调整请切换为手动指定规模",
     },
     "step": {
      "nav": "设置页签",

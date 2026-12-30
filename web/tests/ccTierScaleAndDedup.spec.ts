@@ -51,4 +51,11 @@ test('DS-SN-38：站点规模命名、radio 不包裸 div 防下移、删恢复�
   assert.ok(dlg.includes('cc4xxCountInvalid'), '保存时中文提示 4xx 次数取值范围')
   assert.ok(dlg.includes('data-test="cc-scale-effective-summary"'), '展示当前规模生效摘要（含 RPS 上限）')
   assert.ok(api.includes('{ silent: true }'), '预览 scale-preview 请求必须带 silent:true 防全局报错 toast')
+
+  // DS-SN-39：触发速率上限输入、准确值保存与智能预估锁定。
+  assert.ok(dlg.includes('data-test="cc-rps-limit-field"'), '必须有触发速率上限输入项 data-test=cc-rps-limit-field')
+  assert.ok(!dlg.includes('delete params.cc_window_sec'), '保存与预览均不得 delete cc_window_sec')
+  assert.ok(dlg.includes('ccAccurateCommitParams(levelDraft, ccSaveCount4xx)'), '保存必须整体提交 7 个准确值参数')
+  assert.ok(dlg.includes("ccSmartThresholdLocked"), '智能预估锁定提示词条必须展示')
+  assert.ok(!dlg.includes('restoreSuggested'), '无恢复建议按钮')
 })

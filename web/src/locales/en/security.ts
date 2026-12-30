@@ -955,6 +955,7 @@ export default {
    "cc_min_requests": "Min requests",
    "cc_4xx_count": "4xx count",
    "cc_queue_wait_sec": "Queue wait",
+   "cc_rps_limit": "Rate limit",
    },
      "inheritBlockPage": "Inherit default",
      "scaleRow": { "rate": "CC rate", "ratio4xx": "4xx ratio", "count4xx": "4xx count", "ua": "UA threshold" },
@@ -1134,6 +1135,8 @@ export default {
     "cc4xxCountInvalid": "Invalid 4xx count: enter 0 (off) or an integer between 5 and 500",
     "scaleEffectiveSummary": "Current scale: {scale} · rate limit {rps} RPS · window {win}s",
     "cc_queue_wait_sec_unit": "s, queue action only",
+    "cc_rps_limit_unit": "RPS, range 1–100000; follows scale tier and multiplier until edited",
+    "ccSmartThresholdLocked": "Thresholds controlled by estimated scale are locked in smart mode; switch to manual scale to edit them",
     },
     "step": {
      "nav": "Settings tabs",

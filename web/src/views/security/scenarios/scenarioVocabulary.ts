@@ -1318,6 +1318,74 @@ export const scenarioResetLevelParams = (keys: string[], defaults: Record<string
   return out
 }
 
+/** CC 弹框 7 个准确值阈值参数键（含非档位键 cc_rps_limit）；DS-SN-39。 */
+export const CC_ACCURATE_PARAM_KEYS = [
+  'cc_rps_limit', 'cc_window_sec', 'cc_4xx_ratio', 'cc_4xx_count',
+  'cc_min_requests', 'cc_session_anomaly', 'cc_ua_threshold',
+] as const
+
+export const isCcAccurateParamKey = (key: string): boolean =>
+  (CC_ACCURATE_PARAM_KEYS as readonly string[]).includes(key)
+
+const CC_ACCURATE_ROW_FIELD: Record<string, string> = {
+  cc_rps_limit: 'rps_limit',
+  cc_window_sec: 'window',
+  cc_4xx_ratio: 'ratio_4xx',
+  cc_4xx_count: 'count_4xx',
+  cc_min_requests: 'min_requests',
+  cc_session_anomaly: 'session_anomaly',
+  cc_ua_threshold: 'ua_threshold',
+}
+
+/** 从后端 scale_effective 行取某 CC 阈值参数对应的后端准确值。 */
+export const ccAccurateRowValue = (row: Record<string, unknown> | null | undefined, paramKey: string): unknown => {
+  if (!row || !isCcAccurateParamKey(paramKey)) return undefined
+  const field = hasOwn(CC_ACCURATE_ROW_FIELD, paramKey) ? CC_ACCURATE_ROW_FIELD[paramKey] : ''
+  if (!field || !hasOwn(row, field)) return undefined
+  return row[field]
+}
+
+/** 把当前规模行准确值回填到未手改（dirty[k] !== true）的 CC 输入草稿；同时记录无覆盖默认准确值 cleanValues。 */
+export const applyCCAccurateRowToDraft = (
+  row: Record<string, unknown> | null | undefined,
+  dirty: Record<string, boolean>,
+  draft: Record<string, unknown>,
+  cleanValues: Record<string, unknown>,
+): void => {
+  if (!row) return
+  for (const k of CC_ACCURATE_PARAM_KEYS) {
+    const v = ccAccurateRowValue(row, k)
+    if (v === undefined || v === null) continue
+    if (dirty[k] !== true) {
+      cleanValues[k] = v
+      if (draft[k] !== v) draft[k] = v
+    }
+  }
+}
+
+/** 是否存在手改覆盖且偏离后端无覆盖默认准确值；清空 ccDirty 后立即为 false。 */
+export const hasCCAccurateCustom = (
+  dirty: Record<string, boolean>,
+  draft: Record<string, unknown>,
+  cleanValues: Record<string, unknown>,
+): boolean =>
+  CC_ACCURATE_PARAM_KEYS.some((k) => {
+    if (dirty[k] !== true) return false
+    if (!hasOwn(cleanValues, k) || cleanValues[k] === undefined) return true
+    return draft[k] !== cleanValues[k]
+  })
+
+/** 保存时把输入框当前 7 个准确值整体写成显式参数（count4xx 由调用方先归一校验）。 */
+export const ccAccurateCommitParams = (draft: Record<string, unknown>, count4xx: number): Record<string, unknown> => ({
+  cc_rps_limit: Number(draft.cc_rps_limit),
+  cc_window_sec: Number(draft.cc_window_sec),
+  cc_4xx_ratio: Number(draft.cc_4xx_ratio),
+  cc_4xx_count: count4xx,
+  cc_min_requests: Number(draft.cc_min_requests),
+  cc_session_anomaly: draft.cc_session_anomaly === true,
+  cc_ua_threshold: Number(draft.cc_ua_threshold),
+})
+
 /** 档位参数提交：只写与当前档推荐值不相等的键（等于推荐值 → 不写覆盖键，自动跟档）。 */
 export const scenarioCommitLevelParams = (
   keys: string[],

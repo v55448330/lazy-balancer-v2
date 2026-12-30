@@ -52,23 +52,24 @@
         </el-form-item>
         <template v-if="isCcFamily">
           <el-form-item :label="t('app.security.scenarios.settings.label.scaleMode')">
-            <el-radio-group v-model="scaleModeDraft" data-test="cc-scale-mode-group">
+            <el-radio-group v-model="scaleModeDraft" data-test="cc-scale-mode-group" @change="onCCScaleContextChange">
               <el-radio value="off">{{ t('app.security.scenarios.settings.note.scaleModeOff') }}</el-radio>
               <el-radio value="manual">{{ t('app.security.scenarios.settings.note.scaleModeManual') }}</el-radio>
               <el-radio value="smart" :disabled="!autotuneAllowed" data-test="scale-mode-smart">{{ t('app.security.scenarios.settings.note.scaleModeSmart') }}</el-radio>
             </el-radio-group>
             <FormNote :text="scaleModeNoteText" />
+            <FormNote v-if="scaleModeDraft === 'smart'" :text="t('app.security.scenarios.settings.note.ccSmartThresholdLocked')" data-test="cc-smart-locked-note" />
             <FormNote v-if="scaleEffectiveSummaryText" :text="scaleEffectiveSummaryText" data-test="cc-scale-effective-summary" />
           </el-form-item>
           <el-form-item v-if="scaleModeDraft === 'manual'" :label="t('app.security.scenarios.settings.label.manualScale')">
-            <el-select v-model="manualScaleDraft" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.manualScale')">
+            <el-select v-model="manualScaleDraft" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.manualScale')" @change="onCCScaleContextChange">
               <el-option v-for="sk in scaleOptionKeys" :key="sk" :value="sk" :label="scenarioScaleLabel(sk)" />
             </el-select>
             <FormNote :text="t('app.security.scenarios.settings.note.manualScaleTierNote')" />
           </el-form-item>
           <template v-if="entry.key === 'cc'">
             <el-form-item :label="t('app.security.scenarios.settings.label.cc_window_sec')" data-test="cc-window-field">
-              <el-input-number v-model="levelDraft.cc_window_sec" :min="1" :max="300" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+              <el-input-number v-model="levelDraft.cc_window_sec" :min="1" :max="300" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" @change="markCCThresholdDirty('cc_window_sec')" />
               <FormNote :text="t('app.security.scenarios.settings.note.cc_window_sec_unit')" />
             </el-form-item>
             <el-form-item :label="t('app.security.scenarios.settings.label.cc_queue_wait_sec')" data-test="cc-queue-field">
@@ -115,24 +116,28 @@
 
         <!-- 统一 CC 与异常防护判据主区：输入框常显当前强度档与规模档的真实生效数值，切档自动刷新；手动改动与建议不同时记为覆盖。 -->
         <template v-if="entry.key === 'cc'">
+          <el-form-item :label="t('app.security.scenarios.settings.label.cc_rps_limit')" data-test="cc-rps-limit-field">
+            <el-input-number v-model="levelDraft.cc_rps_limit" :min="1" :max="100000" :step="1" :precision="0" :disabled="scaleModeDraft === 'smart'" controls-position="right" style="width: var(--form-control-w-short)" @change="markCCThresholdDirty('cc_rps_limit')" />
+            <FormNote :text="t('app.security.scenarios.settings.note.cc_rps_limit_unit')" />
+          </el-form-item>
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_4xx_ratio')" data-test="cc-ratio-field">
-            <el-input-number v-model="levelDraft.cc_4xx_ratio" :min="0" :max="100" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <el-input-number v-model="levelDraft.cc_4xx_ratio" :min="0" :max="100" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" @change="markCCThresholdDirty('cc_4xx_ratio')" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_4xx_ratio_unit')" />
           </el-form-item>
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_4xx_count')">
-            <el-input-number v-model="levelDraft.cc_4xx_count" :value-on-clear="0" :min="0" :max="500" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" @change="onCC4xxCountChange" />
+            <el-input-number v-model="levelDraft.cc_4xx_count" :value-on-clear="0" :min="0" :max="500" :step="1" :precision="0" :disabled="scaleModeDraft === 'smart'" controls-position="right" style="width: var(--form-control-w-short)" @change="onCC4xxCountChange" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_4xx_count_unit')" />
           </el-form-item>
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_min_requests')" data-test="cc-min-req-field">
-            <el-input-number v-model="levelDraft.cc_min_requests" :min="5" :max="500" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <el-input-number v-model="levelDraft.cc_min_requests" :min="5" :max="500" :step="1" :precision="0" :disabled="scaleModeDraft === 'smart'" controls-position="right" style="width: var(--form-control-w-short)" @change="markCCThresholdDirty('cc_min_requests')" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_min_requests_unit')" />
           </el-form-item>
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_session_anomaly')">
-            <el-switch v-model="levelDraft.cc_session_anomaly" />
+            <el-switch v-model="levelDraft.cc_session_anomaly" :disabled="scaleModeDraft === 'smart'" @change="markCCThresholdDirty('cc_session_anomaly')" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_session_anomaly')" />
           </el-form-item>
           <el-form-item v-if="levelDraft.cc_session_anomaly" :label="t('app.security.scenarios.settings.label.cc_ua_threshold')" data-test="cc-ua-field">
-            <el-input-number v-model="levelDraft.cc_ua_threshold" :min="1" :max="1000" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <el-input-number v-model="levelDraft.cc_ua_threshold" :min="1" :max="1000" :step="1" :precision="0" :disabled="scaleModeDraft === 'smart'" controls-position="right" style="width: var(--form-control-w-short)" @change="markCCThresholdDirty('cc_ua_threshold')" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_ua_threshold_unit')" />
           </el-form-item>
         </template>
@@ -540,6 +545,11 @@ import {
   scenarioSiteTypeOptions,
   scenarioInitialLevelParams,
   scenarioCommitLevelParams,
+  CC_ACCURATE_PARAM_KEYS,
+  isCcAccurateParamKey,
+  applyCCAccurateRowToDraft,
+  hasCCAccurateCustom,
+  ccAccurateCommitParams,
   scenarioNameLabel,
   scenarioWord,
   strengthLevelLabel,
@@ -746,7 +756,7 @@ const measurableLabels = computed(() => {
   if (has('regions')) out.push(t('app.security.scenarios.settings.label.geo_mode'))
   if (has('tp_headers')) out.push(t('app.security.scenarios.settings.label.tp_preset'))
   if (props.entry.key === 'cc') {
-    for (const k of [...CC_CARD_OVERRIDE_KEYS, 'cc_window_sec', 'cc_4xx_ratio', 'cc_4xx_count', 'cc_min_requests', 'cc_session_anomaly', 'cc_ua_threshold']) {
+    for (const k of [...CC_CARD_OVERRIDE_KEYS, 'cc_rps_limit', 'cc_window_sec', 'cc_4xx_ratio', 'cc_4xx_count', 'cc_min_requests', 'cc_session_anomaly', 'cc_ua_threshold']) {
       out.push(t(`app.security.scenarios.settings.label.${k}`))
     }
     out.push(t('app.security.scenarios.settings.label.scaleMode'))
@@ -853,9 +863,12 @@ interface LevelParamsDraft {
   cc_session_anomaly?: boolean
   cc_min_requests?: number
   cc_ua_threshold?: number
+  cc_rps_limit?: number
   [key: string]: unknown
 }
 const levelDraft = reactive<LevelParamsDraft>({})
+const ccDirty = reactive<Record<string, boolean>>({})
+const ccCleanValues = reactive<Record<string, unknown>>({})
 const currentLevelDefaults = computed(() => props.levelDefaults?.[draftLevel.value || props.level] ?? {})
 /** 档位参数是否偏离当前基准档推荐值（只比 level_param_keys，业务项偏离不算自定义）。 */
 const isCcFamily = computed(() => props.entry.key === 'cc')
@@ -865,7 +878,8 @@ const ccMultiplierDefault = computed(() => {
 })
 const isLevelCustom = computed(() =>
   levelParamKeys.value.length > 0 &&
-  Object.keys(scenarioCommitLevelParams(levelParamKeys.value, levelDraft, currentLevelDefaults.value)).length > 0
+  (Object.keys(scenarioCommitLevelParams(levelParamKeys.value.filter((k) => !isCcAccurateParamKey(k)), levelDraft, currentLevelDefaults.value)).length > 0 ||
+    hasCCAccurateCustom(ccDirty, levelDraft, ccCleanValues))
 )
 const onLevelChange = (value: string | number | boolean | undefined): void => {
   const next = String(value ?? '')
@@ -874,7 +888,10 @@ const onLevelChange = (value: string | number | boolean | undefined): void => {
   draftLevel.value = next
   const defs = props.ccLevelDefaults?.[next] ?? props.levelDefaults?.[next] ?? {}
   for (const k of levelParamKeys.value) levelDraft[k] = Array.isArray(defs[k]) ? [...(defs[k] as unknown[])] : JSON.parse(JSON.stringify(defs[k]))
-  if (isCcFamily.value) levelDraft.cc_multiplier = Number(props.ccLevelDefaults?.[next]?.cc_multiplier ?? props.levelDefaults?.[next]?.cc_multiplier ?? 1)
+  if (isCcFamily.value) {
+    levelDraft.cc_multiplier = Number(props.ccLevelDefaults?.[next]?.cc_multiplier ?? props.levelDefaults?.[next]?.cc_multiplier ?? 1)
+    resetCCDirtyAndRefresh()
+  }
 }
 
 const scaleModeDraft = ref<'off' | 'manual' | 'smart'>('manual')
@@ -1000,8 +1017,22 @@ const buildCCPreviewParams = (): Record<string, unknown> => {
     const v = draft[k]
     if (v !== null && v !== undefined) out[k] = v
   }
-  if (isCcFamily.value) out.cc_multiplier = Number(levelDraft.cc_multiplier ?? previewMultiplier.value)
-  return Object.assign(out, scenarioCommitLevelParams(levelParamKeys.value, levelDraft, currentLevelDefaults.value))
+  Object.assign(out, scenarioCommitLevelParams(levelParamKeys.value.filter((k) => !isCcAccurateParamKey(k)), levelDraft, currentLevelDefaults.value))
+  if (isCcFamily.value) {
+    out.cc_multiplier = Number(levelDraft.cc_multiplier ?? previewMultiplier.value)
+    out.scale_mode = scaleModeDraft.value
+    // 只传手改覆盖键：未手改的准确默认不进 params，避免切规模时被当成固定覆盖。
+    for (const k of CC_ACCURATE_PARAM_KEYS) {
+      if (ccDirty[k] !== true) continue
+      if (k === 'cc_4xx_count') {
+        const n = normalizeCC4xxCountInput(levelDraft.cc_4xx_count)
+        if (n !== null) out[k] = n
+      } else if (levelDraft[k] !== undefined && levelDraft[k] !== null) {
+        out[k] = levelDraft[k]
+      }
+    }
+  }
+  return out
 }
 
 const previewScaleKey = computed(() => {
@@ -1020,12 +1051,27 @@ const onCcQueueManualChange = (): void => { ccQueueManual.value = true }
 watch(suggestedRow, (row) => {
   if (!row) return
   if (!ccQueueManual.value) draft.cc_queue_wait_sec = (row.queue_wait_sec ?? 0) > 0 ? (row.queue_wait_sec as number) : (row.window ?? 10)
+  applyCCAccurateRowToDraft(row as unknown as Record<string, unknown>, ccDirty, levelDraft, ccCleanValues)
 }, { immediate: true })
 watch([scaleModeDraft, manualScaleDraft, draftLevel], () => {
   ccQueueManual.value = false
 })
 
+function markCCThresholdDirty(key: string): void {
+  if (isCcAccurateParamKey(key)) ccDirty[key] = true
+}
+const resetCCDirtyAndRefresh = (): void => {
+  for (const k of Object.keys(ccDirty)) delete ccDirty[k]
+  if (previewTimer) clearTimeout(previewTimer)
+  const seq = ++previewSeq
+  if (props.visible) void requestScalePreviewNow(seq)
+}
+function onCCScaleContextChange(): void {
+  resetCCDirtyAndRefresh()
+}
+
 const onCC4xxCountChange = (): void => {
+  markCCThresholdDirty('cc_4xx_count')
   if (levelDraft.cc_4xx_count === undefined || levelDraft.cc_4xx_count === null) return
   const n = normalizeCC4xxCountInput(levelDraft.cc_4xx_count)
   if (n !== null) levelDraft.cc_4xx_count = n
@@ -1047,7 +1093,10 @@ const requestScalePreviewNow = async (seq: number): Promise<void> => {
       level: draftLevel.value || props.level,
       params: buildCCPreviewParams(),
     })
-    if (seq === previewSeq && props.visible) previewItems.value = items
+    if (seq === previewSeq && props.visible) {
+      previewItems.value = items
+      applyCCAccurateRowToDraft(suggestedRow.value as unknown as Record<string, unknown> | null, ccDirty, levelDraft, ccCleanValues)
+    }
   } catch {
     // 输入过程中的临时越界值由后端校验拒绝（400），保留上一次合法生效值，不弹错误 toast。
   }
@@ -1061,7 +1110,7 @@ const scheduleScalePreview = (): void => {
 }
 
 watch(
-  () => [draftLevel.value, scaleModeDraft.value, manualScaleDraft.value, levelDraft.cc_multiplier, levelDraft.cc_window_sec, levelDraft.cc_4xx_ratio, levelDraft.cc_ua_threshold, levelDraft.cc_min_requests, levelDraft.cc_4xx_count, draft.cc_queue_wait_sec, levelDraft.cc_session_anomaly],
+  () => [draftLevel.value, scaleModeDraft.value, manualScaleDraft.value, levelDraft.cc_multiplier, levelDraft.cc_rps_limit, levelDraft.cc_window_sec, levelDraft.cc_4xx_ratio, levelDraft.cc_ua_threshold, levelDraft.cc_min_requests, levelDraft.cc_4xx_count, draft.cc_queue_wait_sec, levelDraft.cc_session_anomaly],
   scheduleScalePreview,
 )
 watch(() => props.visible, (open) => {
@@ -1261,6 +1310,18 @@ watch(
     const initManual = ccDominantManualScale(sitesList)
     manualScaleDraft.value = initManual
     initialManualScale.value = initManual
+    for (const k of Object.keys(ccDirty)) delete ccDirty[k]
+    for (const k of Object.keys(ccCleanValues)) delete ccCleanValues[k]
+    if (isCcFamily.value) {
+      for (const k of CC_ACCURATE_PARAM_KEYS) {
+        if (hasOwn(params, k) && params[k] !== null && params[k] !== undefined) {
+          ccDirty[k] = true
+          ;(levelDraft as Record<string, unknown>)[k] = k === 'cc_session_anomaly' ? params[k] === true : Number(params[k])
+        }
+      }
+      applyCCAccurateRowToDraft(suggestedRow.value as unknown as Record<string, unknown> | null, ccDirty, levelDraft, ccCleanValues)
+      scheduleScalePreview()
+    }
     proxyPresetLabel.value = ''
     if (hasBlockPage.value) void loadBlockPages()
     if (has('regions')) void loadRegions()
@@ -1300,9 +1361,15 @@ const writeIfChanged = (params: Record<string, unknown>, key: string, value: unk
 }
 
 const confirmSettings = async (): Promise<void> => {
-  if (props.entry.key === 'cc' && levelParamKeys.value.includes('cc_4xx_count') && !isCC4xxCountValid(levelDraft.cc_4xx_count)) {
-    toast.warning(t('app.security.scenarios.settings.note.cc4xxCountInvalid'))
-    return
+  let ccSaveCount4xx = 0
+  if (props.entry.key === 'cc') {
+    const n = normalizeCC4xxCountInput(levelDraft.cc_4xx_count)
+    if (!isCC4xxCountValid(n)) {
+      toast.warning(t('app.security.scenarios.settings.note.cc4xxCountInvalid'))
+      return
+    }
+    ccSaveCount4xx = n
+    levelDraft.cc_4xx_count = n
   }
   if (has('sf_categories') && sfCategories.value.filter((cat) => draft.sf_categories[cat.key]).length === 0) {
     toast.warning(t('app.security.scenarios.settings.note.sfAtLeastOne'))
@@ -1419,12 +1486,12 @@ const confirmSettings = async (): Promise<void> => {
     for (const key of Object.keys(params)) delete params[key]
     Object.assign(params, nextParams)
   }
-  if (props.entry.key === 'cc') delete params.cc_window_sec
   if (hasBlockPage.value) {
     if (draft.block_page > 0) params.block_page = draft.block_page
     else delete params.block_page
   }
   Object.assign(params, scenarioCommitLevelParams(levelKeys, levelDraft, currentLevelDefaults.value))
+  if (props.entry.key === 'cc') Object.assign(params, ccAccurateCommitParams(levelDraft, ccSaveCount4xx))
   if (props.entry.key === 'adminProtect' && panelTlsRef.value) {
     params.panel_tls_enabled = panelTlsRef.value.currentDesiredEnabled()
     if (props.sceneEnabled !== false) {

@@ -1556,10 +1556,17 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 			}
 			p.CC4xxRatio = lvCC["cc_4xx_ratio"].(int)
 			p.CCRPSWindow = lvCC["cc_window_sec"].(int)
+			// 规模加成：计数/样本/UA 按所选规模档系数加成后再按节点均摊；off 规模按中型系数 1 计。
+			bonusFactor := scenarioCCScaleBonusFactor(scaleKey)
+			if scaleMode == "off" {
+				bonusFactor = 1
+			}
 			if anomOverrides.count != nil {
 				p.CC4xxCount = *anomOverrides.count
+			} else if cntBase := int(math.Round(float64(lvCC["cc_4xx_count"].(int)) * bonusFactor)); cntBase <= 0 {
+				p.CC4xxCount = 0
 			} else {
-				p.CC4xxCount = scaleShare(lvCC["cc_4xx_count"].(int), scaleShareFloorMinRequests, scaleNodes)
+				p.CC4xxCount = scaleShare(cntBase, scaleShareFloorCount4xx, scaleNodes)
 			}
 			if anomOverrides.session != nil {
 				p.CCSessionAnomaly = *anomOverrides.session
@@ -1569,12 +1576,15 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 			if anomOverrides.minReq != nil {
 				p.CCMinRequests = *anomOverrides.minReq
 			} else {
-				p.CCMinRequests = scaleShare(lvCC["cc_min_requests"].(int), scaleShareFloorMinRequests, scaleNodes)
+				p.CCMinRequests = scaleShare(max(1, int(math.Round(float64(lvCC["cc_min_requests"].(int))*bonusFactor))), scaleShareFloorMinRequests, scaleNodes)
 			}
 			if anomOverrides.ua != nil {
 				p.CCSessionUAThreshold = *anomOverrides.ua
 			} else {
-				p.CCSessionUAThreshold = scaleShare(lvCC["cc_ua_threshold"].(int), scaleShareFloorUAThreshold, scaleNodes)
+				p.CCSessionUAThreshold = scaleShare(max(1, int(math.Round(float64(lvCC["cc_ua_threshold"].(int))*bonusFactor))), scaleShareFloorUAThreshold, scaleNodes)
+			}
+			if anomOverrides.rps != nil {
+				p.CCRPSLimit = *anomOverrides.rps
 			}
 		}
 		if blockPage > 0 {
@@ -3152,6 +3162,7 @@ func scenarioCCCardWindowAndQueue(intent models.SecurityScenarioIntent) (win *in
 }
 
 type scenarioAnomalyOverrides struct {
+	rps        *int
 	ratio      *int
 	count      *int
 	minReq     *int
@@ -3165,6 +3176,9 @@ func scenarioAnomalyCardParams(intent models.SecurityScenarioIntent) (scenarioAn
 	var out scenarioAnomalyOverrides
 	m, err := scenarioParamsObject(intent, models.SecurityScenarioCC)
 	if err != nil {
+		return out, err
+	}
+	if out.rps, err = parseOptionalScenarioInt(m, "cc_rps_limit", 1, 100000); err != nil {
 		return out, err
 	}
 	if out.ratio, err = parseOptionalScenarioInt(m, "cc_4xx_ratio", 0, 100); err != nil {
