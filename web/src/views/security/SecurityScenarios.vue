@@ -324,7 +324,10 @@ const summaryParamsOf = (key: string): Record<string, unknown> => {
   const nonLevelCur: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(defParams)) if (!lvKeys.includes(k)) nonLevelDef[k] = v
   for (const [k, v] of Object.entries(curParams)) if (!lvKeys.includes(k)) nonLevelCur[k] = v
-  const levelDef = view.value?.level_defaults_by_level?.[key]?.[effectiveLevelOf(key)] ?? {}
+  const levelDefRaw = view.value?.level_defaults_by_level?.[key]?.[effectiveLevelOf(key)] ?? {}
+  // CC 判据阈值含节点均摊与覆盖投影，卡片摘要真值由 scale_effective（opts.scaleItem）提供；
+  // 这里不预填未均摊的档位原始基准值，避免把档位基准误当用户覆盖值优先显示；手动覆盖仍由 savedParams/current_params 带入。
+  const levelDef = key === 'cc' ? { cc_multiplier: (levelDefRaw as Record<string, unknown>).cc_multiplier } : levelDefRaw
   const merged: Record<string, unknown> = { ...nonLevelDef, ...levelDef, ...nonLevelCur, ...savedParams }
   if (key === 'threatIntel') merged.list_refs = scenarioThreatDefaultRefs(stateOf(key)?.threat_lists ?? [], savedParams.list_refs)
   if (key === 'falsePositive' && !Array.isArray(merged.categories)) {
