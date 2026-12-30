@@ -60,9 +60,7 @@ type CloudIPListSummary struct {
 // ResolveIPListKind 返回地址列表的稳定英文类型键（scenario / blacklist / whitelist / custom），
 // 供云控前端与后端按类型标签展示与筛选，避免把中文 category 文本当判断条件。
 func ResolveIPListKind(s CloudIPListSummary) string {
-	if strings.TrimSpace(s.ScenarioKey) != "" {
-		return "scenario"
-	}
+	// 类型标签反映列表自身的黑白名单属性，不被场景引用覆盖成笼统「场景」。
 	switch s.RiskKind {
 	case IPListRiskTrustWhitelist:
 		return "whitelist"
@@ -74,6 +72,9 @@ func ResolveIPListKind(s CloudIPListSummary) string {
 	}
 	if s.Category == "黑名单" {
 		return "blacklist"
+	}
+	if strings.TrimSpace(s.ScenarioKey) != "" {
+		return "scenario"
 	}
 	return "custom"
 }

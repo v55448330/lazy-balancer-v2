@@ -8,7 +8,9 @@ func TestResolveIPListKind_stableMapping(t *testing.T) {
 		in   CloudIPListSummary
 		want string
 	}{
-		{"场景标签优先于黑白名单分类", CloudIPListSummary{ScenarioKey: "cc", Category: "黑名单", System: true}, "scenario"},
+		{"黑名单分类带场景引用仍标黑名单", CloudIPListSummary{ScenarioKey: "cc", Category: "黑名单", System: false}, "blacklist"},
+		{"白名单分类带场景引用仍标白名单", CloudIPListSummary{ScenarioKey: "acl", Category: "白名单", System: false}, "whitelist"},
+		{"纯场景专属列表标场景", CloudIPListSummary{ScenarioKey: "trustedProxy", Category: "内网", System: true}, "scenario"},
 		{"白名单分类无场景标签", CloudIPListSummary{Category: "白名单", System: false}, "whitelist"},
 		{"白名单风险标记兜底", CloudIPListSummary{Category: "", RiskKind: IPListRiskTrustWhitelist}, "whitelist"},
 		{"黑名单分类无场景标签", CloudIPListSummary{Category: "黑名单", System: false}, "blacklist"},
