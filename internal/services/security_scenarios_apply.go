@@ -1586,8 +1586,37 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		templatesByKey[entry.Key] = templates
 	}
 
-	// 管理后台允许地址：托管名单先行（守卫状态从名单条目推导；面板守卫无策略行，
-	// 模板恒空——这里只同步名单）。场景未启用时不同步（关=守卫关，条目原样保留）。
+	// CC 家族子场景兜底：cc 主卡未开启但分路径限流/登录防爆破等子场景在全局或站点级开启时，
+	// 仍需产出合并 CC 承载策略行模板（合并行写入按 scenario_key='cc' 落库）。
+	if len(templatesByKey[models.SecurityScenarioCC]) == 0 {
+		familyMembers := []string{models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect, models.SecurityScenarioErrorRateLimit, models.SecurityScenarioWaitingRoom}
+		familyWanted := false
+		for _, mk := range familyMembers {
+			if effective[mk] {
+				familyWanted = true
+				break
+			}
+			for _, site := range inScopeSites {
+				if scenarioSiteEnabledFor(intent, site.CaddyID, effective)[mk] {
+					familyWanted = true
+					break
+				}
+			}
+			if familyWanted {
+				break
+			}
+		}
+		if familyWanted {
+			merged, errMerged := scenarioCCFamilyMerged(intent, strength, effective)
+			if errMerged != nil {
+				return nil, errMerged
+			}
+			templatesByKey[models.SecurityScenarioCC] = merged
+		}
+	}
+
+	// 管理后台允许地址：托管名单先行（后台保护策略行引用名单 id；守卫状态从启用绑定行推导）。
+	// 场景未启用时不同步名单（关=解绑守卫行，条目原样保留）。
 	adminProtectListID := int64(0)
 	if effective[models.SecurityScenarioAdminProtect] {
 		id, errList := plan.planAdminProtectIPList(intent)
@@ -2017,6 +2046,18 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 			}
 			if key == models.SecurityScenarioHotlink || key == models.SecurityScenarioCSRF {
 				if siteEffective[models.SecurityScenarioHotlink] || siteEffective[models.SecurityScenarioCSRF] {
+					continue
+				}
+			}
+			if key == models.SecurityScenarioCC {
+				familyStillOn := false
+				for _, mk := range []string{models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect, models.SecurityScenarioErrorRateLimit, models.SecurityScenarioWaitingRoom} {
+					if siteEffective[mk] {
+						familyStillOn = true
+						break
+					}
+				}
+				if familyStillOn {
 					continue
 				}
 			}

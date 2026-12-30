@@ -318,3 +318,39 @@ func TestRedline_StartupCarrierBackfillSkipsEmptyAdminAddresses(t *testing.T) {
 		t.Fatalf("empty allowed_addresses must NOT create adminProtect policy row (legacy guard was disabled too): cnt=%d", cnt)
 	}
 }
+
+// CC 家族子场景单独开启（主卡 cc 关闭）时也须建立共享 CC 策略行并在关闭后同步关闭。
+func TestRedline_CCSubScenarioAloneCreatesSharedPolicyRow(t *testing.T) {
+	scenarioTestEnv(t)
+	seedScenarioSite(t, 9801, "lb_redline_prl", "http", "prl-redline.example.test")
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled = redlineAllScenariosOff()
+	intent.Enabled[models.SecurityScenarioPathRateLimit] = true
+	intent.Params[models.SecurityScenarioPathRateLimit] = json.RawMessage(`{"entries":[{"path_prefixes":["/prl-only/"],"window_sec":60,"max_requests":30,"action":"reject"}]}`)
+	if _, err := ApplySecurityScenarios(intent, false, 1); err != nil {
+		t.Fatalf("apply pathRateLimit alone: %v", err)
+	}
+	st := redlineScenarioStatus(t, models.SecurityScenarioPathRateLimit)
+	if !st.Enabled || len(st.PolicyIDs) == 0 {
+		t.Fatalf("pathRateLimit view must be enabled with shared policy_ids: %+v", st)
+	}
+	foundShared := false
+	for _, pid := range st.PolicyIDs {
+		var sk string
+		var rules string
+		if err := db.DB.QueryRow(`SELECT COALESCE(scenario_key,''), COALESCE(cc_path_rules,'[]') FROM security_policies WHERE id=?`, pid).Scan(&sk, &rules); err == nil && sk == models.SecurityScenarioCC && strings.Contains(rules, "pathratelimit") {
+			foundShared = true
+		}
+	}
+	if !foundShared {
+		t.Fatalf("expected a shared scenario_key=cc policy row carrying pathratelimit rules, policy_ids=%v", st.PolicyIDs)
+	}
+	off := models.DefaultSecurityScenarioIntent()
+	off.Enabled = redlineAllScenariosOff()
+	if _, err := ApplySecurityScenarios(off, false, 1); err != nil {
+		t.Fatalf("apply all off: %v", err)
+	}
+	if stAfter := redlineScenarioStatus(t, models.SecurityScenarioPathRateLimit); stAfter.Enabled {
+		t.Fatalf("pathRateLimit view must be disabled after close, got %+v", stAfter)
+	}
+}
