@@ -94,7 +94,6 @@ func TestApplySnapshot_SlaveFollowsMasterCloudServicesSwitch(t *testing.T) {
 	if snapshot.MasterSyncSwitches == nil || snapshot.MasterSyncSwitches.CloudServices == nil || !*snapshot.MasterSyncSwitches.CloudServices {
 		t.Fatal("master snapshot MasterSyncSwitches.CloudServices must reflect master enabled cloud opt-in")
 	}
-
 	// 切换到从节点身份与从节点本地 DB 状态。
 	slaveDB := setupIsolatedDB(t)
 	_ = database
@@ -163,5 +162,29 @@ func TestApplySnapshot_SlaveFollowsMasterCloudServicesSwitch(t *testing.T) {
 	}
 	if !CloudOptInSwitch() {
 		t.Fatal("legacy snapshot without CloudServices must not alter slave cloud opt-in")
+	}
+}
+
+func TestSlaveSyncFollowsMasterViaNotModifiedHeader(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-LB-Cloud-Opt-In", "0")
+		w.WriteHeader(http.StatusNotModified)
+	}))
+	defer srv.Close()
+	slaveDB := setupIsolatedDB(t)
+	if _, err := slaveDB.Exec(`UPDATE global_config SET is_master=0, master_url=?, cluster_token='tok', applied_version=5, sync_fingerprint='fp' WHERE id=1`, srv.URL); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := slaveDB.Exec(`UPDATE lazysoft_crowd_state SET cloud_opt_in=1, cloud_consent_version=? WHERE id=1`, CloudConsentTextVersion); err != nil {
+		t.Fatal(err)
+	}
+	caddySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+	defer caddySrv.Close()
+	s := NewSyncService(slaveDB, &config.Config{DataDir: t.TempDir(), CaddyAdminURL: caddySrv.URL}, NewCaddyService(caddySrv.URL))
+	if _, err := s.Pull(context.Background()); err != nil {
+		t.Fatalf("Pull returned 304 error: %v", err)
+	}
+	if CloudOptInSwitch() {
+		t.Fatal("slave on 304 with X-LB-Cloud-Opt-In: 0 must follow master and disable cloud_opt_in")
 	}
 }

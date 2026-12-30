@@ -377,6 +377,21 @@ func saveMasterCloudPausedByFollow(paused bool) error {
 	return os.WriteFile(p, []byte(content), 0o600)
 }
 
+// convergeSlaveCloudServicesFromHeader 解析 304 响应头携带的主节点云服务有效开关并复用同一幂等收敛。
+// 头缺失或非 0/1（旧版本主节点）不动作。
+func convergeSlaveCloudServicesFromHeader(raw string) {
+	var on bool
+	switch strings.TrimSpace(raw) {
+	case "1":
+		on = true
+	case "0":
+		on = false
+	default:
+		return
+	}
+	convergeSlaveCloudServicesWithMaster(&models.ClusterSyncSwitchesPayload{CloudServices: &on})
+}
+
 // convergeSlaveCloudServicesWithMaster 在从节点快照事务提交后调用：按主节点下发的云服务
 // 有效开关同步收敛本机云服务（含云备份/自动更新等依赖项级联关停、WS 断连与任务停启）。
 // 旧主节点未下发 CloudServices 字段时保持本机现状；从节点本机被用户显式关闭的不会被擅自打开。

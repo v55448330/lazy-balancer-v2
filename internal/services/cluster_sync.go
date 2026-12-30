@@ -1139,8 +1139,9 @@ func (s *SyncService) Pull(ctx context.Context) (result SyncResult, err error) {
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNotModified {
 		// 304=主节点确认本地版本与指纹一致：同步链路健康，清空失败去重状态
-		// （恢复后再次失败必须重新记录）。
+		// （恢复后再次失败必须重新记录）。同时按响应头跟随主节点云服务有效开关。
 		s.resetSyncFailureAuditThrottle()
+		convergeSlaveCloudServicesFromHeader(resp.Header.Get("X-LB-Cloud-Opt-In"))
 		return SyncResult{AppliedVersion: appliedVersion}, nil
 	}
 	// 未跟随的重定向(跨主机):给可行动错误,而非让空 body 落进 JSON 解析报

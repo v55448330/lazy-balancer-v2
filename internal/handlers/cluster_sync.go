@@ -41,7 +41,12 @@ func (h *Handlers) GetClusterSnapshot(c *gin.Context) {
 	}
 	if !changed {
 		// 304「配置无变化」只在从节点侧留痕；主节点每个同步周期都会被
-		// 轮询命中，记录只会制造噪音，无需在此审计。
+		// 轮询命中，记录只会制造噪音，无需在此审计。响应头附带云服务有效开关供从节点跟随。
+		if services.CloudOptIn() {
+			c.Header("X-LB-Cloud-Opt-In", "1")
+		} else {
+			c.Header("X-LB-Cloud-Opt-In", "0")
+		}
 		c.Status(http.StatusNotModified)
 		return
 	}
