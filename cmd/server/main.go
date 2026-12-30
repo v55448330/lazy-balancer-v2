@@ -162,6 +162,10 @@ func run() (err error) {
 		}
 	}()
 	services.ApplyLogLevel()
+	// 场景策略载体存量回填（仅主节点、幂等）：在首次 Caddy 配置载入前补齐老库已开启但缺策略行的场景。
+	if err := services.EnsureScenarioPolicyCarriersMigrated(context.Background()); err != nil {
+		services.Logf("warn", "场景策略载体存量回填失败（不阻塞启动，下次启动重试）: %v", err)
+	}
 	// 通知中心分发循环与 pending 重投兜底（库装配后尽早挂接——启动期已发生
 	// 的事件（自动封禁/证书任务恢复等）由此可落投递队列）。
 	// 注意：这是全局通知总线的唯一装配点。internal/handlers 的用例依赖

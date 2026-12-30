@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -259,5 +260,61 @@ func TestRedline_FalsePositivePolicyIDsLinkedToWebAttack(t *testing.T) {
 	}
 	if fp.PolicyIDs[0] != wa.PolicyIDs[0] {
 		t.Fatalf("falsePositive policy_ids (%v) must equal webAttack policy_ids (%v)", fp.PolicyIDs, wa.PolicyIDs)
+	}
+}
+
+// 存量回填：老库开关开启但未建策略行时，启动迁移补齐策略行与绑定且幂等。
+func TestRedline_StartupCarrierBackfillMigratesLegacyEnabledRows(t *testing.T) {
+	scenarioTestEnv(t)
+	seedScenarioSite(t, 9701, "lb_redline_mig", "http", "mig-redline.example.test")
+	_, _ = db.DB.Exec(`UPDATE global_config SET trusted_proxy_enabled=1, trusted_proxy_strict=1, trusted_proxy_headers='[]', autoban_enabled=1, autoban_threshold=100, autoban_window_minutes=10, autoban_duration=30, autoban_scope='single' WHERE id=1`)
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled = redlineAllScenariosOff()
+	intent.Enabled[models.SecurityScenarioAdminProtect] = true
+	intent.Params[models.SecurityScenarioAdminProtect] = json.RawMessage(`{"allowed_addresses":["203.0.113.5"]}`)
+	if err := SaveSecurityScenarioIntent(intent, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureScenarioPolicyCarriersMigrated(context.Background()); err != nil {
+		t.Fatalf("EnsureScenarioPolicyCarriersMigrated: %v", err)
+	}
+	if !CurrentPanelGuardSnapshot().Enabled {
+		t.Fatal("backfill must create enabled+bound adminProtect row so guard turns on")
+	}
+	var tpEn, abEn int
+	if err := db.DB.QueryRow(`SELECT COALESCE(enabled,0) FROM security_policies WHERE COALESCE(scenario_key,'')='trustedProxy'`).Scan(&tpEn); err != nil || tpEn != 1 {
+		t.Fatalf("trustedProxy row must be created enabled: en=%d err=%v", tpEn, err)
+	}
+	if err := db.DB.QueryRow(`SELECT COALESCE(enabled,0) FROM security_policies WHERE COALESCE(scenario_key,'')='autoban'`).Scan(&abEn); err != nil || abEn != 1 {
+		t.Fatalf("autoban row must be created enabled: en=%d err=%v", abEn, err)
+	}
+	var apBefore int
+	_ = db.DB.QueryRow(`SELECT COUNT(*) FROM security_policies WHERE COALESCE(scenario_key,'')='adminProtect'`).Scan(&apBefore)
+	if err := EnsureScenarioPolicyCarriersMigrated(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var apAfter int
+	_ = db.DB.QueryRow(`SELECT COUNT(*) FROM security_policies WHERE COALESCE(scenario_key,'')='adminProtect'`).Scan(&apAfter)
+	if apAfter != apBefore {
+		t.Fatalf("backfill must be idempotent: before=%d after=%d", apBefore, apAfter)
+	}
+}
+
+func TestRedline_StartupCarrierBackfillSkipsEmptyAdminAddresses(t *testing.T) {
+	scenarioTestEnv(t)
+	intent := models.DefaultSecurityScenarioIntent()
+	intent.Enabled = redlineAllScenariosOff()
+	intent.Enabled[models.SecurityScenarioAdminProtect] = true
+	intent.Params[models.SecurityScenarioAdminProtect] = json.RawMessage(`{"allowed_addresses":[]}`)
+	if err := SaveSecurityScenarioIntent(intent, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureScenarioPolicyCarriersMigrated(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var cnt int
+	_ = db.DB.QueryRow(`SELECT COUNT(*) FROM security_policies WHERE COALESCE(scenario_key,'')='adminProtect'`).Scan(&cnt)
+	if cnt != 0 || CurrentPanelGuardSnapshot().Enabled {
+		t.Fatalf("empty allowed_addresses must NOT create adminProtect policy row (legacy guard was disabled too): cnt=%d", cnt)
 	}
 }
