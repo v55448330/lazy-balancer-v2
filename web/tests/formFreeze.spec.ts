@@ -60,7 +60,8 @@ test('拦截页编辑器：保存中冻结（含 CodeEditor readonly）', () => 
 
 test('安全规则页：自定义规则与地址列表表单保存中冻结', () => {
   const page = code('src/views/security/SecurityRules.vue')
-  assert.match(page, /<el-form label-position="left" label-width="auto" :model="ruleForm" :disabled="isReadOnly \|\| savingRule">/)
+  assert.match(page, /<el-form label-position="left" label-width="auto" :model="ruleForm" :disabled="isReadOnly \|\| savingRule(?: \|\| editingRuleScenarioManaged)?">/)
+  assert.ok(page.includes('editingRuleScenarioManaged'), '场景托管规则查看态只读标记必须存在')
   assert.ok(openTags(page, 'el-form').some((tag) => tag.includes('v-loading="loadingIpListDetail"') && tag.includes(':disabled="savingIpList"')))
   // 2026-11-26：内置名单（system=1）的名称/描述/分类改为预置码只读展示，可编辑行
   // 仍是表单输入；两者都必须冻结在保存中（同一个 disabled 表达式，缺一即红）。

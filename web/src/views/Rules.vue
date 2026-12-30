@@ -137,6 +137,9 @@
 >
                           <div class="lock-policy-head">
                             <span class="lock-policy-name" :title="defaultPresetRowLabel(group, 'name', t)">{{ defaultPresetRowLabel(group, 'name', t) }}</span>
+                            <el-tooltip v-if="policyScenarioKeys(group).length > 0" :content="policyScenarioTooltip(group)" placement="top" :offset="8" :show-after="200" :show-arrow="false">
+                              <StatusTag tone="primary" disable-transitions class="lock-scenario-managed-tag">{{ t('app.security.policies.managed.scenarioManagedTag') }}</StatusTag>
+                            </el-tooltip>
                           </div>
                           <div v-for="row in group.rows" :key="row.label" class="lock-stage-row">
                             <span class="lock-row-label">{{ row.label }}</span>
@@ -1405,6 +1408,7 @@
 </template>
 
 <script setup lang="ts">
+import { policyScenarioKeys, policyScenarioTooltip } from '@/utils/scenarioBinding.ts'
 import TablePager from '@/components/common/TablePager.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LogToolbarActions from '@/components/common/LogToolbarActions.vue'

@@ -1807,8 +1807,8 @@ func applySecurityCustomRules(ctx context.Context, tx *sql.Tx, rules []models.Se
 		if conditionLogic == "" {
 			conditionLogic = "and"
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO security_custom_rules (id,name,description,conditions,condition_logic,action,score,enabled,updated_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-			rule.ID, rule.Name, rule.Description, string(conditionsJSON), conditionLogic, rule.Action, rule.Score, rule.Enabled, rule.UpdatedBy, rule.CreatedAt, rule.UpdatedAt); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO security_custom_rules (id,name,description,conditions,condition_logic,action,score,enabled,updated_by,created_at,updated_at,scenario_key,owner_policy_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			rule.ID, rule.Name, rule.Description, string(conditionsJSON), conditionLogic, rule.Action, rule.Score, rule.Enabled, rule.UpdatedBy, rule.CreatedAt, rule.UpdatedAt, rule.ScenarioKey, rule.OwnerPolicyID); err != nil {
 			return fmt.Errorf("写入快照自定义安全规则 %d: %w", rule.ID, err)
 		}
 	}

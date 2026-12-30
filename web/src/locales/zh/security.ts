@@ -2196,6 +2196,7 @@ export default {
     },
     "managed": {
      "tag": "场景",
+     "scenarioManagedTag": "场景托管",
      "scenarioLabel": "所属场景",
      "duplicate": "复制",
      "duplicated": "已复制为自建策略",

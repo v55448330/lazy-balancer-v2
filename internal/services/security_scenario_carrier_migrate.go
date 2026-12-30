@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 
@@ -20,6 +21,12 @@ func EnsureScenarioPolicyCarriersMigrated(ctx context.Context) error {
 	}
 	isMaster, err := RoleOf(ctx, db.DB)
 	if err != nil || !isMaster {
+		return err
+	}
+	// 先认领归并存量未标 scenario_key 的预置默认行（消除同名重复与单选槽占用），
+	// 再把历史内嵌自定义规则物化为 security_custom_rules 库表行并更新策略 ID 引用，
+	// 最后清理不再被任何策略引用的孤儿场景规则。仅主节点执行，从节点由集群快照同步。
+	if err := runScenarioStartupDataMigration(); err != nil {
 		return err
 	}
 	state, err := loadScenarioCurrentState()
@@ -91,6 +98,56 @@ func EnsureScenarioPolicyCarriersMigrated(ctx context.Context) error {
 	}
 	Logf("info", "场景策略载体启动回填完成：已把存量已开启但未落策略行的场景补齐到 security_policies")
 	return nil
+}
+
+// runScenarioStartupDataMigration 在启动单事务内完成历史内嵌规则物化、关闭场景残留引用释放与孤儿清理。
+// 幂等：无变更行的收敛库零写。绝不删除策略行、绝不给未接管默认行回填 scenario_key。
+func runScenarioStartupDataMigration() error {
+	CaddyOpLock.Lock()
+	defer CaddyOpLock.Unlock()
+	tx, err := db.DB.Begin()
+	if err != nil {
+		return fmt.Errorf("开启场景启动数据迁移事务失败: %w", err)
+	}
+	defer tx.Rollback()
+	materialized, err := materializeInlineScenarioCustomRulesForExistingRows(tx)
+	if err != nil {
+		return fmt.Errorf("物化存量内嵌自定义规则失败: %w", err)
+	}
+	if curIntent, iErr := loadScenarioIntentTx(tx); iErr == nil && curIntent != nil {
+		if err := releaseClosedScenarioCustomRulesTx(tx, curIntent.Enabled); err != nil {
+			return err
+		}
+	}
+	if err := cleanupOrphanScenarioCustomRulesTx(tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("提交场景启动数据迁移事务失败: %w", err)
+	}
+	if materialized > 0 {
+		Logf("info", "场景启动数据迁移：物化存量内嵌自定义规则策略 %d 条", materialized)
+	}
+	return nil
+}
+
+// loadScenarioIntentTx 在事务内读取当前场景意图（未写入过时返回空 intent）。
+func loadScenarioIntentTx(tx *sql.Tx) (*models.SecurityScenarioIntent, error) {
+	var raw string
+	err := tx.QueryRow(`SELECT COALESCE(state,'') FROM security_scenario_state WHERE id=1`).Scan(&raw)
+	if err != nil {
+		return nil, err
+	}
+	var out models.SecurityScenarioIntent
+	if raw != "" {
+		if uErr := json.Unmarshal([]byte(raw), &out); uErr != nil {
+			return nil, uErr
+		}
+	}
+	if out.Enabled == nil {
+		out.Enabled = map[string]bool{}
+	}
+	return &out, nil
 }
 
 func hasEnabledBoundRow(state *scenarioCurrentState, key string) bool {

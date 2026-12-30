@@ -352,6 +352,7 @@ func init() {
 	Register("auth.mfaChallengeIssueFailed", "签发 MFA 挑战失败")
 	Register("rule.manualTlsKeyPairRequired", "手动证书模式下必须提供 TLS 证书和私钥")
 	Register("security.customRuleInUseByPolicies", "该自定义规则正被 %d 个启用的安全策略使用，请先解除绑定")
+	Register("security.customRuleScenarioManaged", "场景托管自定义规则由场景防护统一管理，请前往场景防护调整")
 	Register("security.policyNameTooLong", "策略名称不能超过 100 字符")
 	Register("cluster.nodeFingerprintCleared", "已清除该节点的证书指纹，下次服务控制将按其当前证书重新钉扎")
 	Register("rule.dataSnapshotFailed", "备份规则数据失败")

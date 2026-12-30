@@ -45,6 +45,7 @@ export interface SecurityStagePolicy extends ResponseHeadersPolicyData {
   has_geoip: boolean
   /** 场景防护托管的策略键（非空 = 托管；列表接口下发） */
   scenario_key?: string
+  scenario_keys?: string[]
   has_custom_rules: boolean
   geoip_countries: string
   custom_rules_count: number
@@ -116,6 +117,8 @@ export interface StagePolicyGroup {
   /** 预置策略显示名稳定码（随绑定行下发；用户自建策略为空）。 */
   name_key?: string
   enabled: boolean
+  scenario_key?: string
+  scenario_keys?: string[]
   rows: StageRow[]
   // 明细懒加载模型：仅流程抽屉展开时由 attachStageDetails 附着；锁弹框/策略页投影恒 undefined
   details?: StagePolicyDetails
@@ -727,7 +730,7 @@ export const buildStageModel = (
 
   bindings.forEach((binding, index) => {
     const policy = policies.find((p) => p.id === binding.policy_id)
-    const base = { key: binding.policy_id, order: index + 1, name: binding.name, name_key: binding.name_key, enabled: binding.enabled }
+    const base = { key: binding.policy_id, order: index + 1, name: binding.name, name_key: binding.name_key, enabled: binding.enabled, scenario_key: policy?.scenario_key ?? '', scenario_keys: policy?.scenario_keys ?? (policy?.scenario_key ? [policy.scenario_key] : []) }
     // 协议随规则行（stagePages）携带：TCP 阶段 1 拦截页行「不支持」口径（L4 断连无页）
     const isTcp = stagePages?.protocol === 'tcp'
     if (policy && inferPolicyType(policy) === 'response_headers') {

@@ -325,8 +325,12 @@ func (h *HumanHandler) serveRoomWaitPage(w http.ResponseWriter, r *http.Request,
 	w.WriteHeader(http.StatusOK) // 等待页=200（与挑战页同语义，非错误）
 	redirectJSON, _ := json.Marshal(r.URL.RequestURI())
 	widget := fmt.Sprintf(roomWidgetHTML, position, position-1, etaSec, queuePollIntervalSec, humanQueuePath, string(redirectJSON))
-	if h.ChallengePageHTML != "" && strings.Contains(h.ChallengePageHTML, "{{queue_widget}}") {
-		_, _ = io.WriteString(w, strings.Replace(h.ChallengePageHTML, "{{queue_widget}}", widget, 1))
+	roomHTML := h.RoomPageHTML
+	if roomHTML == "" {
+		roomHTML = h.ChallengePageHTML
+	}
+	if roomHTML != "" && strings.Contains(roomHTML, "{{queue_widget}}") {
+		_, _ = io.WriteString(w, strings.Replace(roomHTML, "{{queue_widget}}", widget, 1))
 		return
 	}
 	_, _ = io.WriteString(w, fmt.Sprintf(roomWaitPage, widget))

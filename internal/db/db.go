@@ -1029,7 +1029,9 @@ func createTables() error {
 		enabled BOOLEAN DEFAULT TRUE,
 		updated_by INTEGER DEFAULT 0,
 		created_at DATETIME DEFAULT (datetime('now')),
-		updated_at DATETIME DEFAULT (datetime('now'))
+		updated_at DATETIME DEFAULT (datetime('now')),
+		scenario_key TEXT NOT NULL DEFAULT '',
+		owner_policy_id INTEGER NOT NULL DEFAULT 0
 	);
 
 	CREATE TABLE IF NOT EXISTS security_block_pages (
@@ -1508,6 +1510,8 @@ var newColumnsRegistry = map[string]string{
 	"security_block_pages.json_content":     "TEXT NOT NULL DEFAULT ''",
 	"security_custom_rules.updated_by":      "INTEGER DEFAULT 0",
 	"security_custom_rules.condition_logic": "TEXT NOT NULL DEFAULT 'and'",
+	"security_custom_rules.scenario_key":    "TEXT NOT NULL DEFAULT ''",
+	"security_custom_rules.owner_policy_id": "INTEGER NOT NULL DEFAULT 0",
 	"security_policies.policy_type":         "TEXT NOT NULL DEFAULT ''",
 	// 绑定顺序列（2026-11 约定）：每规则内执行序，1..N；0=未排序遗留行
 	// （读路径 (rank ASC, policy_id ASC) 兜底为旧 policy_id 序）。
@@ -7509,8 +7513,8 @@ func BackfillDefaultPolicyMarkers() error {
 		return err
 	}
 	log.Printf("启动迁移：默认策略身份补标 %d 行（is_default_policy）", pending)
-	// 身份标记就位后同批回填场景标识（计划第 5 节）；备份导入收尾也走本函数
-	//（config_import_coordinator），旧备份恢复行同样补齐。
+	// 只对本轮新补标行回填场景标识（既有已标 is_default_policy=1 但 scenario_key 为空的行
+	// 可能是用户手动管理/绑定的默认行，盲目打 scenario_key 会触发托管锁并在场景 Apply 解绑）。
 	return backfillDefaultPolicyScenarioKeys(DB)
 }
 

@@ -1622,6 +1622,7 @@
   "security.customRuleConditionParseFailed": "Failed to parse conditions of custom rule %d: %v",
   "security.customRuleCountQueryFailed": "Failed to count custom rules",
   "security.customRuleInUseByPolicies": "This custom rule is used by %d enabled security policies; remove the bindings first",
+  "security.customRuleScenarioManaged": "Scenario-managed custom rule is managed by Scenario Protection; adjust it on the Scenario Protection page",
   "security.customRuleIpInvalid": "IP address %q is not a valid IP address or CIDR",
   "security.customRuleIpListIdInvalid": "Invalid address list id",
   "security.customRuleIpListNotFound": "A referenced address list does not exist (id %s); choose again",

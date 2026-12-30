@@ -886,8 +886,12 @@ const onLevelChange = (value: string | number | boolean | undefined): void => {
   // 点「自定义」按钮不重置参数（保持当前手调值）；点五档之一恢复该档推荐值并退出自定义。
   if (next === 'custom' || !SCENARIO_STRENGTH_LEVELS.includes(next)) return
   draftLevel.value = next
-  const defs = props.ccLevelDefaults?.[next] ?? props.levelDefaults?.[next] ?? {}
-  for (const k of levelParamKeys.value) levelDraft[k] = Array.isArray(defs[k]) ? [...(defs[k] as unknown[])] : JSON.parse(JSON.stringify(defs[k]))
+  const defs = (isCcFamily.value ? props.ccLevelDefaults?.[next] : undefined) ?? props.levelDefaults?.[next] ?? {}
+  for (const k of levelParamKeys.value) {
+    const v = defs[k]
+    if (v === undefined) continue
+    levelDraft[k] = Array.isArray(v) ? [...(v as unknown[])] : (v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v)
+  }
   if (isCcFamily.value) {
     levelDraft.cc_multiplier = Number(props.ccLevelDefaults?.[next]?.cc_multiplier ?? props.levelDefaults?.[next]?.cc_multiplier ?? 1)
     resetCCDirtyAndRefresh()

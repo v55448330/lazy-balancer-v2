@@ -55,7 +55,7 @@
           <EmptyState v-if="!policiesLoadError" :description="t('app.security.policies.list.empty')" :image-size="60" />
           <span v-else class="text-secondary">{{ t('app.security.policies.list.loadFailedHint') }}</span>
         </template>
-        <el-table-column prop="name" :label="t('app.security.policies.table.name')" class-name="policy-name-col" min-width="300">
+        <el-table-column prop="name" :label="t('app.security.policies.table.name')" min-width="200">
           <template #default="{ row }">
             <div class="policy-name-cell">
               <AccessibleLink type="primary" @click="openDialog(row as PolicySummary)">{{ presetName(row as PolicySummary) }}</AccessibleLink>
@@ -69,10 +69,6 @@
                    （DS-SN-9：场景名是前端词条按稳定键映射，未知键回落键本身）。 -->
               <el-tooltip v-if="row.scenario_key" :content="policyScenarioTooltip(row)" placement="top" :offset="8" :show-after="200" :show-arrow="false">
                 <StatusTag tone="primary" disable-transitions class="policy-managed-tag">{{ t('app.security.policies.managed.tag') }}</StatusTag>
-              </el-tooltip>
-              <!-- DS-SN-40 多场景合并承载：把该行额外承载的场景名直接标在名称旁，避免用户误以为其它场景未建策略 -->
-              <el-tooltip v-for="sk in policyExtraScenarioKeys(row).slice(0, 1)" :key="sk" :content="scenarioLabel(sk)" placement="top" :offset="8" :show-after="200" :show-arrow="false">
-                <StatusTag tone="info" disable-transitions class="policy-carried-tag">{{ scenarioLabel(sk) }}</StatusTag>
               </el-tooltip>
             </div>
           </template>
@@ -1099,13 +1095,13 @@
 
       <template #footer>
         <div class="wizard-footer">
+          <el-text v-if="editingPolicyLocked" type="info" size="small">{{ t('app.security.policies.managed.readonlyEditTip') }}</el-text>
           <el-button size="default" v-if="hasPreviousStep" :disabled="saving" @click="prevStep">
             <el-icon><ArrowLeft /></el-icon>{{ t('app.security.policies.common.prevStep') }}
           </el-button>
           <el-button size="default" v-if="hasNextStep" type="primary" :disabled="saving" @click="nextStep">
             {{ t('app.security.policies.common.nextStep') }}<el-icon><ArrowRight /></el-icon>
           </el-button>
-          <el-text v-if="editingPolicyLocked" type="info" size="small" style="margin-right: 12px">{{ t('app.security.policies.managed.readonlyEditTip') }}</el-text>
           <el-button size="default" v-if="currentStep === WIZARD_STEP.PREVIEW" type="primary" :disabled="isReadOnly || editingPolicyLocked" :loading="saving" @click="handleSave">
               <span>{{ t('app.security.policies.common.savePolicy') }}</span><el-icon style="margin-left: 6px;"><Check /></el-icon>
           </el-button>
@@ -1320,7 +1316,7 @@ import PageHeader from '@/components/common/PageHeader.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { boolTone, migrateChildTone, policyTypeTone } from '@/utils/statusTone'
 import { toast } from '@/utils/feedback'
-import { scenarioLabel, policyScenarioKeys, policyExtraScenarioKeys, policyScenarioTooltip } from '@/utils/scenarioBinding.ts'
+import { scenarioLabel, policyScenarioKeys, policyScenarioTooltip } from '@/utils/scenarioBinding.ts'
 
 const { t, locale } = useI18n()
 // 策略测试弹框（安全策略页主入口）
@@ -1345,7 +1341,7 @@ const loadScenarioCustomize = async (): Promise<void> => {
   } catch { scenarioCustomizeAllowed.value = {} }
 }
 
-interface PolicyDetail extends ResponseHeadersPolicyData { id: number; name: string; name_key?: string; scenario_key?: string; scenario_keys?: string[]; description: string; mode: string; anomaly_threshold: number; ip_acl_mode: string; ip_acl_list: string; ip_acl_enabled: boolean; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist?: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_rule_groups: string; crs_excluded_rules: string; custom_rules: string; block_page_id: number; block_status_code: number; block_response_mode?: string; enabled: boolean; updated_at: string; geoip_mode?: string; geoip_countries?: string; geoip_crawler_exempt?: boolean; geoip_crawler_engines?: string; waf_check_response?: boolean; log_request_body?: boolean; trust_detection?: boolean; human_verify_mode?: string; human_verify_type?: string; human_verify_ttl?: number; human_exempt_paths?: string[]; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number; cc_4xx_ratio?: number; cc_min_requests?: number; cc_4xx_count?: number; cc_session_anomaly?: boolean; cc_session_ua_threshold?: number; cc_trigger_action?: string; cc_queue_wait_sec?: number;  rule_pack_refs?: RulePackSelection[] }
+interface PolicyDetail extends ResponseHeadersPolicyData { id: number; name: string; name_key?: string; scenario_key?: string; scenario_keys?: string[]; queue_config?: string; cc_path_rules?: string; policy_aux_config?: string | Record<string, unknown>; description: string; mode: string; anomaly_threshold: number; ip_acl_mode: string; ip_acl_list: string; ip_acl_enabled: boolean; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist?: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_rule_groups: string; crs_excluded_rules: string; custom_rules: string; block_page_id: number; block_status_code: number; block_response_mode?: string; enabled: boolean; updated_at: string; geoip_mode?: string; geoip_countries?: string; geoip_crawler_exempt?: boolean; geoip_crawler_engines?: string; waf_check_response?: boolean; log_request_body?: boolean; trust_detection?: boolean; human_verify_mode?: string; human_verify_type?: string; human_verify_ttl?: number; human_exempt_paths?: string[]; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number; cc_4xx_ratio?: number; cc_min_requests?: number; cc_4xx_count?: number; cc_session_anomaly?: boolean; cc_session_ua_threshold?: number; cc_trigger_action?: string; cc_queue_wait_sec?: number;  rule_pack_refs?: RulePackSelection[] }
 // 规则行消费面（关联规则行内执行序/投影数据源；协议与域名等展示字段）
 interface Rule { caddy_id: string; name: string; domain: string; listen_port: number; protocol: string; enable_tls?: boolean }
 // v2.2.0 多策略绑定：/security/bindings 的值从单 BindingInfo 改为数组（rank 序=执行序；
@@ -1357,7 +1353,7 @@ interface BlockPage { id: number; name: string; content?: string; name_key?: str
 
 const blockPages = ref<BlockPage[]>([])
 
-interface PolicySummary extends ResponseHeadersPolicyData { crs_stale_selections?: boolean; scenario_key?: string; scenario_keys?: string[]; id: number; name: string; name_key?: string; mode: string; enabled: boolean; rule_count: number; has_waf: boolean; has_ip_control: boolean; has_custom_rules: boolean; anomaly_threshold: number; ip_acl_mode: string; acl_empty_allow?: boolean; ip_acl_list: string; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_excluded_count: number; custom_rules_count: number; custom_rules_ref_count?: number; ip_acl_enabled: boolean; updated_by: number; updated_at: string; crs_rule_groups?: string | string[]; has_geoip?: boolean; geoip_countries?: string; geoip_mode?: string; policy_type?: string; trust_detection?: boolean; trigger_24h?: number; human_verify_mode?: string; human_verify_type?: string; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number }
+interface PolicySummary extends ResponseHeadersPolicyData { crs_stale_selections?: boolean; scenario_key?: string; scenario_keys?: string[]; queue_config?: string; cc_path_rules?: string; policy_aux_config?: string | Record<string, unknown>; id: number; name: string; name_key?: string; mode: string; enabled: boolean; rule_count: number; has_waf: boolean; has_ip_control: boolean; has_custom_rules: boolean; anomaly_threshold: number; ip_acl_mode: string; acl_empty_allow?: boolean; ip_acl_list: string; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_excluded_count: number; custom_rules_count: number; custom_rules_ref_count?: number; ip_acl_enabled: boolean; updated_by: number; updated_at: string; crs_rule_groups?: string | string[]; has_geoip?: boolean; geoip_countries?: string; geoip_mode?: string; policy_type?: string; trust_detection?: boolean; trigger_24h?: number; human_verify_mode?: string; human_verify_type?: string; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number }
 
 
 
@@ -1567,7 +1563,73 @@ const chainChipText = (entry: ChainEntry, index: number): string => {
 const boundRuleTitle = (row: BoundRuleRow): string =>
   `${row.name} · ${row.domain || '-'}:${row.listenPort}`
 
+const parsePolicyJSONSafe = (raw: unknown): Record<string, unknown> => {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, unknown>
+  if (typeof raw !== 'string' || raw.trim() === '') return {}
+  try {
+    const v = JSON.parse(raw) as unknown
+    return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {}
+  } catch { return {} }
+}
+
+type ExtraSummaryItem = { stage: 2 | 3; label: string; value: string }
+const policyCarriedExtraSummaryItems = (row: Pick<PolicySummary, 'scenario_key' | 'queue_config' | 'cc_path_rules' | 'policy_aux_config'>): ExtraSummaryItem[] => {
+  const items: ExtraSummaryItem[] = []
+  const q = parsePolicyJSONSafe(row.queue_config)
+  const maxActive = typeof q.max_active === 'number' ? q.max_active : 0
+  if (maxActive > 0) {
+    const cap = typeof q.capacity === 'number' ? q.capacity : 0
+    items.push({ stage: 2, label: scenarioLabel('waitingRoom'), value: `${maxActive}${cap > 0 ? '/' + cap : ''}` })
+  }
+  if (typeof row.cc_path_rules === 'string' && row.cc_path_rules.trim() !== '' && row.cc_path_rules.trim() !== '[]') {
+    try {
+      const arr = JSON.parse(row.cc_path_rules) as unknown
+      if (Array.isArray(arr) && arr.length > 0) items.push({ stage: 2, label: scenarioLabel('pathRateLimit'), value: String(arr.length) })
+    } catch { /* 非 JSON 忽略 */ }
+  }
+  const aux = parsePolicyJSONSafe(row.policy_aux_config)
+  if (aux.hide_server_tokens === true) {
+    items.push({ stage: 3, label: t('app.security.scenarios.settings.label.hide_server_tokens'), value: t('app.security.policies.status.enabled') })
+  }
+  if (row.scenario_key === 'trustedProxy') {
+    if (Array.isArray(aux.headers) && aux.headers.length > 0) items.push({ stage: 3, label: t('app.security.scenarios.settings.label.tp_headers'), value: aux.headers.join(', ') })
+    if (aux.strict === true) items.push({ stage: 3, label: t('app.security.scenarios.settings.label.tp_strict'), value: t('app.security.policies.status.enabled') })
+  }
+  return items
+}
+
+const policyCarriedExtraSummary = (row: PolicySummary): string[] => {
+  const extras: string[] = []
+  const q = parsePolicyJSONSafe(row.queue_config)
+  const maxActive = typeof q.max_active === 'number' ? q.max_active : 0
+  if (maxActive > 0) {
+    const cap = typeof q.capacity === 'number' ? q.capacity : 0
+    extras.push(`${scenarioLabel('waitingRoom')} ${maxActive}${cap > 0 ? '/' + cap : ''}`)
+  }
+  if (typeof row.cc_path_rules === 'string' && row.cc_path_rules.trim() !== '' && row.cc_path_rules.trim() !== '[]') {
+    try {
+      const arr = JSON.parse(row.cc_path_rules) as unknown
+      if (Array.isArray(arr) && arr.length > 0) extras.push(`${scenarioLabel('pathRateLimit')} ${arr.length}`)
+    } catch { /* 非 JSON 忽略 */ }
+  }
+  const aux = parsePolicyJSONSafe(row.policy_aux_config)
+  if (aux.hide_server_tokens === true) extras.push(t('app.security.scenarios.settings.label.hide_server_tokens'))
+  if (row.scenario_key === 'trustedProxy') {
+    if (Array.isArray(aux.headers) && aux.headers.length > 0) extras.push(`${t('app.security.scenarios.settings.label.tp_headers')} ${aux.headers.join(', ')}`)
+    if (aux.strict === true) extras.push(t('app.security.scenarios.settings.label.tp_strict'))
+  }
+  return extras
+}
 const policySummaryLine = (row: PolicySummary): string => {
+  const base = policyBaseSummaryLine(row)
+  const carried = policyScenarioKeys(row)
+  const parts: string[] = []
+  if (carried.length > 0 && row.scenario_key !== 'trustedProxy') parts.push(carried.map(scenarioLabel).join(' / '))
+  parts.push(base)
+  parts.push(...policyCarriedExtraSummary(row))
+  return parts.filter(Boolean).join(' · ')
+}
+const policyBaseSummaryLine = (row: PolicySummary): string => {
   const type = policyTypeOf(row)
   if (type === 'response_headers') {
     const baseline = responseHeadersBaselineMode(row)
@@ -1909,9 +1971,10 @@ const viewPolicySections = computed<ViewPolicySection[]>(() => {
       rows: [
         { label: t('common.app.views.stages.humanModeLabel'), value: (d.human_verify_mode ?? 'off') !== 'off' ? t('common.app.views.stages.humanMode_' + d.human_verify_mode) : t('app.security.policies.common.notEnabled') },
         { label: t('common.app.views.stages.humanTypeLabel'), value: (d.human_verify_mode ?? 'off') !== 'off' ? t('common.app.views.stages.humanType_' + (d.human_verify_type ?? 'slider')) : '—' },
+        ...policyCarriedExtraSummaryItems(d).filter((it) => it.stage === 2).map((it) => ({ label: it.label, value: it.value })),
       ],
     },
-    { title: t('app.security.policies.step.stage3'), rows: stage3Rows },
+    { title: t('app.security.policies.step.stage3'), rows: [...stage3Rows, ...policyCarriedExtraSummaryItems(d).filter((it) => it.stage === 3).map((it) => ({ label: it.label, value: it.value }))] },
     {
       title: t('app.security.policies.step.blockPage'),
       rows: [
@@ -4572,10 +4635,9 @@ onMounted(async () => {
 .policy-summary-text { font-size: var(--fs-body); color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .policy-trigger-tag { font-variant-numeric: tabular-nums; }
 /* DS-TG-14 名称 + 失效标记同格：与规则表 .rule-name-cell 同一布局（行高不变，DS-TB-4）。 */
-.policy-name-cell { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; white-space: nowrap; min-height: 24px; width: 100%; max-width: 100%; overflow: hidden; }
-.policy-name-cell .el-link { min-width: 0; }
-.policy-name-cell :deep(.el-link__inner) { overflow: hidden; text-overflow: ellipsis; }
-.ds-table :deep(td.policy-name-col > .cell) { display: block; width: 100%; overflow: hidden; }
+.policy-name-cell { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; white-space: nowrap; min-height: 24px; }
+/* DS-SN-8 只读提示位于按钮左侧，flex-end 下按钮组右缘位置保持不变 */
+.wizard-footer > .el-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .policy-stale-tag { flex: 0 0 auto; }
 /* 状态列启停开关：与规则列表状态开关同形（默认尺寸、开关核心无外边距） */
 .policy-toggle-switch :deep(.el-switch__core) { margin: 0; }
@@ -4698,5 +4760,4 @@ onMounted(async () => {
 
 /* DS-SN-8 托管标记 chip（名称列，随 stale-tag 同形） */
 .policy-managed-tag { flex: 0 0 auto; }
-.policy-carried-tag { flex: 0 0 auto; }
 </style>

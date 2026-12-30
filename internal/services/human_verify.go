@@ -272,8 +272,8 @@ func humanChallengeFallbackPage(ctx *securityPolicyContext, policies []*models.S
 // buildHumanHandler 阶段 3 人机验证 handler 渲染：有任一策略启用人机验证
 // （mode != off）即注入；CC 检测阈值随配置下发（auto 模式插件内判定）。
 // CC「封禁」响应退役（2026-11-13）：不再下发 cc_response/ban_*。challengePage
-// 变参只消费首元素（挑战页 HTML）；后续元素（历史调用方携带的页内容类型）
-// 有意忽略——挑战页响应恒 text/html 契约，内容类型不参与渲染。
+// 变参首元素为挑战页 HTML；第二元素（可选）为等待室排队拦截页 HTML
+// （取自 security_block_pages 拦截页体系，含 {{queue_widget}} 占位符）。
 // 渲染严格消费传入的 security_policies 行字段，不读取场景意图二次改写数值。
 func buildHumanHandler(ruleCaddyID string, policies []*models.SecurityPolicy, challengePage ...string) map[string]interface{} {
 	mode, typ, ttl, exemptPaths := humanPolicyMerged(policies)
@@ -304,6 +304,10 @@ func buildHumanHandler(ruleCaddyID string, policies []*models.SecurityPolicy, ch
 	if len(challengePage) > 0 {
 		challengeHTML = challengePage[0]
 	}
+	roomHTML := ""
+	if len(challengePage) > 1 {
+		roomHTML = challengePage[1]
+	}
 	cfg := map[string]interface{}{
 		"handler":             "lb_human",
 		"mode":                mode,
@@ -323,6 +327,7 @@ func buildHumanHandler(ruleCaddyID string, policies []*models.SecurityPolicy, ch
 		"cc_path_rules":       cc.PathRules,
 		"queue_config":        cc.QueueConfig,
 		"challenge_page_html": challengeHTML,
+		"room_page_html":      roomHTML,
 		"exempt_paths":        exemptPaths,
 		"rule_id":             ruleCaddyID,
 	}

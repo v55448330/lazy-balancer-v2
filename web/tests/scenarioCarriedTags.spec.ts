@@ -1,60 +1,45 @@
-// DS-SN-40 多场景合并承载标识守卫：安全策略页标明一行策略承载的来源场景，避免用户误判场景未建策略。
-// 条款来源：私有审计仓 standards/DESIGN_SPEC.md DS-SN-40。
+// DS-SN-41 安全策略列表只保留「场景」chip、承载类型与扩展参数写入内容摘要守卫。
+// 条款来源：私有审计仓 standards/DESIGN_SPEC.md DS-SN-41（取代 DS-SN-40 中名称旁渲染来源小标签的做法）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { code } from './_helpers.ts'
-import { scenarioLabel, policyScenarioKeys, policyExtraScenarioKeys, policyScenarioTooltip } from '../src/utils/scenarioBinding.ts'
+import { scenarioLabel, policyScenarioKeys, policyScenarioTooltip } from '../src/utils/scenarioBinding.ts'
 
-test('DS-SN-40 policyScenarioKeys 与 policyExtraScenarioKeys 边界行为', () => {
-  assert.deepEqual(policyScenarioKeys({ scenario_key: 'cc', scenario_keys: ['cc', 'pathRateLimit', 'loginProtect'] }), ['cc', 'pathRateLimit', 'loginProtect'])
-  assert.deepEqual(policyExtraScenarioKeys({ scenario_key: 'cc', scenario_keys: ['cc', 'pathRateLimit', 'loginProtect'] }), ['pathRateLimit', 'loginProtect'])
-  assert.deepEqual(policyExtraScenarioKeys({ scenario_key: 'siteRule', scenario_keys: ['hotlink', 'csrf'] }), ['hotlink', 'csrf'])
-  assert.deepEqual(policyExtraScenarioKeys({ scenario_key: 'geo', scenario_keys: ['geo'] }), [])
-  assert.deepEqual(policyExtraScenarioKeys({ scenario_key: 'geo' }), [])
+test('DS-SN-41 policyScenarioKeys 过滤合并归属键并正确映射场景词条', () => {
+  assert.deepEqual(policyScenarioKeys({ scenario_key: 'cc', scenario_keys: ['cc', 'pathRateLimit', 'waitingRoom'] }), ['cc', 'pathRateLimit', 'waitingRoom'])
+  assert.deepEqual(policyScenarioKeys({ scenario_key: 'siteRule', scenario_keys: ['hotlink', 'csrf'] }), ['hotlink', 'csrf'])
+  assert.deepEqual(policyScenarioKeys({ scenario_key: 'siteRule', scenario_keys: ['siteRule'] }), [])
+  assert.deepEqual(policyScenarioKeys({ scenario_key: 'geo' }), ['geo'])
   assert.deepEqual(policyScenarioKeys({ scenario_key: 'cc', scenario_keys: ['cc', '', 'cc'] }), ['cc'])
   assert.deepEqual(policyScenarioKeys({}), [])
-  assert.deepEqual(policyExtraScenarioKeys({}), [])
 
-  assert.equal(scenarioLabel('cc') === 'cc' ? '' : scenarioLabel('cc').length > 0, true, 'cc 场景词条必须存在（不能直接回落英文键名）')
-  assert.equal(policyScenarioTooltip({ scenario_key: 'geo', scenario_keys: ['geo'] }), scenarioLabel('geo'))
+  assert.equal(policyScenarioTooltip({ scenario_key: 'siteRule', scenario_keys: ['hotlink', 'csrf'] }).includes('siteRule'), false, 'tooltip 不得裸露合并键 siteRule')
+  assert.equal(policyScenarioTooltip({ scenario_key: 'geo' }), scenarioLabel('geo'))
   const tip = policyScenarioTooltip({ scenario_key: 'cc', scenario_keys: ['cc', 'waitingRoom'] })
   assert.ok(tip.includes(scenarioLabel('cc')) && tip.includes(scenarioLabel('waitingRoom')) && tip.includes(' / '))
 })
 
-/** 提取列表/详情的多场景标签契约违规项（真实文件与判别自检共用）。 */
-const carriedTagViolations = (src: string): string[] => {
+const summaryTagViolations = (src: string): string[] => {
   const bad: string[] = []
-  if (!/scenario_key\?: string; scenario_keys\?: string\[\]; id: number;/.test(src)) bad.push('PolicySummary 缺少 scenario_keys 字段')
-  if (!/scenario_key\?: string; scenario_keys\?: string\[\]; description: string;/.test(src)) bad.push('PolicyDetail 缺少 scenario_keys 字段')
-  if (!/:content="policyScenarioTooltip\(row\)"/.test(src)) bad.push('「场景」chip 未接 policyScenarioTooltip')
-  if (!/v-for="sk in policyExtraScenarioKeys\(row\)\.slice\(0, 1\)"/.test(src)) bad.push('缺少首个额外承载场景小标签 v-for')
-  if (!src.includes('class-name="policy-name-col"') || !src.includes('td.policy-name-col > .cell')) bad.push('缺少名称列固定宽度与溢出收敛规则')
-  if (!/\.policy-name-cell \{[^}]*overflow: hidden/.test(src)) bad.push('名称容器缺少 overflow: hidden 防溢出保护')
-  if (!/class="policy-carried-tag">\{\{ scenarioLabel\(sk\) \}\}/.test(src)) bad.push('policy-carried-tag 未使用 scenarioLabel(sk) 文案')
-  const tagMatch = /<StatusTag\s+([^>]*class="policy-carried-tag"[^>]*)>/.exec(src)
-  if (!tagMatch) {
-    bad.push('缺少 StatusTag 形态的 policy-carried-tag')
-  } else {
-    const attrs = tagMatch[1]!
-    if (!/\btone="info"/.test(attrs)) bad.push('policy-carried-tag 必须是静态 tone="info"')
-    if (/\b(size|type|effect)=/.test(attrs)) bad.push('policy-carried-tag 不得传 size/type/effect')
-  }
-  if (!/policyScenarioKeys\(d\)\.map\(scenarioLabel\)\.join\(' \/ '\)/.test(src)) bad.push('详情抽屉未拼接全部承载场景名')
+  if (!src.includes(':content="policyScenarioTooltip(row)"')) bad.push('「场景」chip 未接 policyScenarioTooltip')
+  if (!src.includes("t('app.security.policies.managed.tag')")) bad.push('缺少「场景」chip 词条')
+  if (src.includes('policy-carried-tag') || src.includes('policyExtraScenarioKeys') || src.includes('policy-name-col')) bad.push('不得再在名称旁渲染来源小标签或专用列宽覆写')
+  if (!src.includes('min-width="200"')) bad.push('名称列 min-width 应恢复 200')
+  if (!src.includes('const policyCarriedExtraSummary =')) bad.push('缺少承载扩展参数摘要函数 policyCarriedExtraSummary')
+  if (!src.includes('carried.map(scenarioLabel).join(\' / \')')) bad.push('内容摘要未拼接承载类型词条')
+  if (!src.includes('policyCarriedExtraSummary(row)')) bad.push('列表摘要未拼接 queue_config/cc_path_rules/policy_aux_config 摘要')
   return bad
 }
 
-test('DS-SN-40 SecurityPolicies.vue 多场景标签模板与类型契约', () => {
-  const src = code('src/views/security/SecurityPolicies.vue')
-  assert.deepEqual(carriedTagViolations(src), [])
-  assert.match(code('src/utils/scenarioBinding.ts'), /export const policyExtraScenarioKeys/)
+test('DS-SN-41 SecurityPolicies.vue 只显示场景 chip 且类型入摘要', () => {
+  assert.deepEqual(summaryTagViolations(code('src/views/security/SecurityPolicies.vue')), [])
 })
 
-test('DS-SN-40 守卫判别自检：删除标签循环或硬编码文案必须被识别', () => {
+test('DS-SN-41 守卫判别自检：恢复小标签或删掉摘要拼接必须被识别', () => {
   const src = code('src/views/security/SecurityPolicies.vue')
-  const withoutLoop = src.replace('v-for="sk in policyExtraScenarioKeys(row).slice(0, 1)"', '')
-  assert.ok(withoutLoop !== src, '自检替换必须真实命中目标片段')
-  assert.ok(carriedTagViolations(withoutLoop).some((v) => v.includes('v-for')), '删掉标签循环必须报违规')
-  const hardcoded = src.replace('{{ scenarioLabel(sk) }}', '{{ sk }}')
-  assert.ok(carriedTagViolations(hardcoded).some((v) => v.includes('scenarioLabel')), '未经词条映射必须报违规')
+  const mutatedTag = src.replace('policy-managed-tag', 'policy-managed-tag policy-carried-tag')
+  assert.ok(summaryTagViolations(mutatedTag).some((v) => v.includes('来源小标签')), '恢复来源小标签必须报违规')
+  const mutatedSummary = src.replace('parts.push(...policyCarriedExtraSummary(row))', '')
+  assert.ok(summaryTagViolations(mutatedSummary).some((v) => v.includes('摘要')), '删掉扩展参数摘要必须报违规')
 })

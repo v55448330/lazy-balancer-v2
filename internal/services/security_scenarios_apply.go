@@ -182,12 +182,13 @@ type scenarioSite struct {
 
 // scenarioBindingRow 绑定行（JOIN 策略行取托管身份与类型，供单选位判定）。
 type scenarioBindingRow struct {
-	RuleCaddyID string
-	PolicyID    int64
-	ScenarioKey string
-	PolicyType  string
-	Enabled     bool
-	Name        string
+	RuleCaddyID     string
+	PolicyID        int64
+	ScenarioKey     string
+	PolicyType      string
+	Enabled         bool
+	Name            string
+	IsDefaultPolicy bool
 }
 
 // scenarioCurrentState 应用/视图共用的现状快照（一次装载，只读消费）。
@@ -274,7 +275,7 @@ func loadScenarioCurrentState() (*scenarioCurrentState, error) {
 	}
 
 	bindingRows, err := db.DB.Query(`SELECT b.rule_caddy_id, b.policy_id, COALESCE(p.scenario_key,''),
-		COALESCE(p.policy_type,''), COALESCE(p.enabled,1), COALESCE(p.name,'')
+		COALESCE(p.policy_type,''), COALESCE(p.enabled,1), COALESCE(p.name,''), COALESCE(p.is_default_policy,0)
 		FROM security_policy_bindings b JOIN security_policies p ON p.id=b.policy_id`)
 	if err != nil {
 		return nil, fmt.Errorf("读取策略绑定: %w", err)
@@ -282,7 +283,7 @@ func loadScenarioCurrentState() (*scenarioCurrentState, error) {
 	defer bindingRows.Close()
 	for bindingRows.Next() {
 		var row scenarioBindingRow
-		if err := bindingRows.Scan(&row.RuleCaddyID, &row.PolicyID, &row.ScenarioKey, &row.PolicyType, &row.Enabled, &row.Name); err != nil {
+		if err := bindingRows.Scan(&row.RuleCaddyID, &row.PolicyID, &row.ScenarioKey, &row.PolicyType, &row.Enabled, &row.Name, &row.IsDefaultPolicy); err != nil {
 			return nil, fmt.Errorf("扫描策略绑定: %w", err)
 		}
 		row.ScenarioKey = scenarioRowOwner(row.ScenarioKey, row.Name, row.PolicyType)
@@ -542,6 +543,28 @@ func scenarioCustomRulesOf(p *models.SecurityPolicy) []models.CustomRule {
 func scenarioSiteRuleHasRule(p *models.SecurityPolicy, ruleName string) bool {
 	for _, rule := range scenarioCustomRulesOf(p) {
 		if rule.Name == ruleName {
+			return true
+		}
+	}
+	// 场景规则已物化为 security_custom_rules 库表行时，策略 custom_rules 存的是库表 ID 数组。
+	var ids []int64
+	if len(p.CustomRules) > 0 && json.Unmarshal(p.CustomRules, &ids) == nil && len(ids) > 0 && db.DB != nil {
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+		expectedSK := ""
+		switch ruleName {
+		case scenarioRuleNameHotlink:
+			expectedSK = models.SecurityScenarioHotlink
+		case scenarioRuleNameCSRF:
+			expectedSK = models.SecurityScenarioCSRF
+		}
+		args := make([]any, 0, len(ids)+2)
+		args = append(args, ruleName, expectedSK)
+		for _, id := range ids {
+			args = append(args, id)
+		}
+		var cnt int
+		q := `SELECT COUNT(*) FROM security_custom_rules WHERE name=? AND COALESCE(scenario_key,'')=? AND id IN (` + placeholders + `)`
+		if err := db.DB.QueryRow(q, args...).Scan(&cnt); err == nil && cnt > 0 {
 			return true
 		}
 	}
@@ -2175,9 +2198,9 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		plan.saveIntent = &resolved
 	}
 
-	// 视图级状态冲突：旧默认行待升级（legacy_policy_outdated）。
+	// 视图级状态冲突：旧默认行待升级（legacy_policy_outdated）。受信代理行无托管哈希恒不报。
 	for _, row := range state.rows {
-		if row.ManagedHash != "" || !row.Enabled {
+		if row.ScenarioKey == models.SecurityScenarioTrustedProxy || row.ManagedHash != "" || !row.Enabled {
 			continue
 		}
 		plan.notice(ScenarioNoticeLegacyOutdated, row.ScenarioKey, 0, int64(row.ID), row.Name)
@@ -2298,6 +2321,11 @@ func (p *scenarioPlan) queueFamilyBinding(state *scenarioCurrentState, site *sce
 func scenarioSlotOccupied(state *scenarioCurrentState, caddyID, policyType string, selfID int64) bool {
 	for _, b := range state.bindings[caddyID] {
 		if b.PolicyType != policyType || b.ScenarioKey != "" || b.PolicyID == selfID {
+			continue
+		}
+		// 启用中的预置默认模板行（is_default_policy=1 且未归入场景）在场景绑定时会让位解绑，
+		// 不算用户自建占用；用户自建行（is_default_policy=0）或禁用行维持原冲突语义。
+		if isYieldablePresetDefaultRow(b, policyType) {
 			continue
 		}
 		return true
@@ -2577,6 +2605,14 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 			w.policy.IPWhitelistRefs = string(raw)
 			w.managedHash = SecurityScenarioManagedHash(w.scenarioKey, w.policy)
 		}
+		existingID := w.id
+		if existingID == 0 && w.row != nil {
+			existingID = int64(w.row.ID)
+		}
+		priorRaw := ""
+		if existingID > 0 && w.op != ScenarioActionCreatePolicy {
+			_ = tx.QueryRow(`SELECT COALESCE(custom_rules,'[]') FROM security_policies WHERE id=?`, existingID).Scan(&priorRaw)
+		}
 		switch w.op {
 		case ScenarioActionCreatePolicy:
 			newID, err := insertScenarioPolicy(tx, w, updatedBy)
@@ -2592,6 +2628,18 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 		targetID := w.id
 		if targetID == 0 && w.row != nil {
 			targetID = int64(w.row.ID)
+		}
+		if targetID > 0 {
+			idsJSON, errM := materializeScenarioCustomRulesTx(tx, w.scenarioKey, targetID, w.policy.CustomRules, priorRaw, updatedBy)
+			if errM != nil {
+				return errM
+			}
+			if string(idsJSON) != strings.TrimSpace(string(w.policy.CustomRules)) {
+				if _, errU := tx.Exec(`UPDATE security_policies SET custom_rules=? WHERE id=?`, string(idsJSON), targetID); errU != nil {
+					return fmt.Errorf("写入策略自定义规则库表引用 #%d: %w", targetID, errU)
+				}
+				w.policy.CustomRules = idsJSON
+			}
 		}
 		if targetID > 0 && len(w.policy.PolicyAuxConfig) > 0 {
 			if _, err := tx.Exec(`UPDATE security_policies SET policy_aux_config=? WHERE id=?`, string(w.policy.PolicyAuxConfig), targetID); err != nil {
@@ -2635,6 +2683,10 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 			rank := scenarioStageRankBase(pt) + stageRankSeq[b.caddyID]
 			if _, err := tx.Exec(`INSERT OR IGNORE INTO security_policy_bindings (rule_caddy_id, policy_id, rank) VALUES (?, ?, ?)`, b.caddyID, policyID, rank); err != nil {
 				return fmt.Errorf("写入绑定 %s→#%d: %w", b.caddyID, policyID, err)
+			}
+			// 场景策略绑定落地后，解绑同阶段可让位的预置默认行绑定（只解绑定关系，绝不删行/锁行）。
+			if _, relErr := releaseYieldablePresetBindingsTx(tx, b.caddyID, pt, policyID); relErr != nil {
+				return relErr
 			}
 		case ScenarioActionUnbind:
 			if _, err := tx.Exec(`DELETE FROM security_policy_bindings WHERE rule_caddy_id=? AND policy_id=?`, b.caddyID, policyID); err != nil {
@@ -2735,6 +2787,16 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 			scenarioIntentJSON(*plan.saveIntent), updatedBy); err != nil {
 			return fmt.Errorf("写入场景防护意图: %w", err)
 		}
+	}
+	enabledMap := map[string]bool{}
+	if curIntent, iErr := loadScenarioIntentTx(tx); iErr == nil && curIntent != nil {
+		enabledMap = curIntent.Enabled
+	}
+	if err := releaseClosedScenarioCustomRulesTx(tx, enabledMap); err != nil {
+		return err
+	}
+	if err := cleanupOrphanScenarioCustomRulesTx(tx); err != nil {
+		return err
 	}
 	return nil
 }

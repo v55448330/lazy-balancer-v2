@@ -28,10 +28,11 @@ type HumanConfig struct {
 	CCTriggerAction   string           `json:"cc_trigger_action"` // CC 触发后动作：challenge（默认）| queue | reject
 	CCQueueWaitSec    int              `json:"cc_queue_wait_sec"` // 排队等待秒数（0=自动取 CC 窗口）
 	ChallengePageHTML string           `json:"challenge_page_html,omitempty"`
-	ExemptPaths       []string         `json:"exempt_paths"`  // 豁免路径前缀
-	RuleID            string           `json:"rule_id"`       // 规则 caddy_id（计数器 key 前缀）
-	CCPathRules       []HumanPathRule  `json:"cc_path_rules"` // 路径规则（每条独立滑窗；见 pathrule.go）
-	QueueConfig       HumanQueueConfig `json:"queue_config"`  // 等待室（max_active=0=不启用；见 waitroom.go）
+	RoomPageHTML      string           `json:"room_page_html,omitempty"` // 等待室排队页 HTML（走 security_block_pages 拦截页机制，含 {{queue_widget}}）
+	ExemptPaths       []string         `json:"exempt_paths"`             // 豁免路径前缀
+	RuleID            string           `json:"rule_id"`                  // 规则 caddy_id（计数器 key 前缀）
+	CCPathRules       []HumanPathRule  `json:"cc_path_rules"`            // 路径规则（每条独立滑窗；见 pathrule.go）
+	QueueConfig       HumanQueueConfig `json:"queue_config"`             // 等待室（max_active=0=不启用；见 waitroom.go）
 }
 
 // HumanQueueConfig 等待室配置（JSON 键为面板发射契约，不得改名）。

@@ -2589,7 +2589,7 @@ func scenarioHashRawMessage(raw json.RawMessage) (json.RawMessage, error) {
 // 排除：id、name_key、description、enabled、updated_by/created_at/updated_at、
 // scenario_key、managed_hash、内部缓存（json:"-"）——启用/备注/审计字段不参与
 // 「已自定义」判定。RawMessage 形态字段取紧凑化值。
-func scenarioManagedHashFields(p models.SecurityPolicy) (map[string]any, error) {
+func scenarioManagedHashFields(p models.SecurityPolicy, store caddyConfigStore) (map[string]any, error) {
 	raw := func(r json.RawMessage) any {
 		v, err := scenarioHashRawMessage(r)
 		if err != nil {
@@ -2621,7 +2621,7 @@ func scenarioManagedHashFields(p models.SecurityPolicy) (map[string]any, error) 
 		"geoip_crawler_exempt": p.GeoIPCrawlerExempt, "geoip_crawler_engines": raw(p.GeoIPCrawlerEngines),
 		"waf_check_response": p.WAFCheckResponse, "log_request_body": p.LogRequestBody,
 		"crs_rule_groups": raw(p.CRSRuleGroups), "crs_excluded_rules": raw(p.CRSExcludedRules),
-		"crs_direction": p.CRSDirection, "custom_rules": raw(p.CustomRules),
+		"crs_direction": p.CRSDirection, "custom_rules": scenarioCustomRulesHashPayloadWithStore(p.CustomRules, store),
 		"rule_pack_refs":    rawString(p.RulePackRefs),
 		"human_verify_mode": p.HumanVerifyMode, "human_verify_type": p.HumanVerifyType,
 		"human_verify_ttl": p.HumanVerifyTTL, "human_exempt_paths": raw(p.HumanExemptPaths),
@@ -2655,11 +2655,49 @@ func scenarioManagedHashFields(p models.SecurityPolicy) (map[string]any, error) 
 // SecurityScenarioManagedHash 场景托管哈希：模板字段的规范化 JSON 的 SHA-256
 // （场景键入载荷，跨场景隔离）。应用层写入行时保存本值；「已自定义」=
 // 当前行模板字段重算哈希与 ManagedHash 不同。
+// scenarioCustomRulesHashPayload 把 custom_rules（模板内嵌对象或落库后的库表 ID 数组）
+// 归一为「按 Name 排序、ID 清零」的规则内容数组参与托管哈希——保证存储形状差异不影响幂等与自定义判定。
+func scenarioCustomRulesHashPayload(raw json.RawMessage) any {
+	return scenarioCustomRulesHashPayloadWithStore(raw, nil)
+}
+
+func scenarioCustomRulesHashPayloadWithStore(raw json.RawMessage, store caddyConfigStore) any {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "[]" {
+		return json.RawMessage("[]")
+	}
+	var rules []models.CustomRule
+	if strings.HasPrefix(trimmed, "[{") {
+		rules = scenarioCustomRulesOf(&models.SecurityPolicy{CustomRules: raw})
+	} else {
+		rules = resolvePolicyCustomRules(raw, store)
+	}
+	if len(rules) == 0 {
+		if v, err := scenarioHashRawMessage(raw); err == nil {
+			return v
+		}
+		return string(raw)
+	}
+	for i := range rules {
+		rules[i].ID = 0
+		rules[i].Embedded = false
+	}
+	// 插入排序按稳定规则名升序（场景规则个位数条，零额外 import）。
+	for i := 1; i < len(rules); i++ {
+		for j := i; j > 0 && rules[j].Name < rules[j-1].Name; j-- {
+			rules[j], rules[j-1] = rules[j-1], rules[j]
+		}
+	}
+	return rules
+}
+
 func SecurityScenarioManagedHash(scenarioKey string, p models.SecurityPolicy) string {
-	fields, err := scenarioManagedHashFields(p)
+	return securityScenarioManagedHashWithStore(scenarioKey, p, nil)
+}
+
+func securityScenarioManagedHashWithStore(scenarioKey string, p models.SecurityPolicy, store caddyConfigStore) string {
+	fields, err := scenarioManagedHashFields(p, store)
 	if err != nil {
-		// RawMessage 畸形（带外行）：退化按原文参与哈希——仍可判定「改动」，
-		// 不因哈希失败阻塞读路径。
 		fields = map[string]any{"hash_error": true}
 	}
 	payload, err := json.Marshal(map[string]any{"scenario": scenarioKey, "fields": fields})

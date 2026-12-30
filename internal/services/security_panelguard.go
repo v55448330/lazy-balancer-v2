@@ -55,23 +55,21 @@ func CurrentPanelGuardSnapshot() PanelGuardSnapshot {
 		}
 	}
 	listIDs := map[int64]bool{}
-	var rules []models.CustomRule
-	if err := json.Unmarshal([]byte(customRules), &rules); err == nil {
-		for _, r := range rules {
-			if !r.Enabled {
+	rules := resolvePolicyCustomRules(json.RawMessage(customRules), db.DB)
+	for _, r := range rules {
+		if !r.Enabled {
+			continue
+		}
+		for _, cond := range r.Conditions {
+			if cond.Target != "client_ip" {
 				continue
 			}
-			for _, cond := range r.Conditions {
-				if cond.Target != "client_ip" {
-					continue
-				}
-				for _, part := range strings.Split(cond.Pattern, ",") {
-					addEntry(part)
-				}
-				for _, lid := range cond.IPListIDs {
-					if lid > 0 {
-						listIDs[lid] = true
-					}
+			for _, part := range strings.Split(cond.Pattern, ",") {
+				addEntry(part)
+			}
+			for _, lid := range cond.IPListIDs {
+				if lid > 0 {
+					listIDs[lid] = true
 				}
 			}
 		}

@@ -523,7 +523,8 @@ func buildScenarioConflicts(state *scenarioCurrentState, inScope []*scenarioSite
 	}
 	// legacy_policy_outdated：旧默认行已回填身份、还没按新模板升级。
 	for _, row := range state.rows {
-		if row.ManagedHash == "" && row.Enabled {
+		// 受信代理策略行由专用 SQL 维护、不走模板哈希（managed_hash 恒空），不参与 legacy_policy_outdated。
+		if row.ManagedHash == "" && row.Enabled && row.ScenarioKey != models.SecurityScenarioTrustedProxy {
 			add(ScenarioNoticeLegacyOutdated, row.ScenarioKey, 0, int64(row.ID), row.Name)
 		}
 	}

@@ -125,7 +125,10 @@
             </template>
             <el-table-column prop="name" :label="t('common.app.views.secRules.customTab.colRuleName')" min-width="150">
               <template #default="{ row }">
-                <AccessibleLink type="primary" @click="openRuleDialog(row as CustomRule)">{{ row.name }}</AccessibleLink>
+                <AccessibleLink type="primary" @click="openRuleDialog(row as CustomRule)">{{ customRuleDisplayName(row as CustomRule) }}</AccessibleLink>
+                <el-tooltip v-if="row.scenario_key" :content="scenarioLabel(row.scenario_key)" placement="top" :offset="8" :show-after="200" :show-arrow="false">
+                  <StatusTag tone="primary" style="margin-left: 6px;">{{ t('common.app.views.secRules.ipTab.scenarioTag') }}</StatusTag>
+                </el-tooltip>
               </template>
             </el-table-column>
             <el-table-column prop="description" :label="t('common.app.views.secRules.common.description')" min-width="160" show-overflow-tooltip />
@@ -186,8 +189,8 @@
             <el-table-column :label="t('common.app.views.secRules.common.actions')" width="140" fixed="right">
               <template #default="{ row }">
                 <div class="row-actions">
-                <el-button size="small" link type="primary" @click="openRuleDialog(row as CustomRule)">{{ isReadOnly ? t('common.app.views.secRules.common.view') : t('common.app.views.secRules.common.edit') }}</el-button>
-                <el-button size="small" link type="danger" :disabled="isReadOnly" @click="deleteCustomRule(row as CustomRule)">{{ t('common.app.views.secRules.common.delete') }}</el-button>
+                <el-button size="small" link type="primary" @click="openRuleDialog(row as CustomRule)">{{ isReadOnly || row.scenario_key ? t('common.app.views.secRules.common.view') : t('common.app.views.secRules.common.edit') }}</el-button>
+                <el-button v-if="!row.scenario_key" size="small" link type="danger" :disabled="isReadOnly" @click="deleteCustomRule(row as CustomRule)">{{ t('common.app.views.secRules.common.delete') }}</el-button>
                 </div>
               </template>
             </el-table-column>
@@ -299,10 +302,10 @@
     <!-- 自定义规则编辑：条件行 + 动作（复合编辑 → 960 档；顶边全局 6vh） -->
     <el-dialog v-model="ruleDialogVisible" width="min(960px, 94vw)" class="custom-rule-dialog dlg-form" :close-on-click-modal="false" :close-on-press-escape="!savingRule" :show-close="!savingRule">
       <template #header>
-        <DialogHeader :icon="Filter" :title="editingRuleId ? (isReadOnly ? t('common.app.views.secRules.ruleDialog.viewCustomRule') : t('common.app.views.secRules.ruleDialog.editCustomRule')) : t('common.app.views.secRules.ruleDialog.newCustomRule')"
+        <DialogHeader :icon="Filter" :title="editingRuleId ? (isReadOnly || editingRuleScenarioManaged ? t('common.app.views.secRules.ruleDialog.viewCustomRule') : t('common.app.views.secRules.ruleDialog.editCustomRule')) : t('common.app.views.secRules.ruleDialog.newCustomRule')"
           :subtitle="t('common.app.views.secRules.ruleDialog.subtitle')" tone="danger" />
       </template>
-      <el-form label-position="left" label-width="auto" :model="ruleForm" :disabled="isReadOnly || savingRule">
+      <el-form label-position="left" label-width="auto" :model="ruleForm" :disabled="isReadOnly || savingRule || editingRuleScenarioManaged">
         <!-- 值与后端写侧门同源（internal/handlers/security.go：名称 ≤100 rune、
              描述 ≤500 rune）——超长只能等 400 的旧形态没有字段级定位 -->
         <el-form-item :label="t('common.app.views.secRules.common.name')" required>
@@ -411,7 +414,7 @@
                   <FormNote v-else-if="cond.target === 'headers' && cond.header_name" :text="t('common.app.views.secRules.ruleDialog.headerValueTip', { name: cond.header_name })" />
                 </template>
               </div>
-              <el-button link type="danger" size="small" :disabled="isReadOnly || savingRule" @click="removeCondition(idx)">{{ t('common.app.views.secRules.common.delete') }}</el-button>
+              <el-button link type="danger" size="small" :disabled="isReadOnly || savingRule || editingRuleScenarioManaged" @click="removeCondition(idx)">{{ t('common.app.views.secRules.common.delete') }}</el-button>
                 <div v-if="cond.target === 'user_agent'" class="preset-section">
                   <button type="button" class="preset-header" :aria-expanded="!uaCollapsed[idx]" @click="uaCollapsed[idx] = !uaCollapsed[idx]">
                     <span class="preset-toggle">{{ uaCollapsed[idx] ? '▶' : '▼' }} {{ t('common.app.views.secRules.ruleDialog.quickTags') }}</span>
@@ -442,7 +445,7 @@
                 </div>
             </div>
             <div class="add-condition-row">
-              <el-button v-if="!isReadOnly" size="small" type="primary" plain class="add-condition-btn" :disabled="!canAddCondition(ruleForm.conditions.length) || savingRule" @click="ruleForm.conditions.push({ target: 'uri', operator: 'contains', pattern: '' })">
+              <el-button v-if="!isReadOnly && !editingRuleScenarioManaged" size="small" type="primary" plain class="add-condition-btn" :disabled="!canAddCondition(ruleForm.conditions.length) || savingRule" @click="ruleForm.conditions.push({ target: 'uri', operator: 'contains', pattern: '' })">
                 + {{ t('common.app.views.secRules.ruleDialog.addCondition') }}
               </el-button>
               <!-- 条件数上限与后端 customRuleMaxConditions 同源：超出只能提交后吃 400 -->
@@ -477,7 +480,7 @@
       </el-form>
       <template #footer>
         <el-button size="default" :disabled="savingRule" @click="ruleDialogVisible = false">{{ t('common.app.views.secRules.common.cancel') }}</el-button>
-        <el-button size="default" type="primary" :disabled="isReadOnly || savingRule" :loading="savingRule" @click="saveCustomRule">{{ t('common.app.views.secRules.common.save') }}</el-button>
+        <el-button v-if="!editingRuleScenarioManaged" size="default" type="primary" :disabled="isReadOnly || savingRule" :loading="savingRule" @click="saveCustomRule">{{ t('common.app.views.secRules.common.save') }}</el-button>
       </template>
     </el-dialog>
 
@@ -767,6 +770,7 @@ import TablePager from '@/components/common/TablePager.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { ref, onMounted, onUnmounted, computed, watch, h } from 'vue'
 import { ipListCategoryLabel } from '@/utils/ipListCategoryLabel'
+import { scenarioLabel } from '@/utils/scenarioBinding.ts'
 import { crsRuleMsgDisplay } from '@/utils/crsRuleMsg'
 import FormNote from '@/components/common/FormNote.vue'
 import { crsCategoryLabel } from '@/utils/crsCategories'
@@ -1225,7 +1229,7 @@ const conditionChipParts = (cond: CustomRuleCondition): { target: string; operat
 })
 // 引用面与 IP 名单行同形：ref_count 含禁用策略的展示面引用；ref_count_enabled 与删除
 // 409 门同口径（只计启用策略）——禁用策略的引用只作展示，不阻止删除。
-interface CustomRule { id: number; name: string; description: string; conditions: CustomRuleCondition[]; condition_logic: 'and' | 'or'; action: string; score: number; enabled: boolean; ref_count: number; ref_count_enabled: number; ref_policies: SecurityRefPolicy[]; updated_at: string; updated_by: number }
+interface CustomRule { id: number; name: string; description: string; conditions: CustomRuleCondition[]; condition_logic: 'and' | 'or'; action: string; score: number; enabled: boolean; ref_count: number; ref_count_enabled: number; ref_policies: SecurityRefPolicy[]; updated_at: string; updated_by: number; scenario_key?: string }
 // 自动封禁名单条目携带加入时间/到期时间（UTC 墙钟串，formatDate 消费）
 interface IPListEntry { value: string; remark: string; created_at?: string; expires_at?: string }
 interface IPListRow { id: number; name: string; name_key?: string; description: string; category: string; entries: IPListEntry[]; entry_count: number; ref_count: number; ref_count_enabled?: number; ref_policies: SecurityRefPolicy[]; trusted_proxy_referenced?: boolean; trusted_proxy_scope?: string; created_by: number; created_at: string; updated_by: number; updated_at: string; system: boolean; /** 场景归属（场景拥有的名单非空）：显示「场景」标签、按类型筛选。 */ scenario_key?: string; preset_autoban?: boolean; ref_custom_rules?: { id: number; name: string; enabled: boolean }[] }
@@ -1385,6 +1389,9 @@ const loadingCustom = ref(false)
 const ruleDialogVisible = ref(false)
 const editingRuleId = ref<number | null>(null)
 const savingRule = ref(false)
+const editingRuleScenarioKey = ref('')
+const editingRuleScenarioManaged = computed(() => editingRuleScenarioKey.value !== '')
+const customRuleDisplayName = (row: CustomRule): string => row.scenario_key ? scenarioLabel(row.scenario_key) : row.name
 const ruleForm = ref({ name: '', description: '', conditions: [] as CustomRuleCondition[], condition_logic: 'and' as 'and' | 'or', action: 'block', score: 5, enabled: true })
 
 const CUSTOM_ACTION_LABELS: Record<string, string> = {
@@ -2344,6 +2351,7 @@ const {
 const openRuleDialog = (row?: CustomRule) => {
   resetRuleDialogSession()
   editingRuleId.value = row?.id ?? null
+  editingRuleScenarioKey.value = row?.scenario_key ?? ''
   if (row) {
     // 存量空条件规则：自动补一条空条件行，让用户可见地修正而非卡在无法保存的死角
     // 逐条深拷贝——浅拷贝数组会让弹框 v-model 直接改写
@@ -2351,7 +2359,7 @@ const openRuleDialog = (row?: CustomRule) => {
     const conditions: CustomRuleCondition[] = row.conditions.length ? row.conditions.map((c) => ({ ...c })) : [{ target: 'uri', operator: 'contains', pattern: '' }]
     // 来源 IP 条件的名单引用在编辑器里是多选框：缺省成空数组，避免 el-select 绑定 undefined
     for (const c of conditions) if (c.target === 'client_ip' && !c.ip_list_ids) c.ip_list_ids = []
-    ruleForm.value = { name: row.name, description: row.description, conditions, condition_logic: row.condition_logic ?? 'and', action: row.action, score: row.score, enabled: row.enabled }
+    ruleForm.value = { name: row.scenario_key ? `${customRuleDisplayName(row)} · ${row.name}` : customRuleDisplayName(row), description: row.description, conditions, condition_logic: row.condition_logic ?? 'and', action: row.action, score: row.score, enabled: row.enabled }
   } else {
     ruleForm.value = { name: '', description: '', conditions: [{ target: 'uri', operator: 'contains', pattern: '' }], condition_logic: 'and', action: 'block', score: 5, enabled: true }
   }
@@ -2361,7 +2369,7 @@ const openRuleDialog = (row?: CustomRule) => {
 }
 
 const saveCustomRule = async () => {
-  if (writeBlocked() || savingRule.value) return
+  if (writeBlocked() || editingRuleScenarioManaged.value || savingRule.value) return
   if (!ruleForm.value.name.trim()) { toast.warning(t('common.app.views.secRules.msgs.ruleNameRequired')); return }
   if (!ruleForm.value.conditions.length) { toast.warning(t('common.app.views.secRules.msgs.needCondition')); return }
   // 上限与后端写侧门同源（条件数/pattern 字节）：不前置拦截只能等 400，且无字段定位。
@@ -2431,7 +2439,7 @@ const customRuleDeleteMessage = (row: CustomRule) => {
 
 const deletingCustomRuleId = ref<number | null>(null)
 const deleteCustomRule = (row: CustomRule) => {
-  if (writeBlocked()) return
+  if (writeBlocked() || row.scenario_key) return
   // 重入守卫（同 SecurityPolicies deletingPolicyId 范式）：快速双击
   // 不再叠加双确认框→双 DELETE 误报
   if (deletingCustomRuleId.value !== null) return

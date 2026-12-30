@@ -108,7 +108,7 @@ func loadCustomRuleRefPolicies() (map[int64][]customRuleRefPolicy, error) {
 }
 
 func (h *Handlers) ListSecurityCustomRules(c *gin.Context) {
-	rows, err := db.DB.Query("SELECT id, name, COALESCE(description,''), COALESCE(conditions,'[]'), COALESCE(NULLIF(condition_logic,''),'and'), COALESCE(action,'block'), COALESCE(score,5), COALESCE(enabled,1), COALESCE(created_at,''), COALESCE(updated_at,''), COALESCE(updated_by,0) FROM security_custom_rules ORDER BY id")
+	rows, err := db.DB.Query("SELECT id, name, COALESCE(description,''), COALESCE(conditions,'[]'), COALESCE(NULLIF(condition_logic,''),'and'), COALESCE(action,'block'), COALESCE(score,5), COALESCE(enabled,1), COALESCE(created_at,''), COALESCE(updated_at,''), COALESCE(updated_by,0), COALESCE(scenario_key,''), COALESCE(owner_policy_id,0) FROM security_custom_rules ORDER BY id")
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
 		return
@@ -118,7 +118,7 @@ func (h *Handlers) ListSecurityCustomRules(c *gin.Context) {
 	for rows.Next() {
 		var r models.SecurityCustomRule
 		var conditionsJSON string
-		if err := rows.Scan(&r.ID, &r.Name, &r.Description, &conditionsJSON, &r.ConditionLogic, &r.Action, &r.Score, &r.Enabled, &r.CreatedAt, &r.UpdatedAt, &r.UpdatedBy); err != nil {
+		if err := rows.Scan(&r.ID, &r.Name, &r.Description, &conditionsJSON, &r.ConditionLogic, &r.Action, &r.Score, &r.Enabled, &r.CreatedAt, &r.UpdatedAt, &r.UpdatedBy, &r.ScenarioKey, &r.OwnerPolicyID); err != nil {
 			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
 			return
 		}
@@ -431,13 +431,17 @@ func (h *Handlers) UpdateSecurityCustomRule(c *gin.Context) {
 	var existing models.SecurityCustomRule
 	var existingConditionsJSON string
 	if err := tx.QueryRowContext(caddyWriteCtx(c),
-		`SELECT name, COALESCE(description,''), COALESCE(conditions,'[]'), COALESCE(NULLIF(condition_logic,''),'and'), COALESCE(action,'block'), COALESCE(score,5), COALESCE(enabled,1) FROM security_custom_rules WHERE id=?`, id,
-	).Scan(&existing.Name, &existing.Description, &existingConditionsJSON, &existing.ConditionLogic, &existing.Action, &existing.Score, &existing.Enabled); err != nil {
+		`SELECT name, COALESCE(description,''), COALESCE(conditions,'[]'), COALESCE(NULLIF(condition_logic,''),'and'), COALESCE(action,'block'), COALESCE(score,5), COALESCE(enabled,1), COALESCE(scenario_key,'') FROM security_custom_rules WHERE id=?`, id,
+	).Scan(&existing.Name, &existing.Description, &existingConditionsJSON, &existing.ConditionLogic, &existing.Action, &existing.Score, &existing.Enabled, &existing.ScenarioKey); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			c.JSON(http.StatusNotFound, apimsg.Envelope(404, "rule.ruleNotFound"))
 			return
 		}
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "rule.loadFailed", err))
+		return
+	}
+	if existing.ScenarioKey != "" {
+		c.JSON(http.StatusForbidden, apimsg.Envelope(403, "security.customRuleScenarioManaged"))
 		return
 	}
 	// 存量条件「非空但解析失败」与「用户漏传条件」是不同故障——
@@ -536,6 +540,16 @@ func (h *Handlers) DeleteSecurityCustomRule(c *gin.Context) {
 		return
 	}
 	defer tx.Rollback()
+	var delScenarioKey string
+	if qErr := tx.QueryRowContext(caddyWriteCtx(c), `SELECT COALESCE(scenario_key,'') FROM security_custom_rules WHERE id=?`, listID).Scan(&delScenarioKey); qErr != nil {
+		if qErr != sql.ErrNoRows {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", qErr))
+			return
+		}
+	} else if delScenarioKey != "" {
+		c.JSON(http.StatusForbidden, apimsg.Envelope(403, "security.customRuleScenarioManaged"))
+		return
+	}
 	// 被启用策略引用的自定义规则不可删除：静默删除会产生悬空引用，发射阶段规则
 	// 被跳过且无提示，必须先解除绑定。仅 ID 数组形态计入引用（内嵌对象随策略
 	// 存储，删除单条规则不构成悬空）。listID 已在上方 ParseInt 校验为规范数字
@@ -920,7 +934,7 @@ var securityPolicySelectColumns = `id, name, COALESCE(description,''), COALESCE(
 	COALESCE(response_headers_hsts_enabled,0), COALESCE(response_headers_hsts_max_age,0), COALESCE(response_headers_hsts_include_subdomains,0),
 	COALESCE(response_headers_csp_mode,'off'), COALESCE(response_headers_csp_value,''), COALESCE(response_headers_csp_template,'custom'), COALESCE(response_headers_csp_config,'{}'),
 	COALESCE(cc_path_rules,'[]'), COALESCE(queue_config,'{}'), COALESCE(crs_direction,'both'),
-	COALESCE(scenario_key,''), COALESCE(managed_hash,'')`
+	COALESCE(scenario_key,''), COALESCE(managed_hash,''), COALESCE(policy_aux_config,'{}')`
 
 func (h *Handlers) ListSecurityPolicies(c *gin.Context) {
 	// 过滤条件按「主查询列名」与「绑定计数查询的限定列名」成对给出：绑定计数
@@ -1102,6 +1116,9 @@ func (h *Handlers) ListSecurityPolicies(c *gin.Context) {
 			PolicyType:                         models.NormalizePolicyType(p.PolicyType),
 			ScenarioKey:                        p.ScenarioKey,
 			ScenarioKeys:                       services.PolicyCarriedScenarioKeys(&p),
+			QueueConfig:                        string(p.QueueConfig),
+			CCPathRules:                        string(p.CCPathRules),
+			PolicyAuxConfig:                    string(p.PolicyAuxConfig),
 			ResponseHeadersXContentTypeOptions: p.ResponseHeadersXContentTypeOptions, ResponseHeadersReferrerPolicy: p.ResponseHeadersReferrerPolicy,
 			ResponseHeadersXFrameOptions: p.ResponseHeadersXFrameOptions, ResponseHeadersHSTSEnabled: p.ResponseHeadersHSTSEnabled,
 			ResponseHeadersHSTSMaxAge: p.ResponseHeadersHSTSMaxAge, ResponseHeadersHSTSIncludeSubdomains: p.ResponseHeadersHSTSIncludeSubdomains,
@@ -7440,7 +7457,7 @@ func (h *Handlers) GetAllSecurityBindings(c *gin.Context) {
 func scanSecurityPolicyInto(scan func(dest ...any) error, p *models.SecurityPolicy) error {
 	var ipWhitelist, ipBlacklist, crsRuleGroups, crsExcludedRules, customRules, geoipCountries, crawlerEnginesJSON string
 	var humanExemptPaths string
-	var ccPathRules, queueConfig string
+	var ccPathRules, queueConfig, policyAuxConfig string
 	if err := scan(&p.ID, &p.Name, &p.Description, &p.Mode, &p.AnomalyThreshold, &p.IPACLMode, &p.IPACLList, &p.IPACLEnabled, &p.IPWhitelistEnabled, &ipWhitelist, &ipBlacklist,
 		&crsRuleGroups, &crsExcludedRules, &customRules, &p.BlockPageID, &p.BlockStatusCode, &p.Enabled, &p.UpdatedBy, &p.CreatedAt, &p.UpdatedAt, &geoipCountries, &p.GeoIPMode, &p.GeoIPCrawlerExempt, &crawlerEnginesJSON, &p.WAFCheckResponse, &p.LogRequestBody, &p.IPACLListRefs, &p.IPWhitelistRefs, &p.PolicyType, &p.TrustDetection,
 		&p.HumanVerifyMode, &p.HumanVerifyType, &p.HumanVerifyTTL, &humanExemptPaths,
@@ -7451,11 +7468,12 @@ func scanSecurityPolicyInto(scan func(dest ...any) error, p *models.SecurityPoli
 		&p.ResponseHeadersHSTSEnabled, &p.ResponseHeadersHSTSMaxAge, &p.ResponseHeadersHSTSIncludeSubdomains,
 		&p.ResponseHeadersCSPMode, &p.ResponseHeadersCSPValue, &p.ResponseHeadersCSPTemplate, &p.ResponseHeadersCSPConfig,
 		&ccPathRules, &queueConfig, &p.CRSDirection,
-		&p.ScenarioKey, &p.ManagedHash); err != nil {
+		&p.ScenarioKey, &p.ManagedHash, &policyAuxConfig); err != nil {
 		return err
 	}
 	p.CCPathRules = json.RawMessage(ccPathRules)
 	p.QueueConfig = json.RawMessage(queueConfig)
+	p.PolicyAuxConfig = json.RawMessage(policyAuxConfig)
 	p.IPWhitelist = json.RawMessage(ipWhitelist)
 	p.IPBlacklist = json.RawMessage(ipBlacklist)
 	p.CRSRuleGroups = json.RawMessage(crsRuleGroups)

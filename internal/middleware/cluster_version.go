@@ -311,7 +311,7 @@ var clusterSyncedTables = []clusterSyncedTable{
 	// 错；旧端落库忽略未知列，绑定集合与 policy_id 序仍正确，rank 退化为 0 =
 	// 旧语义）。全集群同版本后自愈。
 	{name: "security_policy_bindings", snapshotColumns: "rule_caddy_id,policy_id,rank"},
-	{name: "security_custom_rules", snapshotColumns: "id,name,description,conditions,condition_logic,action,score,enabled,updated_by,created_at,updated_at"},
+	{name: "security_custom_rules", snapshotColumns: "id,name,description,conditions,condition_logic,action,score,enabled,updated_by,created_at,updated_at,scenario_key,owner_policy_id"},
 	{name: "security_block_pages", snapshotColumns: "id,name,description,content,json_content,content_type,is_default,is_builtin,created_by,created_at,updated_by,updated_at"},
 	{name: "security_ip_lists", snapshotColumns: "id,name,description,category,entries,created_by,created_at,updated_by,updated_at,system,scenario_key"},
 	// schedule_days/schedule_time 入列——主端排程

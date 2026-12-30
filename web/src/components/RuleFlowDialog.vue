@@ -125,6 +125,9 @@
               <div class="flow-policy-head">
                 <span class="flow-policy-order">#{{ group.order }}</span>
                 <span class="flow-policy-name" :title="group.name">{{ group.name }}</span>
+                <el-tooltip v-if="policyScenarioKeys(group).length > 0" :content="policyScenarioTooltip(group)" placement="top" :offset="8" :show-after="200" :show-arrow="false">
+                  <StatusTag tone="primary" disable-transitions>{{ t('app.security.policies.managed.scenarioManagedTag') }}</StatusTag>
+                </el-tooltip>
                 <StatusTag v-if="!group.enabled" tone="info">{{ t('common.app.rules.list.disabled') }}</StatusTag>
                 <el-button
                   v-if="groupHasDetails(group) || detailFailedSources.length > 0"
@@ -200,6 +203,9 @@
                   <div class="flow-policy-head">
                     <span class="flow-policy-order">#{{ group.order }}</span>
                     <span class="flow-policy-name" :title="group.name">{{ group.name }}</span>
+                    <el-tooltip v-if="policyScenarioKeys(group).length > 0" :content="policyScenarioTooltip(group)" placement="top" :offset="8" :show-after="200" :show-arrow="false">
+                      <StatusTag tone="primary" disable-transitions>{{ t('app.security.policies.managed.scenarioManagedTag') }}</StatusTag>
+                    </el-tooltip>
                     <StatusTag v-if="policyTypeOf(group.key) === 'mixed'" tone="warning">{{ t('common.app.rules.flow.policyMixed') }}</StatusTag>
                     <StatusTag v-if="!group.enabled" tone="info">{{ t('common.app.rules.list.disabled') }}</StatusTag>
                     <el-button
@@ -387,6 +393,9 @@
               <div v-for="policy in responsePolicies" :key="policy.id" class="flow-policy-block" :class="{ 'is-disabled': !policy.enabled }">
                 <div class="flow-policy-head">
                   <span class="flow-policy-name">{{ defaultPresetRowLabel(policy, 'name', t) }}</span>
+                  <el-tooltip v-if="policyScenarioKeys(policy).length > 0" :content="policyScenarioTooltip(policy)" placement="top" :offset="8" :show-after="200" :show-arrow="false">
+                    <StatusTag tone="primary" disable-transitions>{{ t('app.security.policies.managed.scenarioManagedTag') }}</StatusTag>
+                  </el-tooltip>
                   <StatusTag :tone="boolTone(policy.enabled)">{{ policy.enabled ? t('common.app.rules.common.enable') : t('common.app.rules.list.disabled') }}</StatusTag>
                 </div>
                 <div v-for="header in responseHeaderPreviewRows(policy)" :key="`${policy.id}:${header.name}`" class="flow-row">
@@ -407,6 +416,7 @@
 </template>
 
 <script setup lang="ts">
+import { policyScenarioKeys, policyScenarioTooltip } from '@/utils/scenarioBinding.ts'
 import { computed, ref } from 'vue'
 import { Connection, CircleCheck, Key, Odometer, Aim, TopRight } from '@element-plus/icons-vue'
 

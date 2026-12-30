@@ -617,6 +617,7 @@ var backupTableNullDefaults = map[string]map[string]any{
 	"security_custom_rules": {
 		"description": "", "conditions": "[]", "condition_logic": "and", "action": "block", "score": int64(5),
 		"enabled": int64(1), "updated_by": int64(0), "created_at": "", "updated_at": "",
+		"scenario_key": "", "owner_policy_id": int64(0),
 	},
 	"security_block_pages": {
 		"description": "", "content": "", "json_content": "", "content_type": "text/html; charset=utf-8", "is_default": int64(0),

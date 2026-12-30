@@ -5266,7 +5266,27 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 					banContent, _ = humanChallengeFallbackPage(ctx, policies)
 				}
 			}
-			if humanHandler := buildHumanHandler(rule.CaddyID, policies, banContent); humanHandler != nil {
+			roomPageHTML := ""
+			if ctx != nil {
+				// 等待室排队页走拦截页机制（security_block_pages）：策略显式选了含 {{queue_widget}}
+				// 的拦截页优先用；否则默认用内置 9007 排队等待页，不再走 lbhuman 硬编码英文页。
+				waitRoomOn := false
+				for _, p := range policies {
+					if p != nil && models.QueueConfigWaitingRoomOn(p.QueueConfig) {
+						waitRoomOn = true
+						if top := humanTopPolicy(policies); top != nil && strings.Contains(banContent, "{{queue_widget}}") {
+							roomPageHTML = banContent
+						}
+						break
+					}
+				}
+				if waitRoomOn {
+					if roomPageHTML == "" {
+						roomPageHTML = ctx.blockPageByID[builtinQueueWaitPageID]
+					}
+				}
+			}
+			if humanHandler := buildHumanHandler(rule.CaddyID, policies, banContent, roomPageHTML); humanHandler != nil {
 				securityChain = append(securityChain, humanHandler)
 			}
 		}

@@ -2196,6 +2196,7 @@ export default {
     },
     "managed": {
      "tag": "Scenario",
+     "scenarioManagedTag": "Scenario-managed",
      "scenarioLabel": "Scenario",
      "duplicate": "Duplicate",
      "duplicated": "Duplicated as a custom policy",
