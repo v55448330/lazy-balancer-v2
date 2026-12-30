@@ -461,7 +461,9 @@ func (h *Handlers) applyFromTxNote(c *gin.Context, tx *sql.Tx, reloadDetail serv
 	}
 	services.Logf("info", "保存链计时: cli_validate=%dms", time.Since(cliStart).Milliseconds())
 	applyStart := time.Now()
-	appliedConfig, err := h.caddyService.ApplyConfigFromTx(tx, rulesWrittenInTx)
+	applyMeta := reloadAuditMetaFor(c, "manual")
+	applyMeta.Detail = reloadDetail
+	appliedConfig, err := h.caddyService.ApplyConfigFromTx(tx, rulesWrittenInTx, applyMeta)
 	if err != nil {
 		// 审计真实性约定（2026-09-25 约定）：同字节短路=未发生真实重载——
 		// 按成功收尾但 note 不落「重载」审计（否则出现从未发生的重载记录）。
@@ -478,7 +480,7 @@ func (h *Handlers) applyFromTxNote(c *gin.Context, tx *sql.Tx, reloadDetail serv
 	}
 	return &txApplyNote{
 		audit: func() {
-			recordAudit(c, "重载", "Caddy服务", reloadDetail)
+			h.caddyService.RecordPendingReloadAudit(tx)
 		},
 		persistLastGood: func() {
 			// commit 成功后才写 last-known-good（事务内 apply 有意不落盘）：
@@ -671,7 +673,6 @@ func (h *Handlers) finishTxApply(c *gin.Context, tx *sql.Tx, f txApplyFinish) {
 	// 地址），详情仍由日志与审计留痕。
 	h.recordCaddyApplySavedNotLive(applyErr)
 	recordAudit(c, f.AuditAction, f.Resource, services.AuditRawDetail(f.AuditDetail) /* audit-detail raw */)
-	recordAudit(c, "重载失败", "Caddy服务", services.AuditRawDetail(services.RedactCaddyAdminEndpoint(applyErr.Error())) /* audit-detail raw */)
 	// 退化提交（DB 已提交、运行配置未生效）与成功分支同口径发布事件：
 	// 事件属「已保存」事实，热路径同分支已发（notify 面漏报窗口）。
 	publishTxApplyNotify(f)
@@ -714,7 +715,7 @@ func (h *Handlers) recoverCommittedViewAfterCommitFailure(tx *sql.Tx) postCommit
 			out.db = fmt.Errorf("回滚未提交事务失败: %w", err)
 		}
 	}
-	if err := h.caddyService.RestoreRuntimeToCommittedInLock(); err != nil {
+	if err := h.caddyService.RestoreRuntimeToCommittedInLock(services.ReloadAuditMeta{Source: "startup_recovery"}); err != nil {
 		out.runtime = fmt.Errorf("恢复已提交视图运行配置失败: %w", err)
 	}
 	return out
@@ -738,15 +739,24 @@ func reloadDetailFor(f txApplyFinish) services.AuditDetail {
 	return services.AuditTextDetail("audit.autoReloadAfterConfigChange")
 }
 
+// reloadAuditMetaFor 从请求上下文构造传给 Caddy 重载方法的归因元数据（重载审计由重载方法自动落盘）。
+func reloadAuditMetaFor(c *gin.Context, source string) services.ReloadAuditMeta {
+	ip := c.GetString("audit_ip")
+	if ip == "" {
+		ip = c.ClientIP()
+	}
+	return services.ReloadAuditMeta{Operator: auditOperator(c), IP: ip, Source: source}
+}
+
 // applyCaddyConfigE serializes against rule/config writes (caddyOpMu) and
 // persists the apply outcome; all manual re-apply entry points must use it.
 // 改用强制变体——手动重载（HTTP /caddy/reload 与 MCP
 // reload_caddy）的语义就是「强制收敛」，必须能击穿 errSameConfig 短路
 // （磁盘数据变化而 JSON 相同的场景），否则文档承诺的收敛能力不存在。
-func (h *Handlers) applyCaddyConfigE() error {
+func (h *Handlers) applyCaddyConfigE(metas ...services.ReloadAuditMeta) error {
 	h.caddyOpMu.Lock()
 	defer h.caddyOpMu.Unlock()
-	err := h.caddyService.GenerateAndApplyConfigForceInLock() // 已持 caddyOpMu（=CaddyOpLock）——重入取锁死锁
+	err := h.caddyService.GenerateAndApplyConfigForceInLock(metas...) // 已持 caddyOpMu（=CaddyOpLock）——重入取锁死锁
 	h.recordCaddyApplyResult(err)
 	return err
 }

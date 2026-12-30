@@ -507,7 +507,6 @@ func (m *IP2RegionUpdateManager) runWithContext(runCtx context.Context, trigger 
 	// CRS 一致：不尝试重载、不记审计、视为成功。
 	if reloadErr == nil && m.reloader != nil {
 		reloadErr = m.reloader()
-		recordSystemReloadAudit("ip2region_update", reloadErr)
 	}
 	if reloadErr != nil {
 		// needV4=false 的轮次（仅 v6 变更）：v4 从未离位，磁盘/内存本就一致，
@@ -548,7 +547,6 @@ func (m *IP2RegionUpdateManager) runWithContext(runCtx context.Context, trigger 
 			//（=镜像内置基线哨兵，下次更新不被「已是最新」短路；不是 unknown）。
 			if m.reloader != nil {
 				rErr := m.reloader()
-				recordSystemReloadAudit("ip2region_update", rErr)
 				if rErr != nil {
 					Logf("error", "ip2region update: reload after dist rollback failed: %v", rErr)
 				}
@@ -565,7 +563,6 @@ func (m *IP2RegionUpdateManager) runWithContext(runCtx context.Context, trigger 
 			// nil reloader 守卫——镜像本函数上方
 			if m.reloader != nil {
 				rErr := m.reloader()
-				recordSystemReloadAudit("ip2region_update", rErr)
 				if rErr != nil {
 					Logf("error", "ip2region update: reload after rollback failed: %v", rErr)
 				}
@@ -1232,7 +1229,6 @@ func (m *IP2RegionUpdateManager) successAfterReloadFailOpen(tag string, reloadEr
 	var rErr error
 	if m.reloader != nil {
 		rErr = m.reloader()
-		recordSystemReloadAudit("ip2region_update", rErr)
 	}
 	if rErr != nil {
 		Logf("error", "ip2region update: fail-open reload retry failed: %v", rErr)

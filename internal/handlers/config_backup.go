@@ -7718,7 +7718,6 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 		auditParts = append(auditParts, services.AuditResultPart("success"))
 		recordAudit(c, action, "配置备份", services.FormatAuditDetail(auditParts...))
 	}
-	recordAudit(c, "重载", "Caddy服务", services.AuditRawDetail(action+"配置后自动重载") /* audit-detail raw */)
 	// 2026-09-07：导入成功后清除陈旧 caddy_apply_error
 	// ——但 reseed 失败时不清（reseed 的 caddyApplyNoteLocked 可能刚写入
 	// 失败标记，无条件清除会把真实失败横幅抹掉）。

@@ -848,8 +848,6 @@ func (s *CertIssuer) redeployDownloadedInLock(ctx context.Context, jobID int, ma
 	}
 	if s.caddyReloader != nil {
 		err := s.caddyReloader()
-		// 2026-09-07 约定：fast-path 重载与主路径（536/:539）统一留痕。
-		s.auditFastPathReload(jobID, material, err)
 		if err != nil {
 			return s.deploymentFailedFrom(jobID, material, JobMessage("cert.jobReloadAfterRedeployFailed", err), fmt.Errorf("reload Caddy after certificate redeploy: %w", err), redeployFailureStatuses)
 		}
@@ -946,10 +944,8 @@ func (s *CertIssuer) deployIssuedCertificate(ctx context.Context, jobID int, mat
 
 	if s.caddyReloader != nil {
 		if err := s.caddyReloader(); err != nil {
-			RecordAuditLog("system", "重载失败", "Caddy服务", FormatAuditDetail(AuditSourcePart("certificate_issued"), AuditJobPart(jobID), AuditRulePart(material.ruleID)), "")
 			return s.deploymentFailed(jobID, material, JobMessage("cert.jobCaddyReloadFailed", err), fmt.Errorf("reload Caddy after certificate issuance: %w", err))
 		}
-		RecordAuditLog("system", "重载", "Caddy服务", FormatAuditDetail(AuditSourcePart("certificate_issued"), AuditJobPart(jobID), AuditRulePart(material.ruleID), AuditResultPart("success")), "")
 	}
 
 	tx, err := db.DB.BeginTx(ctx, nil)
@@ -1177,8 +1173,7 @@ func restoreCertificateDeployment(snapshot CertFilesSnapshot, reloader func() er
 	}
 	if reloader != nil {
 		err := reloader()
-		// 2026-09-07 约定：回滚重载同口径留痕（成功回滚=DB 态重渲染；失败=旧配置保留）。
-		recordSystemReloadAudit("certificate_issued", err)
+		// 重载审计由重载方法内部自动记录。
 		if err != nil {
 			return fmt.Errorf("reload Caddy after certificate rollback: %w", err)
 		}
@@ -1427,13 +1422,4 @@ func parseCertTime(certPEM string, pick func(*x509.Certificate) time.Time) (time
 		return time.Time{}, err
 	}
 	return pick(cert), nil
-}
-
-// auditFastPathReload 修正：fast-path 重载审计带 job/rule 归因（对齐主路径粒度）。
-func (s *CertIssuer) auditFastPathReload(jobID int, material issuedCertificate, err error) {
-	if err != nil {
-		RecordAuditLog("system", "重载失败", "Caddy服务", FormatAuditDetail(AuditSourcePart("certificate_issued"), AuditJobPart(jobID), AuditRulePart(material.ruleID)), "")
-		return
-	}
-	RecordAuditLog("system", "重载", "Caddy服务", FormatAuditDetail(AuditSourcePart("certificate_issued"), AuditJobPart(jobID), AuditRulePart(material.ruleID), AuditResultPart("success")), "")
 }

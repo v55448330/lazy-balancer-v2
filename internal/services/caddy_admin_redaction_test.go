@@ -69,10 +69,10 @@ func TestRedactCaddyAdminEndpoint_shapes(t *testing.T) {
 }
 
 // 数据类更新（IP 库/CRS）触发的后台重载失败审计同样是全员可见面。
-func TestRecordSystemReloadAudit_redactsAdminEndpoint(t *testing.T) {
+func TestRecordReloadAuditEntry_redactsAdminEndpoint(t *testing.T) {
 	initializeRedactTestDB(t)
 
-	recordSystemReloadAudit("crs_update", errors.New(adminTransportErrorText))
+	recordReloadAuditEntry(ReloadAuditMeta{Source: "crs_update"}, errors.New(adminTransportErrorText))
 
 	var detail string
 	if err := db.AuditDB.QueryRow(`SELECT detail FROM audit_log WHERE action='重载失败' ORDER BY id DESC LIMIT 1`).Scan(&detail); err != nil {

@@ -1024,7 +1024,6 @@ func (h *Handlers) ImportV1Config(c *gin.Context) {
 				auditDetail = services.AppendAuditDetail(auditDetail, services.AuditTextPart("audit.conflictsDisabled", services.AuditRawPart(formatDisabledRuleConflicts(disabledConflicts))))
 			}
 			recordAudit(c, "部分失败", "配置备份", auditDetail)
-			recordAudit(c, "重载", "Caddy服务", services.AuditTextDetail("audit.reloadAfterImport"))
 			h.recordCaddyApplyResult(nil)
 			// DB 已提交=导入完成事实（部分失败仅降级了证书队列恢复），发完成通知。
 			notifyImportOutcome(c, "导入", true, "")
@@ -1072,7 +1071,6 @@ func (h *Handlers) ImportV1Config(c *gin.Context) {
 	auditParts = append(auditParts, services.AuditResultPart("success"))
 	recordAudit(c, "导入", "配置备份", services.FormatAuditDetail(auditParts...))
 	notifyImportOutcome(c, "导入", true, "")
-	recordAudit(c, "重载", "Caddy服务", services.AuditRawDetail("导入配置后自动重载") /* audit-detail raw */)
 	// 2026-09-07：导入成功后清除陈旧 caddy_apply_error（对齐口径）。
 	h.recordCaddyApplyResult(nil)
 	tlsSuffix := ""

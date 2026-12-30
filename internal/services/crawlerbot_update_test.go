@@ -3,7 +3,6 @@ package services
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -506,7 +505,7 @@ func TestCrawlerFallbackReload_recordsSystemAudit(t *testing.T) {
 	oldRefresher, oldReloader := threatProjectionRefresher, threatReloader
 	t.Cleanup(func() { threatProjectionRefresher, threatReloader = oldRefresher, oldReloader })
 	threatProjectionRefresher = func() (IPListProjectionOutcome, error) { return ProjectionNeedForce, nil }
-	threatReloader = func() error { return nil }
+	threatReloader = realReloadForSource(t, "crawlerbot_update", false)
 
 	convergeIPListProjectionAfterMutation("crawlerbot-update")
 	var success int
@@ -517,7 +516,7 @@ func TestCrawlerFallbackReload_recordsSystemAudit(t *testing.T) {
 		t.Fatalf("爬虫回退 /load 成功审计行=%d, want 1（与 threat_update/autoban 同口径留系统重载审计）", success)
 	}
 
-	threatReloader = func() error { return errors.New("injected reload failure") }
+	threatReloader = realReloadForSource(t, "crawlerbot_update", true)
 	convergeIPListProjectionAfterMutation("crawlerbot-update")
 	var failure int
 	if err := db.AuditDB.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE action='重载失败' AND resource='Caddy服务' AND detail LIKE ? AND detail LIKE ?`, "%爬虫地址库更新%", "%injected reload failure%").Scan(&failure); err != nil {

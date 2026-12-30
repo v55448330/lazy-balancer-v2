@@ -39,7 +39,7 @@ const (
 	// 追加后缀区分（同一场景共用一条 CC 策略、按规模分四档）。
 	SecurityScenarioPolicyNameCC              = "基础 CC 防护"
 	SecurityScenarioPolicyNameCCScalePersonal = "（小型）"
-	SecurityScenarioPolicyNameCCScaleBusiness = "（企业）"
+	SecurityScenarioPolicyNameCCScaleBusiness = "（中型）"
 	SecurityScenarioPolicyNameCCScaleHeavy    = "（大型）"
 	SecurityScenarioPolicyNameCCScaleAPI      = "（API）"
 

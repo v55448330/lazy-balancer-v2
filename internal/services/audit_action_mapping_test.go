@@ -578,6 +578,14 @@ func TestAuditGenericRoutesExactlyOnce(t *testing.T) {
 			if !found {
 				t.Fatalf("未找到 handler 函数 %s——路由→handler 映射表可能过期", route.handlerFunc)
 			}
+			// 重载审计内聚裁定：手动重载由 CaddyService 重载方法内部自动记录（含操作者与来源 meta），
+			// 中间件映射与 handler 直接 recordAudit 都必须为空，防止双条。
+			if route.handlerFunc == "ReloadCaddy" {
+				if action != "" || records {
+					t.Fatalf("ReloadCaddy 的重载审计由重载方法内聚记录，中间件映射须为空(%q)且 handler 不得直接写审计(%v)", action, records)
+				}
+				return
+			}
 			if route.handlerMustRecord && !records {
 				t.Fatalf("handler %s 必须显式记录审计（映射为空、中间件跳过，否则零审计）", route.handlerFunc)
 			}

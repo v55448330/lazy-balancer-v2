@@ -2780,10 +2780,9 @@ const (
 	autobanReloadErrored                                // 全量重载失败（已留审计+置暂存再武装）
 )
 
-// autobanMarkReloadFailed 重载失败统一处置（镜像 threat_reload_pending）
-// 系统重载审计留痕 + 置暂存再武装（下一轮 flush/重新启用后重试）。
+// autobanMarkReloadFailed 重载失败统一处置（镜像 threat_reload_pending）：
+// 置暂存再武装（下一轮 flush/重新启用后重试）；重载失败审计由 Caddy 重载方法内部自动记录。
 func autobanMarkReloadFailed(reason string, err error) {
-	recordSystemReloadAudit("autoban", err)
 	autobanMu.Lock()
 	autobanReloadPending = true
 	autobanMu.Unlock()
@@ -2867,7 +2866,6 @@ func autobanRequestReloadLocked(reason string) autobanReloadState {
 		autobanMarkReloadFailed(reason, err)
 		return autobanReloadErrored
 	}
-	recordSystemReloadAudit("autoban", nil)
 	return autobanReloadApplied
 }
 
@@ -2898,7 +2896,6 @@ func autobanFlushPendingReload(force bool) {
 		autobanMarkReloadFailed(reason, err)
 		return
 	}
-	recordSystemReloadAudit("autoban", nil)
 }
 
 // autobanApplyMergeOutcomeLocked 是 Run 与禁用收尾共用的 merge 收尾：清理

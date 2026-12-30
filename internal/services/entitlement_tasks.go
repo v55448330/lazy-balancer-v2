@@ -262,6 +262,11 @@ func SyncEntitlementTaskDrivers() {
 // EntitlementChanged 是授权激活、刷新、清除与集群授权应用的统一后处理：
 // 让已有引擎立即收敛，并使包含签名授权的新快照绕过旧缓存。不开新调度器。
 func EntitlementChanged() {
+	// 被动失权（从节点同步空授权、云端吊销收回）与面板主动清除授权同口径：
+	// 回到社区版时级联关闭本机云服务开关、云备份与自动更新依赖并停云任务。
+	if !entitlement.Current().Status().Active {
+		requestUnlicensedCloudCascade()
+	}
 	if database := db.GetDB(); database != nil {
 		clusterSnapshotCaches.Delete(database)
 	}
@@ -279,7 +284,6 @@ func EntitlementChanged() {
 	if reloadRequired {
 		if reload := currentLazySoftReloader(); reload != nil {
 			err := reload()
-			recordSystemReloadAudit("license_entitlement", err)
 			if err == nil {
 				markLicenseRuntimeConvergenceSucceeded()
 			}

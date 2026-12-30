@@ -449,7 +449,7 @@ test('DS-SN-33 CC 生效预览胶囊与留空覆盖替代大表；业务区不�
   }
   assert.match(dialog, /data-test="cc-window-field"[\s\S]*?v-model="levelDraft\.cc_window_sec"/, '统计窗口常驻显示档位参数准确值')
   assert.match(dialog, /data-test="cc-queue-field"[\s\S]*?v-model="draft\.cc_queue_wait_sec"/, '排队时长常驻显示准确值')
-  assert.match(dialog, /v-if="entry\.key === 'cc' && scaleModeDraft === 'smart'" class="traffic-autotune-panel"/, '仅选中智能流量预估时显示 7 天预估曲线且常显')
+  assert.match(dialog, /v-if="entry\.key === 'cc' && scaleModeDraft === 'smart'" class="traffic-autotune-panel"/, '仅选中智能流量预估时显示智能流量预估面板（曲线默认隐藏）')
   assert.match(dialog, /await previewScenarioScale\(/, '阈值数值请求后端 scale-preview 同源计算，前端不自算业务公式')
   assert.match(dialog, /if \(seq === previewSeq && props\.visible\) previewItems\.value = items/, '防乱序响应覆盖最新预览')
   // 3. 合并后 CC 与异常防护统一一张卡，拥有唯一拦截页下拉，不再出现 errorRateLimit 特判分支

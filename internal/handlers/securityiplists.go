@@ -1831,7 +1831,9 @@ func (h *Handlers) tryIPListHotPathApply(c *gin.Context, tx *sql.Tx, listID int6
 		// errSameConfig），收尾分支镜像 finishTxApply 三分支（拒绝回滚/系统
 		// 失败退化提交/成功提交），重载审计照常落「重载」行（审计真实性：
 		// 本次确有真实重载）。
-		appliedConfig, applyErr := h.caddyService.ApplyConfigFromTxCertAwareForce(tx)
+		hotMeta := reloadAuditMetaFor(c, "manual")
+		hotMeta.Detail = services.AuditTextDetail("audit.hotPathCertMaterialized")
+		appliedConfig, applyErr := h.caddyService.ApplyConfigFromTxCertAwareForce(tx, hotMeta)
 		if applyErr != nil {
 			if services.IsConfigRejected(applyErr) {
 				// 强制被拒=tx 回滚——refresh 渲染已按
@@ -1861,7 +1863,6 @@ func (h *Handlers) tryIPListHotPathApply(c *gin.Context, tx *sql.Tx, listID int6
 			// RedactCaddyAdminEndpoint 脱敏（/load 传输错误携带 admin 地址）。
 			h.recordCaddyApplySavedNotLive(applyErr)
 			recordAudit(c, f.AuditAction, f.Resource, services.AuditRawDetail(f.AuditDetail) /* audit-detail raw */)
-			recordAudit(c, "重载失败", "Caddy服务", services.AuditRawDetail(services.RedactCaddyAdminEndpoint(applyErr.Error())) /* audit-detail raw */)
 			// 退化提交（DB 已提交）与 finishTxApply 成功分支同口径发布事件。
 			publishTxApplyNotify(f)
 			services.Logf("warn", "IP 名单热路径：%s（#%d）投影已重写，证书物化触发的强制重载失败: %v", f.Resource, listID, applyErr)
@@ -1874,8 +1875,8 @@ func (h *Handlers) tryIPListHotPathApply(c *gin.Context, tx *sql.Tx, listID int6
 		}
 		if err := commitIPListTx(tx); err != nil {
 			recovery := h.recoverCommittedViewAfterCommitFailure(tx)
-			// 强制 /load 已真实成功——「触发重载必须留痕」不因 commit 失败豁免。
-			recordAudit(c, "重载", "Caddy服务", services.FormatAuditDetail(services.AuditTextPart("audit.hotPathCertMaterialized"), services.AuditResultPart("success")))
+			// 强制 /load 已真实成功——通过重载方法回执落盘一次重载记录。
+			h.caddyService.RecordPendingReloadAudit(tx)
 			h.recordPostCommitRestoreFailure(commitSaveFailedSubject, err, recovery.runtime, recovery.db)
 			joined := errors.Join(err, recovery.err())
 			recordAudit(c, f.AuditAction+"失败", f.Resource, caddyFailureAuditDetail(services.AuditTextPart("audit.commitUncertain"), joined))
@@ -1885,7 +1886,7 @@ func (h *Handlers) tryIPListHotPathApply(c *gin.Context, tx *sql.Tx, listID int6
 		h.caddyService.PersistLastGoodBytesInLock(appliedConfig)
 		h.recordCaddyApplyResult(nil)
 		recordAudit(c, f.AuditAction, f.Resource, services.AuditRawDetail(f.AuditDetail) /* audit-detail raw */)
-		recordAudit(c, "重载", "Caddy服务", services.FormatAuditDetail(services.AuditTextPart("audit.hotPathCertMaterialized"), services.AuditResultPart("success")))
+		h.caddyService.RecordPendingReloadAudit(tx)
 		publishTxApplyNotify(f)
 		services.Logf("info", "IP 名单热路径：%s（#%d）投影文件已重写；本轮渲染物化了证书文件，已强制重载收敛", f.Resource, listID)
 		status := f.SuccessStatus

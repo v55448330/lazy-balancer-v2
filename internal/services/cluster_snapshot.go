@@ -287,8 +287,10 @@ func (s *ClusterService) buildFullSnapshot(ctx context.Context, store snapshotSt
 	if err != nil {
 		return models.ClusterSnapshot{}, fmt.Errorf("读取主节点同步开关: %w", err)
 	}
+	masterCloudOn := cloudOptInEnabledFrom(ctx, store)
 	snapshot.MasterSyncSwitches = &models.ClusterSyncSwitchesPayload{
 		Users: switches.Users, Rules: switches.Rules, Security: switches.Security,
+		CloudServices: &masterCloudOn,
 	}
 	if licensePayload, supported, err := entitlement.CurrentClusterLicense(); supported {
 		if err != nil {
@@ -363,8 +365,10 @@ func (s *ClusterService) loadSectionHashInputs(ctx context.Context, store snapsh
 	if switchErr != nil {
 		return fmt.Errorf("读取节哈希同步开关: %w", switchErr)
 	}
+	masterCloudOn := cloudOptInEnabledFrom(ctx, store)
 	snapshot.MasterSyncSwitches = &models.ClusterSyncSwitchesPayload{
 		Users: switches.Users, Rules: switches.Rules, Security: switches.Security,
+		CloudServices: &masterCloudOn,
 	}
 	var err error
 	// (security 节 payload 为纯表域——文件态由 wafFilesDrifted 专用通道比对,

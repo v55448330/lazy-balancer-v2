@@ -152,6 +152,12 @@ func (s *SyncService) applySnapshot(ctx context.Context, snapshot models.Cluster
 	if s.cluster == nil {
 		return errors.New("集群服务未初始化")
 	}
+	// 事务执行期间授权应用/外部变更触发的未激活级联只登记不即时写库，待事务提交/回滚后再执行。
+	clusterSnapshotApplying.Add(1)
+	defer func() {
+		clusterSnapshotApplying.Add(-1)
+		convergePendingUnlicensedCloudCascade()
+	}()
 	// (2026-09-10 审计):ACME 状态校验由 Pull 侧 verifiedSnapshotIntegrity 统一
 	// 执行(验签后、apply 前单点);此处重复执行已删——applySnapshot 唯一生产
 	// 调用方即 Pull,两次结果必然相同。
@@ -338,6 +344,8 @@ func (s *SyncService) applySnapshot(ctx context.Context, snapshot models.Cluster
 		s.persistSyncError(ctx, marker, models.SyncErrorCodeApplyFailed)
 		return fmt.Errorf("提交快照事务失败，提交结果不确定（已保留本轮证书与 DNS 文件，下轮同步将全量重拉）: %w", err)
 	}
+	// 快照事务已提交：按主节点快照下发的云服务有效开关同步收敛从节点云服务与云任务。
+	convergeSlaveCloudServicesWithMaster(snapshot.MasterSyncSwitches)
 	// 规则日志清理（快照已提交）：与证书轴同层同门——rules 节应用后按
 	// 「上一版有、快照没有」的差集删除本地访问日志。失败仅 warn/审计，
 	// 不阻断同步（快照已提交，日志是派生数据）。
@@ -553,7 +561,7 @@ func (s *SyncService) applySnapshot(ctx context.Context, snapshot models.Cluster
 				// 按 B 库内容渲染并 /load（写入 A、渲染 B，静默错配）。
 				// certSource 同用 s.db（快照事务已提交，证书候选与渲染同一真相）；
 				// rulesWrittenInTx=true：快照写过 lb_rules，谓词 miss 需 per-rule 补查。
-				reloadErr = s.caddy.ApplyConfigForce(generateCaddyConfigWithCertSource(s.db, s.db, true))
+				reloadErr = s.caddy.ApplyConfigForce(generateCaddyConfigWithCertSource(s.db, s.db, true), ReloadAuditMeta{DedupKey: "cluster_sync"})
 			}
 		})
 	}
@@ -566,10 +574,7 @@ func (s *SyncService) applySnapshot(ctx context.Context, snapshot models.Cluster
 		RecordBackgroundApplyFailure(BackgroundApplyClusterSync, err)
 		// Caddy /load 持续故障时补偿重拉每轮都会到达此处——同内容
 		// 重载失败只留一条操作审计（标记/日志仍按轮刷新）。
-		detail := FormatAuditDetail(AuditTextPart("audit.syncAutoReloadFailed", err))
-		if s.syncFailureAuditDue("重载失败", "Caddy服务", detail) {
-			RecordAuditLog("system", "重载失败", "Caddy服务", detail, "")
-		}
+		// 重载失败审计已由重载方法内部按来源自动记录（含去重防刷屏窗口），此处不再调用方重复写审计。
 		// 写入标记：运行配置与数据库不一致。304 分支识别该标记并全量重拉补偿重试，
 		// 避免陈旧运行配置存活到下次真实变更或重启。标记必须跨调用方 ctx 取消存活，
 		// 套用 persistSyncError 的 WithoutCancel+2s 超时模式。
@@ -590,7 +595,6 @@ func (s *SyncService) applySnapshot(ctx context.Context, snapshot models.Cluster
 		// 重载成功即清除本来源的失败面记录（含 304 补偿重拉成功形态——
 		// 上轮失败登记的失败面随本轮成功收敛）。
 		ClearBackgroundApplyFailure(BackgroundApplyClusterSync)
-		RecordAuditLog("system", "重载", "Caddy服务", AuditRawDetail("同步应用后自动重载") /* audit-detail raw */, "")
 	} else {
 		// 跳过重载本身留一行应用日志（不进操作审计——零真实重载不落审计，
 		// 与 errSameConfig 短路同口径的审计真实性约定）。

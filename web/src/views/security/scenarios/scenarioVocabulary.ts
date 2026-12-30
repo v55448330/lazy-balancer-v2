@@ -444,8 +444,8 @@ export const SCENARIO_ACTIONS: readonly string[] = ['challenge', 'queue', 'rejec
 /** 状态码多选预设（400–499 内常用值；允许手输）。 */
 export const SCENARIO_STATUS_CODE_OPTIONS: readonly number[] = [400, 401, 403, 404, 405, 408, 414, 429, 431]
 
-/** 规模四档（models SecurityScenarioScale* 同序）。 */
-export const SCENARIO_SCALE_KEYS: readonly string[] = ['personal', 'business', 'heavy', 'api']
+/** 流量规模档位只有小型/中型/大型三档；API 属业务形态（网页 / API 接口），不作为规模档位。 */
+export const SCENARIO_SCALE_KEYS: readonly string[] = ['personal', 'business', 'heavy']
 /** 网页业务形态下的三档流量规模（api 是业务形态不是流量大小档，DS-SN-34）。 */
 export const SCENARIO_WEB_SCALE_KEYS: readonly string[] = ['personal', 'business', 'heavy']
 

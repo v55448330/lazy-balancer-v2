@@ -293,11 +293,15 @@ func run() (err error) {
 	// 审计项：后台数据类重载统一经 TrackBackgroundReload 记账——失败进状态接口
 	// 与面板横幅（此前只有应用日志，caddy_apply_error 仅覆盖 handler 写路径）。
 	services.InitCAQueueManager(services.TrackBackgroundReload(services.BackgroundApplyCertDeploy, func() error {
-		return caddyService.GenerateAndApplyConfigForceInLock()
+		return caddyService.GenerateAndApplyConfigForceInLock(services.ReloadAuditMeta{Source: "certificate_issued"})
 	}), cfg.DataDir)
-	services.InitCRSUpdateManager(services.TrackBackgroundReload(services.BackgroundApplyCRS, caddyReloader))
+	services.InitCRSUpdateManager(services.TrackBackgroundReload(services.BackgroundApplyCRS, func() error {
+		return caddyService.GenerateAndApplyConfigForce(services.ReloadAuditMeta{Source: "crs_update"})
+	}))
 	services.InitIP2Region()
-	services.InitIP2RegionUpdateManager(services.TrackBackgroundReload(services.BackgroundApplyIP2Region, caddyReloader))
+	services.InitIP2RegionUpdateManager(services.TrackBackgroundReload(services.BackgroundApplyIP2Region, func() error {
+		return caddyService.GenerateAndApplyConfigForce(services.ReloadAuditMeta{Source: "ip2region_update"})
+	}))
 	metricsService := services.NewMetricsService(cfg.CaddyMetricsURL, cfg.MetricsInterval)
 	// L4（TCP）连接历史伴生采集的抓取地址（admin /lb/l4-conn-stats）：指标
 	// 地址可独立于 admin（caddy_metrics_url 支持独立 HTTPS 指标端点），不能
@@ -408,7 +412,9 @@ func run() (err error) {
 	// 场景防护应用/恢复（计划第 4 节）提交事务后的强制重载：服务层调用点不持
 	// CaddyOpLock——必须注入自取锁变体（InLock 变体在服务层临界区内重入=死锁，
 	// 见 internal/services/security_scenarios_apply.go 契约注释）。
-	services.SetSecurityScenarioReloader(caddyService.GenerateAndApplyConfigForce)
+	services.SetSecurityScenarioReloader(func() error {
+		return caddyService.GenerateAndApplyConfigForce(services.ReloadAuditMeta{Detail: services.AuditTextDetail("audit.scenarioAutoReload")})
+	})
 	// 投影热路径（2026-10-15 约定：威胁库重载门退役）——名单内容变化的
 	// 引用面收敛改走投影重写（零 /load，@ipListFast 匹配器与受信代理网段
 	// tp.txt/lb_file ≤1s stat 热感知）；threatReloader 仅残留热路径未证实

@@ -398,7 +398,7 @@ func TestCRSUpdate_recordsReloadAudit(t *testing.T) {
 		"coreruleset-4.15.0/crs-setup.conf.example":     "# new setup",
 		"coreruleset-4.15.0/rules/" + crsRulesProbeFile: "# init probe\n",
 	})
-	m.reloader = func() error { return nil }
+	m.reloader = realReloadForSource(t, "crs_update", false)
 	m.run("manual", nil)
 
 	var n int
@@ -420,15 +420,16 @@ func TestCRSUpdate_recordsReloadFailureAudit(t *testing.T) {
 		"coreruleset-4.15.0/crs-setup.conf.example":     "# new setup",
 		"coreruleset-4.15.0/rules/" + crsRulesProbeFile: "# init probe\n",
 	})
-	m.reloader = func() error { return errors.New("reload boom") }
+	m.reloader = realReloadForSource(t, "crs_update", true)
 	m.run("manual", nil)
 
 	var n int
 	if err := db.AuditDB.QueryRow("SELECT COUNT(*) FROM audit_log WHERE action='重载失败' AND resource='Caddy服务' AND detail LIKE '%CRS 规则库更新%'").Scan(&n); err != nil {
 		t.Fatalf("query reload failure audit: %v", err)
 	}
-	if n != 1 {
-		t.Fatalf("reload failure audit rows=%d, want 1", n)
+	// 主重载失败 1 次 + 回滚恢复重载失败 1 次 = 两次真实 /load 失败，重载方法内聚记录两条（不遗漏恢复重载）。
+	if n != 2 {
+		t.Fatalf("reload failure audit rows=%d, want 2（主重载+回滚恢复重载各一条）", n)
 	}
 }
 

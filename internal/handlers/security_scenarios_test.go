@@ -12,6 +12,7 @@ package handlers
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -65,7 +66,23 @@ func newScenarioEndpointsEnv(t *testing.T) *scenarioEndpointsEnv {
 	e.router.PUT("/security/scenarios/apply", e.h.ApplySecurityScenarios)
 	e.router.POST("/security/scenarios/:key/reset", e.h.ResetSecurityScenario)
 
-	e.reloadFn = func() error { return nil }
+	// 默认重载回调指向真实 CaddyService 走 /load（重载审计由重载方法内部自动落盘），
+	// 同时保留 e.reloadFn 字段供失败注入覆盖。
+	reloadRunning := []byte("{}")
+	reloadSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/config/" {
+			_, _ = w.Write(reloadRunning)
+			return
+		}
+		if r.Method == http.MethodPost && r.URL.Path == "/load" {
+			b, _ := io.ReadAll(r.Body)
+			reloadRunning = b
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(reloadSrv.Close)
+	reloadCS := services.NewCaddyService(reloadSrv.URL)
+	e.reloadFn = func() error { return reloadCS.GenerateAndApplyConfigForce() }
 	oldReloader := func() error {
 		e.mu.Lock()
 		defer e.mu.Unlock()

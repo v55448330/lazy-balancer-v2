@@ -869,7 +869,7 @@ func (session *configImportSession) commit(affectedRuleIDs []string, certificate
 		return &importCoordinatorError{phase: importPhaseCaddy, err: session.abort(err), caddyRejected: services.IsConfigRejected(err), action: session.action}
 	}
 	session.runtimeApplyAttempted = true
-	appliedConfig, applyErr := session.h.caddyService.ApplyConfigFromTxCertAwareForce(session.tx)
+	appliedConfig, applyErr := session.h.caddyService.ApplyConfigFromTxCertAwareForce(session.tx, services.ReloadAuditMeta{Source: "config_import"})
 	if applyErr != nil {
 		return &importCoordinatorError{phase: importPhaseCaddy, err: session.abort(applyErr), caddyRejected: services.IsConfigRejected(applyErr), action: session.action}
 	}
@@ -899,6 +899,8 @@ func (session *configImportSession) commit(affectedRuleIDs []string, certificate
 		session.commitIndeterminate = true
 		return &importCoordinatorError{phase: importPhaseCommit, err: session.abort(err), action: session.action}
 	}
+	// 快照事务已提交：把提交前已完成的 /load 回执经重载方法幂等落盘（后续队列恢复失败分支同样保留该审计）。
+	session.h.caddyService.RecordPendingReloadAudit(session.tx)
 	// 导入旧备份（无 is_default_policy 列）后立即补标：目录/apply 的身份判定
 	// 依赖该标记，运行时补一次避免「显示未创建」窗口（apply/重启也自愈，此处
 	// 消除显示误导）。失败不否决导入（数据已提交），留日志。

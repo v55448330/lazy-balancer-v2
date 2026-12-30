@@ -532,8 +532,7 @@ func convergeCommercialLists(reason string) {
 		}
 	}
 	if threatReloader != nil {
-		err := threatReloader()
-		recordSystemReloadAudit(reason, err)
+		_ = threatReloader()
 	}
 }
 

@@ -119,8 +119,9 @@ test('DS-TB-6 空态：非空 :empty-text 纯文本，禁裸 el-empty 与 #empty
 })
 
 test('规模档词表与来源色调（DS-SN-9 映射面，运行期）', () => {
-  assert.deepEqual(SCENARIO_SCALE_KEYS, ['personal', 'business', 'heavy', 'api'])
+  assert.deepEqual(SCENARIO_SCALE_KEYS, ['personal', 'business', 'heavy'], '流量规模只含小型/中型/大型三档，API 归业务形态不作规模档')
   assert.equal(scenarioScaleLabel('personal'), '小型')
+  assert.equal(scenarioScaleLabel('business'), '中型')
   assert.equal(scenarioScaleLabel('heavy'), '大型')
   assert.equal(scenarioScaleLabel('futureScale'), 'futureScale', '未知规模档回落显示标识本身')
   assert.equal(i18n.global.t('app.security.scenarios.sites.source.auto'), '自动预估')

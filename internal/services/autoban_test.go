@@ -10,7 +10,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -18,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1028,7 +1028,10 @@ func TestAutobanReloadThrottle(t *testing.T) {
 func TestAutobanReload_failureAuditsAndRearms(t *testing.T) {
 	f := installAutobanFixture(t, "2026-10-14 10:00:00")
 	oldFn := autobanReloader
-	autobanReloader = func() error { return errors.New("reload boom") }
+	failFlag := &atomic.Bool{}
+	reloadFn := controllableReloadCaddyMode(t, "autoban", failFlag, true)
+	failFlag.Store(true)
+	autobanReloader = reloadFn
 	t.Cleanup(func() { autobanReloader = oldFn })
 
 	CaddyOpLock.Lock()
@@ -1052,7 +1055,8 @@ func TestAutobanReload_failureAuditsAndRearms(t *testing.T) {
 	}
 
 	// 再武装生效：回调恢复+节流窗外 → flush 成功，暂存清除，成功审计补落
-	autobanReloader = func() error { return nil }
+	failFlag.Store(false)
+	autobanReloader = reloadFn
 	f.Advance(61 * time.Second)
 	autobanFlushPendingReload(false)
 	autobanMu.Lock()

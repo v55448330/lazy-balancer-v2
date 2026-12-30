@@ -364,7 +364,6 @@ func (m *CRSUpdateManager) downloadAndInstall(parent context.Context, tag string
 	m.setStage(CRSStatusReloading, "应用新规则并重载 Caddy")
 	if m.reloader != nil {
 		err := m.reloader()
-		recordSystemReloadAudit("crs_update", err)
 		if err != nil {
 			WriteCRSUpdateLog("ERROR", string(CRSStatusReloading), fmt.Sprintf("重载失败: %v", err))
 			// 回滚必须同代（树 + live VERSION + DB 版本行）——旧实现

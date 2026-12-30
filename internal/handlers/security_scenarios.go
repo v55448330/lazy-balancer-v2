@@ -238,9 +238,7 @@ func (h *Handlers) ApplySecurityScenarios(c *gin.Context) {
 			detail = services.AuditTextDetail("audit.scenarioFallbackOps")
 		}
 		recordAudit(c, "更新", "场景防护", detail)
-		if result.Reloaded {
-			recordAudit(c, "重载", "Caddy服务", services.AuditTextDetail("audit.scenarioAutoReload"))
-		}
+		// 场景应用触发的真实 Caddy 重载审计由重载方法内部自动记录（不再由调用方重复写）。
 		h.publishScenarioEvents(c, result, false)
 	}
 	adminTLSChanged := !dryRun && readAdminTLS() != adminTLSBefore

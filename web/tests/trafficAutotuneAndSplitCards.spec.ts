@@ -109,19 +109,31 @@ test('弹框结构守卫：卡 1 主区常显窗口/排队，卡 2 有状态码�
   assert.ok(dialog.includes('key: previewScenarioKey'), '预览请求 key 必须按当前弹框卡动态计算（卡 1 传 cc、卡 2 传 errorRateLimit）')
 })
 
-test('智能流量预估面板：合并进规模方式单档、曲线常显与建议虚线及应用/解锁/回退按钮齐全（含判别自检）', () => {
+test('智能流量预估面板：纯自动精简、图表默认隐藏按需展开、删手动按钮与最近调整记录（含判别自检）', () => {
   const dialog = code(DIALOG)
   assert.match(dialog, /data-testid="traffic-autotune-panel"/, 'CC 弹框选中智能流量预估时必须含智能流量预估面板')
   assert.ok(!dialog.includes('v-model="autotuneModeDraft"'), '自动预估与自动同步已合并，不再单独提供三模式按钮')
-  assert.ok(dialog.includes('autotune-detail-body">'), '预估曲线主体不设折叠常显')
   assert.ok(dialog.includes('value="smart"'), '规模方式提供智能流量预估单档入口')
-  assert.ok(dialog.includes('autotune-line-current') && dialog.includes('stroke-dasharray="5 4"') && dialog.includes('autotune-polyline'), 'SVG 曲线必须含当前阈值实线、建议阈值虚线与净速率折线')
-  for (const act of ["'apply_suggested'", "'unlock_site'", "'revert'"]) {
-    assert.ok(dialog.includes(act), `面板缺少动作按钮 ${act}`)
-  }
+  assert.ok(dialog.includes('const autotuneChartOpen = ref(false)'), '7 天曲线必须默认隐藏（autotuneChartOpen 初值 false）')
+  assert.match(dialog, /v-if="autotuneChartOpen" class="autotune-detail-body"/, '曲线主体仅在展开开关打开时渲染')
+  assert.ok(dialog.includes('data-test="autotune-chart-toggle"'), '提供曲线展开/收起切换入口')
+  assert.ok(!dialog.includes('autotune-history-list') && !dialog.includes('autotuneHistoryTitle'), '不再渲染最近调整记录列表')
+  assert.ok(!dialog.includes('runAutotuneAction') && !dialog.includes('autotuneApplySite') && !dialog.includes('autotuneUnlock'), '删除全部手动干预按钮（应用/解锁/回退）')
+  const chartIdx = dialog.indexOf('v-if="autotuneChartOpen"')
+  const siteSelectIdx = dialog.indexOf('v-model="autotuneSelectedCaddy"')
+  assert.ok(chartIdx > 0 && siteSelectIdx > chartIdx, '参考站点下拉只在展开的曲线区内部出现')
+  assert.ok(dialog.includes('autotune-line-current') && dialog.includes('stroke-dasharray="5 4"') && dialog.includes('autotune-polyline'), '展开后 SVG 曲线含当前阈值实线、建议阈值虚线与净速率折线')
   const apiSrc = code('src/api/securityScenarios.ts')
-  assert.ok(apiSrc.includes("'/security/scenarios/autotune'") && apiSrc.includes("'/security/scenarios/autotune/apply'"), 'API 客户端必须对接预估查询/模式/动作接口')
+  assert.ok(apiSrc.includes("'/security/scenarios/autotune'") && apiSrc.includes("'/security/scenarios/autotune/apply'"), 'API 客户端接口保持对接兼容')
 
-  const bad = dialog.replace('stroke-dasharray="5 4"', '')
-  assert.ok(!bad.includes('stroke-dasharray="5 4"'), '判别自检：去掉建议阈值虚线后判据能识别')
+  const bad = dialog.replace('const autotuneChartOpen = ref(false)', 'const autotuneChartOpen = ref(true)')
+  assert.ok(!bad.includes('const autotuneChartOpen = ref(false)'), '判别自检：改回默认展开曲线后默认隐藏判据应判失败')
+})
+
+test('规模三档正名与站点弹框职责命名：小型/中型/大型、API 非规模档，页头为站点与规模（含判别自检）', () => {
+  assert.deepEqual(zhSecurity.app.security.scenarios.scale && [zhSecurity.app.security.scenarios.scale.personal, zhSecurity.app.security.scenarios.scale.business, zhSecurity.app.security.scenarios.scale.heavy], ['小型', '中型', '大型'])
+  assert.equal(enSecurity.app.security.scenarios.scale.business, 'Medium')
+  assert.equal(zhSecurity.app.security.scenarios.page.sitesScope, '站点与规模')
+  assert.equal(zhSecurity.app.security.scenarios.page.effectiveSitesTitle, '站点与规模')
+  assert.equal(enSecurity.app.security.scenarios.page.sitesScope, 'Sites & scale')
 })

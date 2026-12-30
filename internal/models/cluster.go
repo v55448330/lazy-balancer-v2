@@ -739,6 +739,9 @@ type ClusterSyncSwitchesPayload struct {
 	Users    bool `json:"users"`
 	Rules    bool `json:"rules"`
 	Security bool `json:"security"`
+	// CloudServices 主节点当前云服务有效开启状态（CloudOptIn）。指针缺省（nil）表示旧版本主节点
+	// 未下发该状态，从节点保持本机云服务开关不动；非 nil 时从节点据此跟随主节点关闭/恢复。
+	CloudServices *bool `json:"cloud_services,omitempty"`
 }
 
 // ClusterWafFilesRef 是快照携带的 WAF 规则文件哈希引用（不含内容）：

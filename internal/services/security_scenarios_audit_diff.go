@@ -50,7 +50,33 @@ func buildScenarioApplyAuditDetail(before, after models.SecurityScenarioIntent, 
 		parts = append(parts, AuditTextPart("audit.scenarioDiffItem", scenarioAuditNamePart(key), fields))
 	}
 
-	detailParts := make([]AuditPart, 0, 3)
+	// 站点级手动规模覆盖变化（intent.Sites 的 scale 字段）同样属于真实配置变更，必须逐站留痕。
+	siteKeys := map[string]bool{}
+	for k := range before.Sites {
+		siteKeys[k] = true
+	}
+	for k := range after.Sites {
+		siteKeys[k] = true
+	}
+	orderedSites := make([]string, 0, len(siteKeys))
+	for k := range siteKeys {
+		orderedSites = append(orderedSites, k)
+	}
+	sort.Strings(orderedSites)
+	for _, cid := range orderedSites {
+		bs := scenarioSiteManualScaleOf(before.Sites, cid)
+		as := scenarioSiteManualScaleOf(after.Sites, cid)
+		if bs == as {
+			continue
+		}
+		if len(parts) >= 8 {
+			truncated++
+			continue
+		}
+		parts = append(parts, AuditTextPart("audit.siteScaleDelta", AuditRawPart(cid), scenarioScaleAuditLabelPart(bs), scenarioScaleAuditLabelPart(as)))
+	}
+
+	detailParts := make([]AuditPart, 0, 4)
 	if len(parts) > 0 {
 		if truncated > 0 {
 			parts = append(parts, AuditRawPart(fmt.Sprintf("+%d", truncated)))
@@ -71,7 +97,50 @@ func buildScenarioApplyAuditDetail(before, after models.SecurityScenarioIntent, 
 	if nBind > 0 || nUnbind > 0 {
 		detailParts = append(detailParts, AuditTextPart("audit.scenarioBindDelta", nBind, nUnbind))
 	}
+	bindNames := make([]string, 0, 4)
+	seenBind := map[string]bool{}
+	for _, a := range result.Actions {
+		if a.Op == ScenarioActionBind && a.Name != "" && !seenBind[a.Name] {
+			seenBind[a.Name] = true
+			bindNames = append(bindNames, a.Name)
+		}
+	}
+	if len(bindNames) > 0 {
+		sort.Strings(bindNames)
+		detailParts = append(detailParts, AuditTextPart("audit.scenarioRebindTargets", strings.Join(bindNames, "、")))
+	}
 	return FormatAuditDetail(detailParts...)
+}
+
+func scenarioSiteManualScaleOf(m map[string]json.RawMessage, cid string) string {
+	raw, ok := m[cid]
+	if !ok || len(raw) == 0 {
+		return ""
+	}
+	var p struct {
+		Scale string `json:"scale"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return ""
+	}
+	return p.Scale
+}
+
+func scenarioScaleAuditLabelPart(scale string) AuditPart {
+	switch scale {
+	case "":
+		return AuditTextPart("audit.scaleAutoFollow")
+	case "personal":
+		return AuditTextPart("audit.scaleTierPersonal")
+	case "business":
+		return AuditTextPart("audit.scaleTierBusiness")
+	case "heavy":
+		return AuditTextPart("audit.scaleTierHeavy")
+	case "api":
+		return AuditTextPart("audit.scaleTierAPI")
+	default:
+		return AuditRawPart(scale)
+	}
 }
 
 func scenarioAuditFieldDelta(label AuditPart, oldV, newV AuditPart) AuditPart {

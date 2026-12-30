@@ -191,10 +191,10 @@ func GenerateCaddyID() (string, error) {
 // 本函数仅持 s.mu 保护 CaddyService 内部状态；跨层互斥（与后台重载/其他写路径
 // 的 apply→commit 窗口）由调用方的 CaddyOpLock 临界区承担——生产调用点
 // （handlers 写路径 / cluster_apply）均全程持锁，函数内自取锁会重入死锁。
-func (s *CaddyService) ApplyConfig(config map[string]interface{}) (err error) {
+func (s *CaddyService) ApplyConfig(config map[string]interface{}, metas ...ReloadAuditMeta) (err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	err = s.applyConfigLocked(config, true)
+	err = s.applyConfigLocked(config, true, metas...)
 	if IsSameConfig(err) {
 		// 同字节短路=成功空操作（2026-09-25 审计真实性约定）：restore 调用点把
 		// 哨兵 join 进失败消息=把「无需恢复」谎报成「恢复失败」——此处归一为成功；
@@ -210,10 +210,10 @@ func (s *CaddyService) ApplyConfig(config map[string]interface{}) (err error) {
 // 且事务持写锁时 db.DB.Exec 会撞 WAL 单写者 busy_timeout）；降级收尾由
 // commit 后 recordCaddyApplyResult(nil) 经 TakePendingRenderDegradationAudit
 // 补落。返回值同时携带已下发字节与真实 /load 标记（失败分支 loaded=false）。
-func (s *CaddyService) ApplyConfigReportingForCommit(config map[string]interface{}) (applied []byte, loaded bool, err error) {
+func (s *CaddyService) ApplyConfigReportingForCommit(config map[string]interface{}, metas ...ReloadAuditMeta) (applied []byte, loaded bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	applied, err = s.applyConfigWithOptions(config, caddyApplyOptions{persistDegradation: false, persistLastGood: false})
+	applied, err = s.applyConfigWithOptions(config, caddyApplyOptions{persistDegradation: false, persistLastGood: false, reloadMeta: firstReloadMeta(metas)})
 	if IsSameConfig(err) {
 		return nil, false, nil
 	}
@@ -242,10 +242,10 @@ func caddyConfigJSONEqual(a, b []byte) bool {
 // 调用方 MUST 已持有 CaddyOpLock：当前唯一生产调用方（Start/Restart/集群动作/
 // 导入重播种）均全程持锁；在本函数内自取锁会与这些路径重入死锁（历史
 // 新增调用方必须显式持锁或改用 GenerateAndApplyConfigForce。
-func (s *CaddyService) GenerateAndApplyConfig() error {
+func (s *CaddyService) GenerateAndApplyConfig(metas ...ReloadAuditMeta) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.applyConfigLocked(generateCaddyConfigFromStore(db.DB), true)
+	return s.applyConfigLocked(generateCaddyConfigFromStore(db.DB), true, metas...)
 }
 
 // GenerateAndApplyConfigForce 强制重载变体：POST /load 带
@@ -256,21 +256,18 @@ func (s *CaddyService) GenerateAndApplyConfig() error {
 // CRS include 只嵌路径），替换后 JSON 不变——不强制重载时 Caddy 插件
 // （geoip searcher / coraza WAF / TLS 证书）内存仍停留旧库，更新流程却已报
 // 成功。所有「磁盘数据变化」的重载入口（IP 库/CRS/CA 证书队列）必须走本变体。
-func (s *CaddyService) GenerateAndApplyConfigForce() error {
-	// 后台数据更新（证书/CRS/xdb/威胁）的重载与 handler
-	// 写路径共享跨层互斥（CaddyOpLock）——曾仅持 s.mu，与「caddyOpMu 全程+
-	// 事务提交」的写序存在 apply→commit 边界缺口（混合态+last_good 污染）。
+func (s *CaddyService) GenerateAndApplyConfigForce(metas ...ReloadAuditMeta) error {
 	CaddyOpLock.Lock()
 	defer CaddyOpLock.Unlock()
-	return s.GenerateAndApplyConfigForceInLock()
+	return s.GenerateAndApplyConfigForceInLock(metas...)
 }
 
 // GenerateAndApplyConfigForceInLock 已持有 CaddyOpLock 的调用方使用
 // （handler 路径全程持锁，重入取锁=死锁——rules.go 两处补偿路径同源）。
-func (s *CaddyService) GenerateAndApplyConfigForceInLock() error {
+func (s *CaddyService) GenerateAndApplyConfigForceInLock(metas ...ReloadAuditMeta) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.applyConfigLockedOpt(generateCaddyConfigFromStore(db.DB), true, true)
+	return s.applyConfigLockedOpt(generateCaddyConfigFromStore(db.DB), true, true, metas...)
 }
 
 // CaddyOpLock 跨层 Caddy 写互斥：handler 写路径（原 handlers 包
@@ -363,8 +360,8 @@ func (s *CaddyService) getRunningConfigBytes() ([]byte, error) {
 	return ReadAdminConfigBody(resp)
 }
 
-func (s *CaddyService) applyConfigLocked(config map[string]interface{}, persistDegradation bool) (err error) {
-	return s.applyConfigLockedOpt(config, false, persistDegradation)
+func (s *CaddyService) applyConfigLocked(config map[string]interface{}, persistDegradation bool, metas ...ReloadAuditMeta) (err error) {
+	return s.applyConfigLockedOpt(config, false, persistDegradation, metas...)
 }
 
 // ApplyConfigForce 与 ApplyConfig 同语义，但强制 Caddy 重载
@@ -373,10 +370,10 @@ func (s *CaddyService) applyConfigLocked(config map[string]interface{}, persistD
 // （cluster_apply.go 的同步应用路径）在锁内；本函数仅持 s.mu，新增调用方漏锁会
 // 重现 apply→commit 混合态窗口。已持锁调用方不得再经
 // GenerateAndApplyConfigForce 自取锁（重入死锁）。
-func (s *CaddyService) ApplyConfigForce(config map[string]interface{}) (err error) {
+func (s *CaddyService) ApplyConfigForce(config map[string]interface{}, metas ...ReloadAuditMeta) (err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.applyConfigLockedOpt(config, true, true)
+	return s.applyConfigLockedOpt(config, true, true, metas...)
 }
 
 // caddyApplyOptions 收集一次 apply 的副作用开关：
@@ -392,13 +389,104 @@ type caddyApplyOptions struct {
 	force              bool
 	persistDegradation bool
 	persistLastGood    bool
+	// 重载审计内聚（用户裁定）：重载方法内部统一记录审计，调用方只传来源与操作者元数据。
+	reloadMeta       ReloadAuditMeta
+	deferReloadAudit bool // 事务内 apply：commit 前不落成功「重载」，成功结果挂到 reloadKey 回执待提交后落盘
+	reloadKey        any  // deferReloadAudit 回执键（通常为事务 *sql.Tx）
 }
 
-func (s *CaddyService) applyConfigLockedOpt(config map[string]interface{}, force, persistDegradation bool) error {
+// ReloadAuditMeta 携带一次 Caddy 重载的来源与操作者归因，供重载方法内部自动写审计。
+type ReloadAuditMeta struct {
+	Operator string
+	IP       string
+	Source   string      // auditSourceTextMap 已登记来源键（空时默认 manual）
+	Detail   AuditDetail // 非零时作为审计明细（失败时由重载方法追加脱敏错误与结果段）
+	DedupKey string      // 可选：防刷屏去重键（仅周期重试类调用显式传入；默认空=每次真实重载失败都如实记一条）
+}
+
+var (
+	pendingReloadAudits sync.Map // map[any]ReloadAuditMeta：事务内已发生但未 commit 收尾的成功 /load 回执
+	reloadFailureDedup  sync.Map // map[string]time.Time：同来源同错误的重载失败审计防刷屏窗口
+)
+
+const reloadFailureDedupWindow = 60 * time.Second
+
+func firstReloadMeta(metas []ReloadAuditMeta) ReloadAuditMeta {
+	if len(metas) > 0 {
+		return metas[0]
+	}
+	return ReloadAuditMeta{}
+}
+
+// reloadFailureShouldRecord 报告本次错误是否属于「真实尝试重载但失败」（区别于同字节短路未重载、
+// 配置被 Caddy 拒绝未发生重载）。
+func reloadFailureShouldRecord(err error) bool {
+	return err != nil && !IsSameConfig(err) && !IsConfigRejected(err)
+}
+
+func recordReloadFailureEntry(meta ReloadAuditMeta, loadErr error) {
+	if strings.TrimSpace(meta.DedupKey) != "" {
+		key := meta.DedupKey + "\x00" + loadErr.Error()
+		if v, ok := reloadFailureDedup.Load(key); ok {
+			if ts, ok2 := v.(time.Time); ok2 && time.Since(ts) < reloadFailureDedupWindow {
+				return
+			}
+		}
+		reloadFailureDedup.Store(key, time.Now())
+	}
+	recordReloadAuditEntry(meta, loadErr)
+}
+
+// recordReloadAuditEntry 全仓唯一写「重载 / 重载失败」审计的收口函数（由 CaddyService 重载方法调用）。
+func recordReloadAuditEntry(meta ReloadAuditMeta, loadErr error) {
+	operator := strings.TrimSpace(meta.Operator)
+	if operator == "" {
+		operator = "system"
+	}
+	if loadErr != nil {
+		detail := meta.Detail
+		if detail.IsZero() {
+			source := strings.TrimSpace(meta.Source)
+			if source == "" {
+				source = "manual"
+			}
+			detail = FormatAuditDetail(AuditSourcePart(source))
+		}
+		detail = AppendAuditDetail(detail, AuditRawPart(RedactCaddyAdminEndpoint(loadErr.Error())), AuditResultPart("failure"))
+		RecordAuditLog(operator, "重载失败", "Caddy服务", detail, meta.IP)
+		return
+	}
+	detail := meta.Detail
+	if detail.IsZero() {
+		source := strings.TrimSpace(meta.Source)
+		if source == "" {
+			source = "manual"
+		}
+		detail = FormatAuditDetail(AuditSourcePart(source), AuditResultPart("success"))
+	}
+	RecordAuditLog(operator, "重载", "Caddy服务", detail, meta.IP)
+}
+
+// RecordPendingReloadAudit 落盘事务内已成功下发的 /load 回执（幂等：同一事务回执只落一次）。
+func (s *CaddyService) RecordPendingReloadAudit(key any) bool {
+	v, ok := pendingReloadAudits.LoadAndDelete(key)
+	if !ok {
+		return false
+	}
+	meta, ok := v.(ReloadAuditMeta)
+	if !ok {
+		return false
+	}
+	recordReloadAuditEntry(meta, nil)
+	return true
+}
+
+func (s *CaddyService) applyConfigLockedOpt(config map[string]interface{}, force, persistDegradation bool, metas ...ReloadAuditMeta) error {
 	_, err := s.applyConfigWithOptions(config, caddyApplyOptions{
 		force:              force,
 		persistDegradation: persistDegradation,
 		persistLastGood:    true,
+		reloadMeta:         firstReloadMeta(metas),
 	})
 	return err
 }
@@ -478,16 +566,21 @@ func (s *CaddyService) applyConfigWithOptions(config map[string]interface{}, opt
 	}
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to apply config: %w", err)
+		applyErr := fmt.Errorf("failed to apply config: %w", err)
+		// 传输失败：真实发起了 /load 但未完成——立即由重载方法记「重载失败」（失败无回滚冒称问题）。
+		recordReloadFailureEntry(opts.reloadMeta, applyErr)
+		return nil, applyErr
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {
 		inner := fmt.Errorf("config apply failed: %s", string(readCaddyErrorBody(resp.Body)))
 		if resp.StatusCode < 500 {
-			// admin 4xx = Caddy 拒绝该配置（provision/校验失败），配置本身不可用；
-			// 5xx 归为系统失败（Caddy 存活但内部错误），不阻断落库。
+			// admin 4xx = Caddy 拒绝重载该配置：仍记一条「重载失败」（原因=配置被拒，动作词为失败而非成功），与业务失败审计互补。
+			recordReloadFailureEntry(opts.reloadMeta, inner)
 			return nil, &ConfigRejectedError{Err: inner}
 		}
+		// 5xx = Caddy 存活但内部错误，按真实重载失败由重载方法记审计（防重去重 60s 窗口）。
+		recordReloadFailureEntry(opts.reloadMeta, inner)
 		return nil, inner
 	}
 
@@ -505,6 +598,12 @@ func (s *CaddyService) applyConfigWithOptions(config map[string]interface{}, opt
 	// caddy_apply_error 横幅（不阻断应用）；干净渲染置空状态，handlers 侧
 	// recordCaddyApplyResult(nil) 据此恢复常规清除。
 	applyRenderDegradationState(config, opts.persistDegradation)
+	// 重载审计内聚：本次真实 /load 成功——非事务立即由重载方法落审计；事务内挂到回执待收尾幂等落盘。
+	if opts.deferReloadAudit {
+		pendingReloadAudits.Store(opts.reloadKey, opts.reloadMeta)
+	} else {
+		recordReloadAuditEntry(opts.reloadMeta, nil)
+	}
 	// 后台强制重载（证书部署 / CRS / IP 库 / 威胁库 / 自动封禁）成功即运行
 	// 配置已按库对齐——此前这类成功不清陈旧 caddy_apply_error（只有 handler
 	// 写路径经 recordCaddyApplyResult 清），上一次写路径失败留下的横幅会一直
@@ -650,11 +749,12 @@ func (s *CaddyService) persistLastGoodLocked(data []byte) {
 // last-good 的旧配置可后到覆盖新配置。持锁序 CaddyOpLock→s.mu 与
 // GenerateAndApplyConfigForce 同型（叶操作无 AB-BA）；唯一生产调用方
 // ApplyConfigOnStartup 在 applyCaddyConfigE 返回（锁已释放）后调用，无需 InLock 变体。
-func (s *CaddyService) ApplyLastKnownGood() error {
+func (s *CaddyService) ApplyLastKnownGood(metas ...ReloadAuditMeta) error {
 	CaddyOpLock.Lock()
 	defer CaddyOpLock.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	meta := firstReloadMeta(metas)
 	if s.lastGoodPath == "" {
 		return errors.New("last-known-good path not configured")
 	}
@@ -664,12 +764,17 @@ func (s *CaddyService) ApplyLastKnownGood() error {
 	}
 	resp, err := s.client.Post(s.adminURL+"/load", "application/json", bytes.NewReader(data))
 	if err != nil {
-		return fmt.Errorf("apply last-known-good config: %w", err)
+		applyErr := fmt.Errorf("apply last-known-good config: %w", err)
+		recordReloadFailureEntry(meta, applyErr)
+		return applyErr
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {
-		return fmt.Errorf("apply last-known-good config failed: %s", string(readCaddyErrorBody(resp.Body)))
+		applyErr := fmt.Errorf("apply last-known-good config failed: %s", string(readCaddyErrorBody(resp.Body)))
+		recordReloadFailureEntry(meta, applyErr)
+		return applyErr
 	}
+	recordReloadAuditEntry(meta, nil)
 	// 启动兜底同样是一次真实 /load：registry 已重建，缓存口径必须失效
 	// （与 apply 成功分支同口径——/metrics 抓取缓存与上游健康聚合一并失效）。
 	s.invalidateUpstreamHealthCache()
@@ -5531,7 +5636,7 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 // apply 不写 last-known-good——apply 发生在 commit 之前，进程若在该窗口中断，
 // 启动兜底会回放从未提交的配置；调用方必须在 tx.Commit() 成功后调
 // PersistLastGoodBytesInLock(data) 补齐（零额外渲染）。
-func (s *CaddyService) ApplyConfigFromTx(tx *sql.Tx, rulesWrittenInTx bool) ([]byte, error) {
+func (s *CaddyService) ApplyConfigFromTx(tx *sql.Tx, rulesWrittenInTx bool, metas ...ReloadAuditMeta) ([]byte, error) {
 	// 渲染段先于 s.mu、持投影渲染串行锁（锁序 renderMu → s.mu，与
 	// refreshIPListProjectionsInLock 同序）：渲染会写名单投影，必须与单规则只读
 	// 预检（GenerateSingleRuleCaddyConfig，持同一把锁）互斥——预检期间的只读标志
@@ -5544,6 +5649,9 @@ func (s *CaddyService) ApplyConfigFromTx(tx *sql.Tx, rulesWrittenInTx bool) ([]b
 	return s.applyConfigWithOptions(config, caddyApplyOptions{
 		persistDegradation: false,
 		persistLastGood:    false,
+		deferReloadAudit:   true,
+		reloadKey:          tx,
+		reloadMeta:         firstReloadMeta(metas),
 	})
 }
 
@@ -5732,7 +5840,7 @@ func (s *CaddyService) RollbackIPListProjectionsToCommittedInLock() {
 // 锁契约：调用方必须已持 CaddyOpLock（=caddyOpMu 写路径临界区）；本方法只取
 // s.mu（与 ApplyConfigFromTx 同序）。调用方须先 Rollback 释放未提交事务的
 // 写锁，否则 db.DB 读可能被 SQLite 写锁阻塞。
-func (s *CaddyService) RestoreRuntimeToCommittedInLock() error {
+func (s *CaddyService) RestoreRuntimeToCommittedInLock(metas ...ReloadAuditMeta) error {
 	config := renderIPListProjectionsSerialized(func() map[string]interface{} {
 		return generateCaddyConfigFromStore(db.DB)
 	})
@@ -5742,7 +5850,7 @@ func (s *CaddyService) RestoreRuntimeToCommittedInLock() error {
 		return &ConfigRejectedError{Err: errors.New(message)}
 	}
 	data, marshalErr := json.Marshal(caddyPayload(config))
-	applyErr := s.applyConfigLocked(config, true)
+	applyErr := s.applyConfigLocked(config, true, metas...)
 	if IsSameConfig(applyErr) {
 		return nil
 	}
@@ -5804,7 +5912,7 @@ func (s *CaddyService) PersistCommittedViewAsLastGoodInLock() error {
 // 旧证书缺陷）。
 // ApplyConfigFromTxCertAwareForce 的返回语义同 ApplyConfigFromTx：返回真实
 // 下发字节供 commit 成功后补写 last-known-good（事务内不落 LKG）。
-func (s *CaddyService) ApplyConfigFromTxCertAwareForce(tx *sql.Tx) ([]byte, error) {
+func (s *CaddyService) ApplyConfigFromTxCertAwareForce(tx *sql.Tx, metas ...ReloadAuditMeta) ([]byte, error) {
 	config := renderIPListProjectionsSerialized(func() map[string]interface{} {
 		return generateCaddyConfigWithCertSource(tx, tx, true)
 	})
@@ -5814,6 +5922,9 @@ func (s *CaddyService) ApplyConfigFromTxCertAwareForce(tx *sql.Tx) ([]byte, erro
 		force:              true,
 		persistDegradation: false,
 		persistLastGood:    false,
+		deferReloadAudit:   true,
+		reloadKey:          tx,
+		reloadMeta:         firstReloadMeta(metas),
 	})
 }
 

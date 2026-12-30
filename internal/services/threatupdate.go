@@ -588,7 +588,6 @@ func (m *ThreatUpdateManager) runWithContext(runCtx context.Context, trigger str
 		AppendThreatUpdateLog("INFO", "reloading", "投影热路径未证实收敛（发射面变化/证书物化或刷新失败），回退重载 Caddy 配置")
 		if threatReloader != nil {
 			err := threatReloader()
-			recordSystemReloadAudit("threat_update", err)
 			if err != nil {
 				Logf("error", "威胁情报库: 名单变化后重载失败: %v", err)
 				AppendThreatUpdateLog("ERROR", "reloading", fmt.Sprintf("重载 Caddy 配置失败: %v", err))

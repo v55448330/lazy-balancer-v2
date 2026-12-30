@@ -1237,7 +1237,7 @@ func TestIP2RegionUpdate_recordsReloadAudit(t *testing.T) {
 	seedIP2RegionVersionRow(t, "v3.0.0", true)
 	m.fetchLatestTag = func(context.Context) (string, error) { return "v3.1.0", nil }
 	m.downloadXDB = fakeIP2RegionDownload(t, true)
-	m.reloader = func() error { return nil }
+	m.reloader = realReloadForSource(t, "ip2region_update", false)
 	m.run("manual", nil)
 
 	var n int
@@ -1254,7 +1254,7 @@ func TestIP2RegionUpdate_recordsReloadFailureAudit(t *testing.T) {
 	seedIP2RegionVersionRow(t, "v3.0.0", true)
 	m.fetchLatestTag = func(context.Context) (string, error) { return "v3.1.0", nil }
 	m.downloadXDB = fakeIP2RegionDownload(t, true)
-	m.reloader = func() error { return errors.New("reload boom") }
+	m.reloader = realReloadForSource(t, "ip2region_update", true)
 	m.run("manual", nil)
 
 	// 主重载失败 + 回滚后的恢复重载失败 = 2 行「重载失败」

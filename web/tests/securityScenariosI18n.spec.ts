@@ -61,7 +61,7 @@ test('DS-SN-9 稳定键 → 词条：全族映射运行期取值', () => {
   // 强度档与规模档
   assert.equal(strengthLevelLabel('relaxed'), '宽松')
   assert.equal(strengthLevelLabel('tightest'), '严格')
-  assert.equal(scenarioScaleLabel('business'), '企业')
+  assert.equal(scenarioScaleLabel('business'), '中型')
   assert.equal(scenarioScaleLabel('api'), 'API')
   // 设置项标签与说明
   assert.equal(scenarioSettingLabel('login_paths'), '登录路径')

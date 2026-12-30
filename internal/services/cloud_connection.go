@@ -2,7 +2,10 @@ package services
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -10,6 +13,7 @@ import (
 
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/entitlement"
+	"lazy-balancer-v2/internal/models"
 )
 
 // ErrCloudOptInUnavailable 当前授权不含云端纳管能力。
@@ -95,8 +99,25 @@ func CloudOptInSwitch() bool {
 	return enabled
 }
 
+// cloudOptInEnabledFrom 在给定数据库句柄/事务视图上读取云服务有效开关（与快照同事务视图一致，
+// 避免多库形态下快照构建误读进程全局 DB 句柄）。
+func cloudOptInEnabledFrom(ctx context.Context, dbh interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}) bool {
+	if dbh == nil {
+		return false
+	}
+	var flag int
+	var version string
+	if err := dbh.QueryRowContext(ctx, `SELECT COALESCE(cloud_opt_in,0), COALESCE(cloud_consent_version,'') FROM lazysoft_crowd_state WHERE id=1`).Scan(&flag, &version); err != nil {
+		return false
+	}
+	return flag == 1 && version == CloudConsentTextVersion
+}
+
 // CloudOptIn 本节点此刻是否启用了云服务：开关记录与此刻有效的隐私确认的合取。该列位于节点
-// 本地状态表，不进集群快照或配置备份；读失败按关闭处理，绝不隐式外连。
+// 本地状态表，其有效开关布尔经 MasterSyncSwitches.CloudServices 只读下发给从节点做跟随收敛
+// （确认时间/语言/众包共享状态不进快照）；读失败按关闭处理，绝不隐式外连。
 // 确认记录落后于当前隐私文本版本时按关闭处理：文本实质性变更后旧确认不覆盖新文本，
 // 云服务暂停外发，直到管理员重新确认（见 CloudConsentStale）。开关记录与依赖项偏好都保留，
 // 重新确认后自动恢复——这不是一次「关闭云服务」，不会把云备份、共享等依赖项的偏好关掉。
@@ -106,25 +127,31 @@ func CloudOptIn() bool {
 }
 
 // CloudMgmtLinkEnabled 云端管理连接（WS agent 心跳/指令/云端通知通道）是否允许建立。
-// 与众包匿名遥测同意严格分离：本机已开 CloudOptIn 即可；从节点只要具备 cloud_mgmt
-// 授权与集群注册身份（ClusterID + EnrollmentToken）且云端源已配置，即可直连云控
-// 上报本机统计并执行服务操作类指令——绝不因此打开从节点的众包 opt_in 或 cloud_opt_in。
+// 集群级云服务跟随裁定：任何节点（含从节点）向云控建立管理连接、上报心跳与指标，都必须
+// 以本节点云服务有效开启（CloudOptIn）为前提——从节点不再凭集群注册身份绕过本机云服务开关直连；
+// 众包匿名遥测同意仍独立控制（由心跳内 CrowdOptIn 字段与上报门控制）。
 func CloudMgmtLinkEnabled() bool {
-	if CloudOptIn() {
-		return true
-	}
+	return CloudOptIn()
+}
+
+// resumeCloudServicesByMaster 主节点重新开启云服务时，恢复此前因主节点关闭而被联动暂停的
+// 从节点本机云服务（沿用当前隐私文本版本确认与既有同意时间偏好，不改动众包遥测 opt_in）。
+func resumeCloudServicesByMaster() error {
 	database := db.GetDB()
-	if database == nil || !entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt) {
-		return false
+	if database == nil {
+		return errors.New("database is not initialized")
 	}
-	isMaster, err := RoleOf(context.Background(), database)
-	if err != nil || isMaster {
-		return false
+	if !entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt) || !CloudOptInAvailable() {
+		return ErrCloudOptInUnavailable
 	}
-	if strings.TrimSpace(entitlement.ClusterID()) == "" || strings.TrimSpace(entitlement.EnrollmentToken()) == "" {
-		return false
+	renderableBefore := lazyContentRenderable()
+	if _, err := database.Exec(`UPDATE lazysoft_crowd_state SET cloud_opt_in=1, cloud_consent_version=?, cloud_consented_at=?, cloud_consent_locale=COALESCE(NULLIF(cloud_consent_locale,''),'zh-CN') WHERE id=1`,
+		CloudConsentTextVersion, time.Now().UTC().Format(crsTimeLayout)); err != nil {
+		return err
 	}
-	return strings.TrimSpace(LazySoftCloudURL()) != ""
+	cloudOptInChanged()
+	convergeCloudDependentConfig(renderableBefore)
+	return nil
 }
 
 // CloudConsentStale 开关开着，但确认记录落后于当前隐私文本版本：界面据此引导重新确认。
@@ -312,6 +339,129 @@ func CloudOptInAvailable() bool {
 	return entitlement.FeatureEnabled(entitlement.FeatureCloudMgmt) && cloudCredentialsPresent()
 }
 
+// ---- 主从云服务开关跟随与被动失权级联关停 ----
+
+var (
+	clusterSnapshotApplying       atomic.Int32
+	pendingUnlicensedCloudCascade atomic.Bool
+)
+
+const masterCloudPausedStateFileName = "cloud-master-follow-state.json"
+
+func masterCloudPausedStatePath() string {
+	dir := db.DataDir()
+	if strings.TrimSpace(dir) == "" {
+		return ""
+	}
+	return filepath.Join(dir, masterCloudPausedStateFileName)
+}
+
+func loadMasterCloudPausedByFollow() bool {
+	p := masterCloudPausedStatePath()
+	if p == "" {
+		return false
+	}
+	b, err := os.ReadFile(p)
+	return err == nil && strings.TrimSpace(string(b)) == "1"
+}
+
+func saveMasterCloudPausedByFollow(paused bool) error {
+	p := masterCloudPausedStatePath()
+	if p == "" {
+		return nil
+	}
+	content := "0\n"
+	if paused {
+		content = "1\n"
+	}
+	return os.WriteFile(p, []byte(content), 0o600)
+}
+
+// convergeSlaveCloudServicesWithMaster 在从节点快照事务提交后调用：按主节点下发的云服务
+// 有效开关同步收敛本机云服务（含云备份/自动更新等依赖项级联关停、WS 断连与任务停启）。
+// 旧主节点未下发 CloudServices 字段时保持本机现状；从节点本机被用户显式关闭的不会被擅自打开。
+func convergeSlaveCloudServicesWithMaster(sw *models.ClusterSyncSwitchesPayload) {
+	if sw == nil || sw.CloudServices == nil {
+		return
+	}
+	database := db.GetDB()
+	if database == nil {
+		return
+	}
+	isMaster, err := RoleOf(context.Background(), database)
+	if err != nil || isMaster {
+		return
+	}
+	if *sw.CloudServices {
+		if loadMasterCloudPausedByFollow() {
+			if err := resumeCloudServicesByMaster(); err != nil {
+				Logf("warn", "从节点跟随主节点恢复云服务失败: %v", err)
+				return
+			}
+			_ = saveMasterCloudPausedByFollow(false)
+		}
+		return
+	}
+	// 主节点云服务已关闭：关闭本机本地列 cloud_opt_in 并联动停任务/断连（不改动 global_config 中的
+	// 主从同步列，那些列由快照镜像保持与主节点一致；出站统一被 CloudOptIn 门控切断），记录联动暂停标记。
+	if CloudOptInSwitch() {
+		if err := disableLocalCloudOptInSwitch(); err != nil {
+			Logf("warn", "从节点跟随主节点关闭云服务失败: %v", err)
+			return
+		}
+		if err := saveMasterCloudPausedByFollow(true); err != nil {
+			Logf("warn", "记录从节点主节点联动暂停标记失败: %v", err)
+		}
+	}
+}
+
+// disableLocalCloudOptInSwitch 仅关闭节点本地隐私列 cloud_opt_in 并收敛云任务与连接，
+// 不改写 global_config 中随主从快照同步的列（云备份/自动更新存储列以主节点镜像为准，出站由 CloudOptIn 门控）。
+func disableLocalCloudOptInSwitch() error {
+	database := db.GetDB()
+	if database == nil {
+		return errors.New("database is not initialized")
+	}
+	if _, err := database.Exec(`UPDATE lazysoft_crowd_state SET cloud_opt_in=0 WHERE id=1`); err != nil {
+		return err
+	}
+	cloudOptInChanged()
+	return nil
+}
+
+// requestUnlicensedCloudCascade 由 EntitlementChanged 在未激活（社区版）状态下调用：
+// 快照事务进行中只登记待办（避免在持有快照写锁时另开事务写 global_config 触发 SQLITE_BUSY），
+// 事务结束或不在快照事务内时立即执行 DisableCloudServicesOnDeactivate 级联关停。
+func requestUnlicensedCloudCascade() {
+	if clusterSnapshotApplying.Load() > 0 {
+		pendingUnlicensedCloudCascade.Store(true)
+		return
+	}
+	convergePendingUnlicensedCloudCascade()
+}
+
+func convergePendingUnlicensedCloudCascade() {
+	if db.GetDB() == nil || entitlement.Current().Status().Active {
+		return
+	}
+	if !pendingUnlicensedCloudCascade.Load() && !CloudOptInSwitch() {
+		return
+	}
+	pendingUnlicensedCloudCascade.Store(false)
+	// 从节点被动失权（同步到空授权 / 云端吊销收回）：关闭本机云服务开关并停云任务断 WS，
+	// 不改动快照同步列；从节点本机 local opt_in 开关不再残留开启。主节点面板清除授权路径另由
+	// LicenseDeactivate 调用 DisableCloudServicesOnDeactivate 收拢本机 global_config 列并随快照下发。
+	isMaster, roleErr := RoleOf(context.Background(), db.GetDB())
+	if roleErr == nil && !isMaster {
+		if err := disableLocalCloudOptInSwitch(); err != nil {
+			Logf("warn", "从节点失权关闭云服务开关失败: %v", err)
+		}
+		WakeCloudAgent()
+		return
+	}
+	DisableCloudServicesOnDeactivate()
+}
+
 // CloudManagementLicensed 当前授权是否包含云端纳管能力——只看授权本身，不看本节点的
 // 云服务开关与凭据。接口层据此排序拒绝原因：未激活或授权不含该能力的节点应得到各自的
 // 原因键，「云服务已关闭」只说明给授权含该能力、却没开云服务的节点。
@@ -343,7 +493,6 @@ func convergeCloudDependentConfig(renderableBefore bool) {
 		return
 	}
 	err := reload()
-	recordSystemReloadAudit("cloud_services", err)
 	if err != nil {
 		cloudRenderReloadPending.Store(true)
 	}

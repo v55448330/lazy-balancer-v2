@@ -802,6 +802,8 @@ func evaluateTrafficAutotunePatrol(now time.Time) (int, error) {
 		localHour := now.In(CurrentLocation()).Hour()
 		before := map[string]string{}
 		changedSites := 0
+		evaluatedCount := 0
+		switchItems := make([]autotuneScaleSwitchItem, 0, 4)
 		for i := range state.sites {
 			site := state.sites[i]
 			if site.Protocol != "http" || !state.inScope(site, intent) {
@@ -811,6 +813,7 @@ func evaluateTrafficAutotunePatrol(now time.Time) (int, error) {
 			if !est.Available {
 				continue
 			}
+			evaluatedCount++
 			// 当前实际运行规模档：按站点当前绑定的托管规模行或解析档位对比。
 			curScale, source, _, err := scenarioSiteScale(site, intent, state.siteEstimate(site.CaddyID))
 			if err != nil {
@@ -837,6 +840,12 @@ func evaluateTrafficAutotunePatrol(now time.Time) (int, error) {
 				if _, exists := before[site.CaddyID]; !exists {
 					before[site.CaddyID] = manualScale
 				}
+				switchItems = append(switchItems, autotuneScaleSwitchItem{
+					SiteLabel:    scenarioSiteDisplayName(site),
+					FromScale:    curScale,
+					ToScale:      dec.TargetScale,
+					SuggestedRPS: est.SuggestedRPS,
+				})
 				rt.AppliedScale = dec.TargetScale
 				rt.LastSwitchAt = now.In(CurrentLocation()).Format(time.RFC3339)
 				changedSites++
@@ -854,14 +863,62 @@ func evaluateTrafficAutotunePatrol(now time.Time) (int, error) {
 			return 0, err
 		}
 		if changedSites > 0 {
-			if _, err := ApplySecurityScenarios(intent, false, 0); err != nil {
-				return 0, err
+			appliedRes, applyErr := ApplySecurityScenarios(intent, false, 0)
+			if applyErr != nil {
+				return 0, applyErr
 			}
+			// 自动切档落完整操作审计：评估站点数、逐站升降级档位与参考速率、策略重绑定计数与目标。
+			recordTrafficAutotuneSwitchAudit(evaluatedCount, switchItems, appliedRes)
 			switched = changedSites
 		}
 		return switched, nil
 	}
 	return 0, saveTrafficAutotuneState(st)
+}
+
+type autotuneScaleSwitchItem struct {
+	SiteLabel    string
+	FromScale    string
+	ToScale      string
+	SuggestedRPS float64
+}
+
+// recordTrafficAutotuneSwitchAudit 由自动流量预估巡检在发生切档应用后调用，把评估规模与站点升降级
+// 明细写入操作审计（键 + 参数存储，前端按语言渲染）；Caddy 重载审计另由重载方法自动落盘。
+func recordTrafficAutotuneSwitchAudit(evaluated int, items []autotuneScaleSwitchItem, res *SecurityScenarioApplyResult) {
+	parts := []AuditPart{AuditTextPart("audit.autotuneSwitchSummary", evaluated, len(items))}
+	limit := len(items)
+	if limit > 10 {
+		limit = 10
+	}
+	for i := range limit {
+		it := items[i]
+		parts = append(parts, AuditTextPart("audit.autotuneSwitchItem", AuditRawPart(it.SiteLabel),
+			scenarioScaleAuditLabelPart(it.FromScale), scenarioScaleAuditLabelPart(it.ToScale), int(math.Round(it.SuggestedRPS))))
+	}
+	detail := FormatAuditDetail(parts...)
+	if res != nil {
+		nBind, nUnbind := 0, 0
+		bindNames := []string{}
+		seen := map[string]bool{}
+		for _, a := range res.Actions {
+			if a.Op == ScenarioActionBind {
+				nBind++
+				if a.Name != "" && !seen[a.Name] {
+					seen[a.Name] = true
+					bindNames = append(bindNames, a.Name)
+				}
+			} else if a.Op == ScenarioActionUnbind {
+				nUnbind++
+			}
+		}
+		detail = AppendAuditDetail(detail, AuditTextPart("audit.scenarioBindDelta", nBind, nUnbind))
+		if len(bindNames) > 0 {
+			sort.Strings(bindNames)
+			detail = AppendAuditDetail(detail, AuditTextPart("audit.scenarioRebindTargets", strings.Join(bindNames, "、")))
+		}
+	}
+	RecordAuditLog("system", "更新", "场景防护", detail, "")
 }
 
 // applyTrafficAutotuneRuntimeEstimates 在场景组装现状估算后，把 auto 模式下非手动锁定站点

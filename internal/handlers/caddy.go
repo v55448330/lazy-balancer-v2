@@ -1280,16 +1280,14 @@ func (h *Handlers) ReloadCaddy(c *gin.Context) {
 	if rejectWriteDuringImport(c, "backup.importInProgressReloadCaddyConfig") {
 		return
 	}
-	if err := h.applyCaddyConfigE(); err != nil {
-		// 手动重载恰是最需要留痕的操作——失败分支记录
-		// 操作者归因 + 错误详情（recordCaddyApplyResult 的系统级「应用失败」
-		// 不带用户身份，不能替代本条）。
-		recordAudit(c, "重载失败", "Caddy服务", caddyFailureAuditDetail(services.AuditTextPart("audit.caddyManualReload"), err))
+	manualMeta := reloadAuditMetaFor(c, "manual")
+	manualMeta.Detail = services.AuditTextDetail("audit.caddyManualReload")
+	if err := h.applyCaddyConfigE(manualMeta); err != nil {
+		// 失败重载记录（含操作者归因与错误详情）由 Caddy 重载方法内部自动落盘。
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "caddy.configReloadFailed", apimsg.ErrMsg(err)))
 		return
 	}
-	// 手动重载成功同样需要留痕（69d809b4 曾误删本行）。
-	recordAudit(c, "重载", "Caddy服务", services.AuditRawDetail("手动重载 Caddy 配置") /* audit-detail raw */)
+	// 成功重载审计同样由 Caddy 重载方法内部自动落盘（调用方不再重复写）。
 	c.JSON(http.StatusOK, apimsg.Envelope(0, "caddy.configReloaded"))
 }
 
@@ -1718,7 +1716,9 @@ func (h *Handlers) PutCaddyConfig(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "caddy.rawConfigSaveNoRowsUpdated"))
 		return
 	}
-	appliedConfig, loaded, applyErr := h.caddyService.ApplyConfigReportingForCommit(configData)
+	putMeta := reloadAuditMetaFor(c, "manual")
+	putMeta.Detail = services.AuditTextDetail("audit.reloadAfterSave")
+	appliedConfig, _, applyErr := h.caddyService.ApplyConfigReportingForCommit(configData, putMeta)
 	if err := applyErr; err != nil {
 		rollbackErr := tx.Rollback()
 		if errors.Is(rollbackErr, sql.ErrTxDone) {
@@ -1758,10 +1758,7 @@ func (h *Handlers) PutCaddyConfig(c *gin.Context) {
 		// /load + 回退 LKG/投影/证书物化——恢复 /load 失败时仍把已提交字节
 		// 写回 LKG，运行配置不停留在一次性逃生口载荷上）。
 		recovery := h.recoverCommittedViewAfterCommitFailure(tx)
-		// loaded=true 表示 apply 已真实 /load——提交失败不豁免「重载」留痕。
-		if loaded {
-			recordAudit(c, "重载", "Caddy服务", services.AuditRawDetail("保存配置后自动重载") /* audit-detail raw */)
-		}
+		// 真实 /load 的审计（含提交失败后已发生重载）已由 Caddy 重载方法内部落盘。
 		// 横幅两态（恢复成功=旧配置已保留 / 失败=运行配置状态未知），失败对象
 		// 为提交而非配置应用。
 		h.recordPostCommitRestoreFailure(commitSaveFailedSubject, err, recovery.runtime, recovery.db)
@@ -1786,12 +1783,7 @@ func (h *Handlers) PutCaddyConfig(c *gin.Context) {
 		successDetail = services.AppendAuditDetail(successDetail, services.AuditRawPart(adminWarning))
 	}
 	recordAudit(c, "更新", "Caddy配置", successDetail)
-	// 事务型路径重载审计（69d809b4 曾误删，2026-09-06 恢复）。
-	// 2026-09-25 审计真实性约定：仅在真实 /load 发生时落笔——自定义配置与
-	// 运行配置同字节时短路零 provision，记「重载」即虚假事件。
-	if loaded {
-		recordAudit(c, "重载", "Caddy服务", services.AuditTextDetail("audit.reloadAfterSave"))
-	}
+	// 重载审计由 Caddy 重载方法内部按真实 /load 发生情况自动落盘（同字节短路不记）。
 	// （裁决：保留逃生口 + 明示后果）：自定义 Caddy 配置是
 	// 一次性逃生口，数据库生成器从不消费 caddy_config 列——任何后续规则/
 	// 配置变更或集群同步都会以权威生成配置覆盖它。保存成功即明示。

@@ -80,58 +80,34 @@
           </template>
         </template>
 
-        <!-- 智能流量预估面板（traffic_autotune）：净业务 P85/日均算式 + 7 天曲线 + 应用建议/解锁/回退。 -->
+        <!-- 智能流量预估面板（traffic_autotune）：纯自动状态摘要 + 默认收起的 7 天曲线（规则说明只在上方规模方式一处）。 -->
         <div v-if="entry.key === 'cc' && scaleModeDraft === 'smart'" class="traffic-autotune-panel" data-testid="traffic-autotune-panel">
           <div class="autotune-head">
             <strong class="autotune-title">{{ t('app.security.scenarios.settings.label.autotuneTitle') }}</strong>
-            <StatusTag tone="success">{{ t('app.security.scenarios.settings.note.autotuneModeAuto') }}</StatusTag>
+            <StatusTag :tone="stateTone(autotuneTagState)">{{ autotuneStatusLabel }}</StatusTag>
+            <el-button size="small" link type="primary" class="autotune-chart-toggle scenario-inline-link" data-test="autotune-chart-toggle" :aria-expanded="autotuneChartOpen" @click="toggleAutotuneChart">
+              {{ t(autotuneChartOpen ? 'app.security.scenarios.settings.note.autotuneHideChart' : 'app.security.scenarios.settings.note.autotuneShowChart') }}
+            </el-button>
           </div>
-          <FormNote :text="t('app.security.scenarios.settings.note.scaleModeSmartNote')" />
           <FormNote v-if="autotuneData?.license_fallback" :text="t('app.security.scenarios.settings.note.autotuneFallbackNote')" />
+          <FormNote v-if="lockedAutotuneSiteCount > 0" :text="t('app.security.scenarios.settings.note.autotuneLockedSummary', { n: lockedAutotuneSiteCount })" />
 
-          <div class="autotune-detail-body">
-          <div class="autotune-site-row">
-            <span class="autotune-inline-label">{{ t('app.security.scenarios.settings.label.autotuneSite') }}</span>
-            <el-select v-model="autotuneSelectedCaddy" filterable style="width: var(--form-control-w-mid)" @change="onAutotuneSiteChange">
-              <el-option v-for="s in autotuneData?.sites ?? []" :key="s.caddy_id" :value="s.caddy_id" :label="s.name" />
-            </el-select>
-            <FormNote v-if="selectedAutotuneSite" :text="t('app.security.scenarios.settings.note.autotuneScalePair', { cur: scaleLabelOrKey(selectedAutotuneSite.current_scale), sug: scaleLabelOrKey(selectedAutotuneSite.suggested_scale) })" />
-          </div>
-
-          <FormNote :text="autotuneRuleSentence" />
-
-          <div class="autotune-chart-box">
-            <svg v-if="(autotuneData?.timeline?.points ?? []).length > 0" viewBox="0 0 640 160" class="autotune-svg" role="img" :aria-label="t('app.security.scenarios.settings.note.autotuneChartLegend')">
-              <line x1="36" x2="604" :y1="autotuneCurY" :y2="autotuneCurY" class="autotune-line-current" />
-              <line x1="36" x2="604" :y1="autotuneSugY" :y2="autotuneSugY" class="autotune-line-suggest" stroke-dasharray="5 4" />
-              <polyline :points="autotunePolylinePoints" fill="none" class="autotune-polyline" />
-            </svg>
-            <FormNote v-else :text="t('app.security.scenarios.settings.note.autotuneNoPoints')" />
-            <FormNote :text="t('app.security.scenarios.settings.note.autotuneChartLegend')" />
-          </div>
-
-          <div class="autotune-actions-row">
-            <el-button size="small" type="primary" :disabled="!autotuneData?.licensed || autotuneBusy" @click="runAutotuneAction('apply_suggested', autotuneSelectedCaddy)">
-              {{ t('app.security.scenarios.settings.note.autotuneApplySite') }}
-            </el-button>
-            <el-button size="small" :disabled="!autotuneData?.licensed || autotuneBusy" @click="runAutotuneAction('apply_suggested')">
-              {{ t('app.security.scenarios.settings.note.autotuneApplyAll') }}
-            </el-button>
-            <el-button v-if="selectedAutotuneSite?.locked" size="small" :disabled="autotuneBusy" @click="runAutotuneAction('unlock_site', autotuneSelectedCaddy)">
-              {{ t('app.security.scenarios.settings.note.autotuneUnlock') }}
-            </el-button>
-            <el-button size="small" :disabled="(autotuneData?.history.length ?? 0) === 0 || autotuneBusy" @click="runAutotuneAction('revert')">
-              {{ t('app.security.scenarios.settings.note.autotuneRevert') }}
-            </el-button>
-          </div>
-          <div v-if="(autotuneData?.history.length ?? 0) > 0" class="autotune-history-list">
-            <FormNote :text="t('app.security.scenarios.settings.note.autotuneHistoryTitle')" />
-            <div v-for="(h, idx) in (autotuneData?.history ?? []).slice().reverse()" :key="idx" class="autotune-history-item">
-              <span>{{ h.time.slice(0, 16).replace('T', ' ') }}</span>
-              <span>{{ h.source === 'auto' ? t('app.security.scenarios.settings.note.autotuneSrcAuto') : h.source === 'revert' ? t('app.security.scenarios.settings.note.autotuneSrcRevert') : t('app.security.scenarios.settings.note.autotuneSrcManual') }}</span>
-              <span>{{ t('app.security.scenarios.settings.note.autotuneHistorySites', { n: h.changed_sites }) }}</span>
+          <div v-if="autotuneChartOpen" class="autotune-detail-body" data-test="autotune-chart-body">
+            <div class="autotune-site-row">
+              <span class="autotune-inline-label">{{ t('app.security.scenarios.settings.label.autotuneSite') }}</span>
+              <el-select v-model="autotuneSelectedCaddy" filterable style="width: var(--form-control-w-mid)" @change="onAutotuneSiteChange">
+                <el-option v-for="s in autotuneData?.sites ?? []" :key="s.caddy_id" :value="s.caddy_id" :label="s.name" />
+              </el-select>
             </div>
-          </div>
+            <FormNote :text="t('app.security.scenarios.settings.note.autotuneChartLegend')" />
+            <div class="autotune-chart-box">
+              <svg v-if="(autotuneData?.timeline?.points ?? []).length > 0" viewBox="0 0 640 160" class="autotune-svg" role="img" :aria-label="t('app.security.scenarios.settings.note.autotuneChartLegend')">
+                <line x1="36" x2="604" :y1="autotuneCurY" :y2="autotuneCurY" class="autotune-line-current" />
+                <line x1="36" x2="604" :y1="autotuneSugY" :y2="autotuneSugY" class="autotune-line-suggest" stroke-dasharray="5 4" />
+                <polyline :points="autotunePolylinePoints" fill="none" class="autotune-polyline" />
+              </svg>
+              <FormNote v-else :text="t('app.security.scenarios.settings.note.autotuneNoPoints')" />
+            </div>
           </div>
         </div>
         <el-form-item v-if="levelParamKeys.includes('login_failures')" :label="t('app.security.scenarios.settings.label.login_failures')">
@@ -541,6 +517,7 @@ import { Setting } from '@element-plus/icons-vue'
 import DialogHeader from '@/components/DialogHeader.vue'
 import FormNote from '@/components/common/FormNote.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
+import { stateTone } from '@/utils/statusTone'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import PanelTlsSettings from '@/components/security/PanelTlsSettings.vue'
 import ScenarioIpListEditor from './ScenarioIpListEditor.vue'
@@ -575,9 +552,9 @@ import {
 } from './scenarioVocabulary.ts'
 import type { ScenarioStrengthLevelItem, ScenarioScaleEffectiveItem, ScenarioScaleKeyItem, ScenarioHeadersEffectiveItem } from './scenarioVocabulary.ts'
 import QueueLiveDialog from '@/components/security/QueueLiveDialog.vue'
-import { applySplitCardOverrides, CC_CARD_OVERRIDE_KEYS, buildAutotuneRuleMessage, ccSuggestedValueForKey, ccDominantManualScale, ccDominantScaleKey } from './scenarioSplitCards.ts'
+import { applySplitCardOverrides, CC_CARD_OVERRIDE_KEYS, ccSuggestedValueForKey, ccDominantManualScale, ccDominantScaleKey } from './scenarioSplitCards.ts'
 import type { ScenarioSettingsExtra } from './scenarioSplitCards.ts'
-import { getTrafficAutotune, updateTrafficAutotuneMode, applyTrafficAutotuneAction } from '@/api/securityScenarios'
+import { getTrafficAutotune, updateTrafficAutotuneMode } from '@/api/securityScenarios'
 import type { TrafficAutotuneView } from '@/api/securityScenarios'
 
 /** 拦截页目录条目（GET /security/block-pages；content 供组件占位符过滤）。 */
@@ -924,24 +901,26 @@ const autotuneData = ref<TrafficAutotuneView | null>(null)
 const autotuneModeDraft = ref<string>('off')
 const autotuneSelectedCaddy = ref('')
 const autotuneBusy = ref(false)
+const autotuneChartOpen = ref(false)
 
-const selectedAutotuneSite = computed(() =>
-  (autotuneData.value?.sites ?? []).find((s) => s.caddy_id === autotuneSelectedCaddy.value) ?? null,
-)
+const lockedAutotuneSiteCount = computed(() => (autotuneData.value?.sites ?? []).filter((s) => s.locked).length)
+const hasWarmingUpSite = computed(() => (autotuneData.value?.sites ?? []).some((s) => s.status === 'warming_up'))
 
-const autotuneRuleSentence = computed(() => {
-  const site = selectedAutotuneSite.value
-  if (!site) return t('app.security.scenarios.settings.note.autotuneNoSites')
-  const msg = buildAutotuneRuleMessage({
-    method: site.method,
-    p85: site.p85_rps,
-    suggestedRps: site.suggested_rps,
-    suggestedBase: Math.max(1, Math.round(site.suggested_rps_limit / (previewMultiplier.value || 1))),
-    coveredHours: site.covered_hours,
-    sampleEnough: site.sample_enough,
-  })
-  return t(`app.security.scenarios.settings.note.${msg.key}`, msg.args)
+const autotuneStatusLabel = computed(() => {
+  if (autotuneData.value?.license_fallback) return t('app.security.scenarios.settings.note.autotuneModeOff')
+  if (hasWarmingUpSite.value) return t('app.security.scenarios.settings.note.autotuneWarmingTag')
+  return t('app.security.scenarios.settings.note.autotuneModeAuto')
 })
+const autotuneTagState = computed(() => {
+  if (autotuneData.value?.license_fallback) return 'expired'
+  if (hasWarmingUpSite.value) return 'pending'
+  return 'active'
+})
+
+const toggleAutotuneChart = (): void => {
+  autotuneChartOpen.value = !autotuneChartOpen.value
+  if (autotuneChartOpen.value) void onAutotuneSiteChange()
+}
 
 const autotuneScaleMax = computed(() => {
   const pts = autotuneData.value?.timeline?.points ?? []
@@ -971,20 +950,14 @@ const autotuneSugY = computed(() => {
   return (144 - (sug / autotuneScaleMax.value) * 128).toFixed(1)
 })
 
-const scaleLabelOrKey = (key: string): string => {
-  const hit = (props.scales ?? []).find((s) => s.key === key)
-  return hit ? scenarioScaleLabel(key) : key
-}
-
 const loadAutotuneData = async (): Promise<void> => {
   if (props.entry.key !== 'cc') return
   try {
-    const first = await getTrafficAutotune(autotuneSelectedCaddy.value || undefined)
+    const first = await getTrafficAutotune()
     autotuneData.value = first
     autotuneModeDraft.value = first.mode
     if (!autotuneSelectedCaddy.value && (first.sites ?? []).length > 0) {
       autotuneSelectedCaddy.value = first.sites[0].caddy_id
-      autotuneData.value = await getTrafficAutotune(autotuneSelectedCaddy.value)
     }
   } catch {
     // 读取失败保留空面板由全局错误提示告知，不阻塞弹框其它设置项使用。
@@ -1000,6 +973,7 @@ const onAutotuneSiteChange = async (): Promise<void> => {
   }
 }
 
+
 const onAutotuneModeChange = async (val: string | number | boolean | undefined): Promise<void> => {
   const mode = String(val ?? '')
   if (autotuneBusy.value) return
@@ -1010,19 +984,6 @@ const onAutotuneModeChange = async (val: string | number | boolean | undefined):
     emit('autotune-changed')
   } catch {
     autotuneModeDraft.value = autotuneData.value?.mode ?? 'off'
-  } finally {
-    autotuneBusy.value = false
-  }
-}
-
-const runAutotuneAction = async (action: 'apply_suggested' | 'unlock_site' | 'revert', caddyId?: string): Promise<void> => {
-  if (autotuneBusy.value) return
-  autotuneBusy.value = true
-  try {
-    autotuneData.value = await applyTrafficAutotuneAction(action, caddyId)
-    emit('autotune-changed')
-  } catch {
-    // 无授权或参数错误由请求层统一提示，保持原状态。
   } finally {
     autotuneBusy.value = false
   }
@@ -1507,15 +1468,12 @@ const confirmSettings = async (): Promise<void> => {
 .autotune-mode-group { margin-left: auto; }
 .autotune-site-row { display: flex; align-items: center; gap: var(--sp-8); margin-top: var(--sp-6); flex-wrap: wrap; }
 .autotune-inline-label { font-size: var(--fs-body); color: var(--text-primary); }
-.autotune-rule-sentence { margin: var(--sp-6) 0 var(--sp-4); font-size: var(--fs-note); color: var(--text-primary); line-height: 1.5; }
+.autotune-chart-toggle { margin-left: auto; }
 .autotune-chart-box { padding: var(--sp-4); border: 1px dashed var(--border-subtle); }
 .autotune-svg { width: 100%; height: auto; display: block; }
 .autotune-polyline { stroke: var(--el-color-primary); stroke-width: 2; }
 .autotune-line-current { stroke: var(--text-secondary); stroke-width: 1; opacity: 0.7; }
 .autotune-line-suggest { stroke: var(--el-color-warning); stroke-width: 1.6; }
-.autotune-actions-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-4); margin-top: var(--sp-6); }
-.autotune-history-list { margin-top: var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-2); }
-.autotune-history-item { display: flex; gap: var(--sp-8); font-size: var(--fs-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .cc-preview-stale { margin-top: var(--sp-6); font-size: var(--fs-caption); color: var(--el-color-warning); }
 .cc-overrides-box { margin: var(--sp-4) 0 var(--sp-8); border: 1px dashed var(--border-subtle); padding: var(--sp-4) var(--sp-12); }
 .cc-overrides-bar { display: flex; align-items: center; gap: var(--sp-12); }
