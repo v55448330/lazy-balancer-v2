@@ -238,6 +238,21 @@ func TestRedline_AutobanStandardPolicyRowAndSwitchConsistency(t *testing.T) {
 	if globalEnabled != 0 {
 		t.Fatalf("autoban engine global enabled must be 0 after close, got %d", globalEnabled)
 	}
+
+	// 重开必须复用原托管策略行（关闭仅解绑保留行 enabled），不得因行被禁用而新建第二条同名行。
+	if _, err := ApplySecurityScenarios(intent, false, 1); err != nil {
+		t.Fatalf("re-apply autoban on: %v", err)
+	}
+	var abTotal int
+	var firstEnabledID int
+	_ = db.DB.QueryRow(`SELECT COUNT(*) FROM security_policies WHERE COALESCE(scenario_key,'')='autoban'`).Scan(&abTotal)
+	_ = db.DB.QueryRow(`SELECT id FROM security_policies WHERE COALESCE(scenario_key,'')='autoban' AND enabled=1 ORDER BY id LIMIT 1`).Scan(&firstEnabledID)
+	if abTotal != 1 || firstEnabledID != policyID {
+		t.Fatalf("re-opening autoban must reuse original policy row #%d (got total=%d enabledID=%d)", policyID, abTotal, firstEnabledID)
+	}
+	if _, err := ApplySecurityScenarios(off, false, 1); err != nil {
+		t.Fatalf("final close autoban: %v", err)
+	}
 }
 
 // 红线 6：falsePositive 的 policy_ids 关联回承载排除规则的 webAttack 策略行。

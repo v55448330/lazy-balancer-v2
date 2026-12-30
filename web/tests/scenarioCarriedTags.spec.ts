@@ -29,7 +29,7 @@ const carriedTagViolations = (src: string): string[] => {
   if (!/scenario_key\?: string; scenario_keys\?: string\[\]; description: string;/.test(src)) bad.push('PolicyDetail 缺少 scenario_keys 字段')
   if (!/:content="policyScenarioTooltip\(row\)"/.test(src)) bad.push('「场景」chip 未接 policyScenarioTooltip')
   if (!/v-for="sk in policyExtraScenarioKeys\(row\)\.slice\(0, 1\)"/.test(src)) bad.push('缺少首个额外承载场景小标签 v-for')
-  if (!src.includes('v-if="policyExtraScenarioKeys(row).length > 1"') || !src.includes('+{{ policyExtraScenarioKeys(row).length - 1 }}')) bad.push('缺少 +N 剩余承载场景计数标签')
+  if (!src.includes('class-name="policy-name-col"') || !src.includes('td.policy-name-col > .cell')) bad.push('缺少名称列固定宽度与溢出收敛规则')
   if (!/\.policy-name-cell \{[^}]*overflow: hidden/.test(src)) bad.push('名称容器缺少 overflow: hidden 防溢出保护')
   if (!/class="policy-carried-tag">\{\{ scenarioLabel\(sk\) \}\}/.test(src)) bad.push('policy-carried-tag 未使用 scenarioLabel(sk) 文案')
   const tagMatch = /<StatusTag\s+([^>]*class="policy-carried-tag"[^>]*)>/.exec(src)

@@ -393,16 +393,10 @@ func (s *scenarioCurrentState) resolveIntent(stored models.SecurityScenarioInten
 func (s *scenarioCurrentState) scenarioCurrentSwitch(key string) (on bool, has bool) {
 	switch key {
 	case models.SecurityScenarioAutoban:
-		rows := s.rowsByScenario(key)
-		if len(rows) == 0 {
+		if len(s.rowsByScenario(key)) == 0 {
 			return s.autoban.Enabled, true
 		}
-		for _, row := range rows {
-			if row != nil && row.Enabled {
-				return true, true
-			}
-		}
-		return false, true
+		return hasEnabledBoundRow(s, key), true
 	case models.SecurityScenarioAdminProtect:
 		for _, row := range s.rowsByScenario(key) {
 			if row == nil || !row.Enabled {
@@ -2682,9 +2676,6 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 		if _, err := tx.Exec(`UPDATE global_config SET autoban_enabled=?, autoban_threshold=?, autoban_window_minutes=?, autoban_duration=?, autoban_scope=?, autoban_dry_run=?, autoban_escalation=?, autoban_counting_mode=?, autoban_suspicion_multiplier=?, autoban_confirm_floor_ratio=? WHERE id=1`,
 			en, cfg.Threshold, cfg.WindowMinutes, cfg.Duration, cfg.Scope, dry, cfg.Escalation, cfg.CountingMode, cfg.SuspicionMultiplier, cfg.ConfirmFloorRatio); err != nil {
 			return fmt.Errorf("写入自动封禁配置: %w", err)
-		}
-		if _, err := tx.Exec(`UPDATE security_policies SET enabled=? WHERE COALESCE(scenario_key,'')=?`, en, models.SecurityScenarioAutoban); err != nil {
-			return fmt.Errorf("同步自动封禁策略行开关: %w", err)
 		}
 	}
 	// 受信代理（策略行载体；观察模式无演练态——策略行 enabled 即生效）。

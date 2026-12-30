@@ -454,16 +454,10 @@ func ScenarioScaleEffectivePreview(key string, intent models.SecurityScenarioInt
 // scenarioEnabledFromFacts 场景的「已启用」绑定事实（范围内站点聚合）。
 func scenarioEnabledFromFacts(state *scenarioCurrentState, inScope []*scenarioSite, key string) bool {
 	if key == models.SecurityScenarioAutoban {
-		rows := state.rowsByScenario(key)
-		if len(rows) == 0 {
+		if len(state.rowsByScenario(key)) == 0 {
 			return state.autoban.Enabled
 		}
-		for _, row := range rows {
-			if row != nil && row.Enabled {
-				return true
-			}
-		}
-		return false
+		return hasEnabledBoundRow(state, key)
 	}
 	// 受信代理由 scenario_key=trustedProxy 策略行的 enabled 决定（服务器级，不看站点绑定）。
 	if key == models.SecurityScenarioTrustedProxy {
