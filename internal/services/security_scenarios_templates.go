@@ -1497,6 +1497,11 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 		ccMult = lvCC["cc_multiplier"].(float64)
 	}
 	scaleNodes := scenarioClusterNodeCount()
+	anomOverrides, errAnom := scenarioAnomalyCardParams(intent)
+	if errAnom != nil {
+		return nil, errAnom
+	}
+	scaleMode := scenarioCCScaleMode(intent)
 	for i, scaleKey := range []string{
 		models.SecurityScenarioScalePersonal, models.SecurityScenarioScaleBusiness,
 		models.SecurityScenarioScaleHeavy, models.SecurityScenarioScaleAPI,
@@ -1518,6 +1523,26 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 		p.CC4xxRatio = baseline.Ratio4xx
 		p.CC4xxCount = baseline.Count4xx
 		p.CCTriggerAction = triggerAction
+		if scenarioKey == models.SecurityScenarioCC {
+			if scaleMode == "off" {
+				p.CCRPSLimit = scaleShare(scenarioCCLevelOffRPS(strength.Level), scaleShareFloorRPS, scaleNodes)
+			}
+			lvCC, lvErr := scenarioLevelParamsEffective(intent, models.SecurityScenarioCC)
+			if lvErr != nil {
+				return nil, lvErr
+			}
+			p.CC4xxRatio = lvCC["cc_4xx_ratio"].(int)
+			if anomOverrides.minReq != nil {
+				p.CCMinRequests = *anomOverrides.minReq
+			} else {
+				p.CCMinRequests = scaleShare(lvCC["cc_min_requests"].(int), scaleShareFloorMinRequests, scaleNodes)
+			}
+			if anomOverrides.ua != nil {
+				p.CCSessionUAThreshold = *anomOverrides.ua
+			} else {
+				p.CCSessionUAThreshold = scaleShare(lvCC["cc_ua_threshold"].(int), scaleShareFloorUAThreshold, scaleNodes)
+			}
+		}
 		if blockPage > 0 {
 			p.BlockPageID = blockPage
 		} else {
@@ -1574,6 +1599,19 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 		return family, nil
 	}
 	switch scenarioKey {
+	case models.SecurityScenarioCC:
+		anom, err := scenarioAnomalyCardParams(intent)
+		if err != nil {
+			return nil, err
+		}
+		if anom.statusRate == nil || !*anom.statusRate {
+			return family, nil
+		}
+		rules, err := scenarioErrorRateLimitRules(intent)
+		if err != nil {
+			return nil, err
+		}
+		return injectScenarioPathRules(family, rules)
 	case models.SecurityScenarioPathRateLimit:
 		rules, err := scenarioPathRateLimitRules(intent)
 		if err != nil {
@@ -1604,6 +1642,28 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 		return scenarioInjectWaitingRoom(family, waitStrength, intent)
 	}
 	return family, nil
+}
+
+// scenarioCCLevelThresholdMatrix 返回强度档对应的（4xx 比例 %、最小触发请求数、多 UA 阈值、关闭规模速率 RPS）基准。
+// 五档强度不只改倍率：随档位同步调整异常判据水位，关闭规模时直接以该强度档的速率基准生效（不再乘倍率防双重叠加）。
+func scenarioCCLevelThresholdMatrix(level string) (ratio, minReq, ua, offRPS int) {
+	switch level {
+	case models.SecurityScenarioStrengthRelaxed:
+		return 95, 50, 12, 80
+	case models.SecurityScenarioStrengthLenient:
+		return 90, 35, 10, 60
+	case models.SecurityScenarioStrengthStrict:
+		return 70, 15, 6, 25
+	case models.SecurityScenarioStrengthTightest:
+		return 60, 10, 4, 15
+	default: // standard 及未知安全默认
+		return 80, 20, 8, 40
+	}
+}
+
+func scenarioCCLevelOffRPS(level string) int {
+	_, _, _, offRPS := scenarioCCLevelThresholdMatrix(level)
+	return offRPS
 }
 
 // scenarioScaledThreshold 强度倍率乘在规模基准阈值上（向上取整，下限 1；
@@ -2614,6 +2674,69 @@ func scenarioLevelParamsEffective(intent models.SecurityScenarioIntent, key stri
 			mult = v
 		}
 		out["cc_multiplier"] = mult
+		ratioBase, minBase, uaBase, _ := scenarioCCLevelThresholdMatrix(strength.Level)
+		ratioOpt, errR := parseOptionalScenarioInt(m, "cc_4xx_ratio", 0, 100)
+		if errR != nil {
+			return nil, errR
+		}
+		if ratioOpt != nil {
+			ratioBase = *ratioOpt
+		}
+		minOpt, errM := parseOptionalScenarioInt(m, "cc_min_requests", 5, 500)
+		if errM != nil {
+			return nil, errM
+		}
+		if minOpt != nil {
+			minBase = *minOpt
+		}
+		uaOpt, errU := parseOptionalScenarioInt(m, "cc_ua_threshold", 1, 1000)
+		if errU != nil {
+			return nil, errU
+		}
+		if uaOpt != nil {
+			uaBase = *uaOpt
+		}
+		out["cc_4xx_ratio"] = ratioBase
+		out["cc_min_requests"] = minBase
+		out["cc_ua_threshold"] = uaBase
+		codes := slices.Clone(strength.ErrorRateCodes)
+		if len(codes) == 0 {
+			codes = []int{401, 403, 404, 429}
+		}
+		win := scenarioErrorRateWindowFor(strength.Level)
+		maxReq := strength.ErrorRateCount
+		if maxReq < 1 {
+			maxReq = 60
+		}
+		if arrRaw, hasC := m["status_codes"]; hasC && len(arrRaw) > 0 && string(arrRaw) != "null" {
+			var arr []int
+			if json.Unmarshal(arrRaw, &arr) != nil || len(arr) == 0 {
+				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"status_codes"}}
+			}
+			for _, code := range arr {
+				if code < 400 || code > 499 {
+					return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"status_codes"}}
+				}
+			}
+			codes = arr
+		}
+		if wRaw, hasW := m["window_sec"]; hasW && len(wRaw) > 0 && string(wRaw) != "null" {
+			n, okN := rawIntField(m, "window_sec")
+			if !okN || n < 1 || n > 86400 {
+				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"window_sec"}}
+			}
+			win = n
+		}
+		if rRaw, hasR := m["max_requests"]; hasR && len(rRaw) > 0 && string(rRaw) != "null" {
+			n, okN := rawIntField(m, "max_requests")
+			if !okN || n < 1 || n > 100000 {
+				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"max_requests"}}
+			}
+			maxReq = n
+		}
+		out["status_codes"] = codes
+		out["window_sec"] = win
+		out["max_requests"] = maxReq
 	case models.SecurityScenarioLoginProtect:
 		strength, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioLoginProtect)
 		if err != nil {
@@ -2629,7 +2752,12 @@ func scenarioLevelParamsEffective(intent models.SecurityScenarioIntent, key stri
 		}
 		out["login_failures"] = v
 	case models.SecurityScenarioErrorRateLimit:
-		strength, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioErrorRateLimit)
+		// 已并入统一 CC 卡：状态码限次的覆盖参数读取 cc 卡参数，强度跟随统一 CC 卡档位。
+		m, err := scenarioParamsObject(intent, models.SecurityScenarioCC)
+		if err != nil {
+			return nil, err
+		}
+		strength, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioCC)
 		if err != nil {
 			return nil, err
 		}
@@ -2964,7 +3092,7 @@ type scenarioAnomalyOverrides struct {
 // scenarioAnomalyCardParams 卡 2（异常行为限制，errorRateLimit）异常判据与状态码限次子开关覆盖。
 func scenarioAnomalyCardParams(intent models.SecurityScenarioIntent) (scenarioAnomalyOverrides, error) {
 	var out scenarioAnomalyOverrides
-	m, err := scenarioParamsObject(intent, models.SecurityScenarioErrorRateLimit)
+	m, err := scenarioParamsObject(intent, models.SecurityScenarioCC)
 	if err != nil {
 		return out, err
 	}

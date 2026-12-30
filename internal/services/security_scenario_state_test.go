@@ -45,7 +45,7 @@ func TestSaveLoadSecurityScenarioIntent_roundTrip(t *testing.T) {
 		t.Fatalf("load intent: %v", err)
 	}
 	want := intent
-	want.IntentVersion = 2
+	want.IntentVersion = 3
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("round trip drifted:\n got=%+v\nwant=%+v", got, want)
 	}

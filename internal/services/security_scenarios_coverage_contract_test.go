@@ -126,20 +126,15 @@ func TestScenarioTrustSourcesTrustDetectionParam(t *testing.T) {
 }
 
 func TestScenarioCCExtendedParamsOptionalOverrideConsumed(t *testing.T) {
-	var ccKeys, anomKeys []string
+	var ccKeys []string
 	for _, item := range securityScenarioCatalog {
 		if item.Key == models.SecurityScenarioCC {
 			ccKeys = item.Settings
 		}
-		if item.Key == models.SecurityScenarioErrorRateLimit {
-			anomKeys = item.Settings
-		}
 	}
 	joinedCC := strings.Join(ccKeys, ",")
-	joinedAnom := strings.Join(anomKeys, ",")
 	ccDef, _ := SecurityScenarioDefaultParams(models.SecurityScenarioCC)
-	anomDef, _ := SecurityScenarioDefaultParams(models.SecurityScenarioErrorRateLimit)
-	for _, k := range []string{"cc_window_sec", "cc_queue_wait_sec"} {
+	for _, k := range []string{"cc_window_sec", "cc_queue_wait_sec", "cc_4xx_ratio", "cc_4xx_count", "cc_min_requests", "cc_ua_threshold"} {
 		if !strings.Contains(joinedCC, k) {
 			t.Fatalf("cc Settings missing %s: %s", k, joinedCC)
 		}
@@ -147,22 +142,11 @@ func TestScenarioCCExtendedParamsOptionalOverrideConsumed(t *testing.T) {
 			t.Fatalf("cc default_params 不应预填可选覆盖键 %s: %s", k, string(ccDef))
 		}
 	}
-	for _, k := range []string{"cc_4xx_ratio", "cc_4xx_count", "cc_min_requests", "cc_ua_threshold"} {
-		if !strings.Contains(joinedAnom, k) {
-			t.Fatalf("errorRateLimit Settings missing %s: %s", k, joinedAnom)
-		}
-		if strings.Contains(string(anomDef), `"`+k+`"`) {
-			t.Fatalf("errorRateLimit default_params 不应预填可选覆盖键 %s: %s", k, string(anomDef))
-		}
-	}
 
 	intent := models.DefaultSecurityScenarioIntent()
 	intent.Enabled[models.SecurityScenarioCC] = true
-	intent.Enabled[models.SecurityScenarioErrorRateLimit] = true
 	putScenarioParam(t, &intent, models.SecurityScenarioCC, map[string]any{
 		"cc_window_sec": 12, "cc_queue_wait_sec": 30,
-	})
-	putScenarioParam(t, &intent, models.SecurityScenarioErrorRateLimit, map[string]any{
 		"cc_4xx_ratio": 65, "cc_ua_threshold": 4, "cc_min_requests": 15, "cc_4xx_count": 50,
 	})
 	strength, err := SecurityScenarioStrengthFor(intent, models.SecurityScenarioCC)

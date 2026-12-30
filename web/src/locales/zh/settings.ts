@@ -1012,8 +1012,12 @@ export default {
         "offlineBtn": "导入离线授权包",
         "offlineHint": "无法访问云端的节点：在云端控制台导出离线授权包后在此导入。",
         "deactivateBtn": "清除授权",
-        "deactivateConfirm": "清除后回到社区版，专业版能力将立即停用。清除仅移除本机授权、不解除云端指纹绑定；换绑其他密钥前请先在运营后台解除该机器指纹的原绑定。确定清除授权？",
+        "deactivateConfirm": "清除后回到社区版，专业版能力将立即停用。在线绑定的授权会先通知云控解绑并释放本机指纹（同时关闭本机云服务连接），完成后可直接换绑其它密钥。确定清除授权？",
         "deactivateTitle": "清除授权",
+        "deactivateCloudFallbackTitle": "云控暂时不可达",
+        "deactivateCloudFallbackMsg": "无法连接云控完成解绑，本次尚未清除授权。建议重试云端解绑；也可确认仅清除本机授权（云端旧绑定稍后在云控许可证与权益中手动解绑）。",
+        "deactivateLocalOnlyBtn": "仅清除本机授权",
+        "deactivateRetryBtn": "重试云端解绑",
         "cloudStates": {
           "disabled": "已停用",
           "not_configured": "未配置",

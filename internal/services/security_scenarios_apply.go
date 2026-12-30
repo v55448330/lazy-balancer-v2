@@ -345,29 +345,19 @@ func (s *scenarioCurrentState) resolveIntent(stored models.SecurityScenarioInten
 		intent.Enabled[entry.Key] = on
 	}
 	if legacy {
-		// 从未写过意图但已有绑定的存量部署：按双卡迁移契约推导异常行为限制卡开关与参数。
-		ccNow := intent.Enabled[models.SecurityScenarioCC]
-		errNow := intent.Enabled[models.SecurityScenarioErrorRateLimit]
+		// 从未写过意图但已有绑定的存量部署：状态码限次开关按库内绑定现状写入统一 CC 卡参数。
 		statusBoundOn := false
 		if v, has := s.scenarioCurrentSwitch(models.SecurityScenarioErrorRateLimit); has {
 			statusBoundOn = v
 		}
-		if ccNow {
-			intent.Enabled[models.SecurityScenarioErrorRateLimit] = true
-		}
 		anomParams := map[string]any{"status_rate_limit_enabled": statusBoundOn}
-		if !ccNow && errNow {
-			anomParams["cc_4xx_ratio"] = 0
-			anomParams["cc_4xx_count"] = 0
-			anomParams["cc_session_anomaly"] = false
-		}
 		if raw, err := json.Marshal(anomParams); err == nil {
 			if intent.Params == nil {
 				intent.Params = map[string]json.RawMessage{}
 			}
-			intent.Params[models.SecurityScenarioErrorRateLimit] = raw
+			intent.Params[models.SecurityScenarioCC] = raw
 		}
-		intent.IntentVersion = 2
+		intent = mergeCCAndErrorRateLimitIntent(intent)
 	}
 	return intent
 }
@@ -470,7 +460,7 @@ const defaultTrustedProxyListCategory = "内网"
 // scenarioFamilyKeys CC 家族成员（与 cc 共用四条规模策略；cc 本身不在内）。
 var scenarioFamilyKeys = []string{
 	models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect,
-	models.SecurityScenarioErrorRateLimit, models.SecurityScenarioWaitingRoom,
+	models.SecurityScenarioWaitingRoom,
 }
 
 // scenarioRuleNameHotlink / CSRF 站点规则内嵌规则的稳定名（模板单源）。
@@ -729,7 +719,7 @@ func scenarioSiteEnabledFor(intent models.SecurityScenarioIntent, caddyID string
 // 键/参数键报错）、站点规模覆盖仅认四档、范围排除项去空白去重、模式与强度
 // 经既有单源校验。
 func normalizeScenarioIntent(input models.SecurityScenarioIntent) (models.SecurityScenarioIntent, error) {
-	intent := input.Normalized()
+	intent := mergeCCAndErrorRateLimitIntent(input.Normalized())
 	catalogKeys := map[string]bool{}
 	for _, key := range SecurityScenarioCatalogKeys() {
 		catalogKeys[key] = true
@@ -859,7 +849,7 @@ func normalizeScenarioIntent(input models.SecurityScenarioIntent) (models.Securi
 			return intent, &ValidationError{Key: "security.rulePackProFeatureRequired"}
 		}
 	}
-	intent.IntentVersion = 2
+	stampScenarioIntentVersionCurrent(&intent)
 	return intent, nil
 }
 
@@ -1135,11 +1125,12 @@ func (p *scenarioPlan) resolvePolicyRef(scenarioKey, name string, state *scenari
 // 托管动作/拦截页；卡 2（errorRateLimit 异常行为限制）决定 4xx 比例/次数、样本下限与多 UA
 // 开关（关时全部置零/false 关闭判据）。任一卡开启则 CCDetectEnabled 总开关开启。
 func scenarioCCFamilyMerged(intent models.SecurityScenarioIntent, strength SecurityScenarioStrength, effective map[string]bool) ([]models.SecurityPolicy, error) {
+	intent = mergeCCAndErrorRateLimitIntent(intent.Normalized())
 	family, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioCC, intent)
 	if err != nil {
 		return nil, err
 	}
-	for _, member := range scenarioFamilyKeys[:3] { // pathRateLimit / loginProtect / errorRateLimit
+	for _, member := range []string{models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect} {
 		if !effective[member] {
 			continue
 		}
@@ -1178,43 +1169,40 @@ func scenarioCCFamilyMerged(intent models.SecurityScenarioIntent, strength Secur
 	}
 	observation := scenarioObservationModeFor(intent, models.SecurityScenarioCC)
 	ccOn := effective[models.SecurityScenarioCC]
-	errOn := effective[models.SecurityScenarioErrorRateLimit]
 	for i := range family {
-		projectScenarioCCRowChecks(&family[i], ccOn, errOn, observation, anom)
+		projectScenarioCCRowChecks(&family[i], ccOn, observation, anom)
 	}
 	return family, nil
 }
 
-// projectScenarioCCRowChecks 对一条策略行的 CC 阈值判据列按「CC 卡开关 / 异常卡开关 / 观察模式」
-// 与卡 2 参数覆盖原地投影（卡 1 关只清零 RPSLimit、卡 2 关清零 4xx 与多 UA，互不串扰）。
-func projectScenarioCCRowChecks(p *models.SecurityPolicy, ccOn, errOn, observation bool, anom scenarioAnomalyOverrides) {
-	p.CCDetectEnabled = (ccOn || errOn) && !observation
+// projectScenarioCCRowChecks 对一条策略行的 CC 阈值判据列按「统一 CC 防护卡开关 / 观察模式」
+// 与卡片参数覆盖原地投影：卡关闭清零全部判据；卡开启保留强度档基准并应用用户显式覆盖（含 0 值关闭单项）。
+func projectScenarioCCRowChecks(p *models.SecurityPolicy, ccOn, observation bool, anom scenarioAnomalyOverrides) {
+	p.CCDetectEnabled = ccOn && !observation
 	if observation {
 		return
 	}
 	if !ccOn {
 		p.CCRPSLimit = 0
-	}
-	if errOn {
-		if anom.ratio != nil {
-			p.CC4xxRatio = *anom.ratio
-		}
-		if anom.count != nil {
-			p.CC4xxCount = *anom.count
-		}
-		if anom.minReq != nil {
-			p.CCMinRequests = *anom.minReq
-		}
-		if anom.ua != nil {
-			p.CCSessionUAThreshold = *anom.ua
-		}
-		if anom.session != nil {
-			p.CCSessionAnomaly = *anom.session
-		}
-	} else {
 		p.CC4xxRatio = 0
 		p.CC4xxCount = 0
 		p.CCSessionAnomaly = false
+		return
+	}
+	if anom.ratio != nil {
+		p.CC4xxRatio = *anom.ratio
+	}
+	if anom.count != nil {
+		p.CC4xxCount = *anom.count
+	}
+	if anom.minReq != nil {
+		p.CCMinRequests = *anom.minReq
+	}
+	if anom.ua != nil {
+		p.CCSessionUAThreshold = *anom.ua
+	}
+	if anom.session != nil {
+		p.CCSessionAnomaly = *anom.session
 	}
 }
 

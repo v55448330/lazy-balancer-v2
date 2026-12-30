@@ -200,10 +200,10 @@ func TestScenarioCatalog_ccDefaultParamsFollowScaleBaseline(t *testing.T) {
 	if err != nil || len(rows) != 4 {
 		t.Fatalf("cc 模板生成失败: n=%d err=%v", len(rows), err)
 	}
-	wantRatios := []int{90, 80, 80, 0}
+	wantRatios := []int{80, 80, 80, 80}
 	for i, want := range wantRatios {
 		if rows[i].CC4xxRatio != want {
-			t.Errorf("第 %d 档 CC4xxRatio = %d，want %d（各规模基准）", i, rows[i].CC4xxRatio, want)
+			t.Errorf("第 %d 档 CC4xxRatio = %d，want %d（强度档矩阵基准）", i, rows[i].CC4xxRatio, want)
 		}
 	}
 }
@@ -213,9 +213,7 @@ func TestScenarioScaleEffective_onlyCCReturnsRealMergedThresholds(t *testing.T) 
 	intent := models.DefaultSecurityScenarioIntent()
 	intent.LevelOverrides[models.SecurityScenarioCC] = models.SecurityScenarioStrengthRelaxed // 倍率 ×2
 	intent.Enabled[models.SecurityScenarioCC] = true
-	intent.Enabled[models.SecurityScenarioErrorRateLimit] = true
-	intent.Params[models.SecurityScenarioCC] = json.RawMessage(`{"cc_window_sec":12}`)
-	intent.Params[models.SecurityScenarioErrorRateLimit] = json.RawMessage(`{"cc_4xx_ratio":70}`)
+	intent.Params[models.SecurityScenarioCC] = json.RawMessage(`{"cc_window_sec":12,"cc_4xx_ratio":70}`)
 
 	items := scenarioScaleEffectiveItems(intent, models.SecurityScenarioCC)
 	if len(items) != 4 {
@@ -233,8 +231,8 @@ func TestScenarioScaleEffective_onlyCCReturnsRealMergedThresholds(t *testing.T) 
 			t.Errorf("第 %d 档 Ratio4xx = %d，want 70（卡 2 显式比例覆盖反映在合并预览）", i, it.Ratio4xx)
 		}
 	}
-	if anomItems := scenarioScaleEffectiveItems(intent, models.SecurityScenarioErrorRateLimit); len(anomItems) != 4 || anomItems[0].Ratio4xx != 70 {
-		t.Errorf("errorRateLimit 卡预览应返回合并后 4 档且 Ratio4xx=70，got %d 项", len(anomItems))
+	if anomItems := scenarioScaleEffectiveItems(intent, models.SecurityScenarioErrorRateLimit); len(anomItems) != 0 {
+		t.Errorf("合并后 errorRateLimit 不应再单独返回预览项，got %d 项", len(anomItems))
 	}
 
 	for _, key := range []string{

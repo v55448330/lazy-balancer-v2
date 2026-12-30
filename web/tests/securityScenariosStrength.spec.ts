@@ -299,13 +299,13 @@ test('后端 notice 稳定码每个都有 zh/en 词条（否则清单显示裸�
   assert.ok(!section(zh(), '"notices": {', '\n    },').includes('"not_a_real_code": '))
 })
 
-test('4xx 异常限流的档位参数行：状态码集合与次数取后端 strength 条目（前端不维护按档扩的码表）', () => {
-  const item = levelItem({ error_rate_codes: [401, 403, 404, 429], error_rate_count: 60 })
-  const rows = scenarioLevelParamRows('errorRateLimit', item)
+test('统一 CC 卡的档位参数行含倍率、状态码集合与次数且取后端 strength 条目（前端不维护按档扩的码表）', () => {
+  const item = levelItem({ cc_multiplier: 1, error_rate_codes: [401, 403, 404, 429], error_rate_count: 60 })
+  const rows = scenarioLevelParamRows('cc', item)
   const suffixes = rows.map((row) => row.labelKey.split('.').pop())
-  assert.deepEqual(suffixes, ['errorRateCodes', 'errorRateCount'], '两行：状态码 / 次数')
-  assert.equal(rows[0].text, '401 403 404 429', '状态码直取后端集合')
-  assert.equal(rows[1].text, '60', '次数直取后端阈值')
+  assert.deepEqual(suffixes, ['ccMultiplier', 'errorRateCodes', 'errorRateCount'], '倍率 + 状态码 / 次数三行同卡呈现')
+  assert.equal(rows[1].text, '401 403 404 429', '状态码直取后端集合')
+  assert.equal(rows[2].text, '60', '次数直取后端阈值')
   // 判别自检：前端源码不得写死按档扩展的 4xx 码表。
   // （下拉选项全集 SCENARIO_STATUS_CODE_OPTIONS 是可选值，不在此列；禁的是「档位 → 码表」映射。）
   assert.doesNotMatch(VOCAB, /relaxed[^\n]*\[\s*404\s*\]|errorRateCodesByLevel|ERROR_RATE_CODES_BY_/, '按档位分叉的码表只能在后端')

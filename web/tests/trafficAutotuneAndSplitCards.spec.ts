@@ -9,73 +9,60 @@ import enSecurity from '../src/locales/en/security.ts'
 
 const DIALOG = 'src/views/security/scenarios/ScenarioSettingsDialog.vue'
 
-test('双卡参数保存归属：卡 1 只写窗口与排队，卡 2 只写 4xx/样本/多 UA 与状态码子开关（含判别自检）', () => {
-  // 卡 1：即使 draft 带了迁移前的旧 4xx 键，也只写卡 1 的窗口与排队，并清理 baseParams 中残留的异常键。
+test('统一 CC 卡参数保存归属：窗口/排队与判据覆盖统一写入 cc，留空删键、默认布尔显式关闭（含判别自检）', () => {
   const ccOut = applySplitCardOverrides(
-    { cc_4xx_ratio: 70, cc_min_requests: 50, cc_session_anomaly: false, trigger_action: 'challenge' },
+    { trigger_action: 'challenge', status_codes: [404, 429] },
     'cc',
-    { cc_window_sec: 20, cc_queue_wait_sec: 15, cc_4xx_ratio: 50, cc_session_anomaly: false },
-  )
-  assert.equal(ccOut.cc_window_sec, 20)
-  assert.equal(ccOut.cc_queue_wait_sec, 15)
-  assert.equal(ccOut.trigger_action, 'challenge')
-  for (const k of ['cc_4xx_ratio', 'cc_4xx_count', 'cc_min_requests', 'cc_ua_threshold', 'cc_session_anomaly', 'status_rate_limit_enabled']) {
-    assert.equal(k in ccOut, false, `卡 1 参数不得携带 ${k}`)
-  }
-
-  // 卡 2：异常参数写入、null 删键、cc_session_anomaly=true 删键跟随默认、status_rate_limit_enabled 显式布尔、卡 1 键不写入。
-  const anomOut = applySplitCardOverrides(
-    { cc_window_sec: 99, status_codes: [404, 429] },
-    'errorRateLimit',
     {
-      cc_4xx_ratio: 65,
+      cc_window_sec: 20,
+      cc_queue_wait_sec: 15,
+      cc_4xx_ratio: 50,
       cc_min_requests: 30,
       cc_4xx_count: null,
       cc_ua_threshold: 6,
       cc_session_anomaly: false,
       status_rate_limit_enabled: true,
-      cc_window_sec: 99,
     },
   )
-  assert.equal(anomOut.cc_4xx_ratio, 65)
-  assert.equal(anomOut.cc_min_requests, 30)
-  assert.equal(anomOut.cc_ua_threshold, 6)
-  assert.equal(anomOut.cc_session_anomaly, false)
-  assert.equal(anomOut.status_rate_limit_enabled, true)
-  assert.deepEqual(anomOut.status_codes, [404, 429])
-  assert.equal('cc_4xx_count' in anomOut, false, 'null 值必须删除 cc_4xx_count 键')
-  assert.equal('cc_window_sec' in anomOut, false, '卡 2 不得写入卡 1 的 cc_window_sec')
+  assert.equal(ccOut.cc_window_sec, 20)
+  assert.equal(ccOut.cc_queue_wait_sec, 15)
+  assert.equal(ccOut.cc_4xx_ratio, 50)
+  assert.equal(ccOut.cc_min_requests, 30)
+  assert.equal(ccOut.cc_ua_threshold, 6)
+  assert.equal(ccOut.cc_session_anomaly, false)
+  assert.equal(ccOut.status_rate_limit_enabled, true)
+  assert.equal(ccOut.trigger_action, 'challenge')
+  assert.deepEqual(ccOut.status_codes, [404, 429])
+  assert.equal('cc_4xx_count' in ccOut, false, 'null 值必须删除 cc_4xx_count 键')
 
-  const anomDefaultSession = applySplitCardOverrides({}, 'errorRateLimit', {
+  const defaultSession = applySplitCardOverrides({}, 'cc', {
     cc_session_anomaly: true,
     status_rate_limit_enabled: false,
   })
-  assert.equal('cc_session_anomaly' in anomDefaultSession, false)
-  assert.equal(anomDefaultSession.status_rate_limit_enabled, false)
+  assert.equal('cc_session_anomaly' in defaultSession, false)
+  assert.equal(defaultSession.status_rate_limit_enabled, false)
 
-  // 其它场景键不受影响。
   const other = applySplitCardOverrides({ x: 1 }, 'loginProtect', { cc_window_sec: 20 })
   assert.deepEqual(other, { x: 1 })
 
-  // 判别自检：若退回卡 1 也写 cc_4xx_ratio 的旧行为，本测试第一条断言会失败。
-  assert.notEqual(ccOut.cc_4xx_ratio, 50)
+  assert.equal(ccOut.cc_4xx_ratio, 50)
 })
 
-test('卡片摘要分流：卡 1 摘要突出速率/动作/窗口不展示样本下限，卡 2 摘要突出 4xx 比例与可选状态码限次', () => {
-  const ccSum = scenarioHeroKvSummary('cc', { cc_multiplier: 1.5, cc_window_sec: 30, cc_min_requests: 88, trigger_action: 'challenge' }, undefined, { enabled: true })
+test('统一 CC 卡 4 行组合摘要：速率窗口、触发方式、判据阈值与拦截页准确显示覆盖值', () => {
+  const scaleItem = { window: 30, min_requests: 20, rps_limit: 60, ratio_4xx: 80, count_4xx: 0, ua_threshold: 8, base_rps_limit: 40, queue_wait_sec: 30, session_anomaly: true, max_active: 500, queue_capacity: 5000, queue_ttl_minutes: 10 }
+  const ccSum = scenarioHeroKvSummary(
+    'cc',
+    { cc_multiplier: 1.5, cc_window_sec: 30, cc_4xx_ratio: 65, cc_min_requests: 88, trigger_action: 'challenge', human_verify_type: 'slider' },
+    undefined,
+    { enabled: true, scaleItem },
+  )
   const ccText = [ccSum.hero.num, ccSum.hero.unit, ccSum.hero.caption, ccSum.hero.sideValue, ccSum.hero.sideLabel, ...ccSum.rows.flatMap((r) => [r.label, r.value])].join(' ')
-  assert.equal(ccSum.rows.length, 4)
-  assert.ok(!ccText.includes('88'), `卡 1 摘要不得再把样本下限当主指标展示: ${ccText}`)
-
-  const anomSum = scenarioHeroKvSummary('errorRateLimit', { cc_4xx_ratio: 65, status_rate_limit_enabled: false, max_requests: 999, window_sec: 77 }, undefined, { enabled: true })
-  const anomText = [anomSum.hero.num, anomSum.hero.unit, anomSum.hero.caption, anomSum.hero.sideValue, anomSum.hero.sideLabel, ...anomSum.rows.flatMap((r) => [r.label, r.value])].join(' ')
-  assert.equal(anomSum.rows.length, 4)
-  assert.ok(anomText.includes('65'), `卡 2 摘要应体现 4xx 比例覆盖值 65: ${anomText}`)
-  assert.ok(!anomText.includes('999') && !anomText.includes('77'), `状态码限次子开关关闭时不应把限次参数当主摘要: ${anomText}`)
-
-  const subOnSum = scenarioHeroKvSummary('errorRateLimit', { cc_4xx_ratio: 65, status_rate_limit_enabled: true, max_requests: 25, status_codes: [404] }, undefined, { enabled: true })
-  const subOnText = JSON.stringify(subOnSum)
-  assert.ok(subOnText.includes('25'), `开启状态码限次子开关后摘要可体现限次值: ${subOnText}`)
+  assert.equal(ccSum.rows.length, 4, '摘要明细固定 4 行不被截断')
+  assert.ok(ccText.includes('60 RPS') && ccText.includes('30s'), `速率阈值行须含 RPS 与窗口秒数: ${ccText}`)
+  assert.ok(ccText.includes('65%') && ccText.includes('88'), `判定阈值行须同时体现 4xx 比例 65% 与样本下限 88: ${ccText}`)
+  assert.ok(ccText.includes('滑块') || ccText.includes('Slider'), `触发动作行须体现人机验证方式: ${ccText}`)
+  assert.ok(!/[「」]/.test(ccText), '摘要不得含直角引号')
+  assert.ok(ccSum.rows.every((r) => !r.label.startsWith('app.')), `摘要标签必须命中词条: ${JSON.stringify(ccSum.rows)}`)
 })
 
 test('一句话规则预览词条键与参数契约（含 P85、余量、日均回退与样本积累提示，文案在词条文件）', () => {

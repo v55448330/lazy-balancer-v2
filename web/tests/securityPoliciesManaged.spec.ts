@@ -146,7 +146,7 @@ test('DS-SN-9：场景名按稳定键映射词条，未知键回落键本身；z
     /=== path \? key : label/,
     '判别自检：缺回落键的场景名函数必须不满足回落断言',
   )
-  const keys = ['webAttack', 'dataLeak', 'sensitiveFiles', 'hotlink', 'csrf', 'falsePositive', 'cc', 'pathRateLimit', 'loginProtect', 'errorRateLimit', 'waitingRoom', 'autoban', 'threatIntel', 'geo', 'adminProtect', 'listLinkage']
+  const keys = ['webAttack', 'dataLeak', 'sensitiveFiles', 'hotlink', 'csrf', 'falsePositive', 'cc', 'pathRateLimit', 'loginProtect', 'waitingRoom', 'autoban', 'threatIntel', 'geo', 'adminProtect', 'listLinkage']
   const zhBlock = section(code('src/locales/zh/security.ts'), '"managed": {', '\n    "stageName"')
   const enBlock = section(code('src/locales/en/security.ts'), '"managed": {', '\n    "stageName"')
   for (const key of keys) {

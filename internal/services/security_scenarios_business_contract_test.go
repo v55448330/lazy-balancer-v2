@@ -115,9 +115,9 @@ func TestScenarioBusinessGeoModeAndTrustedProxyStrict(t *testing.T) {
 func TestScenarioBusinessErrorRateLimitAndLevelDefaults(t *testing.T) {
 	windowOf := func(level, params string) (scenarioPathRule, error) {
 		in := models.DefaultSecurityScenarioIntent()
-		in.LevelOverrides[models.SecurityScenarioErrorRateLimit] = level
+		in.LevelOverrides[models.SecurityScenarioCC] = level
 		if params != "" {
-			in.Params[models.SecurityScenarioErrorRateLimit] = json.RawMessage(params)
+			in.Params[models.SecurityScenarioCC] = json.RawMessage(params)
 		}
 		rules, err := scenarioErrorRateLimitRules(in)
 		if err != nil {
@@ -163,7 +163,6 @@ func TestScenarioBusinessErrorRateLimitAndLevelDefaults(t *testing.T) {
 	for _, level := range levels {
 		base := models.DefaultSecurityScenarioIntent()
 		base.LevelOverrides = map[string]string{
-			models.SecurityScenarioErrorRateLimit:  level,
 			models.SecurityScenarioLoginProtect:    level,
 			models.SecurityScenarioCC:              level,
 			models.SecurityScenarioAutoban:         level,
@@ -173,12 +172,12 @@ func TestScenarioBusinessErrorRateLimitAndLevelDefaults(t *testing.T) {
 		}
 		defs := scenarioLevelDefaultsByLevel(base)
 
-		// errorRateLimit
+		// 状态码限次（已并入统一 CC 卡档位参数）
 		erRules, err := scenarioErrorRateLimitRules(base)
 		if err != nil {
-			t.Fatalf("errorRateLimit %s: %v", level, err)
+			t.Fatalf("status rate limit %s: %v", level, err)
 		}
-		erDef := defs[models.SecurityScenarioErrorRateLimit][level]
+		erDef := defs[models.SecurityScenarioCC][level]
 		wantCodes, _ := erDef["status_codes"].([]int)
 		if erRules[0].WindowSec != erDef["window_sec"].(int) || erRules[0].MaxRequests != erDef["max_requests"].(int) || !slices.Equal(erRules[0].StatusCodes, wantCodes) {
 			t.Fatalf("errorRateLimit 模板与 level_defaults 不符 (%s): rule=%+v def=%+v", level, erRules[0], erDef)
@@ -747,8 +746,9 @@ func TestScenarioBusinessCatalogAndBlockPageFacts(t *testing.T) {
 			t.Fatalf("%s HasTriggerAction 应为 false", key)
 		}
 	}
-	if scenBizHasString(scenBizDefaultSettingsEntry(t, models.SecurityScenarioErrorRateLimit).Settings, ScenarioSettingBlockPage) {
-		t.Fatal("errorRateLimit 与 CC 共享同一策略拦截页，不应再声明独立 block_page")
+	ccEntryUnified := scenBizDefaultSettingsEntry(t, models.SecurityScenarioCC)
+	if !scenBizHasString(ccEntryUnified.Settings, ScenarioSettingStatusRateLimitEnabled) || !scenBizHasString(ccEntryUnified.Settings, ScenarioSettingStatusCodes) {
+		t.Fatalf("合并后状态码限次参数应统一在 CC 卡 Settings 中: %v", ccEntryUnified.Settings)
 	}
 	if !scenBizDefaultSettingsEntry(t, models.SecurityScenarioCC).HasTriggerAction {
 		t.Fatal("cc HasTriggerAction 应保持 true")

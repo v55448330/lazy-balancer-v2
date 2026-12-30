@@ -25,10 +25,9 @@ func ccTuningIntent(params string) models.SecurityScenarioIntent {
 func anomalyTuningIntent(params string) models.SecurityScenarioIntent {
 	intent := ccTuningIntent("")
 	intent.Params = map[string]json.RawMessage{
-		models.SecurityScenarioErrorRateLimit: json.RawMessage(params),
+		models.SecurityScenarioCC: json.RawMessage(params),
 	}
-	intent.Enabled[models.SecurityScenarioCC] = false
-	intent.Enabled[models.SecurityScenarioErrorRateLimit] = true
+	intent.Enabled[models.SecurityScenarioCC] = true
 	return intent
 }
 
@@ -150,8 +149,8 @@ func TestScenarioCCTemplateMinRequestsAndUAProfile(t *testing.T) {
 	if len(rows) != 4 {
 		t.Fatalf("expected 4 CC scale rows, got %d", len(rows))
 	}
-	wantMin := []int{20, 20, 50, 50}
-	wantUA := []int{8, 8, 10, 3}
+	wantMin := []int{20, 20, 20, 20}
+	wantUA := []int{8, 8, 8, 8}
 	wantBaseRPS := []int{20, 40, 120, 100}
 	for i, p := range rows {
 		if p.CCMinRequests != wantMin[i] {
@@ -225,7 +224,7 @@ func TestScenarioCCOverrideRangesMatchEngine(t *testing.T) {
 		{`{"cc_ua_threshold":1001}`, "cc_ua_threshold", false},
 	}
 	for _, tc := range anomalyCases {
-		_, err := ScenarioScaleEffectivePreview(models.SecurityScenarioErrorRateLimit, anomalyTuningIntent(tc.params))
+		_, err := ScenarioScaleEffectivePreview(models.SecurityScenarioCC, anomalyTuningIntent(tc.params))
 		if tc.ok && err != nil {
 			t.Errorf("params %s: expected ok, got %v", tc.params, err)
 		}
@@ -237,7 +236,7 @@ func TestScenarioCCOverrideRangesMatchEngine(t *testing.T) {
 
 func TestScenarioSessionAnomalyToggleAndValidation(t *testing.T) {
 	onIntent := anomalyTuningIntent(`{}`)
-	prevOn, err := ScenarioScaleEffectivePreview(models.SecurityScenarioErrorRateLimit, onIntent)
+	prevOn, err := ScenarioScaleEffectivePreview(models.SecurityScenarioCC, onIntent)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +247,7 @@ func TestScenarioSessionAnomalyToggleAndValidation(t *testing.T) {
 	}
 
 	off := anomalyTuningIntent(`{"cc_session_anomaly": false}`)
-	prevOff, err := ScenarioScaleEffectivePreview(models.SecurityScenarioErrorRateLimit, off)
+	prevOff, err := ScenarioScaleEffectivePreview(models.SecurityScenarioCC, off)
 	if err != nil {
 		t.Fatalf("explicit false must be accepted: %v", err)
 	}
@@ -259,7 +258,7 @@ func TestScenarioSessionAnomalyToggleAndValidation(t *testing.T) {
 	}
 
 	for _, bad := range []string{`{"cc_session_anomaly":"off"}`, `{"cc_session_anomaly":1}`} {
-		_, perr := ScenarioScaleEffectivePreview(models.SecurityScenarioErrorRateLimit, anomalyTuningIntent(bad))
+		_, perr := ScenarioScaleEffectivePreview(models.SecurityScenarioCC, anomalyTuningIntent(bad))
 		assertScenarioParamInvalid(t, perr, "cc_session_anomaly")
 		_, nerr := normalizeScenarioIntent(anomalyTuningIntent(bad))
 		assertScenarioParamInvalid(t, nerr, "cc_session_anomaly")
@@ -285,7 +284,7 @@ func TestNormalizeScenarioIntentValidatesCCOverridesRegardlessOfSwitch(t *testin
 		t.Fatalf("valid overrides must pass normalizeScenarioIntent: %v", err)
 	}
 	var m map[string]any
-	if uerr := json.Unmarshal(got.Params[models.SecurityScenarioErrorRateLimit], &m); uerr != nil {
+	if uerr := json.Unmarshal(got.Params[models.SecurityScenarioCC], &m); uerr != nil {
 		t.Fatal(uerr)
 	}
 	if m["cc_min_requests"] != float64(8) || m["cc_4xx_count"] != float64(0) || m["cc_session_anomaly"] != false {

@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"lazy-balancer-v2/internal/apimsg"
+	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/models"
 	"lazy-balancer-v2/internal/notify"
@@ -155,10 +156,30 @@ func (h *Handlers) LicenseDeactivate(c *gin.Context) {
 	if rejectWriteDuringImport(c, "backup.importInProgressLicenseDeactivate") {
 		return
 	}
+	var req struct {
+		CloudSync *bool `json:"cloud_sync"`
+	}
+	_ = json.NewDecoder(c.Request.Body).Decode(&req) // 空 body 按默认 cloud_sync=true 处理
+	cloudSync := req.CloudSync == nil || *req.CloudSync
+
+	// 在线绑定过云控的授权：先通知云端解绑释放机器指纹与配额，再清除本机；云端不可达时默认阻断并返回稳定键供前端二次确认。
+	if cloudSync && entitlement.AgentToken() != "" {
+		scope := "self"
+		if isMaster, rerr := services.RoleOf(c.Request.Context(), db.GetDB()); rerr == nil && isMaster {
+			scope = "cluster"
+		}
+		client := services.NewLazySoftCloudClient(h.cfg.LazySoftCloudURL, entitlement.AgentToken)
+		if err := client.DeactivateCloudBinding(c.Request.Context(), scope); err != nil {
+			services.Logf("warn", "清除授权前云端解绑未完成（未清除本机授权）: %v", err)
+			c.JSON(http.StatusBadGateway, apimsg.Envelope(http.StatusBadGateway, "license.cloudUnbindUnreachable"))
+			return
+		}
+	}
 	if err := entitlement.Deactivate(); err != nil {
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(http.StatusInternalServerError, "license.deactivateFailed", err.Error()))
 		return
 	}
+	services.DisableCloudServicesOnDeactivate()
 	recordAudit(c, "清除授权", "授权", services.AuditRawDetail("清除授权并回到社区版") /* audit-detail raw */)
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
 		"status": h.licenseStatusData()["status"], "config_reloaded": h.applyCaddyConfigE() == nil,

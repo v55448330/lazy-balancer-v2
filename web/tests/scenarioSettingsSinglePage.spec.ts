@@ -451,10 +451,9 @@ test('DS-SN-33 CC 生效预览胶囊与留空覆盖替代大表；业务区不�
   assert.match(dialog, /v-if="entry\.key === 'cc' && scaleModeDraft === 'smart'" class="traffic-autotune-panel"/, '仅选中智能流量预估时显示 7 天预估曲线且常显')
   assert.match(dialog, /await previewScenarioScale\(/, '阈值数值请求后端 scale-preview 同源计算，前端不自算业务公式')
   assert.match(dialog, /if \(seq === previewSeq && props\.visible\) previewItems\.value = items/, '防乱序响应覆盖最新预览')
-  // 3. 异常卡不单独设置拦截页（与 CC 共用同一条策略拦截页）
-  assert.match(dialog, /const hasBlockPage = computed\(\(\) => has\('block_page'\) && props\.entry\.key !== 'errorRateLimit'\)/, '异常卡隐藏独立拦截页下拉')
-  assert.match(dialog, /delete params\.block_page/, '异常卡保存不覆盖 block_page')
-  assert.match(dialog, /blockPageSharedWithCc/, '异常卡展示与 CC 共用拦截页的说明')
+  // 3. 合并后 CC 与异常防护统一一张卡，拥有唯一拦截页下拉，不再出现 errorRateLimit 特判分支
+  assert.match(dialog, /const hasBlockPage = computed\(\(\) => has\('block_page'\)\)/, '统一 CC 卡保留唯一拦截页下拉')
+  assert.doesNotMatch(dialog, /anom-shared-blockpage-note|blockPageSharedWithCc/, '不再渲染旧双卡拦截页说明条')
   const splitCardsSrc = code('src/views/security/scenarios/scenarioSplitCards.ts')
   assert.match(splitCardsSrc, /if \(val !== null && val !== undefined && Number\.isFinite\(val\)\) target\[key\] = val[\s\S]*?else delete target\[key\]/, '留空删 params 键不写默认覆盖值')
   // 判别自检：把留空保存退回「不等于默认值就写」必须被识别

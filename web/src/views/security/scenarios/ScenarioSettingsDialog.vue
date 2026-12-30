@@ -50,10 +50,6 @@
           <el-input-number v-model="levelDraft.cc_multiplier" :min="0.5" :max="10" :step="0.25" controls-position="right" style="width: var(--form-control-w-short)" />
           <FormNote :text="t('app.security.scenarios.settings.note.cc_multiplier_unit')" />
         </el-form-item>
-        <el-form-item v-if="entry.key === 'errorRateLimit'" :label="t('app.security.scenarios.settings.label.cc_multiplier')">
-          <el-input-number v-model="levelDraft.cc_multiplier" :min="0.5" :max="10" :step="0.25" controls-position="right" style="width: var(--form-control-w-short)" />
-          <FormNote :text="t('app.security.scenarios.settings.note.cc_multiplier_unit')" />
-        </el-form-item>
         <template v-if="isCcFamily">
           <el-form-item :label="t('app.security.scenarios.settings.label.scaleMode')">
             <div>
@@ -82,8 +78,6 @@
               <FormNote :text="queueFieldNote" />
             </el-form-item>
           </template>
-          <FormNote v-else>{{ t('app.security.scenarios.settings.note.sharedWindowQueueText') }}</FormNote>
-          <FormNote v-if="entry.key === 'errorRateLimit'">{{ sharedStrategyNoteText }}</FormNote>
         </template>
 
         <!-- 智能流量预估面板（traffic_autotune）：净业务 P85/日均算式 + 7 天曲线 + 应用建议/解锁/回退。 -->
@@ -145,31 +139,31 @@
           <FormNote :text="t('app.security.scenarios.settings.note.login_failures_unit')" />
         </el-form-item>
 
-        <!-- 卡 2（异常行为限制）异常判据主区：4xx 比例/次数、样本下限、多 UA 开关与阈值，留空跟随规模档基准。 -->
-        <template v-if="entry.key === 'errorRateLimit'">
-          <el-form-item :label="t('app.security.scenarios.settings.label.cc_4xx_ratio')">
-            <el-input-number v-model="draft.cc_4xx_ratio" :value-on-clear="null" :placeholder="t('app.security.scenarios.settings.note.followScaleBaseline')" :min="0" :max="100" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+        <!-- 统一 CC 与异常防护判据主区：输入框常显当前强度档与规模档的真实生效数值，切档自动刷新；手动改动与建议不同时记为覆盖。 -->
+        <template v-if="entry.key === 'cc'">
+          <el-form-item :label="t('app.security.scenarios.settings.label.cc_4xx_ratio')" data-test="cc-ratio-field">
+            <el-input-number v-model="ccRatioInput" :value-on-clear="null" :min="0" :max="100" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
             <FormNote :text="suggestionNoteFor('cc_4xx_ratio', 'app.security.scenarios.settings.note.cc_4xx_ratio_unit')" />
-            <el-button v-if="draft.cc_4xx_ratio !== null" size="small" link type="primary" class="scenario-inline-link" @click="draft.cc_4xx_ratio = null">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
+            <el-button v-if="isOverrideCustom('cc_4xx_ratio')" size="small" link type="primary" class="scenario-inline-link" @click="draft.cc_4xx_ratio = null">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
           </el-form-item>
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_4xx_count')">
-            <el-input-number v-model="draft.cc_4xx_count" :value-on-clear="null" :placeholder="t('app.security.scenarios.settings.note.followScaleBaseline')" :min="0" :max="500" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <el-input-number v-model="ccCountInput" :value-on-clear="null" :min="0" :max="500" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
             <FormNote :text="suggestionNoteFor('cc_4xx_count', 'app.security.scenarios.settings.note.cc_4xx_count_unit')" />
-            <el-button v-if="draft.cc_4xx_count !== null" size="small" link type="primary" class="scenario-inline-link" @click="draft.cc_4xx_count = null">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
+            <el-button v-if="isOverrideCustom('cc_4xx_count')" size="small" link type="primary" class="scenario-inline-link" @click="draft.cc_4xx_count = null">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
           </el-form-item>
-          <el-form-item :label="t('app.security.scenarios.settings.label.cc_min_requests')">
-            <el-input-number v-model="draft.cc_min_requests" :value-on-clear="null" :placeholder="t('app.security.scenarios.settings.note.followScaleBaseline')" :min="5" :max="500" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+          <el-form-item :label="t('app.security.scenarios.settings.label.cc_min_requests')" data-test="cc-min-req-field">
+            <el-input-number v-model="ccMinInput" :value-on-clear="null" :min="5" :max="500" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
             <FormNote :text="suggestionNoteFor('cc_min_requests', 'app.security.scenarios.settings.note.cc_min_requests_unit')" />
-            <el-button v-if="draft.cc_min_requests !== null" size="small" link type="primary" class="scenario-inline-link" @click="draft.cc_min_requests = null">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
+            <el-button v-if="isOverrideCustom('cc_min_requests')" size="small" link type="primary" class="scenario-inline-link" @click="draft.cc_min_requests = null">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
           </el-form-item>
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_session_anomaly')">
             <el-switch v-model="draft.cc_session_anomaly" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_session_anomaly')" />
           </el-form-item>
-          <el-form-item v-if="draft.cc_session_anomaly" :label="t('app.security.scenarios.settings.label.cc_ua_threshold')">
-            <el-input-number v-model="draft.cc_ua_threshold" :value-on-clear="null" :placeholder="t('app.security.scenarios.settings.note.followScaleBaseline')" :min="1" :max="1000" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+          <el-form-item v-if="draft.cc_session_anomaly" :label="t('app.security.scenarios.settings.label.cc_ua_threshold')" data-test="cc-ua-field">
+            <el-input-number v-model="ccUaInput" :value-on-clear="null" :min="1" :max="1000" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
             <FormNote :text="suggestionNoteFor('cc_ua_threshold', 'app.security.scenarios.settings.note.cc_ua_threshold_unit')" />
-            <el-button v-if="draft.cc_ua_threshold !== null" size="small" link type="primary" class="scenario-inline-link" @click="draft.cc_ua_threshold = null">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
+            <el-button v-if="isOverrideCustom('cc_ua_threshold')" size="small" link type="primary" class="scenario-inline-link" @click="draft.cc_ua_threshold = null">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
           </el-form-item>
           <!-- 折叠子区：指定状态码限次（独立开关，关闭时不做路径限次拦截） -->
           <div v-if="has('status_rate_limit_enabled')" class="anom-status-sub-section">
@@ -203,22 +197,6 @@
               </template>
             </div>
           </div>
-        </template>
-        <template v-if="entry.key !== 'errorRateLimit'">
-          <el-form-item v-if="levelParamKeys.includes('status_codes')" :label="t('app.security.scenarios.settings.label.status_codes')">
-            <el-select v-model="levelDraft.status_codes" multiple filterable style="width: var(--form-control-w-mid)">
-              <el-option v-for="codeOption in SCENARIO_STATUS_CODE_OPTIONS" :key="codeOption" :value="codeOption" :label="String(codeOption)" />
-            </el-select>
-            <FormNote :text="t('app.security.scenarios.settings.note.status_codes')" />
-          </el-form-item>
-          <el-form-item v-if="levelParamKeys.includes('window_sec')" :label="t('app.security.scenarios.settings.label.window_sec')">
-            <el-input-number v-model="levelDraft.window_sec" :min="1" :max="86400" :step="1" controls-position="right" style="width: var(--form-control-w-short)" />
-            <FormNote :text="t('app.security.scenarios.settings.note.window_sec_unit')" />
-          </el-form-item>
-          <el-form-item v-if="levelParamKeys.includes('max_requests')" :label="t('app.security.scenarios.settings.label.max_requests')">
-            <el-input-number v-model="levelDraft.max_requests" :min="1" :max="100000" :step="1" controls-position="right" style="width: var(--form-control-w-short)" />
-            <FormNote :text="t('app.security.scenarios.settings.note.max_requests_unit')" />
-          </el-form-item>
         </template>
 
         <el-form-item v-if="levelParamKeys.includes('max_active')" :label="t('app.security.scenarios.settings.label.max_active')">
@@ -539,7 +517,7 @@
           </el-select>
           <FormNote :text="t('app.security.scenarios.settings.note.block_status_code')" />
         </el-form-item>
-        <el-form-item v-if="has('block_page') && entry.key !== 'errorRateLimit'" :label="t('app.security.scenarios.settings.label.block_page')">
+        <el-form-item v-if="has('block_page')" :label="t('app.security.scenarios.settings.label.block_page')">
           <el-select v-model="draft.block_page" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.block_page')">
             <el-option :value="0" :label="t('app.security.scenarios.settings.inheritBlockPage')" />
             <el-option v-for="page in blockPageOptions" :key="page.id" :value="page.id" :label="blockPageLabelOf(page)" />
@@ -550,7 +528,6 @@
           <FormNote v-if="blockPageIncompatible" tone="warning" :text="t('app.security.scenarios.settings.note.block_page_incompatible')" />
           <FormNote v-else :text="blockPageShortNote" :title="t(`app.security.scenarios.settings.note.${blockPageNoteKey}`, { name: defaultBlockPageName })" />
         </el-form-item>
-        <FormNote v-if="entry.key === 'errorRateLimit'" block data-test="anom-shared-blockpage-note">{{ t('app.security.scenarios.settings.note.blockPageSharedWithCc') }}</FormNote>
       </div>
     </el-form>
     </div>
@@ -788,7 +765,7 @@ const name = computed(() => scenarioNameLabel(props.entry.key))
 const has = (key: string): boolean => props.entry.settings.includes(key)
 const hasLevel = computed(() => props.entry.has_strength)
 const levelParamKeys = computed(() => props.entry.level_param_keys ?? [])
-const hasBlockPage = computed(() => has('block_page') && props.entry.key !== 'errorRateLimit')
+const hasBlockPage = computed(() => has('block_page'))
 const showBlockResponseMode = computed(() => has('block_response_mode'))
 
 // 条件显隐表单的标签列宽稳定：隐藏量宽器只渲染随场景/档位键变化的可能标签（不含运行草稿值），
@@ -824,16 +801,9 @@ const measurableLabels = computed(() => {
   if (has('regions')) out.push(t('app.security.scenarios.settings.label.geo_mode'))
   if (has('tp_headers')) out.push(t('app.security.scenarios.settings.label.tp_preset'))
   if (props.entry.key === 'cc') {
-    for (const k of CC_CARD_OVERRIDE_KEYS) {
+    for (const k of [...CC_CARD_OVERRIDE_KEYS, 'cc_4xx_ratio', 'cc_4xx_count', 'cc_min_requests', 'cc_session_anomaly', 'cc_ua_threshold', 'status_rate_limit_enabled']) {
       out.push(t(`app.security.scenarios.settings.label.${k}`))
     }
-  }
-  if (props.entry.key === 'errorRateLimit') {
-    for (const k of ['cc_4xx_ratio', 'cc_4xx_count', 'cc_min_requests', 'cc_session_anomaly', 'cc_ua_threshold', 'status_rate_limit_enabled']) {
-      out.push(t(`app.security.scenarios.settings.label.${k}`))
-    }
-  }
-  if (props.entry.key === 'cc' || props.entry.key === 'errorRateLimit') {
     out.push(t('app.security.scenarios.settings.label.scaleMode'))
     out.push(t('app.security.scenarios.settings.label.manualScale'))
   }
@@ -862,9 +832,9 @@ const BIZ_SECTION_KEYS = [
   'mfa_lockout_enabled',   'tp_strict', 'tp_headers', 'waf_check_response', 'detection_only', 'trust_detection',
 ]
 const hasBizSection = computed(() => BIZ_SECTION_KEYS.some((key) => has(key)) || props.entry.key === 'adminProtect')
-const hasResponseSection = computed(() => showBlockResponseMode.value || hasBlockPage.value || props.entry.key === 'errorRateLimit')
+const hasResponseSection = computed(() => showBlockResponseMode.value || hasBlockPage.value)
 const responseSectionTitle = computed(() => {
-  if (props.entry.key === 'errorRateLimit' || (showBlockResponseMode.value && hasBlockPage.value)) return t('app.security.scenarios.settings.section.blockResponsePage')
+  if (showBlockResponseMode.value && hasBlockPage.value) return t('app.security.scenarios.settings.section.blockResponsePage')
   return showBlockResponseMode.value ? t('app.security.policies.bp.responseLabel') : t('app.security.scenarios.settings.label.block_page')
 })
 
@@ -937,7 +907,7 @@ interface LevelParamsDraft {
 const levelDraft = reactive<LevelParamsDraft>({})
 const currentLevelDefaults = computed(() => props.levelDefaults?.[draftLevel.value || props.level] ?? {})
 /** 档位参数是否偏离当前基准档推荐值（只比 level_param_keys，业务项偏离不算自定义）。 */
-const isCcFamily = computed(() => props.entry.key === 'cc' || props.entry.key === 'errorRateLimit')
+const isCcFamily = computed(() => props.entry.key === 'cc')
 const ccMultiplierDefault = computed(() => {
   const v = props.ccLevelDefaults?.[draftLevel.value]?.cc_multiplier ?? currentLevelDefaults.value.cc_multiplier
   return typeof v === 'number' && Number.isFinite(v) ? v : 1
@@ -969,11 +939,6 @@ const scaleOptionKeys = computed(() => {
   const keys = props.scales.map((s) => s.key).filter((k) => k !== 'api')
   return keys.length > 0 ? keys : ['personal', 'business', 'heavy']
 })
-const sharedActionLabel = computed(() => {
-  const raw = typeof props.sharedCcParams?.trigger_action === 'string' && props.sharedCcParams.trigger_action ? props.sharedCcParams.trigger_action : 'challenge'
-  return actionLabel(raw)
-})
-const sharedStrategyNoteText = computed(() => t('app.security.scenarios.settings.note.anomSharedRuleShort', { action: sharedActionLabel.value }))
 const scaleModeNoteText = computed(() => {
   if (scaleModeDraft.value === 'off') return t('app.security.scenarios.settings.note.scaleModeOffNote')
   if (scaleModeDraft.value === 'smart') return t('app.security.scenarios.settings.note.scaleModeSmartNote')
@@ -1097,22 +1062,15 @@ const statusSubExpanded = ref(false)
 let previewTimer: ReturnType<typeof setTimeout> | undefined
 let previewSeq = 0
 
-const previewScenarioKey = computed(() => (props.entry.key === 'errorRateLimit' ? 'errorRateLimit' : 'cc'))
+const previewScenarioKey = computed(() => 'cc')
 
 const buildCCPreviewParams = (): Record<string, unknown> => {
   const out: Record<string, unknown> = {}
-  if (previewScenarioKey.value === 'cc') {
-    for (const k of CC_CARD_OVERRIDE_KEYS) {
-      const v = draft[k]
-      if (v !== null && v !== undefined) out[k] = v
-    }
-  } else {
-    for (const k of ANOMALY_PREVIEW_WATCH_KEYS) {
-      const v = draft[k]
-      if (v !== null && v !== undefined) out[k] = v
-    }
-    out.cc_session_anomaly = draft.cc_session_anomaly
+  for (const k of [...CC_CARD_OVERRIDE_KEYS, ...ANOMALY_PREVIEW_WATCH_KEYS]) {
+    const v = draft[k]
+    if (v !== null && v !== undefined) out[k] = v
   }
+  out.cc_session_anomaly = draft.cc_session_anomaly
   if (isCcFamily.value) out.cc_multiplier = Number(levelDraft.cc_multiplier ?? previewMultiplier.value)
   return Object.assign(out, scenarioCommitLevelParams(levelParamKeys.value, levelDraft, currentLevelDefaults.value))
 }
@@ -1153,6 +1111,33 @@ const suggestionNoteFor = (paramKey: string, unitNoteKey: string): string => {
   return hasCustom ? `${base} ${suffix} · ${t('app.security.scenarios.settings.note.customOverrideInline')}` : `${base} ${suffix}`
 }
 
+const makeLevelOverrideInput = (key: 'cc_4xx_ratio' | 'cc_4xx_count' | 'cc_min_requests' | 'cc_ua_threshold') => computed<number | null>({
+  get: () => {
+    const v = draft[key]
+    if (typeof v === 'number') return v
+    return ccSuggestedValueForKey(suggestedRow.value, key)
+  },
+  set: (val) => {
+    const sug = ccSuggestedValueForKey(suggestedRow.value, key)
+    if (val === null || val === undefined) {
+      draft[key] = null
+      return
+    }
+    if (sug !== null && Math.abs(val - sug) < 0.0001) draft[key] = null
+    else draft[key] = val
+  },
+})
+const ccRatioInput = makeLevelOverrideInput('cc_4xx_ratio')
+const ccCountInput = makeLevelOverrideInput('cc_4xx_count')
+const ccMinInput = makeLevelOverrideInput('cc_min_requests')
+const ccUaInput = makeLevelOverrideInput('cc_ua_threshold')
+const isOverrideCustom = (key: 'cc_4xx_ratio' | 'cc_4xx_count' | 'cc_min_requests' | 'cc_ua_threshold'): boolean => {
+  const v = draft[key]
+  if (v === null || v === undefined) return false
+  const sug = ccSuggestedValueForKey(suggestedRow.value, key)
+  return sug === null || Math.abs(v - sug) > 0.0001
+}
+
 const requestScalePreviewNow = async (seq: number): Promise<void> => {
   try {
     const items = await previewScenarioScale({
@@ -1167,7 +1152,7 @@ const requestScalePreviewNow = async (seq: number): Promise<void> => {
 }
 
 const scheduleScalePreview = (): void => {
-  if ((props.entry.key !== 'cc' && props.entry.key !== 'errorRateLimit') || !props.visible) return
+  if (props.entry.key !== 'cc' || !props.visible) return
   if (previewTimer) clearTimeout(previewTimer)
   const seq = ++previewSeq
   previewTimer = setTimeout(() => { void requestScalePreviewNow(seq) }, 250)
@@ -1232,7 +1217,7 @@ const blockPageIncompatible = computed(() => hasBlockPage.value && draft.block_p
 const blockPageNoteKey = computed(() => (props.entry.key === 'cc' ? 'block_page_cc' : props.entry.key === 'pathRateLimit' ? 'block_page_path_rate_reject' : 'block_page'))
 // 拦截页右侧短说明（≤14 字保证行内不折行），完整口径放悬停 title。
 const blockPageShortNote = computed(() => {
-  if (props.entry.key === 'pathRateLimit' || props.entry.key === 'loginProtect' || props.entry.key === 'errorRateLimit') {
+  if (props.entry.key === 'pathRateLimit' || props.entry.key === 'loginProtect') {
     return t('app.security.scenarios.settings.note.blockPageRateShort')
   }
   if (props.entry.key === 'cc') {
@@ -1419,7 +1404,7 @@ const confirmSettings = async (): Promise<void> => {
     toast.warning(t('app.security.scenarios.settings.note.sfAtLeastOne'))
     return
   }
-  if (levelParamKeys.value.includes('status_codes') && !(props.entry.key === 'errorRateLimit' && !draft.status_rate_limit_enabled) && (!Array.isArray(levelDraft.status_codes) || levelDraft.status_codes.length === 0)) {
+  if (levelParamKeys.value.includes('status_codes') && !(props.entry.key === 'cc' && !draft.status_rate_limit_enabled) && (!Array.isArray(levelDraft.status_codes) || levelDraft.status_codes.length === 0)) {
     toast.warning(t('app.security.scenarios.settings.note.statusCodesRequired'))
     return
   }
@@ -1525,7 +1510,7 @@ const confirmSettings = async (): Promise<void> => {
     if (draft.block_response_mode !== 'auto') params.block_response_mode = draft.block_response_mode
     else delete params.block_response_mode
   }
-  if (props.entry.key === 'cc' || props.entry.key === 'errorRateLimit') {
+  if (props.entry.key === 'cc') {
     const nextParams = applySplitCardOverrides(params, props.entry.key, draft)
     for (const key of Object.keys(params)) delete params[key]
     Object.assign(params, nextParams)
@@ -1533,10 +1518,6 @@ const confirmSettings = async (): Promise<void> => {
   if (hasBlockPage.value) {
     if (draft.block_page > 0) params.block_page = draft.block_page
     else delete params.block_page
-  }
-  if (props.entry.key === 'errorRateLimit') {
-    delete params.block_page
-    delete params.block_response_mode
   }
   Object.assign(params, scenarioCommitLevelParams(levelKeys, levelDraft, currentLevelDefaults.value))
   if (props.entry.key === 'adminProtect' && panelTlsRef.value) {

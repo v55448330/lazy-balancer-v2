@@ -59,7 +59,7 @@ func TestScenarioLevelAdjacentDistinctAndKeysEffective(t *testing.T) {
 		}
 		checked++
 	}
-	if checked < 8 {
+	if checked < 7 {
 		t.Fatalf("有档位场景数量异常: %d", checked)
 	}
 }
@@ -91,9 +91,7 @@ func TestScenarioLevelParamsConsumedByTemplates(t *testing.T) {
 	// cc: cc_window_sec / cc_4xx_ratio / cc_ua_threshold 显式覆盖被模板消费
 	ccIntent := models.DefaultSecurityScenarioIntent()
 	ccIntent.Enabled[models.SecurityScenarioCC] = true
-	ccIntent.Enabled[models.SecurityScenarioErrorRateLimit] = true
-	ccIntent.Params[models.SecurityScenarioCC] = json.RawMessage(`{"cc_window_sec":15}`)
-	ccIntent.Params[models.SecurityScenarioErrorRateLimit] = json.RawMessage(`{"cc_4xx_ratio":55,"cc_ua_threshold":9}`)
+	ccIntent.Params[models.SecurityScenarioCC] = json.RawMessage(`{"cc_window_sec":15,"cc_4xx_ratio":55,"cc_ua_threshold":9}`)
 	ccPols, err := scenarioCCFamilyMerged(ccIntent, mustScenarioStrength(t, ccIntent), scenarioEffectiveEnabled(ccIntent))
 	if err != nil {
 		t.Fatal(err)

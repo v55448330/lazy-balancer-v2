@@ -55,7 +55,7 @@ func TestSecurityScenarioScalePreviewEndpoint_realValuesAndValidation(t *testing
 	}
 
 	// 异常行为限制卡预览（带 level 倍率与卡 2 参数覆盖）返回合并后四档。
-	recAnom := do("?key=errorRateLimit&level=relaxed&params=" + url.QueryEscape(`{"cc_4xx_ratio":70}`))
+	recAnom := do("?key=cc&level=relaxed&params=" + url.QueryEscape(`{"cc_4xx_ratio":70}`))
 	if recAnom.Code != http.StatusOK {
 		t.Fatalf("errorRateLimit preview status=%d body=%s", recAnom.Code, recAnom.Body.String())
 	}

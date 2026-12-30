@@ -1012,8 +1012,12 @@ export default {
         "offlineBtn": "Import offline pack",
         "offlineHint": "For nodes that cannot reach the cloud: export an offline license pack from the cloud console and import it here.",
         "deactivateBtn": "Clear license",
-        "deactivateConfirm": "This node returns to Community and Pro capabilities stop immediately. Clearing removes only the local license and does not release its cloud binding; unbind this machine fingerprint in the admin console before binding another key. Clear the license?",
+        "deactivateConfirm": "This node returns to Community and Pro capabilities stop immediately. For online-bound licenses, Lazy Balancer first unbinds at the cloud console to release this machine fingerprint (also turning off cloud sync), so you can bind another key directly. Clear the license?",
         "deactivateTitle": "Clear license",
+        "deactivateCloudFallbackTitle": "Cloud unreachable",
+        "deactivateCloudFallbackMsg": "Could not reach the cloud console to unbind, and the license was not removed. Retry cloud unbind (recommended), or clear only this node locally (unbind later under Cloud Licenses & Entitlements).",
+        "deactivateLocalOnlyBtn": "Clear this node only",
+        "deactivateRetryBtn": "Retry cloud unbind",
         "cloudStates": {
           "disabled": "Disabled",
           "not_configured": "Not configured",

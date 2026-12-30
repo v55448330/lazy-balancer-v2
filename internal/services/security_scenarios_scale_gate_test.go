@@ -81,12 +81,11 @@ func TestScenarioScaleEffectivePreview_AnomalyCardReflectsSharedMultiplier(t *te
 	// Given 用户在弹框里把共享 cc_multiplier 调到 2.5（异常卡预览请求 params 带 cc_multiplier）。
 	intent := models.DefaultSecurityScenarioIntent()
 	anomParams, _ := json.Marshal(map[string]any{"cc_multiplier": 2.5, "cc_4xx_ratio": 75})
-	intent.Params[models.SecurityScenarioErrorRateLimit] = anomParams
-	intent.LevelOverrides[models.SecurityScenarioErrorRateLimit] = "standard"
+	intent.Params[models.SecurityScenarioCC] = anomParams
 	intent.LevelOverrides[models.SecurityScenarioCC] = "standard"
 
-	// When 分别计算 cc 卡与异常卡的规模建议预览（两边共享同一 cc_multiplier 与 4xx 覆盖）。
-	anomView, err := ScenarioScaleEffectivePreview(models.SecurityScenarioErrorRateLimit, intent)
+	// When 计算统一 CC 卡的规模建议预览（同一 cc_multiplier 与 4xx 覆盖作用于同一份策略行）。
+	anomView, err := ScenarioScaleEffectivePreview(models.SecurityScenarioCC, intent)
 	if err != nil {
 		t.Fatal(err)
 	}

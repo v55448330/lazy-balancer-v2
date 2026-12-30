@@ -49,8 +49,145 @@ func loadSecurityScenarioIntent() (models.SecurityScenarioIntent, bool, error) {
 		if !hasVer {
 			intent = migrateScenarioIntentSplitCards(intent)
 		}
+		intent = mergeCCAndErrorRateLimitIntent(intent)
 	}
 	return intent.Normalized(), updatedAt == "", nil
+}
+
+const securityScenarioIntentVersionCurrent = 3
+
+func stampScenarioIntentVersionCurrent(intent *models.SecurityScenarioIntent) {
+	intent.IntentVersion = securityScenarioIntentVersionCurrent
+}
+
+// mergeCCAndErrorRateLimitIntent 把旧版 CC 卡与异常行为限制卡（errorRateLimit）的意图归并为单张
+// CC 防护卡（intent_version=3）：开关取并集但尊重 cc 显式关闭，参数优先保留 cc 已设置值、异常卡
+// 显式值补缺并清除全部 errorRateLimit 残留键（Enabled/Params/Levels/Sites），保证旧草稿写回不会报未知键。
+func mergeCCAndErrorRateLimitIntent(intent models.SecurityScenarioIntent) models.SecurityScenarioIntent {
+	_, hasErrParam := intent.Params[models.SecurityScenarioErrorRateLimit]
+	_, hasErrEnabled := intent.Enabled[models.SecurityScenarioErrorRateLimit]
+	_, hasErrLevel := intent.LevelOverrides[models.SecurityScenarioErrorRateLimit]
+	_, hasErrMode := intent.ModeOverrides[models.SecurityScenarioErrorRateLimit]
+	_, hasErrCustom := intent.CustomizeAllowed[models.SecurityScenarioErrorRateLimit]
+	if intent.IntentVersion >= securityScenarioIntentVersionCurrent && !hasErrParam && !hasErrEnabled && !hasErrLevel && !hasErrMode && !hasErrCustom && intent.IntentVersion > 0 {
+		return intent
+	}
+
+	ccOn, hasCC := intent.Enabled[models.SecurityScenarioCC]
+	errOn, hasErr := intent.Enabled[models.SecurityScenarioErrorRateLimit]
+	mergedOn := true
+	switch {
+	case hasCC && hasErr:
+		mergedOn = ccOn || errOn
+	case hasCC:
+		mergedOn = ccOn
+	case hasErr:
+		mergedOn = errOn
+	}
+
+	oldCC := map[string]json.RawMessage{}
+	if raw := intent.Params[models.SecurityScenarioCC]; len(raw) > 0 {
+		_ = json.Unmarshal(raw, &oldCC)
+	}
+	oldErr := map[string]json.RawMessage{}
+	if raw := intent.Params[models.SecurityScenarioErrorRateLimit]; len(raw) > 0 {
+		if err := json.Unmarshal(raw, &oldErr); err != nil {
+			// 非法 JSON 绝不静默丢弃：原样放入 cc 参数交写侧参数校验报错。
+			if intent.Params == nil {
+				intent.Params = map[string]json.RawMessage{}
+			}
+			intent.Params[models.SecurityScenarioCC] = append(json.RawMessage(nil), raw...)
+			delete(intent.Params, models.SecurityScenarioErrorRateLimit)
+			stampScenarioIntentVersionCurrent(&intent)
+			return intent
+		}
+	}
+	newCC := make(map[string]json.RawMessage, len(oldCC)+len(oldErr))
+	for k, v := range oldCC {
+		newCC[k] = v
+	}
+	for _, k := range []string{
+		"cc_4xx_ratio", "cc_4xx_count", "cc_min_requests", "cc_ua_threshold", "cc_session_anomaly",
+		"status_rate_limit_enabled", "status_codes", "max_requests", "window_sec",
+	} {
+		v, ok := oldErr[k]
+		if !ok || len(v) == 0 || string(v) == "null" {
+			continue
+		}
+		if cur, hasCur := newCC[k]; !hasCur || len(cur) == 0 || string(cur) == "null" {
+			newCC[k] = v
+		}
+	}
+	if hasCC && hasErr && ccOn && !errOn {
+		if _, exists := oldErr["cc_4xx_ratio"]; !exists {
+			newCC["cc_4xx_ratio"] = json.RawMessage("0")
+			newCC["cc_4xx_count"] = json.RawMessage("0")
+			newCC["cc_session_anomaly"] = json.RawMessage("false")
+		}
+		if _, hasStatusSw := oldErr["status_rate_limit_enabled"]; !hasStatusSw {
+			newCC["status_rate_limit_enabled"] = json.RawMessage("false")
+		}
+	}
+	if intent.Params == nil {
+		intent.Params = map[string]json.RawMessage{}
+	}
+	if len(newCC) > 0 {
+		if b, err := json.Marshal(newCC); err == nil {
+			intent.Params[models.SecurityScenarioCC] = b
+		}
+	}
+	if intent.Enabled == nil {
+		intent.Enabled = map[string]bool{}
+	}
+	if hasCC || hasErr || intent.IntentVersion >= 2 {
+		intent.Enabled[models.SecurityScenarioCC] = mergedOn
+	}
+
+	if intent.LevelOverrides != nil {
+		if intent.LevelOverrides[models.SecurityScenarioCC] == "" && intent.LevelOverrides[models.SecurityScenarioErrorRateLimit] != "" {
+			intent.LevelOverrides[models.SecurityScenarioCC] = intent.LevelOverrides[models.SecurityScenarioErrorRateLimit]
+		}
+	}
+	if intent.ModeOverrides != nil {
+		if intent.ModeOverrides[models.SecurityScenarioCC] == "" && intent.ModeOverrides[models.SecurityScenarioErrorRateLimit] != "" {
+			intent.ModeOverrides[models.SecurityScenarioCC] = intent.ModeOverrides[models.SecurityScenarioErrorRateLimit]
+		}
+	}
+	for _, mp := range []map[string]bool{intent.Enabled, intent.CustomizeAllowed} {
+		if mp != nil {
+			delete(mp, models.SecurityScenarioErrorRateLimit)
+		}
+	}
+	for _, mp := range []map[string]string{intent.LevelOverrides, intent.ModeOverrides} {
+		if mp != nil {
+			delete(mp, models.SecurityScenarioErrorRateLimit)
+		}
+	}
+	delete(intent.Params, models.SecurityScenarioErrorRateLimit)
+
+	if len(intent.Sites) > 0 {
+		for siteID, rawSite := range intent.Sites {
+			var sm struct {
+				Scale   string          `json:"scale,omitempty"`
+				Enabled map[string]bool `json:"enabled,omitempty"`
+			}
+			if err := json.Unmarshal(rawSite, &sm); err != nil || sm.Enabled == nil {
+				continue
+			}
+			if _, ok := sm.Enabled[models.SecurityScenarioErrorRateLimit]; !ok {
+				continue
+			}
+			if _, hasSiteCC := sm.Enabled[models.SecurityScenarioCC]; !hasSiteCC {
+				sm.Enabled[models.SecurityScenarioCC] = sm.Enabled[models.SecurityScenarioErrorRateLimit]
+			}
+			delete(sm.Enabled, models.SecurityScenarioErrorRateLimit)
+			if b, err := json.Marshal(sm); err == nil {
+				intent.Sites[siteID] = b
+			}
+		}
+	}
+	stampScenarioIntentVersionCurrent(&intent)
+	return intent
 }
 
 // migrateScenarioIntentSplitCards 把 v1 场景意图一次性升级为双卡拆分格式（幂等）：
@@ -138,8 +275,9 @@ func migrateScenarioIntentSplitCards(intent models.SecurityScenarioIntent) model
 // 业务语义校验（强度/模式取值门归场景应用层），本层只负责原子落库与审计列
 // （updated_by/updated_at 同语句重写，单行表写即 bump 集群版本）。
 func SaveSecurityScenarioIntent(intent models.SecurityScenarioIntent, updatedBy int64) error {
-	if intent.IntentVersion < 2 {
-		intent.IntentVersion = 2
+	intent = mergeCCAndErrorRateLimitIntent(intent.Normalized())
+	if intent.IntentVersion < 3 {
+		intent.IntentVersion = 3
 	}
 	payload, err := json.Marshal(intent)
 	if err != nil {

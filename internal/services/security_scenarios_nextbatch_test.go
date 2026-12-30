@@ -21,7 +21,7 @@ func nextBatchApply(t *testing.T, intent models.SecurityScenarioIntent) *Securit
 // 批次确认单 1：档位参数语义自定义判定 + 五档推荐值下发 + 切档删键恢复默认。
 func TestScenarioLevelDefaultsAndCustomizedSemantics(t *testing.T) {
 	scenarioTestEnv(t)
-	for _, key := range []string{"webAttack", "dataLeak", "responseHeaders", "cc", "loginProtect", "errorRateLimit", "waitingRoom", "autoban"} {
+	for _, key := range []string{"webAttack", "dataLeak", "responseHeaders", "cc", "loginProtect", "waitingRoom", "autoban"} {
 		var entry *SecurityScenarioCatalogItem
 		view, err := GetSecurityScenarioView()
 		if err != nil {

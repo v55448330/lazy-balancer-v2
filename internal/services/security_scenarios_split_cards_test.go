@@ -31,48 +31,29 @@ func splitCardIntent(enabled map[string]bool, ccParams, anomalyParams string) mo
 }
 
 func TestSplitCards_CatalogOwnershipAndDefaults(t *testing.T) {
-	// Given 场景目录与默认参数；When 读取两张卡的定义；Then 参数归属符合两张卡职责。
+	// 合并契约：目录只有一张统一 CC 防护卡，同时持有速率窗口/排队与全部异常判据参数，并拥有唯一拦截页设置。
 	ccEntry, ok := SecurityScenarioCatalogByKey(models.SecurityScenarioCC)
 	if !ok {
 		t.Fatal("cc entry missing")
 	}
-	errEntry, ok := SecurityScenarioCatalogByKey(models.SecurityScenarioErrorRateLimit)
-	if !ok {
-		t.Fatal("errorRateLimit entry missing")
+	if _, ok := SecurityScenarioCatalogByKey(models.SecurityScenarioErrorRateLimit); ok {
+		t.Fatal("errorRateLimit must be merged into cc and absent from catalog")
 	}
 
 	ccSettings := map[string]bool{}
 	for _, s := range ccEntry.Settings {
 		ccSettings[s] = true
 	}
-	for _, want := range []string{"trigger_action", "human_verify_type", "exempt_paths", "block_page", "cc_window_sec", "cc_queue_wait_sec", "block_response_mode", "scale_mode"} {
+	for _, want := range []string{
+		"trigger_action", "human_verify_type", "exempt_paths", "block_page", "cc_window_sec", "cc_queue_wait_sec", "block_response_mode", "scale_mode",
+		"cc_min_requests", "cc_4xx_count", "cc_4xx_ratio", "cc_ua_threshold", "cc_session_anomaly", "status_rate_limit_enabled", "status_codes", "window_sec", "max_requests",
+	} {
 		if !ccSettings[want] {
-			t.Errorf("cc card must own setting %s, settings=%v", want, ccEntry.Settings)
+			t.Errorf("unified cc card must own setting %s, settings=%v", want, ccEntry.Settings)
 		}
 	}
-	for _, moved := range []string{"cc_min_requests", "cc_4xx_count", "cc_4xx_ratio", "cc_ua_threshold", "cc_session_anomaly"} {
-		if ccSettings[moved] {
-			t.Errorf("cc card must NOT own anomaly setting %s (belongs to errorRateLimit)", moved)
-		}
-	}
-
-	anomSettings := map[string]bool{}
-	for _, s := range errEntry.Settings {
-		anomSettings[s] = true
-	}
-	for _, want := range []string{"cc_4xx_ratio", "cc_4xx_count", "cc_min_requests", "cc_session_anomaly", "cc_ua_threshold", "status_rate_limit_enabled", "status_codes", "window_sec", "max_requests"} {
-		if !anomSettings[want] {
-			t.Errorf("errorRateLimit card must own setting %s, settings=%v", want, errEntry.Settings)
-		}
-	}
-	// 异常卡与 CC 合并为同一条策略，不单独拥有拦截页与拦截响应设置（统一在 CC 卡设置）。
-	for _, sharedOnly := range []string{"block_response_mode", "block_page"} {
-		if anomSettings[sharedOnly] {
-			t.Errorf("errorRateLimit card must NOT own shared block setting %s (owned by cc card)", sharedOnly)
-		}
-	}
-	if !errEntry.DefaultOn {
-		t.Errorf("errorRateLimit DefaultOn should be true so fresh-install recommended combo keeps default 4xx and session protection")
+	if !ccEntry.DefaultOn {
+		t.Errorf("cc DefaultOn should stay true")
 	}
 
 	ccDefRaw, ok := SecurityScenarioDefaultParams(models.SecurityScenarioCC)
@@ -81,21 +62,11 @@ func TestSplitCards_CatalogOwnershipAndDefaults(t *testing.T) {
 	}
 	var ccDef map[string]any
 	_ = json.Unmarshal(ccDefRaw, &ccDef)
-	if _, has := ccDef["cc_session_anomaly"]; has {
-		t.Errorf("cc default params must not carry cc_session_anomaly (belongs to anomaly card): %s", ccDefRaw)
+	if v, has := ccDef["status_rate_limit_enabled"]; !has || v != false {
+		t.Errorf("fresh unified cc default must explicitly set status_rate_limit_enabled=false (avoid blocking 401/404 by default), got %v", ccDef["status_rate_limit_enabled"])
 	}
-
-	errDefRaw, ok := SecurityScenarioDefaultParams(models.SecurityScenarioErrorRateLimit)
-	if !ok {
-		t.Fatal("errorRateLimit default params missing")
-	}
-	var errDef map[string]any
-	_ = json.Unmarshal(errDefRaw, &errDef)
-	if v, has := errDef["status_rate_limit_enabled"]; !has || v != false {
-		t.Errorf("fresh anomaly card default must explicitly set status_rate_limit_enabled=false (avoid blocking 401/404 by default), got %v", errDef["status_rate_limit_enabled"])
-	}
-	if v, has := errDef["cc_session_anomaly"]; !has || v != true {
-		t.Errorf("fresh anomaly card default cc_session_anomaly must be true, got %v", v)
+	if v, has := ccDef["cc_session_anomaly"]; !has || v != true {
+		t.Errorf("fresh unified cc default cc_session_anomaly must be true, got %v", v)
 	}
 }
 
@@ -126,19 +97,18 @@ func TestSplitCards_MergeCCOnly_RateActiveAnomalyDisabled(t *testing.T) {
 }
 
 func TestSplitCards_MergeAnomalyOnly_RateDisabledAnomalyActive(t *testing.T) {
-	// Given 只开异常行为限制卡（CC 卡关），指定 4xx/样本参数与多 UA 关；When 合并家族模板；
-	// Then 总开关开、速率判据为 0（关）、4xx/样本用卡 2 值、动作沿用卡 1 托管动作且不产状态码限次规则。
-	intent := splitCardIntent(map[string]bool{"cc": false, "errorRateLimit": true}, `{"trigger_action":"queue","cc_window_sec":20}`, `{"cc_4xx_ratio":55,"cc_4xx_count":12,"cc_min_requests":25,"cc_session_anomaly":false,"status_rate_limit_enabled":false}`)
-	rows, err := scenarioCCFamilyMerged(intent, SecurityScenarioStrength{CCMultiplier: 1}, map[string]bool{"cc": false, "errorRateLimit": true})
+	// 统一单卡开启并配置自定义判据值（比例55/次数12/样本25/多UA关/状态码限次关）：判据覆盖全部生效，速率阈值仍按模板下发。
+	intent := splitCardIntent(map[string]bool{"cc": true}, `{"trigger_action":"queue","cc_window_sec":20,"cc_4xx_ratio":55,"cc_4xx_count":12,"cc_min_requests":25,"cc_session_anomaly":false,"status_rate_limit_enabled":false}`, "")
+	rows, err := scenarioCCFamilyMerged(intent, SecurityScenarioStrength{CCMultiplier: 1}, map[string]bool{"cc": true})
 	if err != nil {
 		t.Fatalf("merge err: %v", err)
 	}
 	for i, p := range rows {
 		if !p.CCDetectEnabled {
-			t.Errorf("row %d: CCDetectEnabled must be true when anomaly card on", i)
+			t.Errorf("row %d: CCDetectEnabled must be true when unified cc card on", i)
 		}
-		if p.CCRPSLimit != 0 {
-			t.Errorf("row %d: CCRPSLimit must be 0 when cc card off (engine RPS check requires >0), got %d", i, p.CCRPSLimit)
+		if p.CCRPSLimit <= 0 {
+			t.Errorf("row %d: CCRPSLimit must be >0 when unified cc card on, got %d", i, p.CCRPSLimit)
 		}
 		if p.CC4xxRatio != 55 || p.CC4xxCount != 12 || p.CCMinRequests != 25 || p.CCSessionAnomaly {
 			t.Errorf("row %d: anomaly params mismatch: ratio=%d count=%d min=%d session=%v", i, p.CC4xxRatio, p.CC4xxCount, p.CCMinRequests, p.CCSessionAnomaly)
@@ -156,18 +126,16 @@ func TestSplitCards_MergeAnomalyOnly_RateDisabledAnomalyActive(t *testing.T) {
 }
 
 func TestSplitCards_AnomalyBaselinePerScalePreserved(t *testing.T) {
-	// Given 只开异常行为限制卡且阈值键留空（跟随规模基准）；When 合并；Then 各规模档基准 4xx/次数不被压平。
-	intent := splitCardIntent(map[string]bool{"cc": false, "errorRateLimit": true}, `{"trigger_action":"challenge"}`, `{}`)
-	rows, err := scenarioCCFamilyMerged(intent, SecurityScenarioStrength{CCMultiplier: 1}, map[string]bool{"cc": false, "errorRateLimit": true})
+	// 标准强度档阈值未覆盖时：4xx 比例取强度档基准 80，4xx 次数仍保留规模档基准差异（30/0/0/200）。
+	intent := splitCardIntent(map[string]bool{"cc": true}, `{"trigger_action":"challenge"}`, "")
+	rows, err := scenarioCCFamilyMerged(intent, SecurityScenarioStrength{CCMultiplier: 1}, map[string]bool{"cc": true})
 	if err != nil {
 		t.Fatalf("merge err: %v", err)
 	}
-	// 顺序 personal / business / heavy / api（scenarioScaleOrder）
-	wantRatio := []int{90, 80, 80, 0}
 	wantCount := []int{30, 0, 0, 200}
 	for i := range rows {
-		if rows[i].CC4xxRatio != wantRatio[i] || rows[i].CC4xxCount != wantCount[i] {
-			t.Errorf("row %d baseline mismatch: got ratio=%d count=%d, want ratio=%d count=%d", i, rows[i].CC4xxRatio, rows[i].CC4xxCount, wantRatio[i], wantCount[i])
+		if rows[i].CC4xxRatio != 80 || rows[i].CC4xxCount != wantCount[i] {
+			t.Errorf("row %d baseline mismatch: got ratio=%d count=%d, want ratio=80 count=%d", i, rows[i].CC4xxRatio, rows[i].CC4xxCount, wantCount[i])
 		}
 	}
 }
@@ -247,21 +215,22 @@ func TestSplitCards_LoadIntentMigratesPersistedLegacyUsers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Enabled[models.SecurityScenarioErrorRateLimit] != true {
-		t.Errorf("user who had CC on must get anomaly card enabled after migration, enabled=%v", got.Enabled)
+	if _, hasErr := got.Enabled[models.SecurityScenarioErrorRateLimit]; hasErr || !got.Enabled[models.SecurityScenarioCC] {
+		t.Errorf("migration must fold enabled state into single cc card without errorRateLimit key, enabled=%v", got.Enabled)
 	}
-	var ap map[string]any
-	_ = json.Unmarshal(got.Params[models.SecurityScenarioErrorRateLimit], &ap)
-	if ap["cc_min_requests"] != float64(40) || ap["cc_session_anomaly"] != false {
-		t.Errorf("migrated anomaly params must preserve legacy custom values, got %v", ap)
-	}
-	if v, has := ap["status_rate_limit_enabled"]; !has || v != false {
-		t.Errorf("status_rate_limit_enabled must be false when legacy status card was off, got %v", ap)
+	if got.IntentVersion < 3 {
+		t.Errorf("migrated intent version must be >=3, got %d", got.IntentVersion)
 	}
 	var cp map[string]any
 	_ = json.Unmarshal(got.Params[models.SecurityScenarioCC], &cp)
-	if _, has := cp["cc_min_requests"]; has {
-		t.Errorf("migrated cc params must no longer carry moved keys: %v", cp)
+	if cp["cc_min_requests"] != float64(40) || cp["cc_session_anomaly"] != false {
+		t.Errorf("migrated params must preserve legacy custom sample and session values in cc, got %v", cp)
+	}
+	if v, has := cp["status_rate_limit_enabled"]; !has || v != false {
+		t.Errorf("status_rate_limit_enabled must be false when legacy status card was off, got %v", cp)
+	}
+	if _, has := got.Params[models.SecurityScenarioErrorRateLimit]; has {
+		t.Errorf("params must no longer contain errorRateLimit after migration")
 	}
 	// 读路径零副作用验证：DB 原文与 updated_at 均不变；重复读取幂等一致。
 	var rawBefore, rawAfter, tsBefore, tsAfter string
@@ -274,7 +243,7 @@ func TestSplitCards_LoadIntentMigratesPersistedLegacyUsers(t *testing.T) {
 	if rawBefore != legacyA || rawAfter != legacyA || tsBefore != tsAfter || tsAfter == "" {
 		t.Errorf("read-time migration must not write DB, got rawBefore=%q rawAfter=%q ts=%q->%q", rawBefore, rawAfter, tsBefore, tsAfter)
 	}
-	if again.Enabled[models.SecurityScenarioErrorRateLimit] != true {
+	if again.Enabled[models.SecurityScenarioCC] != got.Enabled[models.SecurityScenarioCC] {
 		t.Errorf("repeated read must stay idempotent, got enabled=%v", again.Enabled)
 	}
 	// 写路径升级落库验证：Save 后 JSON 携带 intent_version，再读结果与内存迁移一致。
@@ -283,14 +252,14 @@ func TestSplitCards_LoadIntentMigratesPersistedLegacyUsers(t *testing.T) {
 	}
 	var savedRaw string
 	_ = db.DB.QueryRow(`SELECT state FROM security_scenario_state WHERE id=1`).Scan(&savedRaw)
-	if !strings.Contains(savedRaw, `"intent_version":2`) {
-		t.Errorf("saved state must record intent_version 2, got %s", savedRaw)
+	if !strings.Contains(savedRaw, `"intent_version":3`) {
+		t.Errorf("saved state must record intent_version 3, got %s", savedRaw)
 	}
 	loadedAfterSave, err := LoadSecurityScenarioIntent()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loadedAfterSave.Enabled[models.SecurityScenarioErrorRateLimit] != true || string(loadedAfterSave.Params[models.SecurityScenarioErrorRateLimit]) != string(got.Params[models.SecurityScenarioErrorRateLimit]) {
+	if loadedAfterSave.Enabled[models.SecurityScenarioCC] != got.Enabled[models.SecurityScenarioCC] || string(loadedAfterSave.Params[models.SecurityScenarioCC]) != string(got.Params[models.SecurityScenarioCC]) {
 		t.Errorf("load after save must match migrated intent: %+v vs %+v", loadedAfterSave, got)
 	}
 
@@ -303,12 +272,16 @@ func TestSplitCards_LoadIntentMigratesPersistedLegacyUsers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if gotB.Enabled[models.SecurityScenarioCC] != false || gotB.Enabled[models.SecurityScenarioErrorRateLimit] != true {
-		t.Fatalf("shape B enabled mismatch: %v", gotB.Enabled)
+	if gotB.Enabled[models.SecurityScenarioCC] != true {
+		t.Fatalf("shape B unified cc card must be enabled (status rate limit was on): %v", gotB.Enabled)
 	}
-	_ = json.Unmarshal(gotB.Params[models.SecurityScenarioErrorRateLimit], &ap)
+	if _, has := gotB.Enabled[models.SecurityScenarioErrorRateLimit]; has {
+		t.Fatalf("shape B must not retain errorRateLimit enabled key: %v", gotB.Enabled)
+	}
+	ap := map[string]any{}
+	_ = json.Unmarshal(gotB.Params[models.SecurityScenarioCC], &ap)
 	if ap["status_rate_limit_enabled"] != true || ap["cc_4xx_ratio"] != float64(0) || ap["cc_4xx_count"] != float64(0) || ap["cc_session_anomaly"] != false {
-		t.Fatalf("shape B anomaly params must keep status limit but disable 4xx ratio/count/session: %v", ap)
+		t.Fatalf("shape B params must keep status limit on and ratio/count/session off: %v", ap)
 	}
 	codes, ok := ap["status_codes"].([]any)
 	if !ok || len(codes) != 1 || codes[0] != float64(418) {
@@ -320,8 +293,8 @@ func TestSplitCards_LoadIntentMigratesPersistedLegacyUsers(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := loadCCConfig([]*models.SecurityPolicy{&mergedB[0]})
-	if !cfg.Enabled || cfg.RPSLimit != 0 || cfg.Ratio4xx != 0 || cfg.Count4xx != 0 || cfg.SessionAnomaly {
-		t.Fatalf("shape B engine config must have rate and ratio/session off: %+v", cfg)
+	if !cfg.Enabled || cfg.Ratio4xx != 0 || cfg.Count4xx != 0 || cfg.SessionAnomaly || !strings.Contains(string(mergedB[0].CCPathRules), "418") {
+		t.Fatalf("shape B engine config must keep ratio/count/session off and status 418 rule active: cfg=%+v rules=%s", cfg, string(mergedB[0].CCPathRules))
 	}
 
 	// 形状 C：存量 CC 与旧状态码卡都显式关 → 迁移后异常卡也必须显式关（不被新 DefaultOn=true 误开）。
@@ -333,8 +306,11 @@ func TestSplitCards_LoadIntentMigratesPersistedLegacyUsers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if gotC.Enabled[models.SecurityScenarioCC] || gotC.Enabled[models.SecurityScenarioErrorRateLimit] {
-		t.Fatalf("shape C both cards must stay disabled: %v", gotC.Enabled)
+	if gotC.Enabled[models.SecurityScenarioCC] {
+		t.Fatalf("shape C merged card must stay disabled: %v", gotC.Enabled)
+	}
+	if _, has := gotC.Enabled[models.SecurityScenarioErrorRateLimit]; has {
+		t.Fatalf("shape C must not retain errorRateLimit key: %v", gotC.Enabled)
 	}
 }
 

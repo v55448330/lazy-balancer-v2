@@ -320,13 +320,10 @@ func projectManagedCCPoliciesForSite(ruleCaddyID string, policies []*models.Secu
 			if _, ok := intent.Enabled[models.SecurityScenarioCC]; !ok {
 				global[models.SecurityScenarioCC] = p.CCRPSLimit > 0
 			}
-			if _, ok := intent.Enabled[models.SecurityScenarioErrorRateLimit]; !ok {
-				global[models.SecurityScenarioErrorRateLimit] = p.CC4xxRatio > 0 || p.CC4xxCount > 0 || p.CCSessionAnomaly
-			}
 		}
 		siteEff := scenarioSiteEnabledFor(intent, ruleCaddyID, global)
 		cp := *p
-		projectScenarioCCRowChecks(&cp, siteEff[models.SecurityScenarioCC], siteEff[models.SecurityScenarioErrorRateLimit], observation, anom)
+		projectScenarioCCRowChecks(&cp, siteEff[models.SecurityScenarioCC], observation, anom)
 		out[i] = &cp
 	}
 	return out

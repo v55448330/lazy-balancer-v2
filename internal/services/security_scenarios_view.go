@@ -388,7 +388,6 @@ func scenarioScaleEffectiveForCC(intent models.SecurityScenarioIntent) ([]Securi
 		intent.Enabled = map[string]bool{}
 	}
 	intent.Enabled[models.SecurityScenarioCC] = true
-	intent.Enabled[models.SecurityScenarioErrorRateLimit] = true
 	effective := scenarioEnabledWithDefaults(intent.Enabled)
 	rows, err := scenarioCCFamilyMerged(intent, strength, effective)
 	if err != nil {
@@ -424,7 +423,7 @@ func scenarioScaleEffectiveForCC(intent models.SecurityScenarioIntent) ([]Securi
 }
 
 func scenarioScaleEffectiveItems(intent models.SecurityScenarioIntent, key string) []SecurityScenarioScaleEffective {
-	if key != models.SecurityScenarioCC && key != models.SecurityScenarioErrorRateLimit {
+	if key != models.SecurityScenarioCC {
 		return []SecurityScenarioScaleEffective{}
 	}
 	items, err := scenarioScaleEffectiveForCC(intent)
@@ -441,37 +440,14 @@ func ScenarioScaleEffectivePreview(key string, intent models.SecurityScenarioInt
 		return nil, &ValidationError{Key: "security.scenarioKeyUnknown", Args: []any{key}}
 	}
 	intent = intent.Normalized()
-	if key != models.SecurityScenarioCC && key != models.SecurityScenarioErrorRateLimit {
+	if key != models.SecurityScenarioCC {
 		return []SecurityScenarioScaleEffective{}, nil
 	}
 	// 弹框预览的是「本卡参数开启时」的效果：草稿视本卡为开启（不写库），保证未保存开关时预览非空真值。
 	if intent.Enabled == nil {
 		intent.Enabled = map[string]bool{}
 	}
-	intent.Enabled[key] = true
-	if key == models.SecurityScenarioErrorRateLimit {
-		// 双卡共享同一强度档与 cc_multiplier：异常卡预览时把档位与倍率覆盖同步到 CC 主行。
-		if lv := intent.LevelOverrides[models.SecurityScenarioErrorRateLimit]; lv != "" {
-			if intent.LevelOverrides == nil {
-				intent.LevelOverrides = map[string]string{}
-			}
-			intent.LevelOverrides[models.SecurityScenarioCC] = lv
-		}
-		var anomP map[string]json.RawMessage
-		if raw := intent.Params[models.SecurityScenarioErrorRateLimit]; len(raw) > 0 {
-			_ = json.Unmarshal(raw, &anomP)
-		}
-		if multRaw, ok := anomP["cc_multiplier"]; ok && len(multRaw) > 0 {
-			ccP := map[string]json.RawMessage{}
-			if existing := intent.Params[models.SecurityScenarioCC]; len(existing) > 0 {
-				_ = json.Unmarshal(existing, &ccP)
-			}
-			ccP["cc_multiplier"] = multRaw
-			if b, err := json.Marshal(ccP); err == nil {
-				intent.Params[models.SecurityScenarioCC] = b
-			}
-		}
-	}
+	intent.Enabled[models.SecurityScenarioCC] = true
 	return scenarioScaleEffectiveForCC(intent)
 }
 

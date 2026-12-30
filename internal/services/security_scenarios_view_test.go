@@ -404,7 +404,7 @@ func TestSecurityScenarioView_enabledDerivation(t *testing.T) {
 			t.Fatalf("家族成员 %s policy_ids=%v, want [102]（共用 cc 行）", key, got)
 		}
 	}
-	for _, key := range []string{models.SecurityScenarioPathRateLimit, models.SecurityScenarioErrorRateLimit} {
+	for _, key := range []string{models.SecurityScenarioPathRateLimit} {
 		if status := scenarioViewStatus(view, key); status.Enabled {
 			t.Fatalf("家族成员 %s 无贡献却 enabled=true", key)
 		}
@@ -612,14 +612,14 @@ func TestSecurityScenarioView_scaleEffectiveFollowsScenarioLevel(t *testing.T) {
 		std.Count4xx != base.Count4xx || std.UAThreshold != base.UAThreshold || std.SessionAnomaly != base.SessionAnomaly {
 		t.Fatalf("标准档 CC 生效值应等于基准: got %+v base %+v", std, base)
 	}
-	// CC 场景覆盖为宽松（×2）：只有 CC 的速率阈值翻倍；窗口 / 比例 / 次数 / UA 不缩放。
+	// CC 场景覆盖为宽松：速率按倍率缩放、窗口仍随规模档，比例/最小请求/多 UA 按强度档阈值矩阵变为 95% / 50 / 12。
 	cc2, _, _ := pick(models.SecurityScenarioStrengthRelaxed)
 	loose := at(cc2, models.SecurityScenarioScaleBusiness)
 	if loose.RPSLimit != scenarioScaledThreshold(base.RPSLimit, 2) {
 		t.Fatalf("宽松档 CC 速率应为基准×2: got %d want %d", loose.RPSLimit, scenarioScaledThreshold(base.RPSLimit, 2))
 	}
-	if loose.Window != base.Window || loose.Ratio4xx != base.Ratio4xx || loose.Count4xx != base.Count4xx || loose.UAThreshold != base.UAThreshold {
-		t.Fatalf("窗口/比例/次数/UA 不随强度缩放: got %+v", loose)
+	if loose.Window != base.Window || loose.Ratio4xx != 95 || loose.MinRequests != 50 || loose.UAThreshold != 12 {
+		t.Fatalf("宽松档强度矩阵联动不符（窗口应不变、比例95/样本50/多UA12）: got %+v", loose)
 	}
 }
 

@@ -247,17 +247,15 @@ export const scenarioLevelParamRows = (key: string, item: ScenarioStrengthLevelI
         { labelKey: `${lp}.requestGroups`, text: scenarioWord(hasOwn(REQUEST_GROUP_LABEL_KEYS, item.request_groups) ? REQUEST_GROUP_LABEL_KEYS[item.request_groups] : '', item.request_groups) },
       ]
     case 'cc':
-      return [{ labelKey: `${lp}.ccMultiplier`, text: `×${item.cc_multiplier}` }]
+      return [
+        { labelKey: `${lp}.ccMultiplier`, text: `×${item.cc_multiplier}` },
+        { labelKey: `${lp}.errorRateCodes`, text: (item.error_rate_codes ?? []).join(' ') },
+        { labelKey: `${lp}.errorRateCount`, text: String(item.error_rate_count ?? '') },
+      ]
     case 'loginProtect':
       return [{ labelKey: `${lp}.loginFailures`, text: String(item.login_failures) }]
     case 'waitingRoom':
       return [{ labelKey: `${lp}.waitingRoomMultiplier`, text: `×${item.waiting_room_multiplier}` }]
-    // 4xx 异常限流：按档位监控的状态码集合与次数（取值只在后端档位表）。
-    case 'errorRateLimit':
-      return [
-        { labelKey: `${lp}.errorRateCodes`, text: (item.error_rate_codes ?? []).join(' ') },
-        { labelKey: `${lp}.errorRateCount`, text: String(item.error_rate_count ?? '') },
-      ]
     // 自动封禁：报该档真实改变的四项（阈值 / 封禁时长 / 升级策略 / 计数方式），
     // 取值来自后端档位表；词条复用自动封禁设置页，不另写一份。
     case 'autoban': {
@@ -759,15 +757,26 @@ export const scenarioHeroKvSummary = (
       const mult = typeof p.cc_multiplier === 'number' ? p.cc_multiplier : (typeof level?.cc_multiplier === 'number' ? level.cc_multiplier : 1)
       const winSec = typeof p.cc_window_sec === 'number' && p.cc_window_sec > 0 ? p.cc_window_sec : (opts.scaleItem?.window ?? 10)
       const rps = opts.scaleItem && typeof opts.scaleItem.rps_limit === 'number' ? opts.scaleItem.rps_limit : 0
-      const action = opts.triggerActionLabel || (typeof p.trigger_action === 'string' && p.trigger_action ? p.trigger_action : hkText('ruleActionBlock'))
+      const trig = typeof p.trigger_action === 'string' && p.trigger_action ? p.trigger_action : 'challenge'
+      const action = opts.triggerActionLabel || scenarioWord(`${NS}.settings.action.${trig}`, trig)
+      const queueSec = typeof p.cc_queue_wait_sec === 'number' && p.cc_queue_wait_sec > 0 ? p.cc_queue_wait_sec : (opts.scaleItem?.queue_wait_sec || winSec)
+      const actionDetail = trig === 'challenge'
+        ? `${action} · ${scenarioWord(p.human_verify_type === 'js' ? 'app.security.policies.human.typeJs' : 'app.security.policies.human.typeSlider', p.human_verify_type === 'js' ? 'JS' : 'Slider')}`
+        : trig === 'queue' ? `${action} · ${queueSec}s` : action
+      const ratio = typeof p.cc_4xx_ratio === 'number' ? p.cc_4xx_ratio : (opts.scaleItem && typeof opts.scaleItem.ratio_4xx === 'number' ? opts.scaleItem.ratio_4xx : 80)
+      const minReq = typeof p.cc_min_requests === 'number' ? p.cc_min_requests : (opts.scaleItem && typeof opts.scaleItem.min_requests === 'number' ? opts.scaleItem.min_requests : 20)
+      const cnt = typeof p.cc_4xx_count === 'number' && p.cc_4xx_count > 0 ? p.cc_4xx_count : (opts.scaleItem && typeof opts.scaleItem.count_4xx === 'number' ? opts.scaleItem.count_4xx : 0)
+      const checkText = ratio > 0
+        ? hkText('ccJudgeRatioMin', { r: ratio, n: minReq })
+        : cnt > 0 ? hkText('ccJudgeCountOnly', { c: cnt }) : hkText('ccJudgeMinOnly', { n: minReq })
       return pack(
         rps > 0
           ? hero(String(rps), 'RPS', action, hkText('winSecFmt', { n: winSec }), hkText('lWinSec'))
           : hero(String(mult), hkText('uMult'), action, hkText('winSecFmt', { n: winSec }), hkText('lWinSec')),
-        [labelOfSetting('trigger_action'), action],
-        opts.scaleSourceText ? [labelOfSetting('scaleMode'), opts.scaleSourceText] : [labelOfSetting('exempt_paths'), count('exempt_paths') > 0 ? hkText('nEntries', { n: count('exempt_paths') }) : '0'],
-        [bpLabel, page],
-        [labelOfSetting('cc_window_sec'), hkText('winSecFmt', { n: winSec })]
+        [hkText('lRateThreshold'), `${rps} RPS · ${winSec}s`],
+        [labelOfSetting('trigger_action'), actionDetail],
+        [hkText('lCheckThresholds'), checkText],
+        [bpLabel, page]
       )
     }
     case 'pathRateLimit':
@@ -784,23 +793,6 @@ export const scenarioHeroKvSummary = (
         [hkText('lHttpCode'), code],
         [bpLabel, page]
       )
-    case 'errorRateLimit': {
-      const sugRatio = opts.scaleItem && opts.scaleItem.ratio_4xx > 0 ? opts.scaleItem.ratio_4xx : 80
-      const ratio = typeof p.cc_4xx_ratio === 'number' ? p.cc_4xx_ratio : sugRatio
-      const cnt = typeof p.cc_4xx_count === 'number' && p.cc_4xx_count > 0 ? `${p.cc_4xx_count} ${hkText('timesUnit')}` : (opts.scaleItem && opts.scaleItem.count_4xx > 0 ? `${opts.scaleItem.count_4xx} ${hkText('timesUnit')}` : hkText('followBase'))
-      const ua = p.cc_session_anomaly === false ? hkText('uaOffShort') : (opts.scaleItem ? `${opts.scaleItem.ua_threshold}` : hkText('uaOnShort'))
-      const subOn = p.status_rate_limit_enabled === true
-      const subInfo = subOn
-        ? `${typeof p.max_requests === 'number' ? p.max_requests : 0} · ${count('status_codes')}`
-        : hkText('subOffShort')
-      return pack(
-        hero(ratio > 0 ? String(ratio) : '0', '%', ratio > 0 ? hkText('lRatio4xx') : hkText('offShort'), ratio > 0 ? `${ratio}%` : '—', hkText('uRatioPct')),
-        [labelOfSetting('cc_4xx_count'), cnt],
-        [labelOfSetting('cc_ua_threshold'), ua],
-        subOn ? [labelOfSetting('status_codes'), subInfo] : (opts.sharedTriggerAction ? [labelOfSetting('trigger_action'), opts.sharedTriggerAction] : [labelOfSetting('block_page'), page]),
-        [labelOfSetting('cc_4xx_ratio'), ratio > 0 ? `${ratio}%` : '0%']
-      )
-    }
     case 'waitingRoom':
       return pack(
         hero(num(p.max_active), hkText('uSlots'), opts.enabled ? hkText('onCap') : hkText('offCap'), num(p.capacity), hkText('lQueueCap')),
@@ -1134,7 +1126,6 @@ export const SCENARIO_CATALOG_PROPS: readonly { key: string; has_card: boolean; 
   { key: 'cc', has_card: true, supports_tcp: false },
   { key: 'pathRateLimit', has_card: true, supports_tcp: false },
   { key: 'loginProtect', has_card: true, supports_tcp: false },
-  { key: 'errorRateLimit', has_card: true, supports_tcp: false },
   { key: 'waitingRoom', has_card: true, supports_tcp: false },
   { key: 'autoban', has_card: true, supports_tcp: true },
   { key: 'threatIntel', has_card: true, supports_tcp: true },

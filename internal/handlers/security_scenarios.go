@@ -70,10 +70,6 @@ func (h *Handlers) PreviewSecurityScenarioScale(c *gin.Context) {
 	intent = intent.Normalized()
 	if level := strings.TrimSpace(c.Query("level")); level != "" {
 		intent.LevelOverrides[key] = level
-		if key == models.SecurityScenarioErrorRateLimit {
-			// 异常行为限制与 CC 共享同一强度倍率，预览倍率覆盖作用于 CC 主行。
-			intent.LevelOverrides[models.SecurityScenarioCC] = level
-		}
 	}
 	if rawParams := strings.TrimSpace(c.Query("params")); rawParams != "" {
 		var pm map[string]json.RawMessage

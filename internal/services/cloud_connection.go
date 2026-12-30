@@ -190,6 +190,18 @@ func CloudDependentsOn() []string {
 	return on
 }
 
+// DisableCloudServicesOnDeactivate 在清除授权后关闭本机云服务开关（cloud_opt_in=0）与云同步自动任务，
+// 防止后续换绑新授权后自动重连云控违背用户预期。
+func DisableCloudServicesOnDeactivate() {
+	if err := disableCloudServices(); err != nil {
+		Logf("warn", "清除授权时关闭云服务开关失败: %v", err)
+		if database := db.GetDB(); database != nil {
+			_, _ = database.Exec(`UPDATE lazysoft_crowd_state SET cloud_opt_in=0, opt_in=0 WHERE id=1`)
+		}
+	}
+	WakeCloudAgent()
+}
+
 // disableCloudServices 在一笔写入里关闭云服务与三个依赖开关：任一写入失败则整体不生效，
 // 不会出现「开关已关、云备份仍开着」或反过来的半截状态。
 func disableCloudServices() error {

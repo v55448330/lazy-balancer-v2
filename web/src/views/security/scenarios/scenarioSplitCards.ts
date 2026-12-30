@@ -103,23 +103,12 @@ export const applySplitCardOverrides = (
   draft: SplitCardOverrideDraft,
 ): Record<string, unknown> => {
   const params: Record<string, unknown> = { ...(baseParams ?? {}) }
-  if (cardKey === 'cc') {
-    for (const k of CC_CARD_OVERRIDE_KEYS) putOptionalNumber(params, k, draft[k])
-    // 迁移前可能残留在 cc params 里的异常判据键一并清掉，保证卡 1 只存自己的参数。
-    for (const k of ANOMALY_CARD_OVERRIDE_KEYS) delete params[k]
-    delete params.cc_session_anomaly
-    delete params.status_rate_limit_enabled
-    return params
-  }
-  if (cardKey === 'errorRateLimit') {
-    for (const k of ANOMALY_CARD_OVERRIDE_KEYS) putOptionalNumber(params, k, draft[k])
-    if (draft.cc_session_anomaly === false) params.cc_session_anomaly = false
-    else delete params.cc_session_anomaly
-    params.status_rate_limit_enabled = draft.status_rate_limit_enabled === true
-    delete params.cc_window_sec
-    delete params.cc_queue_wait_sec
-    return params
-  }
+  if (cardKey !== 'cc') return params
+  for (const k of CC_CARD_OVERRIDE_KEYS) putOptionalNumber(params, k, draft[k])
+  for (const k of ANOMALY_CARD_OVERRIDE_KEYS) putOptionalNumber(params, k, draft[k])
+  if (draft.cc_session_anomaly === false) params.cc_session_anomaly = false
+  else delete params.cc_session_anomaly
+  params.status_rate_limit_enabled = draft.status_rate_limit_enabled === true
   return params
 }
 

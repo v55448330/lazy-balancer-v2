@@ -84,6 +84,25 @@ func (c *LazySoftCloudClient) Activate(ctx context.Context, req LazySoftActivate
 	return c.do(ctx, http.MethodPost, "/api/v1/edge/activate", req, false)
 }
 
+// DeactivateCloudBinding 通知云控解除本机（scope=self）或整个集群（scope=cluster）的节点绑定，
+// 释放云端机器指纹与配额。若云端已是吊销态（410）视为已达解绑终态幂等返回成功。
+func (c *LazySoftCloudClient) DeactivateCloudBinding(ctx context.Context, scope string) error {
+	if scope != "cluster" {
+		scope = "self"
+	}
+	dctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	_, err := c.do(dctx, http.MethodPost, "/api/v1/edge/deactivate", map[string]any{"scope": scope}, true)
+	if err != nil {
+		var ce *LazySoftCloudError
+		if errors.As(err, &ce) && ce.Status == http.StatusGone {
+			return nil
+		}
+		return err
+	}
+	return nil
+}
+
 // PostCloudNotification 向云控上报一条云端通知通道事件（需节点凭据）。
 func (c *LazySoftCloudClient) PostCloudNotification(ctx context.Context, payload any) (json.RawMessage, error) {
 	return c.do(ctx, http.MethodPost, "/api/v1/edge/notifications", payload, true)

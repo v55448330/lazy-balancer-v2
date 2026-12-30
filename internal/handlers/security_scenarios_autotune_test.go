@@ -32,7 +32,7 @@ func TestTrafficAutotuneEndpointsLicenseGateAndMode(t *testing.T) {
 	services.SetSecurityScenarioReloader(func() error { return nil })
 	t.Cleanup(func() {
 		services.SetSecurityScenarioReloader(nil)
-		entitlement.SetProvider(nil)
+		entitlement.SetProvider(entitledEntitlementForTests{})
 	})
 
 	h := newFakeCaddyHandlers(t)

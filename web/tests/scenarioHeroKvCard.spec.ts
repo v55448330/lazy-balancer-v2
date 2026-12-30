@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import { code } from './_helpers.ts'
 import { scenarioHeroKvSummary } from '../src/views/security/scenarios/scenarioVocabulary.ts'
 
-test('原型B场景卡片：19 个场景全部映射到 hero + 固定3行键值纯函数分支', () => {
+test('原型B场景卡片：18 个场景全部映射到 hero + 固定键值纯函数分支', () => {
   const vocab = code('src/views/security/scenarios/scenarioVocabulary.ts')
   assert.match(vocab, /export const scenarioHeroKvSummary/)
   const body = vocab.slice(vocab.indexOf('export const scenarioHeroKvSummary'))
-  const keys = ['webAttack','dataLeak','responseHeaders','sensitiveFiles','hotlink','csrf','falsePositive','cc','pathRateLimit','loginProtect','errorRateLimit','waitingRoom','autoban','threatIntel','geo','adminProtect','trustSources','trustedProxy','virtualPatch']
+  const keys = ['webAttack','dataLeak','responseHeaders','sensitiveFiles','hotlink','csrf','falsePositive','cc','pathRateLimit','loginProtect','waitingRoom','autoban','threatIntel','geo','adminProtect','trustSources','trustedProxy','virtualPatch']
   for (const k of keys) assert.ok(body.includes(`case '${k}':`), `缺少场景 ${k} 的摘要分支`)
   assert.ok(!body.replace("case 'hotlink':", '').includes("case 'hotlink':"), '判别自检：删 hotlink 分支必须判红')
 })
@@ -30,8 +30,8 @@ test('原型B场景卡片：父页面传结构化摘要与目标站数', () => {
   assert.doesNotMatch(page, /:scope-summary=/)
 })
 
-test('原型B摘要行为：19 场景真实调用纯函数产出的数值与标签均不含未解析的裸词条键且为 3–4 行', () => {
-  const keys = ['webAttack','dataLeak','responseHeaders','sensitiveFiles','hotlink','csrf','falsePositive','cc','pathRateLimit','loginProtect','errorRateLimit','waitingRoom','autoban','threatIntel','geo','adminProtect','trustSources','trustedProxy','virtualPatch']
+test('原型B摘要行为：18 场景真实调用纯函数产出的数值与标签均不含未解析的裸词条键且为 3–4 行', () => {
+  const keys = ['webAttack','dataLeak','responseHeaders','sensitiveFiles','hotlink','csrf','falsePositive','cc','pathRateLimit','loginProtect','waitingRoom','autoban','threatIntel','geo','adminProtect','trustSources','trustedProxy','virtualPatch']
   const lvl = { autoban_threshold: 100, autoban_duration: '10m', autoban_escalation: 'off', autoban_counting: 'classic' }
   for (const k of keys) {
     const m = scenarioHeroKvSummary(k, {}, lvl, { enabled: false })

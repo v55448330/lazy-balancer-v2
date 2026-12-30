@@ -307,7 +307,7 @@ const effectiveModeOf = (key: string): string => scenarioEffectiveMode(intent.va
 // 每场景强度档（契约 2026-12-28）：生效档 = 覆盖 ?? 全局；档位在设置弹框选择。
 // CC 流量防护与异常行为限制共享同一个强度档位（两卡卡片标签与生效预览同步）。
 const effectiveLevelOf = (key: string): string =>
-  scenarioEffectiveLevel(intent.value.strength, intent.value.level_overrides, key === 'errorRateLimit' ? 'cc' : key)
+  scenarioEffectiveLevel(intent.value.strength, intent.value.level_overrides, key)
 
 // 配置摘要（DS-SN-2 修订）：该场景生效档叠上微调后交给词汇层纯函数。
 const levelRowOf = (key: string) => ({
@@ -368,7 +368,7 @@ const currentScaleMode = (): 'manual' | 'auto' => {
   return autoCount > 0 && view.value?.autotune_allowed === true ? 'auto' : 'manual'
 }
 const currentScaleEffectiveRow = () => {
-  const items = stateOf('cc')?.scale_effective ?? stateOf('errorRateLimit')?.scale_effective ?? []
+  const items = stateOf('cc')?.scale_effective ?? []
   const scales = view.value?.scales?.length ? view.value.scales.map((s) => s.key) : ['personal', 'business', 'heavy', 'api']
   const manualScale = (sitesMostManualScale(view.value?.sites ?? [])) || 'business'
   const dominant = ccDominantScaleKey(view.value?.sites ?? [], manualScale, currentScaleMode())
@@ -472,10 +472,10 @@ const openSettings = (entry: SecurityScenarioCatalogEntry): void => {
 const applyCcExtras = (extra?: ScenarioSettingsExtra): void => {
   if (!extra) return
   const activeKey = settingsEntry.value?.key
-  if (activeKey !== 'cc' && activeKey !== 'errorRateLimit') return
+  if (activeKey !== 'cc') return
   const level = effectiveLevelOf('cc')
   const overrides = { ...(intent.value.level_overrides ?? {}) }
-  for (const k of ['cc', 'errorRateLimit']) {
+  for (const k of ['cc']) {
     if (level === intent.value.strength) delete overrides[k]
     else overrides[k] = level
   }

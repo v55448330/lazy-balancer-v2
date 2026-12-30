@@ -1032,6 +1032,34 @@ const sync = async (): Promise<void> => {
   }
 }
 
+const runLicenseDeactivate = async (cloudSync: boolean): Promise<void> => {
+  deactivating.value = true
+  try {
+    await request.post('/license/deactivate', cloudSync ? {} : { cloud_sync: false })
+    mfaAwareSuccess(t('app.settings.license.deactivated'))
+    await loadLicenseSnapshot()
+  } catch (err) {
+    const key = (err as { messageKey?: string } | null)?.messageKey
+    if (cloudSync && key === 'license.cloudUnbindUnreachable') {
+      try {
+        await ElMessageBox.confirm(t('app.settings.license.deactivateCloudFallbackMsg'), t('app.settings.license.deactivateCloudFallbackTitle'), {
+          type: 'warning',
+          distinguishCancelAndClose: true,
+          confirmButtonText: t('app.settings.license.deactivateLocalOnlyBtn'),
+          cancelButtonText: t('app.settings.license.deactivateRetryBtn'),
+        })
+        await runLicenseDeactivate(false)
+      } catch (action) {
+        if (action === 'cancel') {
+          await runLicenseDeactivate(true)
+        }
+      }
+    }
+  } finally {
+    deactivating.value = false
+  }
+}
+
 const deactivate = async (): Promise<void> => {
   if (licenseBusy.value || !isProLicense.value) return
   try {
@@ -1043,16 +1071,7 @@ const deactivate = async (): Promise<void> => {
   } catch {
     return
   }
-  deactivating.value = true
-  try {
-    await request.post('/license/deactivate')
-    mfaAwareSuccess(t('app.settings.license.deactivated'))
-    await loadLicenseSnapshot()
-  } catch {
-    /* 拦截器已按键提示 */
-  } finally {
-    deactivating.value = false
-  }
+  await runLicenseDeactivate(true)
 }
 
 const cloudConsentVisible = ref(false)

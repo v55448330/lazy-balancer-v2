@@ -883,6 +883,9 @@ func TestSecurityScenarioApplyFullFlow(t *testing.T) {
 			"window_sec": 60, "max_requests": 100, "action": "reject",
 		}},
 	})
+	intent.Params[models.SecurityScenarioCC], _ = json.Marshal(map[string]any{
+		"status_rate_limit_enabled": true,
+	})
 	intent.Params[models.SecurityScenarioAdminProtect], _ = json.Marshal(map[string]any{
 		"admin_paths":       []string{"/admin"},
 		"allowed_addresses": []string{"203.0.113.9"},
@@ -900,7 +903,7 @@ func TestSecurityScenarioApplyFullFlow(t *testing.T) {
 	if !scenarioHasAction(res, ScenarioActionSetAutoban, models.SecurityScenarioAutoban) {
 		t.Fatalf("step2 must set autoban config")
 	}
-	// CC 家族合并：路径规则三条贡献都在。
+	// CC 家族合并：开启状态码限次开关后路径规则三条贡献都在。
 	ccRow := scenarioPolicyRowByID(t, scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioCC)[0])
 	ids := scenarioPathRuleIDsOf(ccRow)
 	if len(ids) != 3 {

@@ -283,8 +283,8 @@ func TestSecurityScenarioTemplatesCCFamily(t *testing.T) {
 	}
 	// 基础 CC 防护种子形态：auto+滑块+检测开+会话异常开，各规模阈值照搬 ccRecommend。
 	wantRPS := []int{20, 40, 120, 100}
-	wantUA := []int{8, 8, 10, 3}
-	want4xxRatio := []int{90, 80, 80, 0}
+	wantUA := []int{8, 8, 8, 8}
+	want4xxRatio := []int{80, 80, 80, 80}
 	want4xxCount := []int{30, 0, 0, 200}
 	for i, p := range policies {
 		if p.PolicyType != models.PolicyTypeStage2 || p.Mode != "off" {
@@ -411,7 +411,7 @@ func TestSecurityScenarioTemplatesCCFamilyRuleContributions(t *testing.T) {
 	if errEntry[0].WindowSec != 60 || errEntry[0].MaxRequests != 60 {
 		t.Fatalf("4xx 规则默认窗口/次数不符: %+v", errEntry[0])
 	}
-	intent.Params[models.SecurityScenarioErrorRateLimit] = json.RawMessage(`{"status_codes":[429],"window_sec":30,"max_requests":10}`)
+	intent.Params[models.SecurityScenarioCC] = json.RawMessage(`{"status_codes":[429],"window_sec":30,"max_requests":10}`)
 	errRules, err = SecurityScenarioPolicyTemplates(models.SecurityScenarioErrorRateLimit, intent)
 	if err != nil {
 		t.Fatalf("构建失败: %v", err)
@@ -422,7 +422,7 @@ func TestSecurityScenarioTemplatesCCFamilyRuleContributions(t *testing.T) {
 	}
 	if _, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioErrorRateLimit, func() models.SecurityScenarioIntent {
 		i := defaultIntent()
-		i.Params[models.SecurityScenarioErrorRateLimit] = json.RawMessage(`{"status_codes":[200]}`)
+		i.Params[models.SecurityScenarioCC] = json.RawMessage(`{"status_codes":[200]}`)
 		return i
 	}()); err == nil {
 		t.Fatalf("状态码越出 4xx 域应报错")
@@ -1337,9 +1337,9 @@ func falsePositiveExcludedTargets(raw json.RawMessage) []string {
 func TestSecurityScenarioTemplatesErrorRateLimitFollowsLevel(t *testing.T) {
 	codesOf := func(level string, params string) []int {
 		intent := defaultIntent()
-		intent.LevelOverrides = map[string]string{models.SecurityScenarioErrorRateLimit: level}
+		intent.LevelOverrides = map[string]string{models.SecurityScenarioCC: level}
 		if params != "" {
-			intent.Params[models.SecurityScenarioErrorRateLimit] = json.RawMessage(params)
+			intent.Params[models.SecurityScenarioCC] = json.RawMessage(params)
 		}
 		rules, err := scenarioErrorRateLimitRules(intent)
 		if err != nil {
@@ -1364,7 +1364,7 @@ func TestSecurityScenarioTemplatesErrorRateLimitFollowsLevel(t *testing.T) {
 	// 阈值随档位：宽松比标准宽（次数更多），严格比标准紧。
 	countOf := func(level string) int {
 		intent := defaultIntent()
-		intent.LevelOverrides = map[string]string{models.SecurityScenarioErrorRateLimit: level}
+		intent.LevelOverrides = map[string]string{models.SecurityScenarioCC: level}
 		rules, _ := scenarioErrorRateLimitRules(intent)
 		return rules[0].MaxRequests
 	}
