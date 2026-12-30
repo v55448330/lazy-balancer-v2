@@ -67,8 +67,12 @@
               </el-tooltip>
               <!-- DS-SN-8 托管标记：scenario_key 非空的策略名称旁「场景」chip（DS-TG），悬停显示所属场景名
                    （DS-SN-9：场景名是前端词条按稳定键映射，未知键回落键本身）。 -->
-              <el-tooltip v-if="row.scenario_key" :content="scenarioLabel(row.scenario_key)" placement="top" :offset="8" :show-after="200" :show-arrow="false">
+              <el-tooltip v-if="row.scenario_key" :content="policyScenarioTooltip(row)" placement="top" :offset="8" :show-after="200" :show-arrow="false">
                 <StatusTag tone="primary" disable-transitions class="policy-managed-tag">{{ t('app.security.policies.managed.tag') }}</StatusTag>
+              </el-tooltip>
+              <!-- DS-SN-40 多场景合并承载：把该行额外承载的场景名直接标在名称旁，避免用户误以为其它场景未建策略 -->
+              <el-tooltip v-for="sk in policyExtraScenarioKeys(row)" :key="sk" :content="scenarioLabel(sk)" placement="top" :offset="8" :show-after="200" :show-arrow="false">
+                <StatusTag tone="info" disable-transitions class="policy-carried-tag">{{ scenarioLabel(sk) }}</StatusTag>
               </el-tooltip>
             </div>
           </template>
@@ -1316,7 +1320,7 @@ import PageHeader from '@/components/common/PageHeader.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import { boolTone, migrateChildTone, policyTypeTone } from '@/utils/statusTone'
 import { toast } from '@/utils/feedback'
-import { scenarioLabel } from '@/utils/scenarioBinding.ts'
+import { scenarioLabel, policyScenarioKeys, policyExtraScenarioKeys, policyScenarioTooltip } from '@/utils/scenarioBinding.ts'
 
 const { t, locale } = useI18n()
 // 策略测试弹框（安全策略页主入口）
@@ -1341,7 +1345,7 @@ const loadScenarioCustomize = async (): Promise<void> => {
   } catch { scenarioCustomizeAllowed.value = {} }
 }
 
-interface PolicyDetail extends ResponseHeadersPolicyData { id: number; name: string; name_key?: string; scenario_key?: string; description: string; mode: string; anomaly_threshold: number; ip_acl_mode: string; ip_acl_list: string; ip_acl_enabled: boolean; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist?: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_rule_groups: string; crs_excluded_rules: string; custom_rules: string; block_page_id: number; block_status_code: number; block_response_mode?: string; enabled: boolean; updated_at: string; geoip_mode?: string; geoip_countries?: string; geoip_crawler_exempt?: boolean; geoip_crawler_engines?: string; waf_check_response?: boolean; log_request_body?: boolean; trust_detection?: boolean; human_verify_mode?: string; human_verify_type?: string; human_verify_ttl?: number; human_exempt_paths?: string[]; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number; cc_4xx_ratio?: number; cc_min_requests?: number; cc_4xx_count?: number; cc_session_anomaly?: boolean; cc_session_ua_threshold?: number; cc_trigger_action?: string; cc_queue_wait_sec?: number;  rule_pack_refs?: RulePackSelection[] }
+interface PolicyDetail extends ResponseHeadersPolicyData { id: number; name: string; name_key?: string; scenario_key?: string; scenario_keys?: string[]; description: string; mode: string; anomaly_threshold: number; ip_acl_mode: string; ip_acl_list: string; ip_acl_enabled: boolean; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist?: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_rule_groups: string; crs_excluded_rules: string; custom_rules: string; block_page_id: number; block_status_code: number; block_response_mode?: string; enabled: boolean; updated_at: string; geoip_mode?: string; geoip_countries?: string; geoip_crawler_exempt?: boolean; geoip_crawler_engines?: string; waf_check_response?: boolean; log_request_body?: boolean; trust_detection?: boolean; human_verify_mode?: string; human_verify_type?: string; human_verify_ttl?: number; human_exempt_paths?: string[]; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number; cc_4xx_ratio?: number; cc_min_requests?: number; cc_4xx_count?: number; cc_session_anomaly?: boolean; cc_session_ua_threshold?: number; cc_trigger_action?: string; cc_queue_wait_sec?: number;  rule_pack_refs?: RulePackSelection[] }
 // 规则行消费面（关联规则行内执行序/投影数据源；协议与域名等展示字段）
 interface Rule { caddy_id: string; name: string; domain: string; listen_port: number; protocol: string; enable_tls?: boolean }
 // v2.2.0 多策略绑定：/security/bindings 的值从单 BindingInfo 改为数组（rank 序=执行序；
@@ -1353,7 +1357,7 @@ interface BlockPage { id: number; name: string; content?: string; name_key?: str
 
 const blockPages = ref<BlockPage[]>([])
 
-interface PolicySummary extends ResponseHeadersPolicyData { crs_stale_selections?: boolean; scenario_key?: string; id: number; name: string; name_key?: string; mode: string; enabled: boolean; rule_count: number; has_waf: boolean; has_ip_control: boolean; has_custom_rules: boolean; anomaly_threshold: number; ip_acl_mode: string; acl_empty_allow?: boolean; ip_acl_list: string; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_excluded_count: number; custom_rules_count: number; custom_rules_ref_count?: number; ip_acl_enabled: boolean; updated_by: number; updated_at: string; crs_rule_groups?: string | string[]; has_geoip?: boolean; geoip_countries?: string; geoip_mode?: string; policy_type?: string; trust_detection?: boolean; trigger_24h?: number; human_verify_mode?: string; human_verify_type?: string; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number }
+interface PolicySummary extends ResponseHeadersPolicyData { crs_stale_selections?: boolean; scenario_key?: string; scenario_keys?: string[]; id: number; name: string; name_key?: string; mode: string; enabled: boolean; rule_count: number; has_waf: boolean; has_ip_control: boolean; has_custom_rules: boolean; anomaly_threshold: number; ip_acl_mode: string; acl_empty_allow?: boolean; ip_acl_list: string; ip_whitelist: string; ip_whitelist_enabled?: boolean; ip_blacklist: string; ip_acl_list_refs?: string; ip_whitelist_refs?: string; crs_excluded_count: number; custom_rules_count: number; custom_rules_ref_count?: number; ip_acl_enabled: boolean; updated_by: number; updated_at: string; crs_rule_groups?: string | string[]; has_geoip?: boolean; geoip_countries?: string; geoip_mode?: string; policy_type?: string; trust_detection?: boolean; trigger_24h?: number; human_verify_mode?: string; human_verify_type?: string; cc_detect_enabled?: boolean; cc_rps_limit?: number; cc_rps_window?: number }
 
 
 
@@ -1871,7 +1875,7 @@ const viewPolicySections = computed<ViewPolicySection[]>(() => {
       rows: [
         { label: t('app.security.policies.editor.nameLabel'), value: d.name },
         // DS-SN-8：详情面披露所属场景（托管策略），与列表「场景」chip 同一词条单源。
-        ...(d.scenario_key ? [{ label: t('app.security.policies.managed.scenarioLabel'), value: scenarioLabel(d.scenario_key) }] : []),
+        ...(policyScenarioKeys(d).length ? [{ label: t('app.security.policies.managed.scenarioLabel'), value: policyScenarioKeys(d).map(scenarioLabel).join(' / ') }] : []),
         { label: t('app.security.policies.editor.descLabel'), value: d.description || '-' },
         { label: t('app.security.policies.view.typeLabel'), value: POLICY_TYPE_LABELS.mixed },
         { label: t('app.security.policies.editor.enabledLabel'), value: d.enabled ? t('app.security.policies.status.enabled') : t('app.security.policies.status.disabled') },
@@ -4691,4 +4695,5 @@ onMounted(async () => {
 
 /* DS-SN-8 托管标记 chip（名称列，随 stale-tag 同形） */
 .policy-managed-tag { flex: 0 0 auto; }
+.policy-carried-tag { flex: 0 0 auto; }
 </style>

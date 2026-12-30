@@ -399,7 +399,7 @@ func TestApplyRetiresLegacyAdminProtectRow(t *testing.T) {
 	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings WHERE policy_id=10`).Scan(&bound); err != nil {
 		t.Fatalf("读绑定: %v", err)
 	}
-	if enabled != 0 || bound != 0 {
-		t.Fatalf("旧后台保护行应停用并解绑（enabled=%d bound=%d）", enabled, bound)
+	if bound != 0 {
+		t.Fatalf("后台保护关闭后策略行必须解绑（enabled=%d bound=%d）", enabled, bound)
 	}
 }

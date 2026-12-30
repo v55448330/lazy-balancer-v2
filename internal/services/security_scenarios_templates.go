@@ -283,7 +283,9 @@ func SecurityScenarioPolicyTemplates(scenarioKey string, intent models.SecurityS
 		out = scenarioListLinkageTemplates(
 			scenarioObservationModeFor(intent, models.SecurityScenarioThreatIntel),
 			scenarioObservationModeFor(intent, models.SecurityScenarioAutoban))
-	case models.SecurityScenarioAutoban, models.SecurityScenarioFalsePositive:
+	case models.SecurityScenarioAutoban:
+		out = []models.SecurityPolicy{scenarioAutobanPolicyTemplate(intent)}
+	case models.SecurityScenarioFalsePositive:
 		out = []models.SecurityPolicy{}
 	case models.SecurityScenarioVirtualPatch:
 		out, err = scenarioVirtualPackTemplate(intent, entitlement.RulePackCatalog())
@@ -721,6 +723,21 @@ func scenarioWebAttackTemplate(intent models.SecurityScenarioIntent, strength Se
 	return []models.SecurityPolicy{p}, nil
 }
 
+// scenarioAutobanPolicyTemplate 自动封禁的标准黑名单策略行模板（stage1 deny 引用自动封禁名单）。
+// 策略行与绑定由场景应用维护；网段条目由后台封禁任务写入自动封禁名单，Caddy 经阶段 1 名单引用拦截。
+func scenarioAutobanPolicyTemplate(intent models.SecurityScenarioIntent) models.SecurityPolicy {
+	p := scenarioBasePolicy(db.SecurityScenarioPolicyNameAutoban, models.PolicyTypeStage1)
+	p.Mode = scenarioEffectiveModeFor(intent, models.SecurityScenarioAutoban)
+	if p.Mode == "off" || p.Mode == "custom_only" {
+		p.Mode = "blocking"
+	}
+	p.IPACLEnabled = true
+	p.IPACLMode = "deny"
+	p.IPACLList = "[]"
+	p.IPACLListRefs = "[]"
+	return p
+}
+
 // scenarioDataLeakTemplates 信息防泄漏一条：WAF 响应方向全集（响应安全头已是独立场景）。
 func scenarioDataLeakTemplates(intent models.SecurityScenarioIntent, strength SecurityScenarioStrength) ([]models.SecurityPolicy, error) {
 	waf := scenarioBasePolicy(db.SecurityScenarioPolicyNameDataLeakWAFResponse, models.PolicyTypeStage3)
@@ -743,6 +760,11 @@ func scenarioDataLeakTemplates(intent models.SecurityScenarioIntent, strength Se
 	} else if set {
 		waf.BlockPageID = page
 	}
+	hideST := false
+	if v, ok := lvDL["hide_server_tokens"].(bool); ok {
+		hideST = v
+	}
+	waf.PolicyAuxConfig = json.RawMessage(marshalPolicyAuxConfig(policyAuxConfig{HideServerTokens: hideST}))
 	return []models.SecurityPolicy{waf}, nil
 }
 
@@ -2233,7 +2255,46 @@ func scenarioAdminProtectTemplates(intent models.SecurityScenarioIntent) ([]mode
 	if _, err := customRuleParseInlineIPs(strings.Join(trimmed, ",")); err != nil {
 		return nil, err
 	}
-	return []models.SecurityPolicy{}, nil
+	paths := []string{"/admin"}
+	if raw, ok := intent.Params[key]; ok && len(raw) > 0 {
+		var params struct {
+			AdminPaths []string `json:"admin_paths"`
+		}
+		if err := json.Unmarshal(raw, &params); err != nil {
+			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
+		}
+		if len(params.AdminPaths) > 0 {
+			paths = params.AdminPaths
+		}
+	}
+	if err := scenarioValidatePathPrefixes(paths, key); err != nil {
+		return nil, err
+	}
+	p := scenarioBasePolicy(db.SecurityScenarioPolicyNameAdminProtect, models.PolicyTypeStage3)
+	p.Mode = "custom_only"
+	p.BlockPageID = models.BlockPageDefaultID
+	scenarioApplyObservationCustomPolicy(&p, intent, key)
+	rules := make([]models.CustomRule, 0, len(paths))
+	for i, path := range paths {
+		rules = append(rules, models.CustomRule{
+			ID:      i + 1,
+			Name:    fmt.Sprintf("scenario.adminProtect.%d", i+1),
+			Enabled: true,
+			Conditions: []models.CustomRuleCondition{
+				{Target: "uri", Operator: "starts_with", Pattern: path},
+				{Target: "client_ip", Operator: "not_in", Pattern: strings.Join(trimmed, ","), IPListIDs: []int64{}},
+			},
+			ConditionLogic: "and",
+			Action:         scenarioCustomRuleAction(intent, key),
+			Score:          5,
+		})
+	}
+	encoded, err := json.Marshal(rules)
+	if err != nil {
+		return nil, err
+	}
+	p.CustomRules = encoded
+	return []models.SecurityPolicy{p}, nil
 }
 
 // scenarioRefererExistsCondition 「Referer 存在」条件（@rx .+；空 Referer 不命中）。
@@ -2581,6 +2642,13 @@ func scenarioManagedHashFields(p models.SecurityPolicy) (map[string]any, error) 
 		"response_headers_csp_value":               p.ResponseHeadersCSPValue,
 		"response_headers_csp_template":            p.ResponseHeadersCSPTemplate,
 		"response_headers_csp_config":              rawString(p.ResponseHeadersCSPConfig),
+		"policy_aux_config": func() any {
+			t := strings.TrimSpace(string(p.PolicyAuxConfig))
+			if t == "" || t == "{}" || t == "null" {
+				return nil
+			}
+			return raw(p.PolicyAuxConfig)
+		}(),
 	}, nil
 }
 

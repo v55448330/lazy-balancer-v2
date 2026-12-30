@@ -16,6 +16,33 @@ export const scenarioLabel = (key: string): string => {
   return label === path ? key : label
 }
 
+interface PolicyScenarioCarrier {
+  scenario_key?: string
+  scenario_keys?: string[]
+}
+
+/** DS-SN-40 策略行实际承载的场景键列表：优先 scenario_keys（去重保序），回落 scenario_key。 */
+export const policyScenarioKeys = (policy: PolicyScenarioCarrier): string[] => {
+  const out: string[] = []
+  for (const k of policy.scenario_keys ?? []) {
+    const key = (k ?? '').trim()
+    if (key !== '' && !out.includes(key)) out.push(key)
+  }
+  if (out.length > 0) return out
+  const single = (policy.scenario_key ?? '').trim()
+  return single ? [single] : []
+}
+
+/** DS-SN-40 承载场景提示文本：全部承载场景名以斜杠连接（词条映射，未知键回落键本身）。 */
+export const policyScenarioTooltip = (policy: PolicyScenarioCarrier): string =>
+  policyScenarioKeys(policy).map(scenarioLabel).join(' / ')
+
+/** DS-SN-40 除主 scenario_key 外的额外承载场景键：在列表名称旁以小标签直接标出来源场景。 */
+export const policyExtraScenarioKeys = (policy: PolicyScenarioCarrier): string[] => {
+  const primary = (policy.scenario_key ?? '').trim()
+  return policyScenarioKeys(policy).filter((k) => k !== primary)
+}
+
 export interface BindablePolicy {
   id: number
   name: string

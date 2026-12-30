@@ -10,13 +10,14 @@ import (
 )
 
 // TestScenarioSwitchGating_dataLeakHideTokensFollowSwitch 验证隐藏标识严格随信息防泄漏场景开关：
-// 开启时按档位与手改覆盖生效；关闭时写回关闭，不残留历史全局值或场景参数。
+// 开关状态存于策略行 policy_aux_config；开启且参数为真时绑定行开启，关闭解绑后不再存在开启绑定行。
 func TestScenarioSwitchGating_dataLeakHideTokensFollowSwitch(t *testing.T) {
 	scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_sg_dl", "http", "sg-dl.example.test")
 	readGlobal := func() bool {
 		var v bool
-		if err := db.DB.QueryRow(`SELECT COALESCE(server_tokens_hidden,0) FROM global_config WHERE id=1`).Scan(&v); err != nil {
-			t.Fatalf("read server_tokens_hidden: %v", err)
+		if err := db.DB.QueryRow(`SELECT COALESCE(MAX(instr(p.policy_aux_config, '"hide_server_tokens":true') > 0),0) FROM security_policies p WHERE COALESCE(p.scenario_key,'')='dataLeak' AND EXISTS (SELECT 1 FROM security_policy_bindings b WHERE b.policy_id=p.id)`).Scan(&v); err != nil {
+			t.Fatalf("read policy_aux_config hide_server_tokens: %v", err)
 		}
 		return v
 	}

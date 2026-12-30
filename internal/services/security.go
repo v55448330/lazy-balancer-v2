@@ -56,7 +56,7 @@ var securityPolicyRowColumns = `id, name, COALESCE(description,''), COALESCE(mod
 		COALESCE(response_headers_x_content_type_options,'off'), COALESCE(response_headers_referrer_policy,'off'), COALESCE(response_headers_x_frame_options,'off'),
 		COALESCE(response_headers_hsts_enabled,0), COALESCE(response_headers_hsts_max_age,0), COALESCE(response_headers_hsts_include_subdomains,0),
 		COALESCE(response_headers_csp_mode,'off'), COALESCE(response_headers_csp_value,''), COALESCE(response_headers_csp_template,'custom'), COALESCE(response_headers_csp_config,'{}'),
-		COALESCE(cc_path_rules,'[]'), COALESCE(queue_config,'{}'), COALESCE(crs_direction,'both')`
+		COALESCE(cc_path_rules,'[]'), COALESCE(queue_config,'{}'), COALESCE(crs_direction,'both'), COALESCE(policy_aux_config,'{}')`
 
 // securityPolicyRowScanner 策略行扫描目标：*sql.Row 与 *sql.Rows 同时满足
 // （单查与批量预载走同一段 Scan）。
@@ -71,7 +71,7 @@ func scanSecurityPolicyRow(scanner securityPolicyRowScanner) (*models.SecurityPo
 	var p models.SecurityPolicy
 	var ipWhitelist, ipBlacklist, crsRuleGroups, crsExcludedRules, customRules, geoipCountries, crawlerEnginesRaw string
 	var humanExemptPaths string
-	var ccPathRules, queueConfig string
+	var ccPathRules, queueConfig, policyAuxConfig string
 	if err := scanner.Scan(&p.ID, &p.Name, &p.Description, &p.Mode, &p.AnomalyThreshold,
 		&p.IPACLMode, &p.IPACLList, &p.IPACLEnabled,
 		&p.IPWhitelistEnabled, &ipWhitelist, &ipBlacklist,
@@ -88,11 +88,12 @@ func scanSecurityPolicyRow(scanner securityPolicyRowScanner) (*models.SecurityPo
 		&p.ResponseHeadersXContentTypeOptions, &p.ResponseHeadersReferrerPolicy, &p.ResponseHeadersXFrameOptions,
 		&p.ResponseHeadersHSTSEnabled, &p.ResponseHeadersHSTSMaxAge, &p.ResponseHeadersHSTSIncludeSubdomains,
 		&p.ResponseHeadersCSPMode, &p.ResponseHeadersCSPValue, &p.ResponseHeadersCSPTemplate, &p.ResponseHeadersCSPConfig,
-		&ccPathRules, &queueConfig, &p.CRSDirection); err != nil {
+		&ccPathRules, &queueConfig, &p.CRSDirection, &policyAuxConfig); err != nil {
 		return nil, err
 	}
 	p.CCPathRules = json.RawMessage(ccPathRules)
 	p.QueueConfig = json.RawMessage(queueConfig)
+	p.PolicyAuxConfig = json.RawMessage(policyAuxConfig)
 	p.IPWhitelist = json.RawMessage(ipWhitelist)
 	p.IPBlacklist = json.RawMessage(ipBlacklist)
 	p.CRSRuleGroups = json.RawMessage(crsRuleGroups)

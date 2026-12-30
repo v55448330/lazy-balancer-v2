@@ -2050,10 +2050,30 @@ const trustedProxyProjectionScope = "tp"
 func trustedProxyServerFields(store caddyConfigStore) (map[string]interface{}, string) {
 	var enabled, strict bool
 	var rangesJSON, refsJSON, headersJSON string
-	if err := store.QueryRow(`SELECT COALESCE(trusted_proxy_enabled,0), COALESCE(trusted_proxy_ranges,'[]'), COALESCE(trusted_proxy_range_refs,'[]'), COALESCE(trusted_proxy_headers,'[]'), COALESCE(trusted_proxy_strict,1) FROM global_config WHERE id = 1`).
-		Scan(&enabled, &rangesJSON, &refsJSON, &headersJSON, &strict); err != nil {
-		Logf("error", "读取受信代理设置失败（按未启用渲染）: %v", err)
-		return nil, fmt.Sprintf("受信代理设置读取失败，本轮渲染按未启用处理（CDN 真实 IP 还原失效，面板显示的启用态与实际渲染分叉）: %v", err)
+	var rowEnabled int
+	var auxRaw string
+	errRow := store.QueryRow(`SELECT COALESCE(enabled,0), COALESCE(policy_aux_config,'{}') FROM security_policies WHERE COALESCE(scenario_key,'')=? ORDER BY id LIMIT 1`, models.SecurityScenarioTrustedProxy).Scan(&rowEnabled, &auxRaw)
+	switch {
+	case errRow == nil:
+		enabled = rowEnabled != 0
+		aux := parsePolicyAuxConfig(json.RawMessage(auxRaw))
+		strict = true
+		if aux.Strict != nil {
+			strict = *aux.Strict
+		}
+		rangesBytes, _ := json.Marshal(aux.Ranges)
+		refsBytes, _ := json.Marshal(aux.Refs)
+		headersBytes, _ := json.Marshal(aux.Headers)
+		rangesJSON, refsJSON, headersJSON = string(rangesBytes), string(refsBytes), string(headersBytes)
+	case errRow == sql.ErrNoRows:
+		if err := store.QueryRow(`SELECT COALESCE(trusted_proxy_enabled,0), COALESCE(trusted_proxy_ranges,'[]'), COALESCE(trusted_proxy_range_refs,'[]'), COALESCE(trusted_proxy_headers,'[]'), COALESCE(trusted_proxy_strict,1) FROM global_config WHERE id = 1`).
+			Scan(&enabled, &rangesJSON, &refsJSON, &headersJSON, &strict); err != nil {
+			Logf("error", "读取受信代理设置失败（按未启用渲染）: %v", err)
+			return nil, fmt.Sprintf("受信代理设置读取失败，本轮渲染按未启用处理（CDN 真实 IP 还原失效，面板显示的启用态与实际渲染分叉）: %v", err)
+		}
+	default:
+		Logf("error", "读取受信代理策略行失败（按未启用渲染）: %v", errRow)
+		return nil, fmt.Sprintf("受信代理策略行读取失败，本轮渲染按未启用处理: %v", errRow)
 	}
 	if !enabled {
 		return nil, ""
@@ -5578,7 +5598,11 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 	// 认证网关响应；响应安全头已由上方独立处理器覆盖全部最终响应。
 	serverHeaderRule := rule
 	serverHeaderRule.ResponseHeaders = nil
-	responseHeaders, responseHeadersErr := responseSecurityHeadersHandler(serverHeaderRule, effectiveServerTokensHidden)
+	effectiveHideServer := effectiveServerTokensHidden
+	if v, ok := hideServerTokensFromPolicyRows(allPolicies); ok {
+		effectiveHideServer = v
+	}
+	responseHeaders, responseHeadersErr := responseSecurityHeadersHandler(serverHeaderRule, effectiveHideServer)
 	if responseHeadersErr != nil {
 		return nil, responseHeadersErr
 	}

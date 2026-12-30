@@ -29,7 +29,7 @@ test('DS-SN-8：名称列渲染「场景」chip（StatusTag，悬停显示场景
   assert.match(chip, /<StatusTag[^>]*tone="primary"/, '必须是 StatusTag 且静态 primary（DS-TG-2/3）')
   assert.doesNotMatch(chip, /type=|size=/, 'StatusTag 不接 type/size（DS-TG-2）')
   assert.match(chip, /app\.security\.policies\.managed\.tag/, 'chip 文案走词条 managed.tag')
-  assert.match(chip, /:content="scenarioLabel\(row\.scenario_key\)"/, '悬停内容=场景名单源函数')
+  assert.match(chip, /:content="policyScenarioTooltip\(row\)"/, '悬停内容=场景名单源函数（含全部承载场景）')
   // chip 在名称链接之后，不包住链接（同 DS-TG-14 失效标记的次序口径）
   const linkEnd = nameCol.indexOf('</AccessibleLink>')
   const chipStart = nameCol.indexOf('<el-tooltip v-if="row.scenario_key"')
@@ -98,11 +98,11 @@ test('DS-SN-8：详情面（混合策略查看弹框）披露所属场景', () =
   const page = code(PAGE)
   const rows = section(page, `rows: [
         { label: t('app.security.policies.editor.nameLabel'), value: d.name },`, ' : []),')
-  assert.match(rows, /d\.scenario_key \? \[\{ label: t\('app\.security\.policies\.managed\.scenarioLabel'\), value: scenarioLabel\(d\.scenario_key\) \}\]/, '托管策略详情必须带「所属场景」行（与列表 chip 同一词条单源）')
+  assert.match(rows, /policyScenarioKeys\(d\)\.length \? \[\{ label: t\('app\.security\.policies\.managed\.scenarioLabel'\), value: policyScenarioKeys\(d\)\.map\(scenarioLabel\)/, '托管策略详情必须带「所属场景」行（与列表 chip 同一词条单源）')
   // 判别自检：无条件渲染的场景行（自建策略也显示）必须被拒绝。
   assert.doesNotMatch(
     `rows: [{ label: t('app.security.policies.managed.scenarioLabel'), value: scenarioLabel(d.scenario_key ?? '') }]`,
-    /d\.scenario_key \? \[/,
+    /policyScenarioKeys\(d\)\.length \? \[/,
     '判别自检：无条件场景行必须不含条件展开',
   )
 })
@@ -139,7 +139,7 @@ test('DS-SN-9：场景名按稳定键映射词条，未知键回落键本身；z
   const label = member(code('src/utils/scenarioBinding.ts'), 'export const scenarioLabel = (key: string)')
   assert.match(label, /app\.security\.policies\.managed\.scenario\.\$\{key\}/, '按后端稳定键查词条')
   assert.match(label, /return label === path \? key : label/, '未知键回落显示键本身（不报错不空白）')
-  assert.match(page, /import \{ scenarioLabel \} from '@\/utils\/scenarioBinding\.ts'/, '策略页使用共用实现，不各写一份')
+  assert.match(page, /import \{[^}]*\bscenarioLabel\b[^}]*\} from '@\/utils\/scenarioBinding\.ts'/, '策略页使用共用实现，不各写一份')
   // 判别自检：无回落实现（直接返回词条）必须被拒绝。
   assert.doesNotMatch(
     'const scenarioLabel = (key: string): string => t(`app.security.policies.managed.scenario.${key}`)',

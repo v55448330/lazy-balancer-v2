@@ -527,16 +527,18 @@ func TestSecurityScenarioTemplatesAdminProtect(t *testing.T) {
 	if err != nil {
 		t.Fatalf("adminProtect 模板失败: %v", err)
 	}
-	// 后台保护=面板守卫：有地址也零策略行（面板 8000 由 Go 直服，不经 Caddy 管线；
-	// 守卫状态由应用层从意图+托管名单推导）。
-	if len(policies) != 0 {
-		t.Fatalf("adminProtect 应零策略（面板守卫），得到 %d", len(policies))
+	// 后台保护归一为标准策略行：有允许地址时产 1 条策略行，自定义规则含路径与地址条件。
+	if len(policies) != 1 {
+		t.Fatalf("adminProtect 应产 1 条策略行，得到 %d", len(policies))
 	}
-	// 旧 admin_paths 形态参数不再消费：路径缺 / 前缀也不报错（键整体忽略）。
+	if policies[0].PolicyType != models.PolicyTypeStage3 || !strings.Contains(string(policies[0].CustomRules), "10.0.0.1") || !strings.Contains(string(policies[0].CustomRules), "/manage") {
+		t.Fatalf("adminProtect 策略行内容不符合模板: %+v", policies[0])
+	}
+	// admin_paths 参与策略行生成：路径缺 / 前缀必须按非法参数拒绝。
 	bad := defaultIntent()
 	bad.Params[models.SecurityScenarioAdminProtect] = json.RawMessage(`{"admin_paths":["admin"],"allowed_addresses":["10.0.0.1"]}`)
-	if _, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioAdminProtect, bad); err != nil {
-		t.Fatalf("admin_paths 已退役，不应报错: %v", err)
+	if _, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioAdminProtect, bad); err == nil {
+		t.Fatalf("admin_paths 缺 / 前缀应报错")
 	}
 	// 非法地址仍报错。
 	bad2 := defaultIntent()
@@ -560,15 +562,17 @@ func TestSecurityScenarioTemplatesInvalid(t *testing.T) {
 	if _, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioWebAttack, intent); err == nil {
 		t.Fatalf("非法处置模式应报错")
 	}
-	// autoban / falsePositive 不产独立策略。
-	for _, key := range []string{models.SecurityScenarioAutoban, models.SecurityScenarioFalsePositive} {
-		policies, err := SecurityScenarioPolicyTemplates(key, defaultIntent())
-		if err != nil {
-			t.Fatalf("%s 模板不应报错: %v", key, err)
-		}
-		if len(policies) != 0 {
-			t.Fatalf("%s 不产独立策略", key)
-		}
+	// autoban 产 1 条标准黑名单策略行；falsePositive 排除规则承载在 webAttack 行不另产策略。
+	abPolicies, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioAutoban, defaultIntent())
+	if err != nil || len(abPolicies) != 1 || !abPolicies[0].IPACLEnabled {
+		t.Fatalf("autoban 应产 1 条黑名单策略行: len=%d err=%v", len(abPolicies), err)
+	}
+	fpPolicies, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioFalsePositive, defaultIntent())
+	if err != nil {
+		t.Fatalf("falsePositive 模板不应报错: %v", err)
+	}
+	if len(fpPolicies) != 0 {
+		t.Fatalf("falsePositive 不产独立策略")
 	}
 }
 

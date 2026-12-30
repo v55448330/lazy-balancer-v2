@@ -21,6 +21,8 @@ const (
 	SecurityScenarioPolicyNameThreatIntel         = "威胁情报拦截"
 	SecurityScenarioPolicyNameGeo                 = "地域拦截"
 	SecurityScenarioPolicyNameAdminProtect        = "管理后台保护"
+	SecurityScenarioPolicyNameAutoban             = "自动封禁"
+	SecurityScenarioPolicyNameTrustedProxy        = "受信代理配置"
 	SecurityScenarioPolicyNameTrustList           = "信任名单"
 	// DefaultTrustListSeedName 内置信任地址名单（默认目录种子同名；apply 只保证
 	// 存在、条目归用户编辑）。

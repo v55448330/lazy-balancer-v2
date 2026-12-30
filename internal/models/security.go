@@ -239,6 +239,8 @@ type SecurityPolicy struct {
 	// 用户创建/更新请求。库默认 ''。
 	ScenarioKey string `json:"scenario_key"`
 	ManagedHash string `json:"managed_hash"`
+	// PolicyAuxConfig 托管策略扩展配置 JSON（受信代理/隐藏标识等策略行参数载体）。
+	PolicyAuxConfig json.RawMessage `json:"policy_aux_config"`
 
 	IPACLListRefs   string `json:"ip_acl_list_refs"`
 	IPWhitelistRefs string `json:"ip_whitelist_refs"`
@@ -350,9 +352,10 @@ type SecurityPolicySummary struct {
 	IPWhitelistRefs     string `json:"ip_whitelist_refs"`
 	PolicyType          string `json:"policy_type"`
 	// ScenarioKey 场景托管身份（与详情 DTO 同名同义；非托管策略为空串）。
-	ScenarioKey    string `json:"scenario_key"`
-	TrustDetection bool   `json:"trust_detection"`
-	Blocked24h     int    `json:"blocked_24h"`
+	ScenarioKey    string   `json:"scenario_key"`
+	ScenarioKeys   []string `json:"scenario_keys"`
+	TrustDetection bool     `json:"trust_detection"`
+	Blocked24h     int      `json:"blocked_24h"`
 	// Trigger24h：近 24h 归因该策略的 blocked+logged 事件数（「24h 触发」列，
 	// 归因口径同 Blocked24h：policy_id>0）。
 	Trigger24h                           int    `json:"trigger_24h"`

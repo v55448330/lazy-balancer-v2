@@ -180,6 +180,7 @@ func TestSecurityPolicyDetailProjectionCarriesSentinels(t *testing.T) {
 		// 场景防护三列（批次 A）：哨兵逐字回带（JSON 文本列不做归一改写）。
 		CCPathRules: `[{"id":"sentinel-path","path_prefixes":["/sentinel/"],"methods":["GET"],"window_sec":66,"max_requests":66,"status_codes":[404],"action":"reject"}]`,
 		QueueConfig: `{"max_active":66,"capacity":88,"ttl_minutes":66}`, CRSDirection: "response",
+		PolicyAuxConfig: json.RawMessage(`{}`),
 	}
 	if !reflect.DeepEqual(payload.Data.Policy, want) {
 		t.Fatalf("详情投影与落库哨兵不一致:\n got=%+v\nwant=%+v", payload.Data.Policy, want)

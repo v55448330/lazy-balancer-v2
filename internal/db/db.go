@@ -1126,7 +1126,8 @@ func createTables() error {
 	queue_config TEXT NOT NULL DEFAULT '{}',
 	crs_direction TEXT NOT NULL DEFAULT 'both',
 	scenario_key TEXT NOT NULL DEFAULT '',
-	managed_hash TEXT NOT NULL DEFAULT ''
+	managed_hash TEXT NOT NULL DEFAULT '',
+	policy_aux_config TEXT NOT NULL DEFAULT '{}'
 	);
 	CREATE TABLE IF NOT EXISTS security_policy_bindings (
 		rule_caddy_id TEXT NOT NULL,
@@ -1515,6 +1516,7 @@ var newColumnsRegistry = map[string]string{
 	"security_policies.response_headers_x_content_type_options":  "TEXT NOT NULL DEFAULT 'off'",
 	"security_policies.response_headers_referrer_policy":         "TEXT NOT NULL DEFAULT 'off'",
 	"security_policies.response_headers_x_frame_options":         "TEXT NOT NULL DEFAULT 'off'",
+	"security_policies.policy_aux_config":                        "TEXT NOT NULL DEFAULT '{}'",
 	"security_policies.response_headers_hsts_enabled":            "BOOLEAN NOT NULL DEFAULT 0",
 	"security_policies.response_headers_hsts_max_age":            "INTEGER NOT NULL DEFAULT 0",
 	"security_policies.response_headers_hsts_include_subdomains": "BOOLEAN NOT NULL DEFAULT 0",
@@ -5306,6 +5308,10 @@ func migrateSecurityPoliciesNullable() error {
 		if hasCol("managed_hash") {
 			managedHashSel = "COALESCE(managed_hash,'')"
 		}
+		policyAuxConfigSel := "'{}'"
+		if hasCol("policy_aux_config") {
+			policyAuxConfigSel = "COALESCE(policy_aux_config,'{}')"
+		}
 		cc4xxCountSel := fmt.Sprintf("%d", DefaultCC4xxCount)
 		if hasCol("cc_4xx_count") {
 			cc4xxCountSel = fmt.Sprintf("COALESCE(cc_4xx_count,%d)", DefaultCC4xxCount)
@@ -5397,7 +5403,8 @@ func migrateSecurityPoliciesNullable() error {
 			queue_config TEXT NOT NULL DEFAULT '{}',
 			crs_direction TEXT NOT NULL DEFAULT 'both',
 			scenario_key TEXT NOT NULL DEFAULT '',
-			managed_hash TEXT NOT NULL DEFAULT ''
+			managed_hash TEXT NOT NULL DEFAULT '',
+			policy_aux_config TEXT NOT NULL DEFAULT '{}'
 		);
 		INSERT INTO security_policies_new (id,name,description,mode,anomaly_threshold,ip_acl_mode,ip_acl_list,ip_acl_enabled,
 			ip_whitelist,ip_blacklist,crs_rule_groups,crs_excluded_rules,
@@ -5408,14 +5415,14 @@ func migrateSecurityPoliciesNullable() error {
 			response_headers_x_content_type_options,response_headers_referrer_policy,response_headers_x_frame_options,
 			response_headers_hsts_enabled,response_headers_hsts_max_age,response_headers_hsts_include_subdomains,
 			response_headers_csp_mode,response_headers_csp_value,response_headers_csp_template,response_headers_csp_config,
-			cc_path_rules,queue_config,crs_direction,scenario_key,managed_hash)
+			cc_path_rules,queue_config,crs_direction,scenario_key,managed_hash,policy_aux_config)
 		SELECT id,name,description,mode,anomaly_threshold,ip_acl_mode,ip_acl_list,ip_acl_enabled,
 			ip_whitelist,ip_blacklist,crs_rule_groups,crs_excluded_rules,
 			custom_rules,block_page_id,block_status_code,COALESCE(block_response_mode,'auto'),%s,enabled,updated_by,created_at,updated_at,COALESCE(ip_whitelist_enabled,1),geoip_countries,geoip_mode,waf_check_response,
 			COALESCE(log_request_body,0),COALESCE(ip_acl_list_refs,'[]'),COALESCE(ip_whitelist_refs,'[]'),policy_type,COALESCE(trust_detection,0),COALESCE(geoip_crawler_exempt,0),COALESCE(geoip_crawler_engines,'[]'),
 			COALESCE(human_verify_mode,'off'),COALESCE(human_verify_type,'%s'),COALESCE(human_verify_ttl,%d),COALESCE(human_exempt_paths,'[]'),
 			COALESCE(cc_detect_enabled,0),COALESCE(cc_rps_limit,%d),COALESCE(cc_rps_window,%d),COALESCE(cc_4xx_ratio,%d),%s,%s,COALESCE(cc_session_anomaly,0),COALESCE(cc_session_ua_threshold,%d),%s,%s,%s,
-			%s,%s,%s,%s,%s,%s
+			%s,%s,%s,%s,%s,%s,%s
 		FROM security_policies;
 		DROP TABLE security_policies;
 		ALTER TABLE security_policies_new RENAME TO security_policies;`, DefaultAnomalyThreshold,
@@ -5423,7 +5430,7 @@ func migrateSecurityPoliciesNullable() error {
 			rulePackRefsSel, DefaultHumanVerifyType, DefaultHumanVerifyTTL, DefaultCCRPSLimit, DefaultCCRPSWindow, DefaultCC4xxRatio,
 			ccMinReqSel, cc4xxCountSel, DefaultCCSessionUAThreshold,
 			ccActionSel, ccWaitSel, defaultPolicySel, strings.Join(responseHeaderSels, ","),
-			ccPathRulesSel, queueConfigSel, crsDirectionSel, scenarioKeySel, managedHashSel)); err != nil {
+			ccPathRulesSel, queueConfigSel, crsDirectionSel, scenarioKeySel, managedHashSel, policyAuxConfigSel)); err != nil {
 			return fmt.Errorf("rebuild security_policies table: %w", err)
 		}
 		return nil

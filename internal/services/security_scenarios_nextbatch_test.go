@@ -155,23 +155,22 @@ func TestResponseHeadersSimplifiedAndDataLeakHideTokens(t *testing.T) {
 		t.Fatalf("headers_effective 未反映显式参数: %+v err=%v", eff, err)
 	}
 
-	// 隐藏标识：dataLeak params.hide_server_tokens=true → global_config.server_tokens_hidden=1
+	// 隐藏标识：dataLeak params.hide_server_tokens=true → 策略行 policy_aux_config 落 true
 	dl := models.DefaultSecurityScenarioIntent()
 	dl.Enabled[models.SecurityScenarioDataLeak] = true
 	dl.Enabled[models.SecurityScenarioResponseHeaders] = true
 	dl.Params[models.SecurityScenarioDataLeak] = json.RawMessage(`{"hide_server_tokens":true}`)
 	nextBatchApply(t, dl)
 	var hidden int
-	if err := db.DB.QueryRow(`SELECT COALESCE(server_tokens_hidden,0) FROM global_config WHERE id=1`).Scan(&hidden); err != nil || hidden != 1 {
-		t.Fatalf("dataLeak hide_server_tokens 未落全局列: hidden=%d err=%v", hidden, err)
+	if err := db.DB.QueryRow(`SELECT COALESCE(MAX(instr(policy_aux_config, '"hide_server_tokens":true') > 0),0) FROM security_policies WHERE COALESCE(scenario_key,'')='dataLeak'`).Scan(&hidden); err != nil || hidden != 1 {
+		t.Fatalf("dataLeak hide_server_tokens 未落策略行扩展配置: hidden=%d err=%v", hidden, err)
 	}
 	dlOff := dl
 	dlOff.Params[models.SecurityScenarioDataLeak] = json.RawMessage(`{"hide_server_tokens":false}`)
-	// 显式 false 也必须写回 0（关闭生效）
 	res := nextBatchApply(t, dlOff)
 	_ = res
-	if err := db.DB.QueryRow(`SELECT COALESCE(server_tokens_hidden,0) FROM global_config WHERE id=1`).Scan(&hidden); err != nil || hidden != 0 {
-		t.Fatalf("dataLeak hide_server_tokens=false 未关闭: hidden=%d", hidden)
+	if err := db.DB.QueryRow(`SELECT COALESCE(MAX(instr(policy_aux_config, '"hide_server_tokens":true') > 0),0) FROM security_policies WHERE COALESCE(scenario_key,'')='dataLeak'`).Scan(&hidden); err != nil || hidden != 0 {
+		t.Fatalf("dataLeak hide_server_tokens=false 未写入策略行扩展配置: hidden=%d", hidden)
 	}
 }
 
@@ -182,14 +181,17 @@ func TestScenarioTrustedProxyHeadersParamLands(t *testing.T) {
 	intent.Enabled[models.SecurityScenarioTrustedProxy] = true
 	intent.Params[models.SecurityScenarioTrustedProxy] = json.RawMessage(`{"strict":true,"tp_headers":["CF-Connecting-IP","X-Forwarded-For"]}`)
 	nextBatchApply(t, intent)
-	var headers string
-	if err := db.DB.QueryRow(`SELECT COALESCE(trusted_proxy_headers,'') FROM global_config WHERE id=1`).Scan(&headers); err != nil {
+	var auxRaw string
+	if err := db.DB.QueryRow(`SELECT COALESCE(policy_aux_config,'') FROM security_policies WHERE COALESCE(scenario_key,'')='trustedProxy' ORDER BY id LIMIT 1`).Scan(&auxRaw); err != nil {
 		t.Fatal(err)
 	}
-	var got []string
-	_ = json.Unmarshal([]byte(headers), &got)
+	var aux struct {
+		Headers []string `json:"headers"`
+	}
+	_ = json.Unmarshal([]byte(auxRaw), &aux)
+	got := aux.Headers
 	if len(got) != 2 || got[0] != "CF-Connecting-IP" {
-		t.Fatalf("请求头未落库: %q -> %v", headers, got)
+		t.Fatalf("请求头未落策略行扩展配置: %q -> %v", auxRaw, got)
 	}
 	// 非法头名拒收
 	bad := intent
@@ -205,9 +207,9 @@ func TestScenarioTrustedProxyHeadersParamLands(t *testing.T) {
 	if len(res.Actions) == 0 || spy.count == before {
 		t.Fatalf("仅请求头变更应触发应用动作与重载: actions=%v", res.Actions)
 	}
-	_ = db.DB.QueryRow(`SELECT COALESCE(trusted_proxy_headers,'') FROM global_config WHERE id=1`).Scan(&headers)
-	got = nil
-	_ = json.Unmarshal([]byte(headers), &got)
+	_ = db.DB.QueryRow(`SELECT COALESCE(policy_aux_config,'') FROM security_policies WHERE COALESCE(scenario_key,'')='trustedProxy' ORDER BY id LIMIT 1`).Scan(&auxRaw)
+	_ = json.Unmarshal([]byte(auxRaw), &aux)
+	got = aux.Headers
 	if len(got) != 1 || got[0] != "X-Real-IP" {
 		t.Fatalf("第二次请求头未更新: %v", got)
 	}

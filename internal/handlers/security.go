@@ -1101,6 +1101,7 @@ func (h *Handlers) ListSecurityPolicies(c *gin.Context) {
 			IPWhitelistRefs:                    p.IPWhitelistRefs,
 			PolicyType:                         models.NormalizePolicyType(p.PolicyType),
 			ScenarioKey:                        p.ScenarioKey,
+			ScenarioKeys:                       services.PolicyCarriedScenarioKeys(&p),
 			ResponseHeadersXContentTypeOptions: p.ResponseHeadersXContentTypeOptions, ResponseHeadersReferrerPolicy: p.ResponseHeadersReferrerPolicy,
 			ResponseHeadersXFrameOptions: p.ResponseHeadersXFrameOptions, ResponseHeadersHSTSEnabled: p.ResponseHeadersHSTSEnabled,
 			ResponseHeadersHSTSMaxAge: p.ResponseHeadersHSTSMaxAge, ResponseHeadersHSTSIncludeSubdomains: p.ResponseHeadersHSTSIncludeSubdomains,
@@ -7553,11 +7554,16 @@ type securityPolicyDetail struct {
 	ResponseHeadersCSPTemplate           string          `json:"response_headers_csp_template"`
 	ResponseHeadersCSPConfig             string          `json:"response_headers_csp_config"`
 	// 场景托管身份（只由场景应用链写入，不进 Create/Update 请求结构）。
-	ScenarioKey string `json:"scenario_key"`
-	ManagedHash string `json:"managed_hash"`
+	ScenarioKey     string          `json:"scenario_key"`
+	ManagedHash     string          `json:"managed_hash"`
+	PolicyAuxConfig json.RawMessage `json:"policy_aux_config"`
 }
 
 func newSecurityPolicyDetail(p *models.SecurityPolicy) securityPolicyDetail {
+	auxCfg := p.PolicyAuxConfig
+	if len(auxCfg) == 0 {
+		auxCfg = json.RawMessage("{}")
+	}
 	return securityPolicyDetail{
 		ID:                  p.ID,
 		Name:                p.Name,
@@ -7605,7 +7611,7 @@ func newSecurityPolicyDetail(p *models.SecurityPolicy) securityPolicyDetail {
 		ResponseHeadersHSTSMaxAge: p.ResponseHeadersHSTSMaxAge, ResponseHeadersHSTSIncludeSubdomains: p.ResponseHeadersHSTSIncludeSubdomains,
 		ResponseHeadersCSPMode: p.ResponseHeadersCSPMode, ResponseHeadersCSPValue: p.ResponseHeadersCSPValue,
 		ResponseHeadersCSPTemplate: p.ResponseHeadersCSPTemplate, ResponseHeadersCSPConfig: p.ResponseHeadersCSPConfig,
-		ScenarioKey: p.ScenarioKey, ManagedHash: p.ManagedHash,
+		ScenarioKey: p.ScenarioKey, ManagedHash: p.ManagedHash, PolicyAuxConfig: auxCfg,
 	}
 }
 

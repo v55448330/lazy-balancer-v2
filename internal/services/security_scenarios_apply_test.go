@@ -928,8 +928,8 @@ func TestSecurityScenarioApplyFullFlow(t *testing.T) {
 	if err := db.DB.QueryRow(`SELECT id, entries FROM security_ip_lists WHERE scenario_key=?`, models.SecurityScenarioAdminProtect).Scan(&listID, &listEntries); err != nil {
 		t.Fatalf("step2 managed list: %v", err)
 	}
-	if rows := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioAdminProtect); len(rows) != 0 {
-		t.Fatalf("step2 adminProtect must not produce policy rows (panel guard), got %d", len(rows))
+	if rows := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioAdminProtect); len(rows) != 1 {
+		t.Fatalf("step2 adminProtect must produce one standard policy row, got %d", len(rows))
 	}
 	// autoban 已启用（标准档）。
 	var autobanEnabled int
@@ -1270,9 +1270,18 @@ func TestSecurityScenarioApplyTrustedProxyWritesGlobalConfig(t *testing.T) {
 	scenarioTestEnv(t)
 	seedScenarioSite(t, 1, "lb_a", "http", "a.test")
 	read := func() (enabled, strict bool, ranges string) {
-		if err := db.DB.QueryRow(`SELECT COALESCE(trusted_proxy_enabled,0), COALESCE(trusted_proxy_strict,0), COALESCE(trusted_proxy_ranges,'[]') FROM global_config WHERE id=1`).Scan(&enabled, &strict, &ranges); err != nil {
-			t.Fatalf("read global_config: %v", err)
+		var en int
+		var auxRaw string
+		if err := db.DB.QueryRow(`SELECT COALESCE(enabled,0), COALESCE(policy_aux_config,'{}') FROM security_policies WHERE COALESCE(scenario_key,'')='trustedProxy' ORDER BY id LIMIT 1`).Scan(&en, &auxRaw); err != nil {
+			t.Fatalf("read trustedProxy policy row: %v", err)
 		}
+		aux := parsePolicyAuxConfig(json.RawMessage(auxRaw))
+		enabled = en != 0
+		if aux.Strict != nil {
+			strict = *aux.Strict
+		}
+		b, _ := json.Marshal(aux.Ranges)
+		ranges = string(b)
 		return
 	}
 	intent := models.DefaultSecurityScenarioIntent()
@@ -1297,10 +1306,14 @@ func TestSecurityScenarioApplyTrustedProxyWritesGlobalConfig(t *testing.T) {
 	}
 	// range_refs 指向内置名单；headers 透传且不得为空串——渲染层解析空串会报
 	//「请求头配置解析失败」并按未启用处理（2026-12-28 实例实录）。
-	var refsJSON, headersJSON string
-	if err := db.DB.QueryRow(`SELECT COALESCE(trusted_proxy_range_refs,''), COALESCE(trusted_proxy_headers,'') FROM global_config WHERE id=1`).Scan(&refsJSON, &headersJSON); err != nil {
-		t.Fatalf("read refs/headers: %v", err)
+	var tpAuxRaw string
+	if err := db.DB.QueryRow(`SELECT COALESCE(policy_aux_config,'{}') FROM security_policies WHERE COALESCE(scenario_key,'')='trustedProxy' ORDER BY id LIMIT 1`).Scan(&tpAuxRaw); err != nil {
+		t.Fatalf("read policy_aux_config: %v", err)
 	}
+	tpAux := parsePolicyAuxConfig(json.RawMessage(tpAuxRaw))
+	refsBytes, _ := json.Marshal(tpAux.Refs)
+	headersBytes, _ := json.Marshal(tpAux.Headers)
+	refsJSON, headersJSON := string(refsBytes), string(headersBytes)
 	var tpListID int64
 	if err := db.DB.QueryRow(`SELECT id FROM security_ip_lists WHERE name=? ORDER BY id ASC LIMIT 1`, db.DefaultTrustedProxyListSeedName).Scan(&tpListID); err != nil {
 		t.Fatalf("read managed list id: %v", err)
@@ -1363,10 +1376,14 @@ func TestSecurityScenarioApplyTrustedProxyRepairsCorruptPassthroughColumns(t *te
 	if err != nil {
 		t.Fatalf("apply: %v", err)
 	}
-	var refsJSON, headersJSON string
-	if err := db.DB.QueryRow(`SELECT trusted_proxy_range_refs, trusted_proxy_headers FROM global_config WHERE id=1`).Scan(&refsJSON, &headersJSON); err != nil {
+	var tpAuxRaw string
+	if err := db.DB.QueryRow(`SELECT COALESCE(policy_aux_config,'{}') FROM security_policies WHERE COALESCE(scenario_key,'')='trustedProxy' ORDER BY id LIMIT 1`).Scan(&tpAuxRaw); err != nil {
 		t.Fatalf("read: %v", err)
 	}
+	tpAux := parsePolicyAuxConfig(json.RawMessage(tpAuxRaw))
+	refsBytes, _ := json.Marshal(tpAux.Refs)
+	headersBytes, _ := json.Marshal(tpAux.Headers)
+	refsJSON, headersJSON := string(refsBytes), string(headersBytes)
 	var tpListID int64
 	if err := db.DB.QueryRow(`SELECT id FROM security_ip_lists WHERE name=? ORDER BY id ASC LIMIT 1`, db.DefaultTrustedProxyListSeedName).Scan(&tpListID); err != nil {
 		t.Fatalf("read managed list id: %v", err)
@@ -1396,8 +1413,8 @@ func TestSecurityScenarioApplyDataLeakHideServerTokens(t *testing.T) {
 	}
 	read := func() bool {
 		var v bool
-		if err := db.DB.QueryRow(`SELECT COALESCE(server_tokens_hidden,0) FROM global_config WHERE id=1`).Scan(&v); err != nil {
-			t.Fatalf("read: %v", err)
+		if err := db.DB.QueryRow(`SELECT COALESCE(MAX(instr(policy_aux_config, '"hide_server_tokens":true') > 0),0) FROM security_policies WHERE COALESCE(scenario_key,'')='dataLeak'`).Scan(&v); err != nil {
+			t.Fatalf("read policy_aux_config: %v", err)
 		}
 		return v
 	}
@@ -1414,7 +1431,7 @@ func TestSecurityScenarioApplyDataLeakHideServerTokens(t *testing.T) {
 	}
 	found := false
 	for _, a := range res.Actions {
-		if a.Op == ScenarioActionSetServerTokens {
+		if a.Scenario == models.SecurityScenarioDataLeak && (a.Op == ScenarioActionCreatePolicy || a.Op == ScenarioActionUpdatePolicy || a.Op == ScenarioActionRetemplatePolicy) {
 			found = true
 		}
 	}
@@ -1478,10 +1495,14 @@ func TestSecurityScenarioApplyTrustedProxy_managedListSameShapeAsTrustSources(t 
 	if strings.Join(got, ",") != "10.0.0.0/8,192.168.1.1" {
 		t.Fatalf("存量内联网段必须迁进名单，got %v", got)
 	}
-	var refs, inline string
-	if err := db.DB.QueryRow(`SELECT COALESCE(trusted_proxy_range_refs,''), COALESCE(trusted_proxy_ranges,'') FROM global_config WHERE id=1`).Scan(&refs, &inline); err != nil {
-		t.Fatalf("read: %v", err)
+	var auxRaw string
+	if err := db.DB.QueryRow(`SELECT COALESCE(policy_aux_config,'{}') FROM security_policies WHERE COALESCE(scenario_key,'')='trustedProxy' ORDER BY id LIMIT 1`).Scan(&auxRaw); err != nil {
+		t.Fatalf("read policy_aux_config: %v", err)
 	}
+	pAux := parsePolicyAuxConfig(json.RawMessage(auxRaw))
+	refsB, _ := json.Marshal(pAux.Refs)
+	inlineB, _ := json.Marshal(pAux.Ranges)
+	refs, inline := string(refsB), string(inlineB)
 	if refs != fmt.Sprintf("[%d]", id) || inline != "[]" {
 		t.Fatalf("全局列应引用名单且内联置空，got refs=%s inline=%s", refs, inline)
 	}

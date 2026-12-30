@@ -622,6 +622,10 @@ func SetAutobanConfig(cfg AutobanConfig) error {
 		autobanConfigReplaceMu.Unlock()
 		return err
 	}
+	if _, err := database.Exec(`UPDATE security_policies SET enabled=? WHERE COALESCE(scenario_key,'')=?`, en, models.SecurityScenarioAutoban); err != nil {
+		autobanConfigReplaceMu.Unlock()
+		return err
+	}
 	// 运行期收敛（清桶/重算 Reached/调度联动）与备份导入提交后
 	// 共用同一单源——十列有第二条写入路径（导入/还原的通用
 	// `UPDATE global_config`），各自内联判断会让不变量在导入面静默失效。

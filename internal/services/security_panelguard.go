@@ -27,21 +27,73 @@ type PanelGuardSnapshot struct {
 	Entries []string
 }
 
-// CurrentPanelGuardSnapshot 取守卫判定输入（fail-closed 于「收紧」的反面：
-// 读意图/名单失败 = 不启用——守卫是访问收紧面，推导失败时放行并由场景页的
-// 冲突提示暴露，不锁死面板）。
+// CurrentPanelGuardSnapshot 取守卫判定输入：只读 security_policies 策略行与绑定事实，
+// 不读场景意图。行启用且有站点绑定才开启；放行地址取策略行 custom_rules 的
+// client_ip 条件内联值与引用名单条目；mode == detection 为观察档。
 func CurrentPanelGuardSnapshot() PanelGuardSnapshot {
-	intent, err := LoadSecurityScenarioIntent()
+	if db.DB == nil {
+		return PanelGuardSnapshot{}
+	}
+	var rowID int64
+	var mode, customRules string
+	err := db.DB.QueryRow(`SELECT id, COALESCE(mode,''), COALESCE(custom_rules,'[]') FROM security_policies WHERE COALESCE(scenario_key,'')=? AND enabled=1 ORDER BY id LIMIT 1`,
+		models.SecurityScenarioAdminProtect).Scan(&rowID, &mode, &customRules)
 	if err != nil {
 		return PanelGuardSnapshot{}
 	}
-	entries := panelGuardManagedEntries()
-	if !intent.Enabled[models.SecurityScenarioAdminProtect] || len(entries) == 0 {
+	var bindCnt int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings WHERE policy_id=?`, rowID).Scan(&bindCnt); err != nil || bindCnt == 0 {
+		return PanelGuardSnapshot{}
+	}
+	seen := map[string]bool{}
+	entries := make([]string, 0, 8)
+	addEntry := func(v string) {
+		v = strings.TrimSpace(v)
+		if v != "" && !seen[v] {
+			seen[v] = true
+			entries = append(entries, v)
+		}
+	}
+	listIDs := map[int64]bool{}
+	var rules []models.CustomRule
+	if err := json.Unmarshal([]byte(customRules), &rules); err == nil {
+		for _, r := range rules {
+			if !r.Enabled {
+				continue
+			}
+			for _, cond := range r.Conditions {
+				if cond.Target != "client_ip" {
+					continue
+				}
+				for _, part := range strings.Split(cond.Pattern, ",") {
+					addEntry(part)
+				}
+				for _, lid := range cond.IPListIDs {
+					if lid > 0 {
+						listIDs[lid] = true
+					}
+				}
+			}
+		}
+	}
+	for lid := range listIDs {
+		var raw string
+		if err := db.DB.QueryRow(`SELECT COALESCE(entries,'[]') FROM security_ip_lists WHERE id=?`, lid).Scan(&raw); err != nil {
+			continue
+		}
+		var items []models.IPListEntry
+		if json.Unmarshal([]byte(raw), &items) == nil {
+			for _, item := range items {
+				addEntry(item.Value)
+			}
+		}
+	}
+	if len(entries) == 0 {
 		return PanelGuardSnapshot{}
 	}
 	return PanelGuardSnapshot{
 		Enabled: true,
-		Observe: scenarioObservationModeFor(intent.Normalized(), models.SecurityScenarioAdminProtect),
+		Observe: mode == scenarioModeDetection,
 		Entries: entries,
 	}
 }
@@ -49,27 +101,6 @@ func CurrentPanelGuardSnapshot() PanelGuardSnapshot {
 // InvalidatePanelGuardCache 兼容钩子：守卫无缓存，保留空实现让调用点不必区分
 // 有无缓存形态（失效点语义=下一次判定即读最新状态，恒成立）。
 func InvalidatePanelGuardCache() {}
-
-// panelGuardManagedEntries 托管名单「管理后台允许地址」的条目值（空=未配置）。
-func panelGuardManagedEntries() []string {
-	var raw string
-	err := db.DB.QueryRow(`SELECT COALESCE(entries,'[]') FROM security_ip_lists WHERE scenario_key=? ORDER BY id ASC LIMIT 1`,
-		models.SecurityScenarioAdminProtect).Scan(&raw)
-	if err != nil || strings.TrimSpace(raw) == "" {
-		return nil
-	}
-	var entries []models.IPListEntry
-	if err := json.Unmarshal([]byte(raw), &entries); err != nil {
-		return nil
-	}
-	out := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		if value := strings.TrimSpace(entry.Value); value != "" {
-			out = append(out, value)
-		}
-	}
-	return out
-}
 
 // PanelGuardAllows 判定客户端地址是否放行：回环恒放行；未启用恒放行；
 // 观察档放行（调用方记日志）；条目逐个按 IP 相等或 CIDR 包含匹配。

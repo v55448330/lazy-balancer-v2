@@ -47,11 +47,8 @@ func TestDataLeakHideTokensDrivenByLevelAndApplies(t *testing.T) {
 		t.Fatal("非布尔 hide_server_tokens 必须返回校验错误")
 	}
 
-	// 端到端：切档位驱动全局 server_tokens_hidden 落库，手改覆盖产生自定义，恢复推荐值退出自定义
+	// 端到端：切档位驱动策略行扩展配置 hide_server_tokens 落库，手改覆盖产生自定义，恢复推荐值退出自定义
 	scenarioTestEnv(t)
-	if _, err := db.DB.Exec(`UPDATE global_config SET server_tokens_hidden=0 WHERE id=1`); err != nil {
-		t.Fatal(err)
-	}
 	intent := models.DefaultSecurityScenarioIntent()
 	intent.Enabled[models.SecurityScenarioDataLeak] = true
 	intent.LevelOverrides[models.SecurityScenarioDataLeak] = models.SecurityScenarioStrengthStandard
@@ -60,7 +57,7 @@ func TestDataLeakHideTokensDrivenByLevelAndApplies(t *testing.T) {
 	}
 	readHidden := func() int {
 		var v int
-		if err := db.DB.QueryRow(`SELECT COALESCE(server_tokens_hidden,0) FROM global_config WHERE id=1`).Scan(&v); err != nil {
+		if err := db.DB.QueryRow(`SELECT COALESCE(MAX(instr(policy_aux_config, '"hide_server_tokens":true') > 0),0) FROM security_policies WHERE COALESCE(scenario_key,'')='dataLeak'`).Scan(&v); err != nil {
 			t.Fatal(err)
 		}
 		return v

@@ -269,73 +269,13 @@ func humanChallengeFallbackPage(ctx *securityPolicyContext, policies []*models.S
 	return ctx.blockPageByID[pageID], ctx.blockPageTypeByID[pageID]
 }
 
-// projectManagedCCPoliciesForSite 托管 CC 家族策略行在渲染到具体站点时按「全局开关叠站点覆盖」
-// 投影阈值判据：共享策略行上的列是全局合并值，若站点只关卡 1 或只关卡 2，直接沿用行上列会让
-// 被关闭那张卡的判据在该站点复活。仅投影托管行（ManagedHash 非空且 ScenarioKey=cc），
-// 用户自建策略原样保留；返回新切片与新行副本，不改共享缓存策略对象。
-func projectManagedCCPoliciesForSite(ruleCaddyID string, policies []*models.SecurityPolicy) []*models.SecurityPolicy {
-	if len(policies) == 0 || db.DB == nil {
-		return policies
-	}
-	// securityPolicyRowColumns 不含 scenario_key/managed_hash 列，托管 CC 行按库中 scenario_key 的 ID 集合识别。
-	managedIDs := map[int]bool{}
-	idRows, qErr := db.DB.Query(`SELECT id FROM security_policies WHERE COALESCE(scenario_key,'') = ?`, models.SecurityScenarioCC)
-	if qErr != nil {
-		return policies
-	}
-	for idRows.Next() {
-		var id int
-		if idRows.Scan(&id) == nil {
-			managedIDs[id] = true
-		}
-	}
-	idRows.Close()
-	hasManagedCC := false
-	for _, p := range policies {
-		if p != nil && managedIDs[p.ID] {
-			hasManagedCC = true
-			break
-		}
-	}
-	if !hasManagedCC {
-		return policies
-	}
-	intent, err := LoadSecurityScenarioIntent()
-	if err != nil {
-		return policies
-	}
-	anom, errAnom := scenarioAnomalyCardParams(intent)
-	if errAnom != nil {
-		return policies
-	}
-	observation := scenarioObservationModeFor(intent, models.SecurityScenarioCC)
-	out := make([]*models.SecurityPolicy, len(policies))
-	for i, p := range policies {
-		out[i] = p
-		if p == nil || !managedIDs[p.ID] {
-			continue
-		}
-		global := scenarioEffectiveEnabled(intent)
-		if intent.Enabled != nil {
-			if _, ok := intent.Enabled[models.SecurityScenarioCC]; !ok {
-				global[models.SecurityScenarioCC] = p.CCRPSLimit > 0
-			}
-		}
-		siteEff := scenarioSiteEnabledFor(intent, ruleCaddyID, global)
-		cp := *p
-		projectScenarioCCRowChecks(&cp, siteEff[models.SecurityScenarioCC], observation, anom)
-		out[i] = &cp
-	}
-	return out
-}
-
 // buildHumanHandler 阶段 3 人机验证 handler 渲染：有任一策略启用人机验证
 // （mode != off）即注入；CC 检测阈值随配置下发（auto 模式插件内判定）。
 // CC「封禁」响应退役（2026-11-13）：不再下发 cc_response/ban_*。challengePage
 // 变参只消费首元素（挑战页 HTML）；后续元素（历史调用方携带的页内容类型）
 // 有意忽略——挑战页响应恒 text/html 契约，内容类型不参与渲染。
+// 渲染严格消费传入的 security_policies 行字段，不读取场景意图二次改写数值。
 func buildHumanHandler(ruleCaddyID string, policies []*models.SecurityPolicy, challengePage ...string) map[string]interface{} {
-	policies = projectManagedCCPoliciesForSite(ruleCaddyID, policies)
 	mode, typ, ttl, exemptPaths := humanPolicyMerged(policies)
 	if mode == "off" {
 		// cc_detect_enabled=true 而 human_verify_mode=off（仅 API/MCP/导入可造；

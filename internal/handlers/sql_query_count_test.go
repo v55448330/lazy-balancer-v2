@@ -128,7 +128,11 @@ func countingMetricsDB(t *testing.T) *sqlQueryRecorder {
 	})
 }
 
-// policyRowReadMatch 命中「对 security_policies 的单行读」（更新端点读取面）。
+// policyRowReadMatch 命中「对目标 security_policies 策略行的单行读」（更新端点读取面）；
+// 排除 Caddy 渲染阶段按 scenario_key 查询服务器级策略行（如 trustedProxy），那不是
+// 对目标策略行的重复读取。
 func policyRowReadMatch(query string) bool {
-	return strings.HasPrefix(strings.TrimSpace(query), "SELECT") && strings.Contains(query, "FROM security_policies")
+	trimmed := strings.TrimSpace(query)
+	return strings.HasPrefix(trimmed, "SELECT") && strings.Contains(trimmed, "FROM security_policies") &&
+		!strings.Contains(trimmed, "WHERE COALESCE(scenario_key,'')=?")
 }
