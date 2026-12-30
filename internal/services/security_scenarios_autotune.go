@@ -7,12 +7,14 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/models"
+	"lazy-balancer-v2/internal/notify"
 )
 
 // 智能流量预估（feature: traffic_autotune，支持纯离线授权）：
@@ -869,6 +871,7 @@ func evaluateTrafficAutotunePatrol(now time.Time) (int, error) {
 			}
 			// 自动切档落完整操作审计：评估站点数、逐站升降级档位与参考速率、策略重绑定计数与目标。
 			recordTrafficAutotuneSwitchAudit(evaluatedCount, switchItems, appliedRes)
+			publishTrafficAutotuneSwitchNotification(switchItems)
 			switched = changedSites
 		}
 		return switched, nil
@@ -881,6 +884,35 @@ type autotuneScaleSwitchItem struct {
 	FromScale    string
 	ToScale      string
 	SuggestedRPS float64
+}
+
+// autotuneNotifyPublish 通知总线发布入口（测试可注入捕获以验证字段契约而不触发真实外部投递）。
+var autotuneNotifyPublish = notify.Publish
+
+// publishTrafficAutotuneSwitchNotification 自动切档下发成功后发布「站点规模评估变动」合并通知：
+// 每轮巡检最多一条，明细复用已登记的审计档位中文母本键渲染，不在代码里写硬编码中文标签。
+func publishTrafficAutotuneSwitchNotification(items []autotuneScaleSwitchItem) {
+	if len(items) == 0 {
+		return
+	}
+	limit := len(items)
+	if limit > 10 {
+		limit = 10
+	}
+	parts := make([]string, 0, limit)
+	for _, it := range items[:limit] {
+		parts = append(parts, FormatAuditDetail(AuditTextPart("audit.autotuneSwitchItem", AuditRawPart(it.SiteLabel),
+			scenarioScaleAuditLabelPart(it.FromScale), scenarioScaleAuditLabelPart(it.ToScale), int(math.Round(it.SuggestedRPS)))).Text())
+	}
+	summary := strings.Join(parts, "；")
+	autotuneNotifyPublish(notify.Event{
+		Type:  notify.EvtSiteScaleEvalChanged,
+		Level: notify.LevelWarn,
+		Fields: map[string]string{
+			"1": strconv.Itoa(len(items)),
+			"2": summary,
+		},
+	})
 }
 
 // recordTrafficAutotuneSwitchAudit 由自动流量预估巡检在发生切档应用后调用，把评估规模与站点升降级

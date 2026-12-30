@@ -119,7 +119,8 @@ func TestValidateCRSExcludedRulesPayload_matrix(t *testing.T) {
 		{"empty target", `[{"target":"  ","scope":"all"}]`, "target 不能为空"},
 		{"target whitespace", `[{"target":" 942100"}]`, "首尾空白"},
 		{"target charset", `[{"target":"942100*"}`, "JSON 数组"},
-		{"over 50 entries", "[" + strings.TrimSuffix(strings.Repeat(`{"target":"942100"},`, 51), ",") + "]", "不能超过 50 条"},
+		{"73 scenario expanded entries allowed", "[" + strings.TrimSuffix(strings.Repeat(`{"target":"942100"},`, 73), ",") + "]", ""},
+		{"over 500 entries", "[" + strings.TrimSuffix(strings.Repeat(`{"target":"942100"},`, 501), ",") + "]", "不能超过 500 条"},
 		{"mixed array", `["942100",{"target":"42"}]`, "JSON 数组"},
 		{"not json", "oops", "JSON 数组"},
 	}

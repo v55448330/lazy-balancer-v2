@@ -944,7 +944,7 @@ export default {
      "cspTemplate": "CSP template",
      "ttl_minutes": "Queue TTL",
      "scalePreview": "Effective",
-     "scaleMode": "Scale mode",
+     "scaleMode": "Site scale",
      "manualScale": "Manual scale",
    "hsts_include_subdomains": "Include subdomains",
    "referrer_policy": "Referrer policy",
@@ -1131,6 +1131,8 @@ export default {
     "detection_only": "Log rule pack hits without blocking.",
     "cc_min_requests_unit": "count, 5–500 · current strength preset value",
     "cc_4xx_count_unit": "0 = off (5–500 when on); total 4xx in window, independent of min sample size",
+    "cc4xxCountInvalid": "Invalid 4xx count: enter 0 (off) or an integer between 5 and 500",
+    "scaleEffectiveSummary": "Current scale: {scale} · rate limit {rps} RPS · window {win}s",
     "cc_queue_wait_sec_unit": "s, queue action only",
     },
     "step": {

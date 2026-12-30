@@ -17,7 +17,9 @@ test('云备份恢复密钥 409 大小写修复且不再静默吞掉', () => {
   // 判别自检：旧大写键字符串不得再命中新匹配。
   const oldKey = 'cloudBackup.recoveryKeyShownOnce'
   assert.notEqual(oldKey, 'cloudbackup.recoveryKeyShownOnce')
-  assert.match(src, /recoveryKeyShownOnceHint/)
+  assert.doesNotMatch(src, /recoveryKeyShownOnceHint/, '409 时不再同时弹顶部 recoveryKeyShownOnceHint 重复提示')
+  assert.doesNotMatch(src, /shownOnceNotice/, '首次开启遇 409 不再同时弹 shownOnceNotice 重复提示')
+  assert.doesNotMatch(src.slice(0, src.indexOf('<script')), /recovery-key-manage/, '外层云备份面板不再常驻重复的「重置备份恢复密钥」按钮')
 })
 
 test('首次开启云备份保存成功后自动触发密钥向导，409 打开已存在提示与重置入口', () => {

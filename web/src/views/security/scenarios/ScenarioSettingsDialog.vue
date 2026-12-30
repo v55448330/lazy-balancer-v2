@@ -52,14 +52,13 @@
         </el-form-item>
         <template v-if="isCcFamily">
           <el-form-item :label="t('app.security.scenarios.settings.label.scaleMode')">
-            <div>
-              <el-radio-group v-model="scaleModeDraft" data-test="cc-scale-mode-group">
-                <el-radio value="off">{{ t('app.security.scenarios.settings.note.scaleModeOff') }}</el-radio>
-                <el-radio value="manual">{{ t('app.security.scenarios.settings.note.scaleModeManual') }}</el-radio>
-                <el-radio value="smart" :disabled="!autotuneAllowed" data-test="scale-mode-smart">{{ t('app.security.scenarios.settings.note.scaleModeSmart') }}</el-radio>
-              </el-radio-group>
-              <FormNote :text="scaleModeNoteText" />
-            </div>
+            <el-radio-group v-model="scaleModeDraft" data-test="cc-scale-mode-group">
+              <el-radio value="off">{{ t('app.security.scenarios.settings.note.scaleModeOff') }}</el-radio>
+              <el-radio value="manual">{{ t('app.security.scenarios.settings.note.scaleModeManual') }}</el-radio>
+              <el-radio value="smart" :disabled="!autotuneAllowed" data-test="scale-mode-smart">{{ t('app.security.scenarios.settings.note.scaleModeSmart') }}</el-radio>
+            </el-radio-group>
+            <FormNote :text="scaleModeNoteText" />
+            <FormNote v-if="scaleEffectiveSummaryText" :text="scaleEffectiveSummaryText" data-test="cc-scale-effective-summary" />
           </el-form-item>
           <el-form-item v-if="scaleModeDraft === 'manual'" :label="t('app.security.scenarios.settings.label.manualScale')">
             <el-select v-model="manualScaleDraft" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.manualScale')">
@@ -71,7 +70,6 @@
             <el-form-item :label="t('app.security.scenarios.settings.label.cc_window_sec')" data-test="cc-window-field">
               <el-input-number v-model="levelDraft.cc_window_sec" :min="1" :max="300" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
               <FormNote :text="t('app.security.scenarios.settings.note.cc_window_sec_unit')" />
-              <el-button v-if="isLevelKeyOverridden('cc_window_sec')" size="small" link type="primary" class="scenario-inline-link" @click="restoreLevelKey('cc_window_sec')">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
             </el-form-item>
             <el-form-item :label="t('app.security.scenarios.settings.label.cc_queue_wait_sec')" data-test="cc-queue-field">
               <el-input-number v-model="draft.cc_queue_wait_sec" :min="0" :max="300" :step="1" :precision="0" :disabled="draft.trigger_action !== 'queue'" controls-position="right" style="width: var(--form-control-w-short)" @change="onCcQueueManualChange" />
@@ -120,26 +118,22 @@
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_4xx_ratio')" data-test="cc-ratio-field">
             <el-input-number v-model="levelDraft.cc_4xx_ratio" :min="0" :max="100" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_4xx_ratio_unit')" />
-            <el-button v-if="isLevelKeyOverridden('cc_4xx_ratio')" size="small" link type="primary" class="scenario-inline-link" @click="restoreLevelKey('cc_4xx_ratio')">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
           </el-form-item>
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_4xx_count')">
-            <el-input-number v-model="draft.cc_4xx_count" :value-on-clear="null" :min="0" :max="500" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
-            <FormNote :text="suggestionNoteFor('cc_4xx_count', 'app.security.scenarios.settings.note.cc_4xx_count_unit')" />
-            <el-button v-if="isOverrideCustom('cc_4xx_count')" size="small" link type="primary" class="scenario-inline-link" @click="draft.cc_4xx_count = null">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
+            <el-input-number v-model="levelDraft.cc_4xx_count" :value-on-clear="0" :min="0" :max="500" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" @change="onCC4xxCountChange" />
+            <FormNote :text="t('app.security.scenarios.settings.note.cc_4xx_count_unit')" />
           </el-form-item>
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_min_requests')" data-test="cc-min-req-field">
             <el-input-number v-model="levelDraft.cc_min_requests" :min="5" :max="500" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_min_requests_unit')" />
-            <el-button v-if="isLevelKeyOverridden('cc_min_requests')" size="small" link type="primary" class="scenario-inline-link" @click="restoreLevelKey('cc_min_requests')">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
           </el-form-item>
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_session_anomaly')">
-            <el-switch v-model="draft.cc_session_anomaly" />
+            <el-switch v-model="levelDraft.cc_session_anomaly" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_session_anomaly')" />
           </el-form-item>
-          <el-form-item v-if="draft.cc_session_anomaly" :label="t('app.security.scenarios.settings.label.cc_ua_threshold')" data-test="cc-ua-field">
+          <el-form-item v-if="levelDraft.cc_session_anomaly" :label="t('app.security.scenarios.settings.label.cc_ua_threshold')" data-test="cc-ua-field">
             <el-input-number v-model="levelDraft.cc_ua_threshold" :min="1" :max="1000" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_ua_threshold_unit')" />
-            <el-button v-if="isLevelKeyOverridden('cc_ua_threshold')" size="small" link type="primary" class="scenario-inline-link" @click="restoreLevelKey('cc_ua_threshold')">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
           </el-form-item>
         </template>
 
@@ -552,7 +546,7 @@ import {
 } from './scenarioVocabulary.ts'
 import type { ScenarioStrengthLevelItem, ScenarioScaleEffectiveItem, ScenarioScaleKeyItem, ScenarioHeadersEffectiveItem } from './scenarioVocabulary.ts'
 import QueueLiveDialog from '@/components/security/QueueLiveDialog.vue'
-import { applySplitCardOverrides, CC_CARD_OVERRIDE_KEYS, ccSuggestedValueForKey, ccDominantManualScale, ccDominantScaleKey } from './scenarioSplitCards.ts'
+import { applySplitCardOverrides, CC_CARD_OVERRIDE_KEYS, normalizeCC4xxCountInput, isCC4xxCountValid, ccDominantManualScale, ccDominantScaleKey } from './scenarioSplitCards.ts'
 import type { ScenarioSettingsExtra } from './scenarioSplitCards.ts'
 import { getTrafficAutotune, updateTrafficAutotuneMode } from '@/api/securityScenarios'
 import type { TrafficAutotuneView } from '@/api/securityScenarios'
@@ -855,6 +849,8 @@ interface LevelParamsDraft {
   max_requests?: number
   cc_window_sec?: number
   cc_4xx_ratio?: number
+  cc_4xx_count?: number
+  cc_session_anomaly?: boolean
   cc_min_requests?: number
   cc_ua_threshold?: number
   [key: string]: unknown
@@ -1004,8 +1000,6 @@ const buildCCPreviewParams = (): Record<string, unknown> => {
     const v = draft[k]
     if (v !== null && v !== undefined) out[k] = v
   }
-  if (draft.cc_4xx_count !== null && draft.cc_4xx_count !== undefined) out.cc_4xx_count = draft.cc_4xx_count
-  out.cc_session_anomaly = draft.cc_session_anomaly
   if (isCcFamily.value) out.cc_multiplier = Number(levelDraft.cc_multiplier ?? previewMultiplier.value)
   return Object.assign(out, scenarioCommitLevelParams(levelParamKeys.value, levelDraft, currentLevelDefaults.value))
 }
@@ -1021,7 +1015,7 @@ const suggestedRow = computed(() => {
   return (previewItems.value[idx] ?? previewItems.value[1] ?? null) as ScenarioScaleEffectiveItem | null
 })
 const ccQueueManual = ref(false)
-const queueFieldNote = computed(() => suggestionNoteFor('cc_queue_wait_sec', 'app.security.scenarios.settings.note.cc_queue_wait_sec_unit'))
+const queueFieldNote = computed(() => t('app.security.scenarios.settings.note.cc_queue_wait_sec_unit'))
 const onCcQueueManualChange = (): void => { ccQueueManual.value = true }
 watch(suggestedRow, (row) => {
   if (!row) return
@@ -1030,28 +1024,21 @@ watch(suggestedRow, (row) => {
 watch([scaleModeDraft, manualScaleDraft, draftLevel], () => {
   ccQueueManual.value = false
 })
-const suggestionNoteFor = (paramKey: string, unitNoteKey: string): string => {
-  const base = t(unitNoteKey)
-  const sug = ccSuggestedValueForKey(suggestedRow.value, paramKey)
-  if (sug === null) return base
-  const suffix = t('app.security.scenarios.settings.note.suggestedValueInline', { val: sug })
-  const cur = draft[paramKey as keyof ScenarioSettingsDraft]
-  const hasCustom = cur !== null && cur !== undefined && typeof cur === 'number' && Math.abs(cur - sug) > 0.0001
-  return hasCustom ? `${base} ${suffix} · ${t('app.security.scenarios.settings.note.customOverrideInline')}` : `${base} ${suffix}`
-}
 
-const isLevelKeyOverridden = (k: string): boolean =>
-  Object.prototype.hasOwnProperty.call(scenarioCommitLevelParams([k], levelDraft, currentLevelDefaults.value), k)
-const restoreLevelKey = (k: string): void => {
-  const v = currentLevelDefaults.value[k]
-  levelDraft[k] = Array.isArray(v) ? [...v] : v
+const onCC4xxCountChange = (): void => {
+  if (levelDraft.cc_4xx_count === undefined || levelDraft.cc_4xx_count === null) return
+  const n = normalizeCC4xxCountInput(levelDraft.cc_4xx_count)
+  if (n !== null) levelDraft.cc_4xx_count = n
 }
-const isOverrideCustom = (key: 'cc_4xx_ratio' | 'cc_4xx_count' | 'cc_min_requests' | 'cc_ua_threshold'): boolean => {
-  const v = draft[key]
-  if (v === null || v === undefined) return false
-  const sug = ccSuggestedValueForKey(suggestedRow.value, key)
-  return sug === null || Math.abs(v - sug) > 0.0001
-}
+const scaleEffectiveSummaryText = computed(() => {
+  const row = suggestedRow.value
+  if (!row) return ''
+  return t('app.security.scenarios.settings.note.scaleEffectiveSummary', {
+    scale: scenarioScaleLabel(previewScaleKey.value),
+    rps: row.rps_limit,
+    win: row.window,
+  })
+})
 
 const requestScalePreviewNow = async (seq: number): Promise<void> => {
   try {
@@ -1074,7 +1061,7 @@ const scheduleScalePreview = (): void => {
 }
 
 watch(
-  () => [draftLevel.value, levelDraft.cc_multiplier, levelDraft.cc_window_sec, levelDraft.cc_4xx_ratio, levelDraft.cc_ua_threshold, levelDraft.cc_min_requests, draft.cc_4xx_count, draft.cc_queue_wait_sec, draft.cc_session_anomaly],
+  () => [draftLevel.value, scaleModeDraft.value, manualScaleDraft.value, levelDraft.cc_multiplier, levelDraft.cc_window_sec, levelDraft.cc_4xx_ratio, levelDraft.cc_ua_threshold, levelDraft.cc_min_requests, levelDraft.cc_4xx_count, draft.cc_queue_wait_sec, levelDraft.cc_session_anomaly],
   scheduleScalePreview,
 )
 watch(() => props.visible, (open) => {
@@ -1313,6 +1300,10 @@ const writeIfChanged = (params: Record<string, unknown>, key: string, value: unk
 }
 
 const confirmSettings = async (): Promise<void> => {
+  if (props.entry.key === 'cc' && levelParamKeys.value.includes('cc_4xx_count') && !isCC4xxCountValid(levelDraft.cc_4xx_count)) {
+    toast.warning(t('app.security.scenarios.settings.note.cc4xxCountInvalid'))
+    return
+  }
   if (has('sf_categories') && sfCategories.value.filter((cat) => draft.sf_categories[cat.key]).length === 0) {
     toast.warning(t('app.security.scenarios.settings.note.sfAtLeastOne'))
     return

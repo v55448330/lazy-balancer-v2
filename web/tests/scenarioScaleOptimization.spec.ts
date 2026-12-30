@@ -52,25 +52,18 @@ function assertOkUa(block: string): void {
   assert.doesNotMatch(block, /:max="10000"/, '不得再允许 10000')
 }
 
-test('DS-SN-34 多 UA 开关双向持久化与一键恢复跟随规模（含判别自检）', () => {
+test('DS-SN-38 多 UA 开关与 4xx 次数纳入档位参数双向持久化（含判别自检）', () => {
   const dialog = code(DIALOG)
   const splitCards = code('src/views/security/scenarios/scenarioSplitCards.ts')
-  assert.match(dialog, /v-model="draft\.cc_session_anomaly"/, '卡 2 必须有 cc_session_anomaly 开关控件')
-  assert.ok(splitCards.includes('params.cc_session_anomaly = false') && splitCards.includes('delete params.cc_session_anomaly'), '保存必须写 false 关闭生效（默认 true 删键）')
+  assert.match(dialog, /v-model="levelDraft\.cc_session_anomaly"/, '多 UA 开关绑定 levelDraft.cc_session_anomaly 随强度档重置')
+  assert.match(dialog, /v-model="levelDraft\.cc_4xx_count"/, '4xx 次数绑定 levelDraft.cc_4xx_count 随强度档重置')
+  assert.ok(dialog.includes('scenarioCommitLevelParams(levelKeys, levelDraft, currentLevelDefaults.value)'), '档位参数统一经 scenarioCommitLevelParams 写偏离覆盖（false 关闭同样写入）')
   const ccKeysDecl = section(splitCards, 'export const CC_CARD_OVERRIDE_KEYS', '] as const')
-  const anomKeysDecl = section(splitCards, 'export const ANOMALY_CARD_OVERRIDE_KEYS', '] as const')
   assert.ok(ccKeysDecl.includes("'cc_queue_wait_sec'") && !ccKeysDecl.includes("'cc_window_sec'"), '排队时长走归属覆盖键，统计窗口归档位参数 level_param_keys 管理')
-  for (const k of ['cc_4xx_ratio', 'cc_ua_threshold', 'cc_min_requests', 'cc_4xx_count']) {
-    assert.ok(anomKeysDecl.includes(`'${k}'`), `卡 2 异常键必须包含 ${k}`)
-    assert.ok(!ccKeysDecl.includes(`'${k}'`), `卡 1 覆盖键不得混入异常键 ${k}`)
-  }
-  assert.match(dialog, /isLevelKeyOverridden\('cc_window_sec'\)/, '窗口偏离当前强度档推荐值时可恢复建议值并跳自定义')
+  assert.ok(!dialog.includes('restoreSuggested'), 'DS-SN-38：不再显示恢复建议值链接，恢复默认重选强度档')
   assert.ok(zhSettings.label.cc_session_anomaly && enSettings.label.cc_session_anomaly, '多 UA 词条 zh/en 必须有')
   assert.ok(zhSettings.label.cc_session_anomaly.length <= 6, `标签「${zhSettings.label.cc_session_anomaly}」不能超过 6 字`)
   assert.ok(!/「|」/.test(zhSettings.label.cc_session_anomaly), '标签不得含直角引号')
-
-  const splitSrc = splitCards
-  assert.ok(splitSrc.includes('delete params.cc_session_anomaly'), '默认开启时不写冗余 true 键')
 })
 
 test('DS-SN-34 排队时长按动作禁用、触发动作准确说明与拦截页默认按动作显示（含判别自检）', () => {
@@ -101,7 +94,7 @@ test('DS-SN-35 CC 三档规模方式与窗口排队常显准确值（含判别�
   assert.ok(scaleBlock.includes('v-model="levelDraft.cc_window_sec"'), '窗口输入框绑定强度档参数 levelDraft.cc_window_sec（含关闭规模时随档位生效）')
   assert.ok(scaleBlock.includes('v-model="draft.cc_queue_wait_sec"'), '排队输入框直接绑定准确值草稿')
   assert.ok(!scaleBlock.includes('v-show="ccOverridesExpanded"'), '窗口与排队不再藏在折叠高级区')
-  assert.ok(scaleBlock.includes("isLevelKeyOverridden('cc_window_sec')"), '窗口偏离强度档推荐值时可恢复档位建议值并触发自定义')
+  assert.ok(!scaleBlock.includes('restoreSuggested') && scaleBlock.includes('data-test="cc-scale-effective-summary"'), 'DS-SN-38：无恢复按钮，展示当前规模生效摘要')
   assert.ok(dialog.includes('watch([scaleModeDraft, manualScaleDraft, draftLevel]'), '切档位或规模时重置排队手动标记')
 
   const bad = scaleBlock.replace('v-model="levelDraft.cc_window_sec"', '')

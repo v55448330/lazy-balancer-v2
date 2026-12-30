@@ -289,7 +289,7 @@ export async function previewScenarioScale(input: { key?: string; level?: string
   if (input.key) query.set('key', input.key)
   if (input.level) query.set('level', input.level)
   if (input.params) query.set('params', JSON.stringify(input.params))
-  const response = await request.get<APIResponse<{ key: string; items: SecurityScenarioScaleEffective[] }>>(`/security/scenarios/scale-preview?${query.toString()}`)
+  const response = await request.get<APIResponse<{ key: string; items: SecurityScenarioScaleEffective[] }>>(`/security/scenarios/scale-preview?${query.toString()}`, { silent: true })
   return requiredScenarioData(response).items ?? []
 }
 

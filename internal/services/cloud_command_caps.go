@@ -32,6 +32,7 @@ var cloudMasterCapabilityList = []string{
 	"sync_settings", "sync_ip_lists", "sync_policy",
 	"sync_ip_list", "apply_security_policy", "proxy_rule_action", "cert_action",
 	"run_cloud_backup", "run_local_backup", "precheck_security_policy",
+	"preview_cloud_backup",
 }
 
 // cloudSlaveCapabilityList 从节点只执行本机服务运维与只读诊断指令（规则与配置变更只许主节点执行后同步）。

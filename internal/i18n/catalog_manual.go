@@ -481,6 +481,8 @@ func init() {
 	Register("cloudbackup.triggerAlreadyRunning", "云备份正在进行中")
 	Register("cloudbackup.triggerUnavailable", "当前无法触发云备份：调度已暂停或任务引擎已停止")
 	Register("cloudbackup.triggerFailed", "触发云备份失败")
+	Register("cloudbackup.backupIdRequired", "缺少备份编号")
+	Register("cloudbackup.previewFailed", "云备份预览失败")
 	Register("cloudbackup.recoveryKeyShownOnce", "恢复密钥只在生成时显示一次")
 	Register("cloudbackup.recoveryKeyRequired", "请先生成并妥善保存恢复密钥，再启动云备份")
 	Register("cloudbackup.recoveryKeyUnavailable", "无法获取恢复密钥：%s")

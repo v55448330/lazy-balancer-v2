@@ -42,7 +42,7 @@ test('DS-SN-35：统一 CC 卡档位联动、判据常显准确值与社区/专�
   assert.ok(page.includes('applyCcExtras') && page.includes('@cc-extras="applyCcExtras"'), '档位与倍率经 applyCcExtras 写回 cc 卡')
   assert.ok(dlg.includes(':disabled="!autotuneAllowed"'), '弹框自动预估规模必须受 autotuneAllowed 门控')
   assert.ok(dlg.includes('value="smart" :disabled="!autotuneAllowed"'), '智能流量预估必须在无专业版授权时禁用')
-  assert.ok(dlg.includes('suggestionNoteFor(') && dlg.includes('restoreSuggested'), '参数必须展示建议值并提供恢复建议值')
+  assert.ok(!dlg.includes('restoreSuggested') && !dlg.includes('suggestionNoteFor('), 'DS-SN-38：不再显示恢复建议值按钮与建议尾缀，恢复默认靠重选强度档')
   assert.ok(dlg.includes('v-model="levelDraft.cc_4xx_ratio"') && dlg.includes('v-model="levelDraft.cc_min_requests"') && dlg.includes('v-model="levelDraft.cc_ua_threshold"'), '判据阈值必须常显在输入框中并绑定当前强度档 levelDraft 参数')
   assert.ok(!dlg.includes('v-model="draft.cc_4xx_ratio"'), '判据输入框绑定档位参数 levelDraft，不再仅显示 null 占位')
   assert.ok(!dlg.includes('entry.key === \'errorRateLimit\''), '弹框不再包含已合并场景 errorRateLimit 的条件分支')

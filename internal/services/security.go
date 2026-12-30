@@ -3213,8 +3213,8 @@ func crsFilenameToRuleIDRange(s string) string {
 }
 
 // CRSExcludedRulesMaxEntries 新格式 crs_excluded_rules 的条目上限（旧 []string
-// 格式无上限，保持现状兼容；50 条上限口径）。
-const CRSExcludedRulesMaxEntries = 50
+// 格式无上限，保持现状兼容；500 条上限口径，容纳场景托管组排除与误报优化展开）。
+const CRSExcludedRulesMaxEntries = 500
 
 // crsScopedExclusionMaxDirectives 是单策略作用域排除（scope=ip/list/path）的
 // ctl:ruleRemoveById 发射行预算。条目数上限挡不住组号展开：每条两位组号

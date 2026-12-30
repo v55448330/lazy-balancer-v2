@@ -608,11 +608,29 @@ func attackGroupExclusions(groups map[string]bool) []CRSExcludedEntry {
 	return out
 }
 
+// scenarioCCLevelCountAndSession 强度档的 4xx 次数基准与多 UA 检测默认开关：
+// 越严格的档位给越紧的 4xx 次数基准；宽松档默认关多 UA 降低误伤，其余档默认开启。
+func scenarioCCLevelCountAndSession(level string) (int, bool) {
+	switch level {
+	case models.SecurityScenarioStrengthRelaxed:
+		return 60, false
+	case models.SecurityScenarioStrengthLenient:
+		return 45, true
+	case models.SecurityScenarioStrengthStrict:
+		return 20, true
+	case models.SecurityScenarioStrengthTightest:
+		return 10, true
+	default:
+		return 30, true
+	}
+}
+
 // mergeScenarioGroupExclusions 合并多路组排除：组号条目去重后按请求方向组序
 // 规范输出，非组号条目（规则 ID 作用域条目等）保留原相对顺序排在组条目之后
 // ——排除清单参与托管哈希，顺序必须稳定。
 func mergeScenarioGroupExclusions(lists ...[]CRSExcludedEntry) []CRSExcludedEntry {
 	groups := map[string]bool{}
+	seenOther := map[string]bool{}
 	var others []CRSExcludedEntry
 	for _, list := range lists {
 		for _, e := range list {
@@ -620,6 +638,11 @@ func mergeScenarioGroupExclusions(lists ...[]CRSExcludedEntry) []CRSExcludedEntr
 				groups[e.Target] = true
 				continue
 			}
+			key := e.Target + "\x00" + e.Scope + "\x00" + e.Path
+			if seenOther[key] {
+				continue
+			}
+			seenOther[key] = true
 			others = append(others, e)
 		}
 	}
@@ -677,17 +700,17 @@ func scenarioWebAttackTemplate(intent models.SecurityScenarioIntent, strength Se
 	if err != nil {
 		return nil, err
 	}
+	var fpExclusions []CRSExcludedEntry
+	if intent.Enabled[models.SecurityScenarioFalsePositive] {
+		fpExclusions = scenarioRuleIDExclusions(scenarioFalsePositiveTargets(intent))
+	}
 	exclusions := mergeScenarioGroupExclusions(
 		scenarioLevelRequestGroupExclusions(intent, strength),
 		attackGroupExclusions(attackExcluded),
 		scenarioRuleIDExclusions(excludedRuleIDs),
 		scenarioExtraCategoryExclusions(intent),
+		fpExclusions,
 	)
-	if intent.Enabled[models.SecurityScenarioFalsePositive] {
-		for _, target := range scenarioFalsePositiveTargets(intent) {
-			exclusions = append(exclusions, CRSExcludedEntry{Target: target, Scope: "all", ListRefs: []int64{}})
-		}
-	}
 	if len(exclusions) > 0 {
 		raw, err := json.Marshal(exclusions)
 		if err != nil {
@@ -1535,9 +1558,13 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 			p.CCRPSWindow = lvCC["cc_window_sec"].(int)
 			if anomOverrides.count != nil {
 				p.CC4xxCount = *anomOverrides.count
+			} else {
+				p.CC4xxCount = scaleShare(lvCC["cc_4xx_count"].(int), scaleShareFloorMinRequests, scaleNodes)
 			}
 			if anomOverrides.session != nil {
 				p.CCSessionAnomaly = *anomOverrides.session
+			} else {
+				p.CCSessionAnomaly = lvCC["cc_session_anomaly"].(bool)
 			}
 			if anomOverrides.minReq != nil {
 				p.CCMinRequests = *anomOverrides.minReq
@@ -2730,6 +2757,19 @@ func scenarioLevelParamsEffective(intent models.SecurityScenarioIntent, key stri
 			winBase = *wOpt
 		}
 		out["cc_window_sec"] = winBase
+		countBase, sessionBase := scenarioCCLevelCountAndSession(strength.Level)
+		anomParams, anomErr := scenarioAnomalyCardParams(intent)
+		if anomErr != nil {
+			return nil, anomErr
+		}
+		if anomParams.count != nil {
+			countBase = *anomParams.count
+		}
+		if anomParams.session != nil {
+			sessionBase = *anomParams.session
+		}
+		out["cc_4xx_count"] = countBase
+		out["cc_session_anomaly"] = sessionBase
 		codes := slices.Clone(strength.ErrorRateCodes)
 		if len(codes) == 0 {
 			codes = []int{401, 403, 404, 429}

@@ -609,8 +609,8 @@ func TestSecurityScenarioView_scaleEffectiveFollowsScenarioLevel(t *testing.T) {
 	base, _ := SecurityScenarioScaleProfileFor(models.SecurityScenarioScaleBusiness, 1)
 	std := at(cc, models.SecurityScenarioScaleBusiness)
 	if std.RPSLimit != base.RPSLimit || std.Window != base.Window || std.Ratio4xx != base.Ratio4xx ||
-		std.Count4xx != base.Count4xx || std.UAThreshold != base.UAThreshold || std.SessionAnomaly != base.SessionAnomaly {
-		t.Fatalf("标准档 CC 生效值应等于基准: got %+v base %+v", std, base)
+		std.Count4xx != 30 || std.UAThreshold != base.UAThreshold || !std.SessionAnomaly {
+		t.Fatalf("标准档 CC 生效值不符（速率/窗口/比例取规模与强度档基准，4xx 次数与多 UA 取标准档 30/开）: got %+v base %+v", std, base)
 	}
 	// CC 场景覆盖为宽松：速率按倍率缩放，统计窗口/比例/最小样本/多 UA 均按强度档矩阵变为 15s / 95% / 50 / 12（规模只定速）。
 	cc2, _, _ := pick(models.SecurityScenarioStrengthRelaxed)

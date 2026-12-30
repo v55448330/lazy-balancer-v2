@@ -2787,38 +2787,25 @@ func (h *Handlers) GetSecurityEventFeed(c *gin.Context) {
 // 900000-999999=CRS）；固定 id（429/2/3/4/5/7/8/11/12/14）的族归属统一取
 // legacyRuleFamilies（与总览攻击族分桶、事件页族筛选同源）。
 func triggerTypeForRule(ruleTriggered string) string {
-	// 预检段家族判定经 services.PrecheckRuleFamilyOf 单一事实源（段界
-	// 字面量禁止复写——段基址调整时 handlers 不得静默分叉）。
-	// 人机挑战/通过/失败（human_*）与 CC 限流拒绝（cc_rate_reject）属阶段 2
-	// （CC 防护）家族：非数字规则 id，单列归类（与 attackFamilyClassOf/
-	// humanFamilyCondition 同口径——漏 cc_ 前缀会让触发类型列显示「其他」，
-	// 同事件的阶段列/族筛选/攻击族却全正确）。展示词非 rollup 固化值，
-	// 不涉 threatRollupClassifierVersion。
-	if strings.HasPrefix(ruleTriggered, "human_") || strings.HasPrefix(ruleTriggered, "cc_") {
-		return "CC防护"
-	}
-	n, err := strconv.Atoi(ruleTriggered)
-	if err != nil {
-		return "其他"
-	}
-	switch services.PrecheckRuleFamilyOf(n) {
-	case services.PrecheckRuleFamilyGeoIP:
-		return "地域拦截"
-	case services.PrecheckRuleFamilyCrawlerExempt, services.PrecheckRuleFamilyCrawlerSpoof:
+	// 判据单源下沉 services.SecurityEventPolicyCategoryKey（众包策略类型上报同源），
+	// 此处映射回原有中文触发类型词，保持事件列表/总览历史展示逐字不变。
+	switch services.SecurityEventPolicyCategoryKey(ruleTriggered) {
+	case "crawler_bot":
 		return "爬虫Bot"
-	case services.PrecheckRuleFamilyACLDeny, services.PrecheckRuleFamilyBlacklist:
-		// 阶段 1 预检逐策略 ACL deny / 黑名单链（1500000+policyID /
-		// 1510000+policyID）：与历史固定 id 2/4 同族词。
+	case "geo_block":
+		return "地域拦截"
+	case "ip_acl":
 		return "IP 访问控制"
-	}
-	switch {
-	case n >= services.GeoIPPrecheckSegmentLimit && n < services.SyntheticCustomRuleIDBase:
+	case "trust_list":
+		return "信任名单"
+	case "body_anomaly":
+		return "请求体异常"
+	case "waf_crs":
 		return "WAF·CRS"
-	case n >= 10000 && n < services.GeoIPPrecheckSegmentBase, n >= services.SyntheticCustomRuleIDBase:
+	case "waf_custom":
 		return "WAF·自定义"
-	}
-	if family := legacyRuleFamilyOf(n); family.key != "" {
-		return family.key
+	case "cc_protect":
+		return "CC防护"
 	}
 	return "其他"
 }

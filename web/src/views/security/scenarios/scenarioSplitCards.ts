@@ -105,10 +105,9 @@ export const applySplitCardOverrides = (
   const params: Record<string, unknown> = { ...(baseParams ?? {}) }
   if (cardKey !== 'cc') return params
   for (const k of CC_CARD_OVERRIDE_KEYS) putOptionalNumber(params, k, draft[k])
-  for (const k of ANOMALY_CARD_OVERRIDE_KEYS) putOptionalNumber(params, k, draft[k])
-  if (draft.cc_session_anomaly === false) params.cc_session_anomaly = false
-  else delete params.cc_session_anomaly
-  // 4xx 功能合并去重：窗口归档位参数 levelDraft 管理；清除 CC 卡旧状态码限次残键，只留唯一一套 4xx 参数。
+  // DS-SN-38：窗口/比例/次数/最小样本/UA/多 UA 全部归 level_param_keys（levelDraft）单源提交；
+  // 本函数只写非档位的排队覆盖键，避免手改旧 draft 在改回推荐值后绕过 scenarioCommitLevelParams 回写。
+  // 4xx 功能合并去重：清除 CC 卡旧状态码限次残键，只留唯一一套 4xx 参数。
   delete params.cc_window_sec
   delete params.status_rate_limit_enabled
   delete params.status_codes
@@ -116,6 +115,21 @@ export const applySplitCardOverrides = (
   delete params.max_requests
   return params
 }
+
+/** DS-SN-38：4xx 次数输入归一——0 保持关闭，(0,5) 修正为最小开启值 5，>500 钳到 500。 */
+export const normalizeCC4xxCountInput = (value: unknown): number | null => {
+  if (value === null || value === undefined || value === '') return null
+  const n = Number(value)
+  if (!Number.isFinite(n)) return null
+  if (n <= 0) return 0
+  if (n < 5) return 5
+  if (n > 500) return 500
+  return Math.round(n)
+}
+
+/** DS-SN-38：4xx 次数合法判定（0 或 5–500 整数）。 */
+export const isCC4xxCountValid = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && (value === 0 || (value >= 5 && value <= 500))
 
 export interface AutotuneRuleMessageInput {
   method: string

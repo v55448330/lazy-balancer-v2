@@ -65,6 +65,13 @@ func executeCloudOpsCommand(commandType string, payload json.RawMessage) (any, f
 		}
 		out, err := ops.RunCloudBackupNow(payload)
 		return out, nil, err
+	case "preview_cloud_backup":
+		pv, ok := ops.(CloudBackupPreviewOpsHost)
+		if !ok || pv == nil {
+			return nil, nil, fmt.Errorf("%s: not supported by this host", commandType)
+		}
+		out, err := pv.PreviewCloudBackup(payload)
+		return out, nil, err
 	case "precheck_security_policy":
 		out, err := ops.PrecheckSecurityPolicy(payload)
 		return out, nil, err

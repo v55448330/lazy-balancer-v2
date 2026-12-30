@@ -143,7 +143,7 @@ func TestRunCrowdTelemetryReport_reportsOnlyPostConsentBlockedPublicIPsWithMinim
 	insertSecurityEventForCrowd(t, "10.0.0.5", "waf", "blocked", "949110", "/private-lan")
 	insertSecurityEventForCrowd(t, "127.0.0.1", "waf", "blocked", "949110", "/loopback")
 	insertSecurityEventForCrowd(t, "198.51.100.9", "tcp", "blocked", "", "/l4")
-	insertSecurityEventForCrowd(t, "2001:db8:1234:5678:9abc:def0:1122:3344", "cc", "blocked", "cc-limit", "/v6")
+	insertSecurityEventForCrowd(t, "2001:db8:1234:5678:9abc:def0:1122:3344", "cc", "blocked", "cc_rate_reject", "/v6")
 	insertSecurityEventForCrowd(t, "", "waf", "blocked", "949110", "/no-ip")
 	insertSecurityEventForCrowd(t, "not-an-ip", "waf", "blocked", "949110", "/garbage")
 
@@ -188,15 +188,15 @@ func TestRunCrowdTelemetryReport_reportsOnlyPostConsentBlockedPublicIPsWithMinim
 	if len(items) != 3 {
 		t.Fatalf("应上报 3 组（WAF×2 命中、四层、CC×IPv6），实际 %d: %+v", len(items), items)
 	}
-	waf := byKey["203.0.113.7|waf-block|949110"]
+	waf := byKey["203.0.113.7|waf_crs|949110"]
 	if waf.HitCount != 2 || waf.ObservedAt == "" {
-		t.Fatalf("WAF 组不符: %+v", waf)
+		t.Fatalf("WAF·CRS 策略类型组不符: %+v", waf)
 	}
-	if tcp := byKey["198.51.100.9|tcp-block|"]; tcp.HitCount != 1 {
-		t.Fatalf("四层组不符: %+v", tcp)
+	if tcp := byKey["198.51.100.9|other|"]; tcp.HitCount != 1 {
+		t.Fatalf("无规则号四层组不符: %+v", tcp)
 	}
-	// IPv6 按 /64 网络地址上报（主机位不离开节点）。
-	if v6 := byKey["2001:db8:1234:5678::|cc-block|cc-limit"]; v6.HitCount != 1 {
+	// IPv6 按 /64 网络地址上报（主机位不离开节点），策略类型归 CC 防护。
+	if v6 := byKey["2001:db8:1234:5678::|cc_protect|cc_rate_reject"]; v6.HitCount != 1 {
 		t.Fatalf("IPv6 组应归一到 /64: %+v", items)
 	}
 	state := CrowdTelemetryStatus()

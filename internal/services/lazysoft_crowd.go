@@ -134,7 +134,7 @@ func ConsentCrowdTelemetry(locale string) error {
 		}
 	}
 	if _, err := database.Exec(`UPDATE lazysoft_crowd_state SET consent_version=?, consented_at=?, consent_locale=? WHERE id=1`,
-		CrowdConsentTextVersion, time.Now().UTC().Format(crsTimeLayout), strings.TrimSpace(locale)); err != nil {
+		CrowdConsentTextVersion, time.Now().UTC().Format(time.RFC3339Nano), strings.TrimSpace(locale)); err != nil {
 		return err
 	}
 	crowdTelemetryOptInChanged(true)
@@ -241,6 +241,8 @@ var (
 	crowdTelemetryNextDue atomic.Int64
 	// crowdTelemetryRunning 在途上报单飞标记（两个调用点可能并发到达）。
 	crowdTelemetryRunning atomic.Bool
+	// crowdTelemetryFailStreak 连续失败轮数（指数退避计算；成功清零）。
+	crowdTelemetryFailStreak atomic.Int64
 	// crowdTelemetryAdmitted 资格门（生产=主节点 ∧ 用户已自愿 ∧ 节点具备资格——与原任务
 	// RunsOn=MasterOnly + 业务驱动调度门同源；读库失败保持上一生效态，本拍不报）。
 	crowdTelemetryAdmitted = func() bool {
@@ -294,6 +296,20 @@ func cloudAgentCrowdTelemetryStep(ctx context.Context) {
 			!errors.Is(err, context.Canceled) && ctx.Err() == nil {
 			// ErrTaskSkipped=本轮无可上报（常态，不留痕）；daemon 停止导致的取消不刷屏。
 			TaskLogfWarn(CloudAgentTaskID, "crowd-report", "众包情报上报未完成（下个节拍自动重试）: %v", err)
+			// 失败指数退避 + 随机抖动：10min→20min→40min→封顶 1h；凭据失效/同意撤回/吊销类
+			// 不可重试拒绝固定拉长到 1h 复查，不再每 10 分钟盲目重刷同一坏请求。
+			fails := crowdTelemetryFailStreak.Add(1)
+			delay := crowdTelemetryInterval
+			for step := int64(1); step < fails && delay < time.Hour; step++ {
+				delay *= 2
+			}
+			if delay > time.Hour || errors.Is(err, errCrowdNonRetryable) {
+				delay = time.Hour
+			}
+			jitter := time.Duration(time.Now().UnixNano() % int64(30*time.Second))
+			crowdTelemetryNextDue.Store(time.Now().Add(delay + jitter).UnixNano())
+		} else if err == nil {
+			crowdTelemetryFailStreak.Store(0)
 		}
 	}()
 }
@@ -357,24 +373,25 @@ func runCrowdTelemetryReport(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	maxID := state.Watermark
-	for _, observation := range observations {
-		if observation.id > maxID {
-			maxID = observation.id
-		}
+	if len(observations) == 0 {
+		TaskLogf(CloudAgentTaskID, "crowd-report", "没有可上报的新增拦截观测")
+		return nil
 	}
-	items, _ := groupCrowdObservations(observations)
+	// 按序列化字节预算（≤200 KiB，给云端 256 KiB 上限留裕量）在安全组边界内取前缀：
+	// 切点保证切点前任何分组的所有行都包含在前缀内，切点后无同组行，因此水位推进到前缀
+	// 最后一行既无跨批重复也不漏行；单次调用最多正常发送 1 个 POST。
+	subEnd := selectCrowdBatchPrefixEnd(observations)
+	subObs := observations[:subEnd]
+	subMaxID := subObs[len(subObs)-1].id
+	items, _ := groupCrowdObservations(subObs)
 	if len(items) == 0 {
-		if maxID != state.Watermark {
-			// 读到的都是不该上报的（内网/畸形来源）：水位照常前进，不反复扫描。
-			if _, err := db.DB.Exec(`UPDATE lazysoft_crowd_state SET watermark=? WHERE id=1`, maxID); err != nil {
-				return err
-			}
+		if _, err := db.DB.Exec(`UPDATE lazysoft_crowd_state SET watermark=? WHERE id=1`, subMaxID); err != nil {
+			return err
 		}
 		TaskLogf(CloudAgentTaskID, "crowd-report", "没有可上报的新增拦截观测")
 		return nil
 	}
-	consent := LazySoftCrowdConsent{TextVersion: state.Consent.Version, ConsentedAt: state.Consent.ConsentedAt, Locale: state.Consent.Locale}
+	consent := LazySoftCrowdConsent{TextVersion: state.Consent.Version, ConsentedAt: crowdConsentTimeRFC3339(state.Consent.ConsentedAt), Locale: state.Consent.Locale}
 	if consent.TextVersion != CrowdConsentTextVersion {
 		// 同意记录不是当前文本版本（没有记录，或文本升版后未重新确认）：旧同意
 		// 不能消费新文本时代的观测——不上报、水位不动，等用户重新确认。这与
@@ -382,7 +399,10 @@ func runCrowdTelemetryReport(ctx context.Context) error {
 		TaskLogf(CloudAgentTaskID, "crowd-report", "隐私授权记录不是当前文本版本，暂不上报：请重新确认授权")
 		return nil
 	}
-	summary, err := client.ReportCrowdConsented(ctx, crowdReporterHash(entitlement.Fingerprint()), items, consent)
+	if consent.ConsentedAt == "" {
+		return fmt.Errorf("%w: missing consent timestamp", errCrowdNonRetryable)
+	}
+	sent, err := sendCrowdItemsWithFallback(ctx, client, crowdReporterHash(entitlement.Fingerprint()), items, consent)
 	if err != nil {
 		return fmt.Errorf("上报众包情报失败: %w", err)
 	}
@@ -390,11 +410,112 @@ func runCrowdTelemetryReport(ctx context.Context) error {
 		return errors.New("数据库未初始化")
 	}
 	if _, err := db.DB.Exec(`UPDATE lazysoft_crowd_state SET watermark=?, last_report_at=?, last_accepted=?, last_skipped=?, region=COALESCE(NULLIF(?,''), region) WHERE id=1`,
-		maxID, time.Now().UTC().Format(crsTimeLayout), summary.Accepted, summary.Skipped, summary.Region); err != nil {
+		subMaxID, time.Now().UTC().Format(crsTimeLayout), sent.accepted, sent.skipped, sent.region); err != nil {
 		return err
 	}
-	TaskLogf(CloudAgentTaskID, "crowd-report", "已上报 %d 组拦截观测（云端接收 %d，跳过 %d）", len(items), summary.Accepted, summary.Skipped)
+	TaskLogf(CloudAgentTaskID, "crowd-report", "已上报 %d 组拦截观测（云端接收 %d，跳过 %d）", len(items), sent.accepted, sent.skipped)
 	return nil
+}
+
+// crowdReportMaxBodyBytes 众包单包 JSON 字节预算（云端 MaxBytesReader 256 KiB 以内留足余量）。
+const crowdReportMaxBodyBytes = 200 * 1024
+
+// errCrowdNonRetryable 标记不可盲目重试的云端拒绝（401/403/409/410 或字段彻底非法），避免 10 分钟高频重刷。
+var errCrowdNonRetryable = errors.New("crowd report non-retryable rejection")
+
+// crowdConsentTimeRFC3339 把库存同意时间规范为云端强制校验的 RFC3339Nano（兼容历史 "2006-01-02 15:04:05" UTC 格式）。
+func crowdConsentTimeRFC3339(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t.UTC().Format(time.RFC3339Nano)
+	}
+	if t, err := time.ParseInLocation(crsTimeLayout, s, time.UTC); err == nil {
+		return t.UTC().Format(time.RFC3339Nano)
+	}
+	return ""
+}
+
+// selectCrowdBatchPrefixEnd 在 observations 的安全组边界里选出序列化估算字节 ≤ 预算的最大前缀行数。
+func selectCrowdBatchPrefixEnd(observations []crowdObservation) int {
+	lastIdx := make(map[string]int, len(observations))
+	keys := make([]string, len(observations))
+	for i, ob := range observations {
+		k := ob.clientIP + "\x00" + ob.ruleID
+		keys[i] = k
+		lastIdx[k] = i
+	}
+	runningLast := -1
+	accBytes := 0
+	chosenEnd := 0
+	accItems := map[string]int{}
+	for i := range observations {
+		if lastIdx[keys[i]] > runningLast {
+			runningLast = lastIdx[keys[i]]
+		}
+		itemKey := keys[i]
+		if _, seen := accItems[itemKey]; !seen {
+			accItems[itemKey] = 1
+			accBytes += len(observations[i].clientIP) + 80
+		}
+		if runningLast == i {
+			if chosenEnd == 0 || accBytes <= crowdReportMaxBodyBytes {
+				chosenEnd = i + 1
+			} else {
+				break
+			}
+		}
+	}
+	if chosenEnd <= 0 {
+		return 1
+	}
+	return chosenEnd
+}
+
+type crowdSendSummary struct {
+	groups, accepted, skipped int
+	region                    string
+}
+
+func mergeCrowdSendSummary(a, b crowdSendSummary) crowdSendSummary {
+	region := a.region
+	if region == "" {
+		region = b.region
+	}
+	return crowdSendSummary{groups: a.groups + b.groups, accepted: a.accepted + b.accepted, skipped: a.skipped + b.skipped, region: region}
+}
+
+// sendCrowdItemsWithFallback 发送 items：遇 400 二分降批定位毒丸项，孤立无响应的毒丸项 WARN 留痕后隔离跳过；
+// 401/403/409/410 立即返回 errCrowdNonRetryable 中止本轮；网络/5xx 返回原错误交由外层退避。
+func sendCrowdItemsWithFallback(ctx context.Context, client *LazySoftCloudClient, reporter string, items []LazySoftCrowdReportItem, consent LazySoftCrowdConsent) (crowdSendSummary, error) {
+	if len(items) == 0 {
+		return crowdSendSummary{}, nil
+	}
+	summary, err := client.ReportCrowdConsented(ctx, reporter, items, consent)
+	if err == nil {
+		return crowdSendSummary{groups: len(items), accepted: summary.Accepted, skipped: summary.Skipped, region: summary.Region}, nil
+	}
+	var cloudErr *LazySoftCloudError
+	isCloudErr := errors.As(err, &cloudErr)
+	if isCloudErr && cloudErr.Status == 400 {
+		if len(items) == 1 {
+			TaskLogfWarn(CloudAgentTaskID, "crowd-report", "隔离单条云端拒收观测（IP=%s，HTTP 400）以解除后续批次阻塞", items[0].SourceIP)
+			return crowdSendSummary{}, nil
+		}
+		mid := len(items) / 2
+		lres, lerr := sendCrowdItemsWithFallback(ctx, client, reporter, items[:mid], consent)
+		if lerr != nil {
+			return lres, lerr
+		}
+		rres, rerr := sendCrowdItemsWithFallback(ctx, client, reporter, items[mid:], consent)
+		return mergeCrowdSendSummary(lres, rres), rerr
+	}
+	if isCloudErr && (cloudErr.Status == 401 || cloudErr.Status == 403 || cloudErr.Status == 409 || cloudErr.Status == 410) {
+		return crowdSendSummary{}, fmt.Errorf("%w: %w", errCrowdNonRetryable, err)
+	}
+	return crowdSendSummary{}, err
 }
 
 // loadCrowdObservations 读取水位之后已拦截的事件（按 id 升序，至多 limit 行）。
@@ -430,7 +551,7 @@ func groupCrowdObservations(observations []crowdObservation) ([]LazySoftCrowdRep
 			skipped++
 			continue
 		}
-		item := LazySoftCrowdReportItem{SourceIP: source, Category: crowdCategory(observation.eventType), RuleID: strings.TrimSpace(observation.ruleID), HitCount: 1}
+		item := LazySoftCrowdReportItem{SourceIP: source, Category: SecurityEventPolicyCategoryKey(observation.ruleID), RuleID: strings.TrimSpace(observation.ruleID), HitCount: 1}
 		if observed, err := time.ParseInLocation(crsTimeLayout, observation.eventTime, time.UTC); err == nil {
 			item.ObservedAt = observed.Format(time.RFC3339)
 		}
@@ -474,17 +595,63 @@ func crowdSourceIP(raw string) (string, bool) {
 	return netip.PrefixFrom(addr, 64).Masked().Addr().String(), true
 }
 
-// crowdCategory 安全事件类型 → 上报类别（与云端默认词表同形：<类型>-block）。
-func crowdCategory(eventType string) string {
-	switch eventType {
-	case "", "waf":
-		return "waf-block"
-	case "tcp":
-		return "tcp-block"
-	case "cc":
-		return "cc-block"
+// SecurityEventPolicyCategoryKey 上报策略类型单源键（与事件日志策略分类下拉 8 类一一对应，
+// 后端只下发稳定英文键，界面文案由前端词条渲染）：
+// crawler_bot / geo_block / ip_acl / trust_list / body_anomaly / waf_crs / waf_custom / cc_protect。
+func SecurityEventPolicyCategoryKey(ruleTriggered string) string {
+	s := strings.TrimSpace(ruleTriggered)
+	if strings.HasPrefix(s, "human_") || strings.HasPrefix(s, "cc_") {
+		return "cc_protect"
 	}
-	return eventType + "-block"
+	n := 0
+	neg := false
+	if s == "" {
+		return "other"
+	}
+	start := 0
+	if s[0] == '-' {
+		neg = true
+		start = 1
+	}
+	if start >= len(s) {
+		return "other"
+	}
+	for i := start; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return "other"
+		}
+		n = n*10 + int(s[i]-'0')
+	}
+	if neg || n < 0 {
+		return "other"
+	}
+	switch PrecheckRuleFamilyOf(n) {
+	case PrecheckRuleFamilyGeoIP:
+		return "geo_block"
+	case PrecheckRuleFamilyCrawlerExempt, PrecheckRuleFamilyCrawlerSpoof:
+		return "crawler_bot"
+	case PrecheckRuleFamilyACLDeny, PrecheckRuleFamilyBlacklist:
+		return "ip_acl"
+	}
+	if n >= GeoIPPrecheckSegmentLimit && n < SyntheticCustomRuleIDBase {
+		return "waf_crs"
+	}
+	if (n >= 10000 && n < GeoIPPrecheckSegmentBase) || n >= SyntheticCustomRuleIDBase {
+		return "waf_custom"
+	}
+	switch n {
+	case 2, 4, 7, 14:
+		return "ip_acl"
+	case 3, 5, 12:
+		return "trust_list"
+	case 8:
+		return "geo_block"
+	case 11:
+		return "body_anomaly"
+	case 429:
+		return "cc_protect"
+	}
+	return "other"
 }
 
 // crowdReporterHash 上报者身份：机器指纹的 SHA-256 散列——云端据此区分独立

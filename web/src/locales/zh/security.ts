@@ -944,7 +944,7 @@ export default {
      "cspTemplate": "CSP 模板",
      "ttl_minutes": "排队时限",
      "scalePreview": "生效预览",
-     "scaleMode": "规模方式",
+     "scaleMode": "站点规模",
      "manualScale": "手动规模",
    "hsts_include_subdomains": "含子域名",
    "referrer_policy": "来源策略",
@@ -1131,6 +1131,8 @@ export default {
     "detection_only": "开启后规则包只记录命中不拦截。",
     "cc_min_requests_unit": "个，范围 5–500，当前强度档基准值",
     "cc_4xx_count_unit": "个，0 为关（开启 5–500）；窗口内 4xx 总次数达到即触发，不受最小样本限制",
+    "cc4xxCountInvalid": "4xx 次数无效：请填写 0（关闭）或 5–500 的整数",
+    "scaleEffectiveSummary": "当前规模：{scale} · 触发速率上限 {rps} RPS · 窗口 {win} 秒",
     "cc_queue_wait_sec_unit": "秒，仅排队动作生效",
     },
     "step": {

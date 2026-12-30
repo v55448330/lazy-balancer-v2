@@ -119,6 +119,9 @@ type CloudNodeMetrics struct {
 	ConsentVersion string           `json:"consent_version,omitempty"`
 	BackupLastAt   string           `json:"backup_last_at,omitempty"`
 
+	// CloudBackupPlan 产品端本机云备份开关与本地定时计划（云控只读展示，不由云端触发）。
+	CloudBackupPlan *CloudBackupPlanHeartbeat `json:"cloud_backup_plan,omitempty"`
+
 	MemoryPercent float64                 `json:"memory_percent,omitempty"`
 	Hostname      string                  `json:"hostname,omitempty"`
 	OSVersion     string                  `json:"os_version,omitempty"`
@@ -369,7 +372,7 @@ func ExecuteCloudCommand(ctx context.Context, commandType string, payload json.R
 	case "run_local_backup":
 		return executeLocalBackupCommand(ctx, payload)
 	case "sync_ip_list", "precheck_security_policy", "apply_security_policy",
-		"proxy_rule_action", "cert_action", "run_cloud_backup":
+		"proxy_rule_action", "cert_action", "run_cloud_backup", "preview_cloud_backup":
 		return executeCloudOpsCommand(commandType, payload)
 	}
 	return nil, nil, fmt.Errorf("不支持的云端指令 %q", commandType)
@@ -583,6 +586,16 @@ func CloudHeartbeatMetrics() CloudNodeMetrics {
 		metrics.ConsentVersion = crowd.Consent.Version
 	}
 	metrics.BackupLastAt = cloudBackupLastRunAt()
+	if cbEnabled, cbPlan, cbErr := CloudBackupSettings(); cbErr == nil {
+		sections := []string{}
+		if strings.TrimSpace(cbPlan.Sections) != "" {
+			_ = json.Unmarshal([]byte(cbPlan.Sections), &sections)
+		}
+		metrics.CloudBackupPlan = &CloudBackupPlanHeartbeat{
+			Enabled: cbEnabled, Frequency: cbPlan.Frequency, Time: cbPlan.Time,
+			Day: cbPlan.Day, Keep: cbPlan.Keep, Sections: sections,
+		}
+	}
 	fillCloudSyncHeartbeat(&metrics, db.GetDB())
 	metrics.ClusterID = entitlement.ClusterID()
 	metrics.NodeKey = entitlement.NodeKey()
@@ -592,6 +605,16 @@ func CloudHeartbeatMetrics() CloudNodeMetrics {
 		metrics.Requests24h = requestsLast24h()
 	}
 	return metrics
+}
+
+// CloudBackupPlanHeartbeat 心跳携带的云备份计划快照（非敏感配置摘要）。
+type CloudBackupPlanHeartbeat struct {
+	Enabled   bool     `json:"enabled"`
+	Frequency string   `json:"frequency"`
+	Time      string   `json:"time"`
+	Day       int      `json:"day"`
+	Keep      int      `json:"keep"`
+	Sections  []string `json:"sections"`
 }
 
 // fillCloudSyncHeartbeat 填写节点自身的集群同步状态稳定语义键与同步时间/版本（文案由前端按语言渲染）。

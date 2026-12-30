@@ -385,6 +385,25 @@ func (host cloudCommandHost) RunCloudBackupNow(payload json.RawMessage) (any, er
 	return map[string]any{"started": true, "task_id": services.CloudBackupTaskID}, nil
 }
 
+// PreviewCloudBackup 云控只读云备份预览：在本机用设备私钥解密并复用还原预览校验链，只回传计数与警告/冲突摘要。
+func (host cloudCommandHost) PreviewCloudBackup(payload json.RawMessage) (any, error) {
+	var req struct {
+		BackupID string `json:"backup_id"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil || strings.TrimSpace(req.BackupID) == "" {
+		return nil, errors.New("cloudbackup.backupIdRequired")
+	}
+	if !services.CloudBackupLicensed() {
+		return nil, errors.New(cloudBackupUnavailableKey())
+	}
+	status, envelope := host.h.cloudCall(context.Background(), http.MethodPost, "/api/v1/settings/cloud-backup/restore/preview", nil,
+		map[string]any{"backup_id": strings.TrimSpace(req.BackupID)}, host.h.CloudBackupRestorePreview)
+	if status >= http.StatusBadRequest {
+		return nil, cloudOpsEnvelopeError(envelope, "cloudbackup.previewFailed")
+	}
+	return envelope.Data, nil
+}
+
 func cloudOpsEnvelopeError(envelope cloudEnvelope, fallbackKey string) error {
 	if envelope.MessageKey != "" {
 		return errors.New(envelope.MessageKey)

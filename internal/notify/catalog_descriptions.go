@@ -59,6 +59,7 @@ var catalogDescriptions = map[string]string{
 	"sec.blocked_aggregate":          "短时间内拦截和挑战次数明显升高时汇总提醒。",
 	"sec.challenge_summary":          "短时间内人机挑战发放或失败次数明显升高时汇总提醒。",
 	"sec.cc_triggered":               "某个 IP 触发 CC 防护并被要求人机验证时提醒。",
+	"sec.site_scale_eval_changed":    "智能流量预估自动调整站点规模档位并成功下发后提醒（同轮变动合并为一条）。",
 	"sec.autoban_triggered":          "某个 IP 被自动封禁时提醒。",
 	"sec.autoban_summary":            "短时间内多个 IP 被自动封禁时合并提醒。",
 	"sec.autoban_expired":            "IP 的自动封禁到期解除时提醒。",

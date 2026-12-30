@@ -334,7 +334,7 @@ var scenarioLevelParamKeysByScenario = map[string][]string{
 	models.SecurityScenarioWebAttack:       {"anomaly_threshold", "attack_types", "excluded_categories"},
 	models.SecurityScenarioDataLeak:        {"anomaly_threshold", "hide_server_tokens"},
 	models.SecurityScenarioResponseHeaders: {"hsts_enabled", "hsts_max_age", "csp_mode", "x_frame_options", "x_content_type_options", "hsts_include_subdomains", "referrer_policy"},
-	models.SecurityScenarioCC:              {"cc_multiplier", "cc_window_sec", "cc_4xx_ratio", "cc_min_requests", "cc_ua_threshold"},
+	models.SecurityScenarioCC:              {"cc_multiplier", "cc_window_sec", "cc_4xx_ratio", "cc_min_requests", "cc_ua_threshold", "cc_4xx_count", "cc_session_anomaly"},
 	models.SecurityScenarioLoginProtect:    {"login_failures"},
 	models.SecurityScenarioErrorRateLimit:  {"status_codes", "window_sec", "max_requests"},
 	models.SecurityScenarioWaitingRoom:     {"max_active", "capacity"},

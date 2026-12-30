@@ -34,11 +34,6 @@
             <el-button size="small" type="primary" plain @click="copyRecoveryKey">{{ t('app.settings.cloudBackup.copyBtn') }}</el-button>
           </div>
         </template>
-        <div class="recovery-key-manage">
-          <el-button size="small" plain type="danger" :loading="resettingKey" :disabled="busy || !loaded" @click="requestResetRecoveryKey">
-            {{ t('app.settings.cloudBackup.resetKeyBtn') }}
-          </el-button>
-        </div>
         <!-- 历史区标题行给出上次 / 下次备份，表头之下是与本地页签同一份历史表。 -->
         <section class="cloud-backup-list-section">
           <DialogSectionHeader :title="t('app.settings.basic.autoBackup.history')" :description="cloudHistorySummary" />
@@ -418,7 +413,6 @@ const showRecoveryKey = async (): Promise<void> => {
   } catch (error) {
     if (generation !== recoveryGeneration || disposed) return
     if (isRecoveryKeyShownOnceError(error)) {
-      toast.warning(t('app.settings.cloudBackup.recoveryKeyShownOnceHint'))
       keyExistsVisible.value = true
     } else {
       toast.warning(t('app.settings.cloudBackup.recoveryKeyFetchFailed'))
@@ -440,7 +434,6 @@ const promptInitialRecoveryKey = async (): Promise<void> => {
   } catch (error) {
     if (disposed) return
     if (isRecoveryKeyShownOnceError(error)) {
-      toast.warning(t('app.settings.cloudBackup.shownOnceNotice'))
       keyExistsVisible.value = true
     } else {
       toast.warning(t('app.settings.cloudBackup.recoveryKeyFetchFailed'))

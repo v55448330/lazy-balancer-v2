@@ -185,3 +185,8 @@ type CloudOpsHost interface {
 	CertAction(payload json.RawMessage) (any, error)
 	RunCloudBackupNow(payload json.RawMessage) (any, error)
 }
+
+// CloudBackupPreviewOpsHost 可选云备份只读预览能力（独立子接口断言，旧 fake 宿主无需实现）。
+type CloudBackupPreviewOpsHost interface {
+	PreviewCloudBackup(payload json.RawMessage) (any, error)
+}

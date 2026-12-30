@@ -26,14 +26,14 @@ test('统一 CC 卡参数保存归属：窗口/排队与判据覆盖统一写入
   )
   assert.equal('cc_window_sec' in ccOut, false, '统计窗口由档位参数 levelDraft 管理，归属覆盖函数不写入')
   assert.equal(ccOut.cc_queue_wait_sec, 15)
-  assert.equal(ccOut.cc_4xx_ratio, 50)
-  assert.equal(ccOut.cc_min_requests, 30)
-  assert.equal(ccOut.cc_ua_threshold, 6)
-  assert.equal(ccOut.cc_session_anomaly, false)
+  assert.equal('cc_4xx_ratio' in ccOut, false, 'DS-SN-38：比例归 level_param_keys 经 levelDraft 单源提交')
+  assert.equal('cc_min_requests' in ccOut, false, 'DS-SN-38：最小样本归 level_param_keys 提交')
+  assert.equal('cc_ua_threshold' in ccOut, false, 'DS-SN-38：UA 阈值归 level_param_keys 提交')
+  assert.equal('cc_session_anomaly' in ccOut, false, 'DS-SN-38：多 UA 开关归 level_param_keys 提交')
   assert.equal('status_rate_limit_enabled' in ccOut, false, '状态码限次独立开关已合并去除，不写入')
   assert.equal(ccOut.trigger_action, 'challenge')
   assert.equal('status_codes' in ccOut, false, '旧状态码限次残键 status_codes 必须清除（只剩唯一 4xx 功能）')
-  assert.equal('cc_4xx_count' in ccOut, false, 'null 值必须删除 cc_4xx_count 键')
+  assert.equal('cc_4xx_count' in ccOut, false, '4xx 次数归 level_param_keys 提交，归属函数不写入')
 
   const defaultSession = applySplitCardOverrides({}, 'cc', {
     cc_session_anomaly: true,
@@ -44,8 +44,6 @@ test('统一 CC 卡参数保存归属：窗口/排队与判据覆盖统一写入
 
   const other = applySplitCardOverrides({ x: 1 }, 'loginProtect', { cc_window_sec: 20 })
   assert.deepEqual(other, { x: 1 })
-
-  assert.equal(ccOut.cc_4xx_ratio, 50)
 })
 
 test('统一 CC 卡 4 行组合摘要：速率窗口、触发方式、判据阈值与拦截页准确显示覆盖值', () => {

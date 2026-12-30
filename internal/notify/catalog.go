@@ -45,6 +45,7 @@ const (
 	EvtBlockedAggregate            = "sec.blocked_aggregate"
 	EvtChallengeSummary            = "sec.challenge_summary"
 	EvtCCTriggered                 = "sec.cc_triggered"
+	EvtSiteScaleEvalChanged        = "sec.site_scale_eval_changed"
 	EvtAutobanTriggered            = "sec.autoban_triggered"
 	EvtAutobanSummary              = "sec.autoban_summary"
 	EvtAutobanExpired              = "sec.autoban_expired"
@@ -139,6 +140,7 @@ var catalog = []catalogEntry{
 	{EvtBlockedAggregate, LevelInfo, true, "拦截事件聚合", "%s内拦截 %s 次 / 挑战 %s 次 / 自动封禁 %s 次（TOP 规则：%s；TOP IP：%s；TOP 路径：%s）"},
 	{EvtChallengeSummary, LevelInfo, false, "挑战事件聚合", "%s内挑战发放 %s 次 / 失败 %s 次（TOP 原因：%s；TOP IP：%s）"},
 	{EvtCCTriggered, LevelWarn, true, "CC 防护触发", "%s 命中 CC 异常阈值（%s）"},
+	{EvtSiteScaleEvalChanged, LevelWarn, true, "站点规模评估变动", "智能流量预估自动调整了 %s 个站点的规模：%s"},
 	{EvtAutobanTriggered, LevelWarn, true, "自动封禁执行", "%s 被自动封禁（%s）"},
 	{EvtAutobanSummary, LevelWarn, true, "自动封禁聚合", "%s内自动封禁 %s 个 IP（最近：%s）"},
 	{EvtAutobanExpired, LevelInfo, false, "自动封禁解除", "%s 的自动封禁已到期解封"},
