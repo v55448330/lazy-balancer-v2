@@ -678,16 +678,33 @@ func runCloudAgentLoop(ctx context.Context) error {
 			return nil
 		}
 		if err != nil {
-			TaskLogfWarnContext(ctx, CloudAgentTaskID, "connect", "云端纳管连接断开: %v", err)
+			// 单轮连接失败由常驻任务循环统一归口写本任务日志（同错误键去重），不写系统运行日志。
+			errKey := cloudAgentLastReportedErrorKey()
+			if errKey == "" {
+				if strings.Contains(err.Error(), "status 401") || strings.Contains(err.Error(), "status 403") {
+					errKey = "credential_rejected"
+				} else {
+					errKey = "connect_error"
+				}
+			}
+			ReportCloudAgentConnectionEvent(ctx, false, errKey, err.Error())
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-cloudAgentWake:
+			case <-time.After(backoff):
+			}
+			if backoff < cloudAgentMaxBackoff {
+				backoff *= 2
+			}
+			continue
 		}
+		backoff = time.Second
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-cloudAgentWake:
-		case <-time.After(backoff):
-			if backoff < cloudAgentMaxBackoff {
-				backoff *= 2
-			}
+		case <-time.After(time.Second):
 		}
 	}
 	return nil
