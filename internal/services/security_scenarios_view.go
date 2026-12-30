@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/models"
 )
 
@@ -284,6 +285,7 @@ type SecurityScenarioView struct {
 	Strength          SecurityScenarioStrengthItem         `json:"strength"`
 	StrengthLevels    []SecurityScenarioStrengthItem       `json:"strength_levels"`
 	Scales            []SecurityScenarioScaleItem          `json:"scales"`
+	AutotuneAllowed   bool                                 `json:"autotune_allowed"`
 	Scenarios         []SecurityScenarioStatus             `json:"scenarios"`
 	Sites             []SecurityScenarioSiteView           `json:"sites"`
 	Conflicts         []SecurityScenarioNotice             `json:"conflicts"`
@@ -380,6 +382,12 @@ func scenarioScaleEffectiveForCC(intent models.SecurityScenarioIntent) ([]Securi
 		return nil, err
 	}
 	intent = intent.Normalized()
+	// scale_effective 承载「规模×强度」的建议基准水位：按两判据启用投影，不受当前开关关闭清零影响。
+	if intent.Enabled == nil {
+		intent.Enabled = map[string]bool{}
+	}
+	intent.Enabled[models.SecurityScenarioCC] = true
+	intent.Enabled[models.SecurityScenarioErrorRateLimit] = true
 	effective := scenarioEnabledWithDefaults(intent.Enabled)
 	rows, err := scenarioCCFamilyMerged(intent, strength, effective)
 	if err != nil {
@@ -434,6 +442,29 @@ func ScenarioScaleEffectivePreview(key string, intent models.SecurityScenarioInt
 		intent.Enabled = map[string]bool{}
 	}
 	intent.Enabled[key] = true
+	if key == models.SecurityScenarioErrorRateLimit {
+		// 双卡共享同一强度档与 cc_multiplier：异常卡预览时把档位与倍率覆盖同步到 CC 主行。
+		if lv := intent.LevelOverrides[models.SecurityScenarioErrorRateLimit]; lv != "" {
+			if intent.LevelOverrides == nil {
+				intent.LevelOverrides = map[string]string{}
+			}
+			intent.LevelOverrides[models.SecurityScenarioCC] = lv
+		}
+		var anomP map[string]json.RawMessage
+		if raw := intent.Params[models.SecurityScenarioErrorRateLimit]; len(raw) > 0 {
+			_ = json.Unmarshal(raw, &anomP)
+		}
+		if multRaw, ok := anomP["cc_multiplier"]; ok && len(multRaw) > 0 {
+			ccP := map[string]json.RawMessage{}
+			if existing := intent.Params[models.SecurityScenarioCC]; len(existing) > 0 {
+				_ = json.Unmarshal(existing, &ccP)
+			}
+			ccP["cc_multiplier"] = multRaw
+			if b, err := json.Marshal(ccP); err == nil {
+				intent.Params[models.SecurityScenarioCC] = b
+			}
+		}
+	}
 	return scenarioScaleEffectiveForCC(intent)
 }
 
@@ -850,9 +881,10 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 	}
 
 	return &SecurityScenarioView{
-		Catalog:       catalog,
-		Intent:        viewIntent,
-		LevelDefaults: scenarioLevelDefaultsByLevel(viewIntent),
+		AutotuneAllowed: entitlement.FeatureEnabled(entitlement.FeatureTrafficAutotune),
+		Catalog:         catalog,
+		Intent:          viewIntent,
+		LevelDefaults:   scenarioLevelDefaultsByLevel(viewIntent),
 		HSTSMaxAgeOptions: []SecurityScenarioHSTSMaxAgeOption{
 			{Days: 7, Seconds: 604800}, {Days: 30, Seconds: 2592000}, {Days: 90, Seconds: 7776000},
 			{Days: 180, Seconds: 15552000}, {Days: 365, Seconds: 31536000}, {Days: 730, Seconds: 63072000},

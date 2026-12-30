@@ -115,7 +115,11 @@
       :hsts-options="view?.hsts_max_age_options ?? []"
       :current-params="settingsEntry ? (stateOf(settingsEntry.key)?.current_params ?? {}) : {}"
       :scene-enabled="settingsEntry ? intent.enabled[settingsEntry.key] === true : false"
+      :autotune-allowed="view?.autotune_allowed === true"
+      :shared-cc-params="(intent.params.cc ?? {}) as Record<string, unknown>"
+      :cc-level-defaults="view?.level_defaults_by_level?.cc ?? {}"
       @save="applySettings"
+      @cc-extras="applyCcExtras"
       @autotune-changed="fetchData"
     />
     <ScenarioApplyDialog v-model:visible="applyVisible" :mode="applyMode" :result="applyResult ?? emptyApplyResult" :summary="changeLines" :sites="view?.sites ?? []" @confirm="confirmApply" />
@@ -130,6 +134,7 @@
         :excluded-keys="intent.scope?.excluded ?? []"
         :site-intents="intent.sites"
         :can-write="canWrite"
+        :autotune-allowed="view?.autotune_allowed === true"
         @scale="(site, scale) => setSiteScale(site.caddy_id, scale)"
         @scale-auto="(site) => clearSiteScale(site.caddy_id)"
         @scope="(site, on) => toggleSiteScope(site.caddy_id, on)"
@@ -301,7 +306,9 @@ const setEnabled = (key: string, on: boolean): void => {
 const effectiveModeOf = (key: string): string => scenarioEffectiveMode(intent.value.mode, intent.value.mode_overrides, key)
 
 // 每场景强度档（契约 2026-12-28）：生效档 = 覆盖 ?? 全局；档位在设置弹框选择。
-const effectiveLevelOf = (key: string): string => scenarioEffectiveLevel(intent.value.strength, intent.value.level_overrides, key)
+// CC 流量防护与异常行为限制共享同一个强度档位（两卡卡片标签与生效预览同步）。
+const effectiveLevelOf = (key: string): string =>
+  scenarioEffectiveLevel(intent.value.strength, intent.value.level_overrides, key === 'errorRateLimit' ? 'cc' : key)
 
 // 配置摘要（DS-SN-2 修订）：该场景生效档叠上微调后交给词汇层纯函数。
 const levelRowOf = (key: string) => ({
@@ -346,7 +353,43 @@ const cardSummaryModelOf = (key: string): ScenarioCardSummaryModel => {
     hstsDays: hstsOpt?.days,
     trustEntryCount: stateOf(key)?.trust_entry_count,
     hideTokensEffective: summaryParams.hide_server_tokens === true,
+    scaleItem: currentScaleEffectiveRow(),
+    scaleSourceText: currentScaleSourceText(),
+    sharedTriggerAction: sharedCcActionLabel(),
   })
+}
+
+import { ccDominantScaleKey } from './scenarios/scenarioSplitCards.ts'
+import type { ScenarioSettingsExtra } from './scenarios/scenarioSplitCards.ts'
+import { scenarioScaleLabel } from './scenarios/scenarioVocabulary.ts'
+
+const currentScaleMode = (): 'manual' | 'auto' => {
+  const sites = view.value?.sites ?? []
+  const autoCount = sites.filter((s) => (s as unknown as Record<string, unknown>).scale_source === 'auto').length
+  return autoCount > 0 && view.value?.autotune_allowed === true ? 'auto' : 'manual'
+}
+const currentScaleEffectiveRow = () => {
+  const items = stateOf('cc')?.scale_effective ?? stateOf('errorRateLimit')?.scale_effective ?? []
+  const scales = view.value?.scales?.length ? view.value.scales.map((s) => s.key) : ['personal', 'business', 'heavy', 'api']
+  const manualScale = (sitesMostManualScale(view.value?.sites ?? [])) || 'business'
+  const dominant = ccDominantScaleKey(view.value?.sites ?? [], manualScale, currentScaleMode())
+  const idx = Math.max(0, scales.indexOf(dominant))
+  return items[idx] ?? items[1] ?? null
+}
+const sitesMostManualScale = (sites: ReadonlyArray<{ scale?: string }>): string => {
+  for (const s of sites) if (s.scale) return s.scale
+  return 'business'
+}
+const currentScaleSourceText = (): string => {
+  if (currentScaleMode() === 'auto') return t('app.security.scenarios.settings.note.scaleModeAuto')
+  const sites = view.value?.sites ?? []
+  const dom = ccDominantScaleKey(sites, sitesMostManualScale(sites), 'manual')
+  return scenarioScaleLabel(dom)
+}
+const sharedCcActionLabel = (): string => {
+  const p = (intent.value.params.cc ?? {}) as Record<string, unknown>
+  const action = typeof p.trigger_action === 'string' && p.trigger_action ? p.trigger_action : 'challenge'
+  return scenarioWord(`app.security.scenarios.settings.action.${action}`, action)
 }
 
 const GLOBAL_ONLY_SCENARIO_KEYS = ['autoban', 'trustedProxy', 'adminProtect']
@@ -425,6 +468,33 @@ const settingsParams = computed(() =>
 const openSettings = (entry: SecurityScenarioCatalogEntry): void => {
   settingsEntry.value = entry
   settingsVisible.value = true
+}
+
+const applyCcExtras = (extra?: ScenarioSettingsExtra): void => {
+  if (!extra) return
+  const activeKey = settingsEntry.value?.key
+  if (activeKey !== 'cc' && activeKey !== 'errorRateLimit') return
+  const level = effectiveLevelOf('cc')
+  const overrides = { ...(intent.value.level_overrides ?? {}) }
+  for (const k of ['cc', 'errorRateLimit']) {
+    if (level === intent.value.strength) delete overrides[k]
+    else overrides[k] = level
+  }
+  intent.value.level_overrides = overrides
+  if (typeof extra.ccMultiplier === 'number' && Number.isFinite(extra.ccMultiplier)) {
+    const ccDef = Number(view.value?.level_defaults_by_level?.cc?.[level]?.cc_multiplier ?? 1)
+    const ccParams: Record<string, unknown> = { ...((intent.value.params.cc ?? {}) as Record<string, unknown>) }
+    if (Math.abs(extra.ccMultiplier - ccDef) > 0.0001) ccParams.cc_multiplier = extra.ccMultiplier
+    else delete ccParams.cc_multiplier
+    intent.value.params.cc = ccParams
+  }
+  if (extra.siteScale) {
+    for (const s of view.value?.sites ?? []) {
+      if (s.protocol === 'tcp') continue
+      if (extra.siteScale.mode === 'manual') setSiteScale(s.caddy_id, extra.siteScale.manualScale)
+      else if (view.value?.autotune_allowed === true) clearSiteScale(s.caddy_id)
+    }
+  }
 }
 
 const applySettings = (params: Record<string, unknown>, level: string, mode: string): void => {
@@ -713,10 +783,13 @@ onUnmounted(() => {
 <style scoped>
 .scenario-strength-entry { display: flex; align-items: center; gap: var(--sp-8); }
 .scenario-strength-current { font-size: var(--fs-body); color: var(--text-secondary); }
-.scenario-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: var(--page-gap); }
+.scenario-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: var(--page-gap); align-items: stretch; }
+.scenario-grid > * { min-width: 0; display: flex; flex-direction: column; }
+.scenario-grid > * > :deep(.scenario-card) { flex: 1; }
 /* 全部场景页签的分组：分类子标题 + 组间距（DS-SN-1 修订）。 */
 .scenario-group + .scenario-group { margin-top: var(--sp-24); }
-.scenario-group-title { margin: 0 0 var(--sp-12); font-size: var(--fs-heading); font-weight: 600; line-height: var(--lh-snug); color: var(--text-primary); }
+.scenario-group { padding-bottom: var(--sp-4); }
+.scenario-group-title { margin: 0 0 var(--sp-12); padding-left: var(--sp-8); border-left: 3px solid var(--el-color-primary, transparent); font-size: var(--fs-heading); font-weight: 600; line-height: var(--lh-snug); color: var(--text-primary); }
 /* 吸顶：滚动容器是 el-main，页头不固定，贴容器顶部即可（DS-SN-3）。 */
 .scenario-apply-bar {
   position: sticky;

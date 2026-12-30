@@ -70,7 +70,7 @@
                 :aria-label="t('app.security.scenarios.sites.colScale')"
                 @update:model-value="onScaleSelect(row as SecurityScenarioSite, String($event))"
               >
-                <el-option value="auto" :label="t('app.security.scenarios.sites.source.auto')">
+                <el-option value="auto" :disabled="autotuneAllowed === false" :label="t('app.security.scenarios.sites.source.auto')">
                   <span class="scale-opt-label">{{ t('app.security.scenarios.sites.source.auto') }}</span>
                   <span class="scale-opt-hint">{{ t('app.security.scenarios.sites.autoCurrentHint', { scale: scenarioScaleLabel(estimatedScaleOf(row as SecurityScenarioSite)) }) }}</span>
                 </el-option>
@@ -128,6 +128,7 @@ import { SCENARIO_WEB_SCALE_KEYS, filterScenarioSites, scenarioNameLabel, scenar
 import type { SecurityScenarioSite } from '@/api/securityScenarios'
 
 const props = defineProps<{
+  autotuneAllowed?: boolean
   sites: SecurityScenarioSite[]
   /** intent.scope.excluded（caddy_id 列表，DS-SN-7）。 */
   excludedKeys: string[]

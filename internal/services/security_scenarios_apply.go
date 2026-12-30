@@ -36,6 +36,7 @@ import (
 	"time"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/models"
 )
 
@@ -627,8 +628,8 @@ func scenarioEnabledSetFrom(effective map[string]bool) map[string]bool {
 	return out
 }
 
-// scenarioSiteScale 站点规模：意图 sites 手动指定优先（scale_source=manual），
-// 否则按流量预估结果自动估计（auto）。返回规模键、来源与参考 rps 展示值。
+// scenarioSiteScale 站点规模：意图 sites 手动指定优先（scale_source=manual，社区与专业版均可用）。
+// 未指定手动档时按 traffic_autotune 授权分流：专业版自动预估（auto），社区版默认手动档 business（manual）。
 // 手动档的 rps 仍按实测流量计算（规模档不改变流量事实）。
 func scenarioSiteScale(site scenarioSite, intent models.SecurityScenarioIntent, est scenarioTrafficEstimate) (scale, source string, rps float64, err error) {
 	scale = est.Scale
@@ -647,7 +648,10 @@ func scenarioSiteScale(site scenarioSite, intent models.SecurityScenarioIntent, 
 			return params.Scale, ScenarioScaleSourceManual, rps, nil
 		}
 	}
-	return scale, ScenarioScaleSourceAuto, rps, nil
+	if entitlement.FeatureEnabled(entitlement.FeatureTrafficAutotune) {
+		return scale, ScenarioScaleSourceAuto, rps, nil
+	}
+	return models.SecurityScenarioScaleBusiness, ScenarioScaleSourceManual, rps, nil
 }
 
 // ---- 意图规范化 ----

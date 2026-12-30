@@ -55,7 +55,8 @@ test('DS-SN-33 规模列：单下拉首项「自动预估」下接四档；本�
   // 选中值本地意图优先（未应用的改动即时显示），首项 value="auto" 带预估提示
   assert.match(table, /:model-value="scaleSelectValueOf\(row as SecurityScenarioSite\)"/)
   assert.match(table, /const scaleSelectValueOf = \(site: SecurityScenarioSite\): string => siteIntentOf\(site\)\.scale \|\| SCALE_AUTO_VALUE/, '本地已有手动 scale 显示该档，无本地 scale 显示 auto')
-  assert.match(table, /<el-option value="auto" :label="t\('app\.security\.scenarios\.sites\.source\.auto'\)">/)
+  assert.match(table, /<el-option value="auto"[^>]*:label="t\('app\.security\.scenarios\.sites\.source\.auto'\)"[^>]*>/)
+  assert.match(table, /:disabled="autotuneAllowed === false"/)
   assert.match(table, /sites\.autoCurrentHint/, '自动预估项内提示当前预估档位')
   assert.match(table, /<el-option v-for="scale in SCENARIO_WEB_SCALE_KEYS" :key="scale" :value="scale" :label="scenarioScaleLabel\(scale\)" \/>/)
   // 选 auto 走 scale-auto 删 scale 键（保留开关覆盖）；选四档走 scale 写值

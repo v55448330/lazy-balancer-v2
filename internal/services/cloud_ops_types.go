@@ -137,11 +137,11 @@ type CloudProxyRuleSummary struct {
 
 // CloudAssetsPayload 心跳/资产上报的资产摘要集合。
 type CloudAssetsPayload struct {
-	IPLists      []CloudIPListSummary `json:"ip_lists"`
-	Certs        []CloudCertSummaryItem `json:"certs"`
-	CertSummary  map[string]int       `json:"cert_summary"`
+	IPLists      []CloudIPListSummary    `json:"ip_lists"`
+	Certs        []CloudCertSummaryItem  `json:"certs"`
+	CertSummary  map[string]int          `json:"cert_summary"`
 	ProxyRules   []CloudProxyRuleSummary `json:"proxy_rules"`
-	ProxySummary map[string]int       `json:"proxy_summary"`
+	ProxySummary map[string]int          `json:"proxy_summary"`
 }
 
 // CloudOpsHost 云控扩展能力与资产采集的宿主接口，由 handlers 的 cloudCommandHost 实现。

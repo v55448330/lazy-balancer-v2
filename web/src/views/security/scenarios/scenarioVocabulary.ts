@@ -659,6 +659,9 @@ export interface ScenarioHeroKvOpts {
   hstsDays?: number
   trustEntryCount?: number
   hideTokensEffective?: boolean
+  scaleItem?: ScenarioScaleEffectiveItem | null
+  scaleSourceText?: string
+  sharedTriggerAction?: string
 }
 
 const hkText = (name: string, args?: Record<string, string | number>): string =>
@@ -748,12 +751,15 @@ export const scenarioHeroKvSummary = (
       )
     case 'cc': {
       const mult = typeof p.cc_multiplier === 'number' ? p.cc_multiplier : (typeof level?.cc_multiplier === 'number' ? level.cc_multiplier : 1)
-      const winSec = typeof p.cc_window_sec === 'number' && p.cc_window_sec > 0 ? p.cc_window_sec : 10
+      const winSec = typeof p.cc_window_sec === 'number' && p.cc_window_sec > 0 ? p.cc_window_sec : (opts.scaleItem?.window ?? 10)
+      const rps = opts.scaleItem && typeof opts.scaleItem.rps_limit === 'number' ? opts.scaleItem.rps_limit : 0
       const action = opts.triggerActionLabel || (typeof p.trigger_action === 'string' && p.trigger_action ? p.trigger_action : hkText('ruleActionBlock'))
       return pack(
-        hero(String(mult), hkText('uMult'), action, hkText('winSecFmt', { n: winSec }), hkText('lWinSec')),
+        rps > 0
+          ? hero(String(rps), 'RPS', action, hkText('winSecFmt', { n: winSec }), hkText('lWinSec'))
+          : hero(String(mult), hkText('uMult'), action, hkText('winSecFmt', { n: winSec }), hkText('lWinSec')),
         [labelOfSetting('trigger_action'), action],
-        [labelOfSetting('exempt_paths'), count('exempt_paths') > 0 ? hkText('nEntries', { n: count('exempt_paths') }) : '0'],
+        opts.scaleSourceText ? [labelOfSetting('scaleMode'), opts.scaleSourceText] : [labelOfSetting('exempt_paths'), count('exempt_paths') > 0 ? hkText('nEntries', { n: count('exempt_paths') }) : '0'],
         [bpLabel, page]
       )
     }
@@ -772,9 +778,10 @@ export const scenarioHeroKvSummary = (
         [bpLabel, page]
       )
     case 'errorRateLimit': {
-      const ratio = typeof p.cc_4xx_ratio === 'number' ? p.cc_4xx_ratio : 80
-      const cnt = typeof p.cc_4xx_count === 'number' && p.cc_4xx_count > 0 ? `${p.cc_4xx_count} ${hkText('timesUnit')}` : hkText('followBase')
-      const ua = p.cc_session_anomaly === false ? hkText('uaOffShort') : hkText('uaOnShort')
+      const sugRatio = opts.scaleItem && opts.scaleItem.ratio_4xx > 0 ? opts.scaleItem.ratio_4xx : 80
+      const ratio = typeof p.cc_4xx_ratio === 'number' ? p.cc_4xx_ratio : sugRatio
+      const cnt = typeof p.cc_4xx_count === 'number' && p.cc_4xx_count > 0 ? `${p.cc_4xx_count} ${hkText('timesUnit')}` : (opts.scaleItem && opts.scaleItem.count_4xx > 0 ? `${opts.scaleItem.count_4xx} ${hkText('timesUnit')}` : hkText('followBase'))
+      const ua = p.cc_session_anomaly === false ? hkText('uaOffShort') : (opts.scaleItem ? `${opts.scaleItem.ua_threshold}` : hkText('uaOnShort'))
       const subOn = p.status_rate_limit_enabled === true
       const subInfo = subOn
         ? `${typeof p.max_requests === 'number' ? p.max_requests : 0} · ${count('status_codes')}`
@@ -783,7 +790,7 @@ export const scenarioHeroKvSummary = (
         hero(ratio > 0 ? String(ratio) : '0', '%', ratio > 0 ? hkText('lRatio4xx') : hkText('offShort'), ratio > 0 ? `${ratio}%` : '—', hkText('uRatioPct')),
         [labelOfSetting('cc_4xx_count'), cnt],
         [labelOfSetting('cc_ua_threshold'), ua],
-        subOn ? [labelOfSetting('status_codes'), subInfo] : [labelOfSetting('block_page'), page]
+        subOn ? [labelOfSetting('status_codes'), subInfo] : (opts.sharedTriggerAction ? [labelOfSetting('trigger_action'), opts.sharedTriggerAction] : [labelOfSetting('block_page'), page])
       )
     }
     case 'waitingRoom':

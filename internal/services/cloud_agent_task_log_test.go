@@ -12,6 +12,12 @@ import (
 	"lazy-balancer-v2/internal/taskengine"
 )
 
+func resetCloudAgentTaskEventStateForTest() {
+	cloudAgentTaskEventMu.Lock()
+	cloudAgentLastLoggedErrKey = ""
+	cloudAgentTaskEventMu.Unlock()
+}
+
 func TestReportCloudAgentConnectionEvent_TaskLogOnlyDedupAndRecovery(t *testing.T) {
 	dir := t.TempDir()
 	prevDir := taskengine.LogDir()
@@ -25,7 +31,7 @@ func TestReportCloudAgentConnectionEvent_TaskLogOnlyDedupAndRecovery(t *testing.
 	t.Cleanup(func() { log.SetOutput(prevOut) })
 
 	// Reset dedup state between runs.
-	ResetCloudAgentTaskEventStateForTest()
+	resetCloudAgentTaskEventStateForTest()
 
 	ctx := context.Background()
 	ReportCloudAgentConnectionEvent(ctx, false, "credential_rejected", "ws dial status 401")

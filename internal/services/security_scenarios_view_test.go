@@ -80,7 +80,7 @@ func TestSecurityScenarioView_jsonShapeMatchesContract(t *testing.T) {
 		t.Fatalf("decode view: %v", err)
 	}
 	assertKeySet(t, "view", jsonKeysOf(t, raw), []string{
-		"catalog", "intent", "strength", "strength_levels", "scales", "scenarios", "sites", "conflicts", "level_defaults_by_level", "hsts_max_age_options",
+		"catalog", "intent", "strength", "strength_levels", "scales", "autotune_allowed", "scenarios", "sites", "conflicts", "level_defaults_by_level", "hsts_max_age_options",
 	})
 
 	// catalog：16 条、目录序、契约键集、代表条目的事实值。
@@ -432,6 +432,8 @@ func TestSecurityScenarioView_enabledDerivation(t *testing.T) {
 // 档位 → scale_source=manual；未指定 → 按 7 天流量自动估计（零流量=personal）。
 func TestSecurityScenarioView_scaleSources(t *testing.T) {
 	setupIsolatedDB(t)
+	// 专业版 traffic_autotune 授权下未指定手动 scale 的站点才走自动预估（社区版默认手动）。
+	stubAutotuneLicense(t, true)
 	seedScenarioSite(t, 1, "lb-scale-a", "http", "scale-a.example.test")
 	seedScenarioSite(t, 2, "lb-scale-b", "http", "scale-b.example.test")
 

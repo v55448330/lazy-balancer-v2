@@ -68,10 +68,3 @@ func cloudAgentLastReportedErrorKey() string {
 	defer cloudConnectionRuntime.Unlock()
 	return strings.TrimSpace(cloudConnectionRuntime.lastErrorKey)
 }
-
-// ResetCloudAgentTaskEventStateForTest 仅供测试重置去重状态。
-func ResetCloudAgentTaskEventStateForTest() {
-	cloudAgentTaskEventMu.Lock()
-	cloudAgentLastLoggedErrKey = ""
-	cloudAgentTaskEventMu.Unlock()
-}
