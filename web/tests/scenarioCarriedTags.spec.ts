@@ -28,7 +28,9 @@ const carriedTagViolations = (src: string): string[] => {
   if (!/scenario_key\?: string; scenario_keys\?: string\[\]; id: number;/.test(src)) bad.push('PolicySummary 缺少 scenario_keys 字段')
   if (!/scenario_key\?: string; scenario_keys\?: string\[\]; description: string;/.test(src)) bad.push('PolicyDetail 缺少 scenario_keys 字段')
   if (!/:content="policyScenarioTooltip\(row\)"/.test(src)) bad.push('「场景」chip 未接 policyScenarioTooltip')
-  if (!/v-for="sk in policyExtraScenarioKeys\(row\)"/.test(src)) bad.push('缺少额外承载场景小标签 v-for')
+  if (!/v-for="sk in policyExtraScenarioKeys\(row\)\.slice\(0, 1\)"/.test(src)) bad.push('缺少首个额外承载场景小标签 v-for')
+  if (!src.includes('v-if="policyExtraScenarioKeys(row).length > 1"') || !src.includes('+{{ policyExtraScenarioKeys(row).length - 1 }}')) bad.push('缺少 +N 剩余承载场景计数标签')
+  if (!/\.policy-name-cell \{[^}]*overflow: hidden/.test(src)) bad.push('名称容器缺少 overflow: hidden 防溢出保护')
   if (!/class="policy-carried-tag">\{\{ scenarioLabel\(sk\) \}\}/.test(src)) bad.push('policy-carried-tag 未使用 scenarioLabel(sk) 文案')
   const tagMatch = /<StatusTag\s+([^>]*class="policy-carried-tag"[^>]*)>/.exec(src)
   if (!tagMatch) {
@@ -50,7 +52,7 @@ test('DS-SN-40 SecurityPolicies.vue 多场景标签模板与类型契约', () =>
 
 test('DS-SN-40 守卫判别自检：删除标签循环或硬编码文案必须被识别', () => {
   const src = code('src/views/security/SecurityPolicies.vue')
-  const withoutLoop = src.replace('v-for="sk in policyExtraScenarioKeys(row)"', '')
+  const withoutLoop = src.replace('v-for="sk in policyExtraScenarioKeys(row).slice(0, 1)"', '')
   assert.ok(withoutLoop !== src, '自检替换必须真实命中目标片段')
   assert.ok(carriedTagViolations(withoutLoop).some((v) => v.includes('v-for')), '删掉标签循环必须报违规')
   const hardcoded = src.replace('{{ scenarioLabel(sk) }}', '{{ sk }}')

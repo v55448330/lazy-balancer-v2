@@ -55,7 +55,7 @@
           <EmptyState v-if="!policiesLoadError" :description="t('app.security.policies.list.empty')" :image-size="60" />
           <span v-else class="text-secondary">{{ t('app.security.policies.list.loadFailedHint') }}</span>
         </template>
-        <el-table-column prop="name" :label="t('app.security.policies.table.name')" min-width="200">
+        <el-table-column prop="name" :label="t('app.security.policies.table.name')" min-width="300">
           <template #default="{ row }">
             <div class="policy-name-cell">
               <AccessibleLink type="primary" @click="openDialog(row as PolicySummary)">{{ presetName(row as PolicySummary) }}</AccessibleLink>
@@ -71,8 +71,11 @@
                 <StatusTag tone="primary" disable-transitions class="policy-managed-tag">{{ t('app.security.policies.managed.tag') }}</StatusTag>
               </el-tooltip>
               <!-- DS-SN-40 多场景合并承载：把该行额外承载的场景名直接标在名称旁，避免用户误以为其它场景未建策略 -->
-              <el-tooltip v-for="sk in policyExtraScenarioKeys(row)" :key="sk" :content="scenarioLabel(sk)" placement="top" :offset="8" :show-after="200" :show-arrow="false">
+              <el-tooltip v-for="sk in policyExtraScenarioKeys(row).slice(0, 1)" :key="sk" :content="scenarioLabel(sk)" placement="top" :offset="8" :show-after="200" :show-arrow="false">
                 <StatusTag tone="info" disable-transitions class="policy-carried-tag">{{ scenarioLabel(sk) }}</StatusTag>
+              </el-tooltip>
+              <el-tooltip v-if="policyExtraScenarioKeys(row).length > 1" :content="policyExtraScenarioKeys(row).slice(1).map(scenarioLabel).join(' / ')" placement="top" :offset="8" :show-after="200" :show-arrow="false">
+                <StatusTag tone="info" disable-transitions class="policy-carried-tag">+{{ policyExtraScenarioKeys(row).length - 1 }}</StatusTag>
               </el-tooltip>
             </div>
           </template>
@@ -4572,7 +4575,8 @@ onMounted(async () => {
 .policy-summary-text { font-size: var(--fs-body); color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .policy-trigger-tag { font-variant-numeric: tabular-nums; }
 /* DS-TG-14 名称 + 失效标记同格：与规则表 .rule-name-cell 同一布局（行高不变，DS-TB-4）。 */
-.policy-name-cell { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; white-space: nowrap; min-height: 24px; }
+.policy-name-cell { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; white-space: nowrap; min-height: 24px; width: 100%; max-width: 100%; overflow: hidden; }
+.policy-name-cell .el-link { min-width: 0; }
 .policy-stale-tag { flex: 0 0 auto; }
 /* 状态列启停开关：与规则列表状态开关同形（默认尺寸、开关核心无外边距） */
 .policy-toggle-switch :deep(.el-switch__core) { margin: 0; }
