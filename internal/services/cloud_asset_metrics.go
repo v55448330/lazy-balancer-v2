@@ -62,6 +62,10 @@ func applyCloudOpsHeartbeatMetrics(metrics *CloudNodeMetrics) {
 	metrics.LocalIPs = inv.LocalIPs
 	metrics.Arch = inv.Arch
 	metrics.CPUCores = inv.CPUCores
+	metrics.ActiveConnections = inv.ActiveConnections
+	metrics.RPS = inv.RPS
+	metrics.BytesIn = inv.BytesIn
+	metrics.BytesOut = inv.BytesOut
 
 	assets := ops.CloudAssetSummary()
 	if cloudNodeIsMaster() {

@@ -96,7 +96,7 @@ func TestCloudCommandCapabilities_masterList(t *testing.T) {
 		"restart_service", "service_control", "app_upgrade", "forget_cluster_pins",
 		"sync_settings", "sync_ip_lists", "sync_policy",
 		"sync_ip_list", "apply_security_policy", "proxy_rule_action", "cert_action",
-		"run_cloud_backup", "precheck_security_policy",
+		"run_cloud_backup", "run_local_backup", "precheck_security_policy",
 	}
 	got := CloudCommandCapabilities()
 	if !reflect.DeepEqual(got, want) {

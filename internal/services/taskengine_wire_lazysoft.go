@@ -131,6 +131,16 @@ type CloudNodeMetrics struct {
 	Certs         []CloudCertSummaryItem  `json:"certs,omitempty"`
 	ProxySummary  map[string]int          `json:"proxy_summary,omitempty"`
 	ProxyRules    []CloudProxyRuleSummary `json:"proxy_rules,omitempty"`
+
+	// 拓扑扩展运行与同步指标（供云控拓扑卡片展示连接数、流量、请求速率与集群同步状态）。
+	ActiveConnections int64   `json:"active_connections"`
+	RPS               float64 `json:"rps"`
+	BytesIn           uint64  `json:"bytes_in"`
+	BytesOut          uint64  `json:"bytes_out"`
+	SyncStatus        string  `json:"sync_status,omitempty"`
+	LastSyncAt        string  `json:"last_sync_at,omitempty"`
+	AppliedVersion    int64   `json:"applied_version,omitempty"`
+	ClusterVersion    int64   `json:"cluster_version,omitempty"`
 }
 
 var (
@@ -356,6 +366,8 @@ func ExecuteCloudCommand(ctx context.Context, commandType string, payload json.R
 		return executeSyncSettingsCommand(ctx, payload)
 	case "forget_cluster_pins":
 		return executeForgetClusterPinsCommand(ctx, payload)
+	case "run_local_backup":
+		return executeLocalBackupCommand(ctx, payload)
 	case "sync_ip_list", "precheck_security_policy", "apply_security_policy",
 		"proxy_rule_action", "cert_action", "run_cloud_backup":
 		return executeCloudOpsCommand(commandType, payload)
@@ -571,6 +583,7 @@ func CloudHeartbeatMetrics() CloudNodeMetrics {
 		metrics.ConsentVersion = crowd.Consent.Version
 	}
 	metrics.BackupLastAt = cloudBackupLastRunAt()
+	fillCloudSyncHeartbeat(&metrics, db.GetDB())
 	metrics.ClusterID = entitlement.ClusterID()
 	metrics.NodeKey = entitlement.NodeKey()
 	metrics.Nodes = cloudHeartbeatTopology()
@@ -579,6 +592,36 @@ func CloudHeartbeatMetrics() CloudNodeMetrics {
 		metrics.Requests24h = requestsLast24h()
 	}
 	return metrics
+}
+
+// fillCloudSyncHeartbeat 填写节点自身的集群同步状态稳定语义键与同步时间/版本（文案由前端按语言渲染）。
+func fillCloudSyncHeartbeat(metrics *CloudNodeMetrics, database *sql.DB) {
+	if database == nil {
+		return
+	}
+	var isMaster bool
+	var applied, clusterVer int64
+	var lastSync sql.NullTime
+	var syncErr string
+	if err := database.QueryRow(`SELECT COALESCE(is_master,1), COALESCE(applied_version,0), COALESCE(cluster_version,0), last_sync, COALESCE(last_sync_error,'') FROM global_config WHERE id=1`).Scan(&isMaster, &applied, &clusterVer, &lastSync, &syncErr); err != nil {
+		return
+	}
+	if isMaster {
+		metrics.SyncStatus = "master"
+		return
+	}
+	metrics.AppliedVersion = applied
+	metrics.ClusterVersion = clusterVer
+	if lastSync.Valid {
+		metrics.LastSyncAt = lastSync.Time.UTC().Format(time.RFC3339)
+	}
+	if strings.TrimSpace(syncErr) != "" {
+		metrics.SyncStatus = "error"
+	} else if clusterVer > 0 && applied < clusterVer {
+		metrics.SyncStatus = "syncing"
+	} else {
+		metrics.SyncStatus = "synced"
+	}
 }
 
 // cloudHeartbeatTopology 主节点返回本机+完整 nodes 表；从节点不返回拓扑。

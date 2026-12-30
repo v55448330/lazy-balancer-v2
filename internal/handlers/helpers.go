@@ -1037,6 +1037,17 @@ func parseDFOutput(output string) (uint64, uint64, bool) {
 	return 0, 0, false
 }
 
+// sampleConnectionStatsDirect 直接采样当前连接状态（带超时，不写页面用的 5s 全局缓存），供低频心跳采集使用。
+func sampleConnectionStatsDirect() (models.ConnectionStats, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), systemMetricsCommandTimeout)
+	defer cancel()
+	output, err := netstatCommand(ctx).Output()
+	if err != nil {
+		return models.ConnectionStats{}, fmt.Errorf("execute netstat -tan: %w", err)
+	}
+	return parseConnectionStats(string(output)), nil
+}
+
 func getConnectionStats() (models.ConnectionStats, error) {
 	now := time.Now()
 	connectionStatsCache.Lock()

@@ -36,6 +36,7 @@ type CloudIPListSummary struct {
 	ID                    int64  `json:"id"`
 	Name                  string `json:"name"`
 	Category              string `json:"category"`
+	ListKind              string `json:"list_kind"`
 	ScenarioKey           string `json:"scenario_key"`
 	System                bool   `json:"system"`
 	EntryCount            int    `json:"entry_count"`
@@ -54,6 +55,27 @@ type CloudIPListSummary struct {
 	IsTrustedProxyName bool `json:"-"`
 	HasWhitelistRef    bool `json:"-"`
 	HasDenyPolicyRef   bool `json:"-"`
+}
+
+// ResolveIPListKind 返回地址列表的稳定英文类型键（scenario / blacklist / whitelist / custom），
+// 供云控前端与后端按类型标签展示与筛选，避免把中文 category 文本当判断条件。
+func ResolveIPListKind(s CloudIPListSummary) string {
+	if strings.TrimSpace(s.ScenarioKey) != "" {
+		return "scenario"
+	}
+	switch s.RiskKind {
+	case IPListRiskTrustWhitelist:
+		return "whitelist"
+	case IPListRiskBlacklistBlock:
+		return "blacklist"
+	}
+	if s.Category == "白名单" {
+		return "whitelist"
+	}
+	if s.Category == "黑名单" {
+		return "blacklist"
+	}
+	return "custom"
 }
 
 // ClassifyCloudIPListTarget 根据本地列表属性与引用面判定可下发级别、作用风险与原因 key。
@@ -104,6 +126,12 @@ type CloudInventory struct {
 	MemoryPercent float64  `json:"memory_percent"`
 	Arch          string   `json:"arch"`
 	CPUCores      int      `json:"cpu_cores"`
+
+	// 拓扑运行指标（供云端拓扑展示）：活跃 TCP 连接数、请求速率 RPS 与累计进出字节数。
+	ActiveConnections int64   `json:"active_connections"`
+	RPS               float64 `json:"rps"`
+	BytesIn           uint64  `json:"bytes_in"`
+	BytesOut          uint64  `json:"bytes_out"`
 }
 
 // CloudCertSummaryItem 单域名证书状态摘要（绝不包含 PEM / 私钥 / DNS 凭据）。

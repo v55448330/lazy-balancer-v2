@@ -156,6 +156,9 @@ func collectCloudIPListSummaries() []services.CloudIPListSummary {
 	if len(all) > 100 {
 		all = all[:100]
 	}
+	for i := range all {
+		all[i].ListKind = services.ResolveIPListKind(all[i])
+	}
 	return append(out, all...)
 }
 

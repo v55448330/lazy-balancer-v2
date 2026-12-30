@@ -31,7 +31,7 @@ var cloudMasterCapabilityList = []string{
 	"restart_service", "service_control", "app_upgrade", "forget_cluster_pins",
 	"sync_settings", "sync_ip_lists", "sync_policy",
 	"sync_ip_list", "apply_security_policy", "proxy_rule_action", "cert_action",
-	"run_cloud_backup", "precheck_security_policy",
+	"run_cloud_backup", "run_local_backup", "precheck_security_policy",
 }
 
 // cloudSlaveCapabilityList 从节点只执行本机服务运维与只读诊断指令（规则与配置变更只许主节点执行后同步）。
@@ -67,6 +67,37 @@ type CloudAppUpgradeTrigger interface {
 // CloudSyncSettingsController 读写集群同步开关并按本地角色能力触发立即同步。
 type CloudSyncSettingsController interface {
 	CloudApplySyncSettings(ctx context.Context, syncRules, syncSecurity *bool, syncNow bool) (rulesNow, securityNow bool, started bool, err error)
+}
+
+// CloudLocalBackupTrigger 立即触发一次节点本地完整备份（仅主节点可执行，文件落在节点备份目录）。
+type CloudLocalBackupTrigger interface {
+	CloudRunLocalBackup(ctx context.Context) (map[string]any, error)
+}
+
+func executeLocalBackupCommand(ctx context.Context, payload json.RawMessage) (any, func(), error) {
+	var req map[string]json.RawMessage
+	if err := decodeCloudCommandObject(payload, &req); err != nil {
+		return nil, nil, fmt.Errorf("run_local_backup: %w", err)
+	}
+	if len(req) != 0 {
+		return nil, nil, errors.New("run_local_backup: payload must be an empty JSON object")
+	}
+	if err := requireCloudMasterWrite(); err != nil {
+		return nil, nil, err
+	}
+	host := currentCloudCommandHost()
+	if host == nil {
+		return nil, nil, errors.New("run_local_backup: host is not configured")
+	}
+	trigger, ok := host.(CloudLocalBackupTrigger)
+	if !ok {
+		return nil, nil, errors.New("run_local_backup: not supported by this host")
+	}
+	out, err := trigger.CloudRunLocalBackup(ctx)
+	if err != nil {
+		return nil, nil, fmt.Errorf("run_local_backup: %w", err)
+	}
+	return out, nil, nil
 }
 
 // CloudClusterPinsForgetter 清除 TOFU 证书指纹钉（self=本节点的主节点钉，all_nodes=主节点侧全部从节点钉）。

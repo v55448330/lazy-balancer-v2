@@ -60,7 +60,7 @@ func (host cloudCommandHost) CloudHostInventory() services.CloudInventory {
 			memPercent = float64(used) / float64(total) * 100
 		}
 	}
-	return services.CloudInventory{
+	inv := services.CloudInventory{
 		Hostname:      hostname,
 		OSVersion:     osVersion,
 		CaddyVersion:  caddyVersion,
@@ -69,6 +69,36 @@ func (host cloudCommandHost) CloudHostInventory() services.CloudInventory {
 		Arch:          runtime.GOARCH,
 		CPUCores:      runtime.NumCPU(),
 	}
+	if cs, err := sampleConnectionStatsDirect(); err == nil {
+		inv.ActiveConnections = cs.Established
+	}
+	if host.h != nil && host.h.metricsService != nil {
+		ov := host.h.metricsService.GetOverview()
+		inv.RPS = ov.RequestsPerSec
+		if ov.BytesIn > 0 {
+			inv.BytesIn = uint64(ov.BytesIn)
+		}
+		if ov.BytesOut > 0 {
+			inv.BytesOut = uint64(ov.BytesOut)
+		}
+	}
+	return inv
+}
+
+// CloudRunLocalBackup 立即触发一次主节点本地备份（与面板手动触发共用任务引擎入口；已在跑则幂等返回）。
+func (host cloudCommandHost) CloudRunLocalBackup(_ context.Context) (map[string]any, error) {
+	if err := cloudOpsWriteAllowed(); err != nil {
+		return nil, err
+	}
+	status, envelope := host.h.cloudCall(context.Background(), http.MethodPost, "/api/v1/auto-backup/run", nil,
+		map[string]any{}, host.h.RunAutoBackupNow)
+	if status == http.StatusConflict && envelope.MessageKey == "backup.autoBackupTriggerAlreadyRunning" {
+		return map[string]any{"started": true, "already_running": true, "action": "local_backup"}, nil
+	}
+	if status >= http.StatusBadRequest {
+		return nil, cloudOpsEnvelopeError(envelope, "backup.autoBackupTriggerFailed")
+	}
+	return map[string]any{"started": true, "action": "local_backup"}, nil
 }
 
 // CloudAssetSummary 汇总地址列表（仅主节点）、证书台账与反代规则摘要（不含 PEM/私钥/凭据）。
