@@ -61,6 +61,7 @@ const (
 	ScenarioSettingCCQueueWaitSec          = "cc_queue_wait_sec"         // cc：排队等待时长秒数覆盖（0=自动取 CC 窗口）
 	ScenarioSettingCCSessionAnomaly        = "cc_session_anomaly"        // errorRateLimit：多 UA 会话异常检测开关（默认开，关闭写 false 生效）
 	ScenarioSettingCCWindowSec             = "cc_window_sec"             // cc：统计窗口秒数覆盖（跟随规模档基准可留空）
+	ScenarioSettingScaleMode               = "scale_mode"                // cc：规模方式 off（只强度模板）/ manual（手动规模）/ smart（专业版智能流量预估）
 	ScenarioSettingCC4xxRatio              = "cc_4xx_ratio"              // errorRateLimit：4xx 比例阈值覆盖（0=不按比例）
 	ScenarioSettingCCUAThreshold           = "cc_ua_threshold"           // errorRateLimit：多 UA 数阈值覆盖
 	ScenarioSettingStatusRateLimitEnabled  = "status_rate_limit_enabled" // errorRateLimit：折叠子区「指定状态码限次」独立开关
@@ -155,7 +156,7 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 		Produces: []string{SecurityScenarioProduceCRSExclusions}, Settings: []string{ScenarioSettingFalsePositiveCategories}},
 	{Key: models.SecurityScenarioCC, Tab: models.SecurityScenarioTabTraffic, DefaultOn: true, HasCard: true,
 		Produces:    []string{SecurityScenarioProduceCC},
-		Settings:    []string{ScenarioSettingTriggerAction, ScenarioSettingHumanVerifyType, ScenarioSettingExemptPaths, ScenarioSettingBlockPage, ScenarioSettingCCWindowSec, ScenarioSettingCCQueueWaitSec},
+		Settings:    []string{ScenarioSettingTriggerAction, ScenarioSettingHumanVerifyType, ScenarioSettingExemptPaths, ScenarioSettingBlockPage, ScenarioSettingCCWindowSec, ScenarioSettingCCQueueWaitSec, ScenarioSettingBlockResponseMode, ScenarioSettingScaleMode},
 		HasStrength: true, HasTriggerAction: true},
 	{Key: models.SecurityScenarioPathRateLimit, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceCC}, Settings: []string{ScenarioSettingEntries, ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage},
@@ -165,7 +166,7 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 		SharesPolicyWith: models.SecurityScenarioCC, HasStrength: true},
 	{Key: models.SecurityScenarioErrorRateLimit, Tab: models.SecurityScenarioTabTraffic, DefaultOn: true, HasCard: true,
 		Produces:         []string{SecurityScenarioProduceCC},
-		Settings:         []string{ScenarioSettingCC4xxRatio, ScenarioSettingCC4xxCount, ScenarioSettingCCMinRequests, ScenarioSettingCCSessionAnomaly, ScenarioSettingCCUAThreshold, ScenarioSettingStatusRateLimitEnabled, ScenarioSettingStatusCodes, ScenarioSettingWindowSec, ScenarioSettingMaxRequests, ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage},
+		Settings:         []string{ScenarioSettingCC4xxRatio, ScenarioSettingCC4xxCount, ScenarioSettingCCMinRequests, ScenarioSettingCCSessionAnomaly, ScenarioSettingCCUAThreshold, ScenarioSettingStatusRateLimitEnabled, ScenarioSettingStatusCodes, ScenarioSettingWindowSec, ScenarioSettingMaxRequests},
 		SharesPolicyWith: models.SecurityScenarioCC, HasStrength: true},
 	{Key: models.SecurityScenarioWaitingRoom, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
 		Produces:         []string{SecurityScenarioProduceCC},

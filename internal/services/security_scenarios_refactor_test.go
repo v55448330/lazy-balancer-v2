@@ -56,7 +56,6 @@ func TestBlockPageCatalogSettings(t *testing.T) {
 		models.SecurityScenarioThreatIntel:    true,
 		models.SecurityScenarioPathRateLimit:  true,
 		models.SecurityScenarioLoginProtect:   true,
-		models.SecurityScenarioErrorRateLimit: true,
 		models.SecurityScenarioVirtualPatch:   true,
 	}
 	for key := range want {

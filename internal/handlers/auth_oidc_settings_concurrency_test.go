@@ -18,6 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/entitlement"
 )
 
 // oidcGoroutineBlockedIn 报告当前是否有 goroutine 栈停在 marker 处。
@@ -115,6 +116,10 @@ func TestOIDCSettingsUpdate_concurrentSavesSerializeReadWrite(t *testing.T) {
 // Then 每轮终态都同时保留两处修改。
 func TestOIDCSettingsUpdate_naturalConcurrentSavesNeverLoseUpdate(t *testing.T) {
 	router, _ := setupOIDCTest(t, nil)
+	// 本用例测并发合并而非权限门控：固定全功能测试 provider 并在结束时恢复原值，避免前序用例状态影响。
+	oldEntitlement := entitlement.Current()
+	entitlement.SetProvider(entitledEntitlementForTests{})
+	t.Cleanup(func() { entitlement.SetProvider(oldEntitlement) })
 	putOIDCConfig(t, router, `{"issuer":"https://sso.example.com","client_id":"c1","client_secret":"s","display_name":"base","enabled":true,"allow_all_users":false,"allowed_groups":["g1"]}`)
 	baseline := storedOIDCRaw(t)
 	const rounds = 40

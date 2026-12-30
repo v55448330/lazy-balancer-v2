@@ -61,7 +61,7 @@ export default {
           diagnostics: {
             title: 'Diagnostics receipt',
             summary: 'A diagnostics command issued from the cloud returns a one-shot snapshot of this node\u2019s runtime state for remote troubleshooting; it is sent only when the node receives that command.',
-            fields: 'version, node_name, uptime_seconds, node_mode, edition, features, license_active, rule_packs, ip_feed, ip_feed.version, ip_feed.generated_at, ip_feed.tier1_count, ip_feed.tier2_count, ip_feed.synced_at, metrics, tasks, tasks.total, tasks.running, tasks.stopped_by_engine, command_caps',
+            fields: 'version, node_name, uptime_seconds, node_mode, edition, features, license_active, rule_packs, ip_feed, ip_feed.version, ip_feed.generated_at, ip_feed.tier1_count, ip_feed.tier2_count, ip_feed.synced_at, metrics, tasks, tasks.total, tasks.running, tasks.stopped_by_engine, command_caps, go_version, goroutines, mem_alloc_mb, load_avg, disk_free_mb, caddy_version, cluster_sync, cluster_sync.status, cluster_sync.last_sync_at, cluster_sync.slaves, cloud_link, cloud_link.connected, cloud_link.last_error, cloud_link.last_heartbeat_at, cert_summary, cert_summary.total, cert_summary.expiring_14d, cert_summary.expired, recent_errors',
             detail: 'Sub-fields of metrics and ip_feed mean the same as the heartbeat fields in \u201cOperations and management\u201d; the receipt contains no IPs, domains or URIs.',
           },
           security: {

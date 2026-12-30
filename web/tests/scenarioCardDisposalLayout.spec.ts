@@ -19,7 +19,7 @@ test('原型B处置行为单行摘要：未启用前置「开启后：」弱化�
   assert.ok(!card.includes('v-for="(part, i) in actionParts"'), '不再把处置标签按胶囊循环切分')
   assert.ok(!card.includes('scenario-card-cell'), '不再使用四格摘要网格')
   assert.ok(card.includes(`:class="{ 'is-off': !enabled }"`), '未启用挂 is-off 弱化类')
-  assert.match(card, /\.scenario-kv-row\s*\{[^}]*height:\s*26px/s, '固定键值行高恒定防卡片高度抖动')
+  assert.match(card, /\.scenario-kv-row\s*\{[^}]*height:\s*23px/s, '固定键值行高恒定防卡片高度抖动（23px 紧凑行容纳 4 行摘要）')
   // 判别自检：只去掉处置说明行上的 is-off 绑定后，该行须不再满足弱化态绑定断言
   const anchor = `<div v-else class="scenario-card-act-note" :class="{ 'is-off': !enabled }"`
   const noOff = card.replace(anchor, `<div v-else class="scenario-card-act-note"`)

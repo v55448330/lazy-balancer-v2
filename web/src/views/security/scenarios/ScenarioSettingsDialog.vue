@@ -54,63 +54,13 @@
           <el-input-number v-model="levelDraft.cc_multiplier" :min="0.5" :max="10" :step="0.25" controls-position="right" style="width: var(--form-control-w-short)" />
           <FormNote :text="t('app.security.scenarios.settings.note.cc_multiplier_unit')" />
         </el-form-item>
-        <!-- 实时生效预览：卡 1 展示速率与窗口/排队，卡 2 展示 4xx 比例/次数、样本与多 UA；数值由后端按当前草稿实时算回。 -->
-        <div v-if="entry.key === 'cc' || entry.key === 'errorRateLimit'" class="cc-scale-preview" data-testid="cc-scale-preview">
-          <div class="cc-scale-preview-head">
-            <span class="cc-scale-preview-title">{{ t('app.security.scenarios.settings.label.scalePreview') }}</span>
-            <span class="cc-scale-preview-rule">{{ entry.key === 'errorRateLimit' ? sharedStrategyNoteText : t('app.security.scenarios.settings.note.ccRateSharedRule') }}</span>
-            <el-button v-if="ccPreviewCanToggleScope" link type="primary" size="small" @click="showAllScaleCards = !showAllScaleCards">
-              {{ showAllScaleCards ? t('app.security.scenarios.settings.note.ccShowActiveScales') : t('app.security.scenarios.settings.note.ccShowAllScales') }}
-            </el-button>
-          </div>
-          <div class="cc-scale-cards">
-            <div v-for="card in ccPreviewCards" :key="card.scaleKey" class="cc-scale-card">
-              <div class="cc-scale-card-top">
-                <span class="cc-scale-card-name">{{ scenarioScaleLabel(card.scaleKey) }}</span>
-                <span v-if="card.siteCount > 0" class="cc-scale-card-sites">{{ t('app.security.scenarios.settings.note.ccSitesCount', { n: card.siteCount }) }}</span>
-              </div>
-              <template v-if="entry.key === 'cc'">
-                <div class="cc-scale-card-rps">
-                  <strong>{{ card.item.rps_limit }}</strong><span class="cc-scale-card-unit">rps</span>
-                  <span class="cc-scale-card-base">{{ t('app.security.scenarios.settings.note.ccBaseFormula', { base: card.item.base_rps_limit ?? card.item.rps_limit, mult: previewMultiplier }) }}</span>
-                </div>
-                <div class="cc-scale-card-sub">
-                  <span :class="{ 'is-override-on': draft.cc_window_sec != null }">{{ t('app.security.scenarios.settings.note.ccPartWin', { win: card.item.window }) }}</span>
-                </div>
-                <div v-if="draft.trigger_action === 'queue' || (card.item.queue_wait_sec ?? 0) > 0" class="cc-scale-card-sub">
-                  <span :class="{ 'is-override-on': draft.cc_queue_wait_sec != null }">{{ t('app.security.scenarios.settings.note.ccPartQueue', { sec: (card.item.queue_wait_sec ?? 0) > 0 ? card.item.queue_wait_sec : card.item.window }) }}</span>
-                </div>
-              </template>
-              <template v-else>
-                <div class="cc-scale-card-rps">
-                  <strong>{{ card.item.ratio_4xx > 0 ? card.item.ratio_4xx + '%' : '—' }}</strong><span class="cc-scale-card-unit">4xx</span>
-                </div>
-                <div class="cc-scale-card-sub">
-                  <span :class="{ 'is-override-on': draft.cc_4xx_ratio != null }">{{ ratio4xxText(card.item.ratio_4xx) }}</span>
-                  <template v-if="card.item.count_4xx > 0">
-                    <span class="cc-sep">·</span>
-                    <span :class="{ 'is-override-on': draft.cc_4xx_count != null }">{{ t('app.security.scenarios.settings.note.ccPartCnt4xx', { n: card.item.count_4xx }) }}</span>
-                  </template>
-                </div>
-                <div class="cc-scale-card-sub">
-                  <span :class="{ 'is-override-on': draft.cc_min_requests != null }">{{ t('app.security.scenarios.settings.note.ccPartMin', { n: card.item.min_requests }) }}</span>
-                  <span class="cc-sep">·</span>
-                  <span :class="{ 'is-override-on': draft.cc_ua_threshold != null }">{{ t('app.security.scenarios.settings.note.ccPartUa', { ua: card.item.ua_threshold }) }}</span>
-                  <span class="cc-sep">·</span>
-                  <span :class="{ 'is-override-on': !draft.cc_session_anomaly }">{{ card.item.session_anomaly ? t('app.security.scenarios.settings.note.ccUaOn') : t('app.security.scenarios.settings.note.ccUaOff') }}</span>
-                </div>
-              </template>
-            </div>
-          </div>
-          <div v-if="ccPreviewStale" class="cc-preview-stale">{{ t('app.security.scenarios.settings.note.ccPreviewStale') }}</div>
-        </div>
-
         <template v-if="isCcFamily">
           <el-form-item :label="t('app.security.scenarios.settings.label.scaleMode')">
             <div>
-              <el-radio-group v-model="scaleModeDraft">
+              <el-radio-group v-model="scaleModeDraft" data-test="cc-scale-mode-group">
+                <el-radio value="off">{{ t('app.security.scenarios.settings.note.scaleModeOff') }}</el-radio>
                 <el-radio value="manual">{{ t('app.security.scenarios.settings.note.scaleModeManual') }}</el-radio>
-                <el-radio value="auto" :disabled="!autotuneAllowed">{{ t('app.security.scenarios.settings.note.scaleModeAuto') }}</el-radio>
+                <el-radio value="smart" :disabled="!autotuneAllowed" data-test="scale-mode-smart">{{ t('app.security.scenarios.settings.note.scaleModeSmart') }}</el-radio>
               </el-radio-group>
               <FormNote :text="scaleModeNoteText" />
             </div>
@@ -119,28 +69,33 @@
             <el-select v-model="manualScaleDraft" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.manualScale')">
               <el-option v-for="sk in scaleOptionKeys" :key="sk" :value="sk" :label="scenarioScaleLabel(sk)" />
             </el-select>
-            <FormNote :text="t('app.security.scenarios.settings.note.manualScaleNote')" />
+            <FormNote :text="t('app.security.scenarios.settings.note.manualScaleNodeNote', { n: nodeCount || 1 })" />
           </el-form-item>
+          <template v-if="entry.key === 'cc'">
+            <el-form-item :label="t('app.security.scenarios.settings.label.cc_window_sec')" data-test="cc-window-field">
+              <el-input-number v-model="draft.cc_window_sec" :min="1" :max="300" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" @change="onCcWinManualChange" />
+              <FormNote :text="suggestionNoteFor('cc_window_sec', 'app.security.scenarios.settings.note.cc_window_sec_unit')" />
+              <el-button v-if="isWindowCustomized" size="small" link type="primary" class="scenario-inline-link" @click="draft.cc_window_sec = activeWindowBaseline">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
+            </el-form-item>
+            <el-form-item :label="t('app.security.scenarios.settings.label.cc_queue_wait_sec')" data-test="cc-queue-field">
+              <el-input-number v-model="draft.cc_queue_wait_sec" :min="0" :max="300" :step="1" :precision="0" :disabled="draft.trigger_action !== 'queue'" controls-position="right" style="width: var(--form-control-w-short)" @change="onCcQueueManualChange" />
+              <FormNote :text="queueFieldNote" />
+            </el-form-item>
+          </template>
+          <FormNote v-else>{{ t('app.security.scenarios.settings.note.sharedWindowQueueText') }}</FormNote>
+          <FormNote v-if="entry.key === 'errorRateLimit'">{{ sharedStrategyNoteText }}</FormNote>
         </template>
 
         <!-- 智能流量预估面板（traffic_autotune）：净业务 P85/日均算式 + 7 天曲线 + 应用建议/解锁/回退。 -->
-        <div v-if="entry.key === 'cc'" class="traffic-autotune-panel" data-testid="traffic-autotune-panel">
+        <div v-if="entry.key === 'cc' && scaleModeDraft === 'smart'" class="traffic-autotune-panel" data-testid="traffic-autotune-panel">
           <div class="autotune-head">
             <strong class="autotune-title">{{ t('app.security.scenarios.settings.label.autotuneTitle') }}</strong>
-            <StatusTag v-if="autotuneData && !autotuneData.licensed" tone="warning">{{ t('app.security.scenarios.settings.note.autotuneNoLicenseShort') }}</StatusTag>
-            <el-radio-group v-model="autotuneModeDraft" size="small" :disabled="autotuneBusy" class="autotune-mode-group" @change="onAutotuneModeChange">
-              <el-radio-button value="off">{{ t('app.security.scenarios.settings.note.autotuneModeOff') }}</el-radio-button>
-              <el-radio-button value="advise" :disabled="!autotuneData?.licensed">{{ t('app.security.scenarios.settings.note.autotuneModeAdvise') }}</el-radio-button>
-              <el-radio-button value="auto" :disabled="!autotuneData?.licensed">{{ t('app.security.scenarios.settings.note.autotuneModeAuto') }}</el-radio-button>
-            </el-radio-group>
-            <el-button size="small" link type="primary" data-test="autotune-detail-toggle" :aria-expanded="autotuneDetailExpanded" @click="autotuneDetailExpanded = !autotuneDetailExpanded">
-              {{ autotuneDetailExpanded ? t('app.security.scenarios.settings.note.autotuneDetailCollapse') : t('app.security.scenarios.settings.note.autotuneDetailExpand') }}
-            </el-button>
+            <StatusTag tone="success">{{ t('app.security.scenarios.settings.note.autotuneModeAuto') }}</StatusTag>
           </div>
+          <FormNote :text="t('app.security.scenarios.settings.note.scaleModeSmartNote')" />
           <FormNote v-if="autotuneData?.license_fallback" :text="t('app.security.scenarios.settings.note.autotuneFallbackNote')" />
-          <FormNote v-else-if="autotuneData && !autotuneData.licensed" :text="t('app.security.scenarios.settings.note.autotuneLicenseNote')" />
 
-          <div v-show="autotuneDetailExpanded" class="autotune-detail-body">
+          <div class="autotune-detail-body">
           <div class="autotune-site-row">
             <span class="autotune-inline-label">{{ t('app.security.scenarios.settings.label.autotuneSite') }}</span>
             <el-select v-model="autotuneSelectedCaddy" filterable style="width: var(--form-control-w-mid)" @change="onAutotuneSiteChange">
@@ -345,30 +300,6 @@
             <FormNote :text="t('app.security.scenarios.settings.note.referrer_policy')" />
           </el-form-item>
         </template>
-
-        <!-- CC 非档位可选覆盖收进高级折叠：留空（null）= 各规模行取各自规模基准，填值才统一覆盖四行。 -->
-        <div v-if="entry.key === 'cc'" class="cc-overrides-box">
-          <div class="cc-overrides-bar">
-            <el-button size="small" link type="primary" :aria-expanded="ccOverridesExpanded" @click="ccOverridesExpanded = !ccOverridesExpanded">
-              {{ t('app.security.scenarios.settings.note.ccOverridesToggle') }}
-            </el-button>
-            <span class="cc-overrides-state">{{ hasAnyCCOverride ? t('app.security.scenarios.settings.note.ccOverrideActive') : t('app.security.scenarios.settings.note.ccOverrideAuto') }}</span>
-            <el-button v-if="hasAnyCCOverride" size="small" link type="primary" class="cc-reset-overrides" @click="resetCCOverrides">{{ t('app.security.scenarios.settings.note.ccResetAll') }}</el-button>
-          </div>
-          <div v-show="ccOverridesExpanded" class="cc-overrides-body">
-          <el-form-item :label="t('app.security.scenarios.settings.label.cc_window_sec')">
-            <el-input-number v-model="draft.cc_window_sec" :value-on-clear="null" :placeholder="t('app.security.scenarios.settings.note.followScaleBaseline')" :min="1" :max="300" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
-            <FormNote :text="suggestionNoteFor('cc_window_sec', 'app.security.scenarios.settings.note.cc_window_sec_unit')" />
-            <el-button v-if="draft.cc_window_sec !== null" size="small" link type="primary" class="scenario-inline-link" @click="draft.cc_window_sec = null">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
-          </el-form-item>
-          <el-form-item :label="t('app.security.scenarios.settings.label.cc_queue_wait_sec')">
-            <el-input-number v-model="draft.cc_queue_wait_sec" :value-on-clear="null" :disabled="draft.trigger_action !== 'queue'" :placeholder="t('app.security.scenarios.settings.note.followScaleBaseline')" :min="0" :max="300" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
-            <FormNote :text="suggestionNoteFor('cc_queue_wait_sec', 'app.security.scenarios.settings.note.cc_queue_wait_sec_unit')" />
-            <el-button v-if="draft.cc_queue_wait_sec !== null" size="small" link type="primary" class="scenario-inline-link" @click="draft.cc_queue_wait_sec = null">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
-          </el-form-item>
-          <FormNote block><p>{{ t('app.security.scenarios.settings.note.ccOverrideTip') }}</p></FormNote>
-          </div>
-        </div>
 
         <el-form-item v-if="has('site_type')" :label="t('app.security.scenarios.settings.label.cspTemplate')">
           <el-radio-group v-model="draft.site_type">
@@ -608,7 +539,7 @@
           </el-select>
           <FormNote :text="t('app.security.scenarios.settings.note.block_status_code')" />
         </el-form-item>
-        <el-form-item v-if="has('block_page')" :label="t('app.security.scenarios.settings.label.block_page')">
+        <el-form-item v-if="has('block_page') && entry.key !== 'errorRateLimit'" :label="t('app.security.scenarios.settings.label.block_page')">
           <el-select v-model="draft.block_page" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.block_page')">
             <el-option :value="0" :label="t('app.security.scenarios.settings.inheritBlockPage')" />
             <el-option v-for="page in blockPageOptions" :key="page.id" :value="page.id" :label="blockPageLabelOf(page)" />
@@ -619,6 +550,7 @@
           <FormNote v-if="blockPageIncompatible" tone="warning" :text="t('app.security.scenarios.settings.note.block_page_incompatible')" />
           <FormNote v-else :text="blockPageShortNote" :title="t(`app.security.scenarios.settings.note.${blockPageNoteKey}`, { name: defaultBlockPageName })" />
         </el-form-item>
+        <FormNote v-if="entry.key === 'errorRateLimit'" block data-test="anom-shared-blockpage-note">{{ t('app.security.scenarios.settings.note.blockPageSharedWithCc') }}</FormNote>
       </div>
     </el-form>
     </div>
@@ -817,6 +749,7 @@ const props = defineProps<{
   sceneEnabled?: boolean
   sites?: SecurityScenarioSite[]
   autotuneAllowed?: boolean
+  nodeCount?: number
   sharedCcParams?: Record<string, unknown>
   ccLevelDefaults?: Record<string, Record<string, unknown>>
 }>()
@@ -855,7 +788,7 @@ const name = computed(() => scenarioNameLabel(props.entry.key))
 const has = (key: string): boolean => props.entry.settings.includes(key)
 const hasLevel = computed(() => props.entry.has_strength)
 const levelParamKeys = computed(() => props.entry.level_param_keys ?? [])
-const hasBlockPage = computed(() => has('block_page'))
+const hasBlockPage = computed(() => has('block_page') && props.entry.key !== 'errorRateLimit')
 const showBlockResponseMode = computed(() => has('block_response_mode'))
 
 // 条件显隐表单的标签列宽稳定：隐藏量宽器只渲染随场景/档位键变化的可能标签（不含运行草稿值），
@@ -929,9 +862,9 @@ const BIZ_SECTION_KEYS = [
   'mfa_lockout_enabled',   'tp_strict', 'tp_headers', 'waf_check_response', 'detection_only', 'trust_detection',
 ]
 const hasBizSection = computed(() => BIZ_SECTION_KEYS.some((key) => has(key)) || props.entry.key === 'adminProtect')
-const hasResponseSection = computed(() => showBlockResponseMode.value || hasBlockPage.value)
+const hasResponseSection = computed(() => showBlockResponseMode.value || hasBlockPage.value || props.entry.key === 'errorRateLimit')
 const responseSectionTitle = computed(() => {
-  if (showBlockResponseMode.value && hasBlockPage.value) return t('app.security.scenarios.settings.section.blockResponsePage')
+  if (props.entry.key === 'errorRateLimit' || (showBlockResponseMode.value && hasBlockPage.value)) return t('app.security.scenarios.settings.section.blockResponsePage')
   return showBlockResponseMode.value ? t('app.security.policies.bp.responseLabel') : t('app.security.scenarios.settings.label.block_page')
 })
 
@@ -1027,9 +960,9 @@ const onLevelChange = (value: string | number | boolean | undefined): void => {
   if (isCcFamily.value) levelDraft.cc_multiplier = Number(props.ccLevelDefaults?.[next]?.cc_multiplier ?? props.levelDefaults?.[next]?.cc_multiplier ?? 1)
 }
 
-const scaleModeDraft = ref<'manual' | 'auto'>('manual')
+const scaleModeDraft = ref<'off' | 'manual' | 'smart'>('manual')
 const manualScaleDraft = ref('business')
-const initialScaleMode = ref<'manual' | 'auto'>('manual')
+const initialScaleMode = ref<'off' | 'manual' | 'smart'>('manual')
 const initialManualScale = ref('business')
 const scaleOptionKeys = computed(() => {
   // DS-SN-34：api 属业务形态选择器，不在流量规模手动档中平铺。
@@ -1042,8 +975,9 @@ const sharedActionLabel = computed(() => {
 })
 const sharedStrategyNoteText = computed(() => t('app.security.scenarios.settings.note.anomSharedRuleShort', { action: sharedActionLabel.value }))
 const scaleModeNoteText = computed(() => {
-  if (scaleModeDraft.value === 'auto') return t('app.security.scenarios.settings.note.scaleAutoOnNote')
-  return props.autotuneAllowed ? t('app.security.scenarios.settings.note.scaleManualNote') : t('app.security.scenarios.settings.note.scaleAutoLockedNote')
+  if (scaleModeDraft.value === 'off') return t('app.security.scenarios.settings.note.scaleModeOffNote')
+  if (scaleModeDraft.value === 'smart') return t('app.security.scenarios.settings.note.scaleModeSmartNote')
+  return t('app.security.scenarios.settings.note.manualScaleNodeNote', { n: props.nodeCount || 1 })
 })
 
 // ---- 智能流量预估面板状态与动作（CC 卡内嵌；独立接口读写并即时生效） ----
@@ -1051,7 +985,6 @@ const autotuneData = ref<TrafficAutotuneView | null>(null)
 const autotuneModeDraft = ref<string>('off')
 const autotuneSelectedCaddy = ref('')
 const autotuneBusy = ref(false)
-const autotuneDetailExpanded = ref(false)
 
 const selectedAutotuneSite = computed(() =>
   (autotuneData.value?.sites ?? []).find((s) => s.caddy_id === autotuneSelectedCaddy.value) ?? null,
@@ -1156,56 +1089,15 @@ const runAutotuneAction = async (action: 'apply_suggested' | 'unlock_site' | 're
   }
 }
 
-// 实时生效预览状态与防抖请求：预览数值只取后端按当前草稿算回的结果，前端不重复实现阈值公式。
+// 草稿阈值预览数值只取后端按当前草稿算回的结果，前端不重复实现阈值公式（直接填入窗口/排队/建议说明）。
 const ANOMALY_PREVIEW_WATCH_KEYS = ['cc_4xx_ratio', 'cc_ua_threshold', 'cc_min_requests', 'cc_4xx_count'] as const
 const previewItems = ref<ScenarioScaleEffectiveItem[]>(props.scaleEffective)
-const showAllScaleCards = ref(false)
-const ccOverridesExpanded = ref(false)
+const previewMultiplier = computed(() => Number(levelDraft.cc_multiplier ?? 1))
 const statusSubExpanded = ref(false)
 let previewTimer: ReturnType<typeof setTimeout> | undefined
 let previewSeq = 0
 
-const hasAnyCCOverride = computed(() => CC_CARD_OVERRIDE_KEYS.some((k) => draft[k] !== null && draft[k] !== undefined))
-const previewMultiplier = computed(() => Number(levelDraft.cc_multiplier ?? 1))
 const previewScenarioKey = computed(() => (props.entry.key === 'errorRateLimit' ? 'errorRateLimit' : 'cc'))
-
-const resetCCOverrides = (): void => {
-  for (const k of CC_CARD_OVERRIDE_KEYS) draft[k] = null
-}
-
-const ratio4xxText = (ratio_4xx: number): string =>
-  ratio_4xx === 0
-    ? t('app.security.scenarios.settings.note.ccPartRatioOff')
-    : t('app.security.scenarios.settings.note.ccPartRatio', { ratio: ratio_4xx })
-
-const ccSiteCounts = computed<Map<string, number>>(() => {
-  const counts = new Map<string, number>()
-  for (const s of props.sites ?? []) {
-    if (s.protocol === 'tcp' || s.enabled === false) continue
-    if (Array.isArray(s.unsupported) && s.unsupported.includes('cc')) continue
-    if (s.scale) counts.set(s.scale, (counts.get(s.scale) ?? 0) + 1)
-  }
-  return counts
-})
-
-const ccPreviewCards = computed(() => {
-  const scales = props.scales.length > 0 ? props.scales.map((s) => s.key) : ['personal', 'business', 'heavy', 'api']
-  const allCards = scales.map((scaleKey, idx) => ({
-    scaleKey,
-    item: previewItems.value[idx] ?? { window: 10, ratio_4xx: 0, ua_threshold: 0, rps_limit: 0 },
-    siteCount: ccSiteCounts.value.get(scaleKey) ?? 0,
-  }))
-  if (showAllScaleCards.value) return allCards
-  const activeOnly = allCards.filter((c) => c.siteCount > 0)
-  if (activeOnly.length > 0) return activeOnly
-  // 无站点数据时回退展示企业基准档一卡，不铺开四张空卡。
-  return allCards.filter((c) => c.scaleKey === 'business')
-})
-const ccPreviewCanToggleScope = computed(() => {
-  let used = 0
-  for (const n of ccSiteCounts.value.values()) if (n > 0) used += 1
-  return used >= 1 && used < 4
-})
 
 const buildCCPreviewParams = (): Record<string, unknown> => {
   const out: Record<string, unknown> = {}
@@ -1225,11 +1117,39 @@ const buildCCPreviewParams = (): Record<string, unknown> => {
   return Object.assign(out, scenarioCommitLevelParams(levelParamKeys.value, levelDraft, currentLevelDefaults.value))
 }
 
-const previewScaleKey = computed(() => ccDominantScaleKey(props.sites ?? [], manualScaleDraft.value, scaleModeDraft.value))
+const previewScaleKey = computed(() => {
+  if (scaleModeDraft.value === 'off') return 'business'
+  if (scaleModeDraft.value === 'manual') return manualScaleDraft.value
+  return ccDominantScaleKey(props.sites ?? [], manualScaleDraft.value, 'smart')
+})
 const suggestedRow = computed(() => {
-  const keys = scaleOptionKeys.value
-  const idx = Math.max(0, keys.indexOf(previewScaleKey.value))
+  const order = ['personal', 'business', 'heavy', 'api']
+  const idx = Math.max(0, order.indexOf(previewScaleKey.value))
   return (previewItems.value[idx] ?? previewItems.value[1] ?? null) as ScenarioScaleEffectiveItem | null
+})
+const ccWinManual = ref(false)
+const ccQueueManual = ref(false)
+const activeWindowBaseline = computed(() => suggestedRow.value?.window ?? 10)
+const activeQueueBaseline = computed(() => {
+  const q = suggestedRow.value?.queue_wait_sec ?? 0
+  return q > 0 ? q : activeWindowBaseline.value
+})
+const isWindowCustomized = computed(() => draft.cc_window_sec !== null && draft.cc_window_sec !== activeWindowBaseline.value)
+const queueFieldNote = computed(() => {
+  const base = t('app.security.scenarios.settings.note.cc_queue_wait_sec_unit')
+  const sug = t('app.security.scenarios.settings.note.suggestedValueInline', { val: activeQueueBaseline.value })
+  return draft.trigger_action === 'queue' ? `${base} ${sug}` : `${base} · ${t('app.security.scenarios.settings.note.followScaleBaseline')}`
+})
+const onCcWinManualChange = (): void => { ccWinManual.value = true }
+const onCcQueueManualChange = (): void => { ccQueueManual.value = true }
+watch(suggestedRow, (row) => {
+  if (!row) return
+  if (!ccWinManual.value) draft.cc_window_sec = row.window ?? 10
+  if (!ccQueueManual.value) draft.cc_queue_wait_sec = (row.queue_wait_sec ?? 0) > 0 ? (row.queue_wait_sec as number) : (row.window ?? 10)
+}, { immediate: true })
+watch([scaleModeDraft, manualScaleDraft, draftLevel], () => {
+  ccWinManual.value = false
+  ccQueueManual.value = false
 })
 const suggestionNoteFor = (paramKey: string, unitNoteKey: string): string => {
   const base = t(unitNoteKey)
@@ -1241,7 +1161,6 @@ const suggestionNoteFor = (paramKey: string, unitNoteKey: string): string => {
   return hasCustom ? `${base} ${suffix} · ${t('app.security.scenarios.settings.note.customOverrideInline')}` : `${base} ${suffix}`
 }
 
-const ccPreviewStale = ref(false)
 const requestScalePreviewNow = async (seq: number): Promise<void> => {
   try {
     const items = await previewScenarioScale({
@@ -1250,10 +1169,8 @@ const requestScalePreviewNow = async (seq: number): Promise<void> => {
       params: buildCCPreviewParams(),
     })
     if (seq === previewSeq && props.visible) previewItems.value = items
-    if (seq === previewSeq && props.visible) ccPreviewStale.value = false
   } catch {
-    // 输入过程中的临时越界值由后端校验拒绝（400），保留上一次合法预览并显示提示，不弹错误 toast。
-    if (seq === previewSeq && props.visible) ccPreviewStale.value = true
+    // 输入过程中的临时越界值由后端校验拒绝（400），保留上一次合法生效值，不弹错误 toast。
   }
 }
 
@@ -1410,7 +1327,6 @@ watch(
     draft.cc_4xx_ratio = typeof params.cc_4xx_ratio === 'number' ? params.cc_4xx_ratio : null
     draft.cc_ua_threshold = typeof params.cc_ua_threshold === 'number' ? params.cc_ua_threshold : null
     draft.cc_session_anomaly = typeof params.cc_session_anomaly === 'boolean' ? params.cc_session_anomaly : true
-    ccPreviewStale.value = false
     draft.ttl_minutes = asNumber(params.ttl_minutes, defaultValue('ttl_minutes'))
     const rawRegions = Array.isArray(params.regions) ? asStringList(params.regions) : asStringList(cur.regions ?? props.entry.default_params?.regions)
     draft.regions = toGeoCascaderModel(rawRegions, regionTree.value.countries ?? [])
@@ -1423,9 +1339,8 @@ watch(
     draft.cc_queue_wait_sec = typeof params.cc_queue_wait_sec === 'number' ? params.cc_queue_wait_sec : null
     draft.status_rate_limit_enabled = typeof params.status_rate_limit_enabled === 'boolean' ? params.status_rate_limit_enabled : false
     previewItems.value = props.scaleEffective
-    showAllScaleCards.value = false
-    autotuneDetailExpanded.value = false
-    ccOverridesExpanded.value = hasAnyCCOverride.value
+    ccWinManual.value = false
+    ccQueueManual.value = false
     statusSubExpanded.value = draft.status_rate_limit_enabled
     previewSeq += 1
     const gm = typeof params.mode === 'string' ? params.mode : (typeof params.geo_mode === 'string' ? params.geo_mode : 'deny')
@@ -1462,7 +1377,8 @@ watch(
     }
     const sitesList = props.sites ?? []
     const autoCount = sitesList.filter((s) => (s as unknown as Record<string, unknown>).scale_source === 'auto').length
-    const initMode: 'manual' | 'auto' = autoCount > 0 && props.autotuneAllowed === true ? 'auto' : 'manual'
+    const rawScaleMode = props.entry.key === 'cc' ? params.scale_mode : props.sharedCcParams?.scale_mode
+    const initMode: 'off' | 'manual' | 'smart' = rawScaleMode === 'off' ? 'off' : rawScaleMode === 'smart' && props.autotuneAllowed === true ? 'smart' : rawScaleMode === 'manual' ? 'manual' : (autoCount > 0 && props.autotuneAllowed === true ? 'smart' : 'manual')
     scaleModeDraft.value = initMode
     initialScaleMode.value = initMode
     const initManual = ccDominantManualScale(sitesList)
@@ -1471,7 +1387,7 @@ watch(
     proxyPresetLabel.value = ''
     if (hasBlockPage.value) void loadBlockPages()
     if (has('regions')) void loadRegions()
-    if (props.entry.key === 'cc') void loadAutotuneData()
+    if (props.entry.key === 'cc' && props.autotuneAllowed === true) void loadAutotuneData()
     if (has('trust_entries') || has('tp_ranges')) {
       void loadTrustLists().then(() => nextTick(() => trustEditorRef.value?.reload()))
     }
@@ -1626,6 +1542,10 @@ const confirmSettings = async (): Promise<void> => {
     if (draft.block_page > 0) params.block_page = draft.block_page
     else delete params.block_page
   }
+  if (props.entry.key === 'errorRateLimit') {
+    delete params.block_page
+    delete params.block_response_mode
+  }
   Object.assign(params, scenarioCommitLevelParams(levelKeys, levelDraft, currentLevelDefaults.value))
   if (props.entry.key === 'adminProtect' && panelTlsRef.value) {
     params.panel_tls_enabled = panelTlsRef.value.currentDesiredEnabled()
@@ -1637,8 +1557,14 @@ const confirmSettings = async (): Promise<void> => {
   const extra: ScenarioSettingsExtra = {}
   if (isCcFamily.value) {
     extra.ccMultiplier = Number(levelDraft.cc_multiplier ?? ccMultiplierDefault.value)
+    extra.scaleMode = scaleModeDraft.value
     if (scaleModeDraft.value !== initialScaleMode.value || (scaleModeDraft.value === 'manual' && manualScaleDraft.value !== initialManualScale.value)) {
       extra.siteScale = { mode: scaleModeDraft.value, manualScale: manualScaleDraft.value }
+    }
+    const wantAuto = scaleModeDraft.value === 'smart'
+    const curAuto = (autotuneData.value?.mode ?? 'off') === 'auto'
+    if (props.autotuneAllowed === true && wantAuto !== curAuto) {
+      await onAutotuneModeChange(wantAuto ? 'auto' : 'off')
     }
   }
   emit('save', params, draftLevel.value || props.level, draftMode.value)
@@ -1649,23 +1575,6 @@ const confirmSettings = async (): Promise<void> => {
 
 <style scoped>
 .scenario-settings-scroll { max-height: 72vh; overflow-y: auto; overflow-x: hidden; }
-.cc-scale-preview { margin: var(--sp-4) 0 var(--sp-8); padding: var(--sp-8) var(--sp-12); border: 1px solid var(--border-subtle); background: var(--el-fill-color-light); }
-.cc-scale-preview-head { display: flex; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-6); }
-.cc-scale-preview-title { font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); white-space: nowrap; }
-.cc-scale-preview-rule { font-size: var(--fs-caption); color: var(--text-secondary); }
-.cc-scale-preview-head .el-button { margin-left: auto; }
-.cc-scale-cards { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
-.cc-scale-card { flex: 1 1 150px; min-width: 140px; padding: var(--sp-6) var(--sp-8); border: 1px solid var(--border-subtle); background: var(--el-bg-color); }
-.cc-scale-card-top { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-6); }
-.cc-scale-card-name { font-size: var(--fs-note); font-weight: 600; color: var(--text-secondary); }
-.cc-scale-card-sites { font-size: var(--fs-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.cc-scale-card-rps { display: flex; align-items: baseline; gap: var(--sp-4); margin: 2px 0; font-variant-numeric: tabular-nums; }
-.cc-scale-card-rps strong { font-size: var(--fs-stat); line-height: 1.2; color: var(--el-color-primary); font-weight: 600; }
-.cc-scale-card-unit { font-size: var(--fs-caption); color: var(--text-secondary); }
-.cc-scale-card-base { margin-left: auto; font-size: var(--fs-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cc-scale-card-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--fs-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; line-height: 1.45; }
-.cc-scale-card-sub .is-override-on { color: var(--el-color-primary); font-weight: 600; }
-.cc-sep { color: var(--text-secondary); opacity: 0.6; }
 .anom-status-sub-section { margin: var(--sp-4) 0 var(--sp-6); padding: var(--sp-6) var(--sp-8); border: 1px solid var(--border-subtle); }
 .anom-status-sub-bar { display: flex; align-items: center; gap: var(--sp-8); }
 .anom-status-sub-title { font-size: var(--fs-body); color: var(--text-primary); }

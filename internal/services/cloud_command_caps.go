@@ -9,7 +9,21 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"syscall"
 )
+
+// syscallStatfs 封装跨平台磁盘可用空间统计（避免业务函数直接依赖平台 struct 字段细节）。
+type syscallStatfs struct {
+	raw syscall.Statfs_t
+}
+
+func statfsFill(path string, s *syscallStatfs) error {
+	return syscall.Statfs(path, &s.raw)
+}
+
+func (s *syscallStatfs) freeBytes() uint64 {
+	return uint64(s.raw.Bavail) * uint64(s.raw.Bsize)
+}
 
 // cloudMasterCapabilityList 主节点支持的全部云端指令（固定顺序）。
 var cloudMasterCapabilityList = []string{
@@ -20,10 +34,9 @@ var cloudMasterCapabilityList = []string{
 	"run_cloud_backup", "precheck_security_policy",
 }
 
-// cloudSlaveCapabilityList 从节点只执行本机服务运维指令（配置写类走主从同步，不在从节点执行）。
+// cloudSlaveCapabilityList 从节点只执行本机服务运维与只读诊断指令（规则与配置变更只许主节点执行后同步）。
 var cloudSlaveCapabilityList = []string{
-	"reload_config", "update_rule_packs", "update_ip_feed", "collect_diagnostics",
-	"restart_service", "service_control", "app_upgrade", "forget_cluster_pins",
+	"collect_diagnostics", "restart_service", "service_control", "app_upgrade",
 }
 
 // CloudCommandCapabilities 返回角色过滤后的云端指令能力列表（每次返回独立切片）：

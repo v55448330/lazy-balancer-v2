@@ -80,7 +80,7 @@ func TestSecurityScenarioView_jsonShapeMatchesContract(t *testing.T) {
 		t.Fatalf("decode view: %v", err)
 	}
 	assertKeySet(t, "view", jsonKeysOf(t, raw), []string{
-		"catalog", "intent", "strength", "strength_levels", "scales", "autotune_allowed", "scenarios", "sites", "conflicts", "level_defaults_by_level", "hsts_max_age_options",
+		"catalog", "intent", "strength", "strength_levels", "scales", "autotune_allowed", "node_count", "scenarios", "sites", "conflicts", "level_defaults_by_level", "hsts_max_age_options",
 	})
 
 	// catalog：16 条、目录序、契约键集、代表条目的事实值。

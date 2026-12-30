@@ -336,7 +336,6 @@ func TestScenarioBusinessPathRulesAndBlockPages(t *testing.T) {
 		wantHTML string
 	}{
 		{models.SecurityScenarioLoginProtect, `{"block_page":` + itoa(customPageID) + `,"block_response_mode":"json"}`, "loginprotect-login", customHTML},
-		{models.SecurityScenarioErrorRateLimit, `{"block_page":` + itoa(customPageID) + `,"block_response_mode":"json"}`, "errorratelimit-site", customHTML},
 	} {
 		in := models.DefaultSecurityScenarioIntent()
 		in.Params[tc.key] = json.RawMessage(tc.params)
@@ -373,6 +372,18 @@ func TestScenarioBusinessPathRulesAndBlockPages(t *testing.T) {
 		if strings.Contains(htmlH, "{{human_") || htmlH != defaultHTML {
 			t.Fatalf("%s 不得把含 human 占位符的页用于路径规则 reject: %q", tc.key, htmlH)
 		}
+	}
+
+	// 异常行为限制与 CC 共享同一托管策略，不携带独立路径拦截页/响应覆盖（引擎回退共享策略拦截页）。
+	erBpIn := models.DefaultSecurityScenarioIntent()
+	erBpIn.Params[models.SecurityScenarioErrorRateLimit] = json.RawMessage(`{"block_page":` + itoa(customPageID) + `,"block_response_mode":"json"}`)
+	erBpPols, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioErrorRateLimit, erBpIn)
+	if err != nil {
+		t.Fatalf("errorRateLimit 模板失败: %v", err)
+	}
+	erRule := scenBizRuleByID(t, scenBizParsePathRules(t, erBpPols[0].CCPathRules), "errorratelimit-site")
+	if htmlVal, _ := erRule["block_page_html"].(string); htmlVal != "" {
+		t.Fatalf("errorRateLimit 路径规则不得写入独立 block_page_html: %q", htmlVal)
 	}
 
 	// pathRateLimit 路径规则同样带 block_page_html / block_response_mode。
@@ -727,7 +738,7 @@ func TestScenarioBusinessExtraCategoriesAndCustomized(t *testing.T) {
 
 // 12+13. 目录元数据 / default_params 清理、卡片 block_page 事实、非 TLS 站点响应安全头绑定。
 func TestScenarioBusinessCatalogAndBlockPageFacts(t *testing.T) {
-	for _, key := range []string{models.SecurityScenarioHotlink, models.SecurityScenarioCSRF, models.SecurityScenarioLoginProtect, models.SecurityScenarioErrorRateLimit, models.SecurityScenarioPathRateLimit} {
+	for _, key := range []string{models.SecurityScenarioHotlink, models.SecurityScenarioCSRF, models.SecurityScenarioLoginProtect, models.SecurityScenarioPathRateLimit} {
 		e := scenBizDefaultSettingsEntry(t, key)
 		if !scenBizHasString(e.Settings, ScenarioSettingBlockPage) {
 			t.Fatalf("%s Settings 应含 block_page: %v", key, e.Settings)
@@ -735,6 +746,9 @@ func TestScenarioBusinessCatalogAndBlockPageFacts(t *testing.T) {
 		if e.HasTriggerAction && key != models.SecurityScenarioCC {
 			t.Fatalf("%s HasTriggerAction 应为 false", key)
 		}
+	}
+	if scenBizHasString(scenBizDefaultSettingsEntry(t, models.SecurityScenarioErrorRateLimit).Settings, ScenarioSettingBlockPage) {
+		t.Fatal("errorRateLimit 与 CC 共享同一策略拦截页，不应再声明独立 block_page")
 	}
 	if !scenBizDefaultSettingsEntry(t, models.SecurityScenarioCC).HasTriggerAction {
 		t.Fatal("cc HasTriggerAction 应保持 true")

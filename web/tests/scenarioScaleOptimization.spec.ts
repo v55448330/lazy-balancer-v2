@@ -57,8 +57,6 @@ test('DS-SN-34 多 UA 开关双向持久化与一键恢复跟随规模（含判�
   const splitCards = code('src/views/security/scenarios/scenarioSplitCards.ts')
   assert.match(dialog, /v-model="draft\.cc_session_anomaly"/, '卡 2 必须有 cc_session_anomaly 开关控件')
   assert.ok(splitCards.includes('params.cc_session_anomaly = false') && splitCards.includes('delete params.cc_session_anomaly'), '保存必须写 false 关闭生效（默认 true 删键）')
-  const resetFn = section(dialog, 'const resetCCOverrides =', '\nconst ')
-  assert.ok(resetFn.includes('for (const k of CC_CARD_OVERRIDE_KEYS) draft[k] = null'), '卡 1 resetCCOverrides 必须把卡 1 覆盖键置 null')
   const ccKeysDecl = section(splitCards, 'export const CC_CARD_OVERRIDE_KEYS', '] as const')
   const anomKeysDecl = section(splitCards, 'export const ANOMALY_CARD_OVERRIDE_KEYS', '] as const')
   assert.ok(ccKeysDecl.includes("'cc_window_sec'") && ccKeysDecl.includes("'cc_queue_wait_sec'"), '卡 1 覆盖键为窗口与排队')
@@ -66,13 +64,13 @@ test('DS-SN-34 多 UA 开关双向持久化与一键恢复跟随规模（含判�
     assert.ok(anomKeysDecl.includes(`'${k}'`), `卡 2 异常键必须包含 ${k}`)
     assert.ok(!ccKeysDecl.includes(`'${k}'`), `卡 1 覆盖键不得混入异常键 ${k}`)
   }
-  assert.match(dialog, /@click="resetCCOverrides"/, '高级覆盖栏必须有恢复跟随规模按钮')
+  assert.match(dialog, /if \(draft\.cc_window_sec !== null\)|isWindowCustomized/, '窗口常驻准确值偏离基准时可恢复建议值')
   assert.ok(zhSettings.label.cc_session_anomaly && enSettings.label.cc_session_anomaly, '多 UA 词条 zh/en 必须有')
   assert.ok(zhSettings.label.cc_session_anomaly.length <= 6, `标签「${zhSettings.label.cc_session_anomaly}」不能超过 6 字`)
   assert.ok(!/「|」/.test(zhSettings.label.cc_session_anomaly), '标签不得含直角引号')
 
-  const bad = resetFn.replace('draft[k] = null', 'draft[k] = 20')
-  assert.ok(!bad.includes('draft[k] = null'), '判别自检：把留空恢复写成固定 20 应被判据识别')
+  const splitSrc = splitCards
+  assert.ok(splitSrc.includes('delete params.cc_session_anomaly'), '默认开启时不写冗余 true 键')
 })
 
 test('DS-SN-34 排队时长按动作禁用、触发动作准确说明与拦截页默认按动作显示（含判别自检）', () => {
@@ -97,21 +95,18 @@ test('DS-SN-34 排队时长按动作禁用、触发动作准确说明与拦截�
   assert.ok(!badShort.includes("draft.trigger_action === 'queue'"), '判别自检：去掉 queue 分支应被识别')
 })
 
-test('DS-SN-34 预览卡主数字与基准倍率分离、覆盖高亮、4xx 关闭可辨与失败提示（含判别自检）', () => {
+test('DS-SN-35 CC 三档规模方式与窗口排队常显准确值（含判别自检）', () => {
   const dialog = code(DIALOG)
-  const cardBlock = section(dialog, 'class="cc-scale-card-rps"', 'class="cc-overrides-box"')
-  assert.ok(cardBlock.includes('card.item.base_rps_limit'), '卡片必须显示未乘倍率的规模基准 base_rps_limit')
-  assert.ok(!cardBlock.includes('cc-scale-card-mult'), '不得保留紧跟主数字旁的重复乘倍率标签造成误读')
-  assert.ok(cardBlock.includes('is-override-on'), '被草稿覆盖的参数项必须有高亮反馈 class')
-  assert.ok(dialog.includes('ratio_4xx === 0'), 'ratio_4xx 为 0 时必须显示关闭而非 4xx 0%')
-  assert.match(dialog, /v-if="ccPreviewStale"/, '预览请求失败时必须显示上次合法值提示')
-  const fetchFn = section(dialog, 'const requestScalePreviewNow =', '\nconst ')
-  assert.ok(fetchFn.includes('ccPreviewStale.value = false') && fetchFn.includes('ccPreviewStale.value = true'), '预览成功清 stale、失败置 stale')
+  const scaleBlock = section(dialog, 'data-test="cc-scale-mode-group"', '<div v-if="entry.key === \'cc\' && scaleModeDraft === \'smart\'"')
+  assert.ok(scaleBlock.includes('v-model="draft.cc_window_sec"'), '窗口输入框直接绑定准确值草稿')
+  assert.ok(scaleBlock.includes('v-model="draft.cc_queue_wait_sec"'), '排队输入框直接绑定准确值草稿')
+  assert.ok(!scaleBlock.includes('v-show="ccOverridesExpanded"'), '窗口与排队不再藏在折叠高级区')
+  assert.ok(scaleBlock.includes('activeWindowBaseline'), '偏离基准时可恢复准确建议值')
+  assert.match(dialog, /const activeWindowBaseline = computed\(\(\) => suggestedRow\.value\?\.window \?\? 10\)/, '准确窗口基准取后端同源建议行')
+  assert.ok(dialog.includes('watch([scaleModeDraft, manualScaleDraft, draftLevel]'), '切档位或规模时重置手动标记跟随最新准确值')
 
-  // 高亮逻辑应基于草稿非空判断而非恒真
-  assert.match(cardBlock, /:class="\{ 'is-override-on': draft\.[a-z_0-9]+ != null \}"/)
-  const badCard = cardBlock.replace('draft.cc_window_sec != null', 'true')
-  assert.ok(badCard.includes('is-override-on\': true'), '判别自检：恒真高亮可被识别')
+  const bad = scaleBlock.replace('v-model="draft.cc_window_sec"', '')
+  assert.ok(!bad.includes('v-model="draft.cc_window_sec"'), '判别自检：去掉窗口绑定可被识别')
 })
 
 test('DS-SN-34 路径豁免输入非法明确提示且不静默丢弃（含判别自检）', () => {
@@ -129,16 +124,11 @@ test('DS-SN-34 路径豁免输入非法明确提示且不静默丢弃（含判�
   assert.ok(bad.includes(".filter((item) => item.startsWith('/'))"), '判别自检：恢复静默丢弃写法应被识别')
 })
 
-test('DS-SN-34 站点表业务形态与流量规模解耦、TCP/停用/统计不可用副行（含判别自检）', () => {
+test('DS-SN-34 修订（2026-12-30）站点规模列只读展示与 TCP/停用/统计不可用副行（含判别自检）', () => {
   const table = code(TABLE)
-  assert.ok(table.includes('SCENARIO_WEB_SCALE_KEYS'), '网页规模下拉只取 personal/business/heavy 三档')
   const vocabWebKeys = Reflect.get(scenarioVocab, 'SCENARIO_WEB_SCALE_KEYS') as readonly string[] | undefined
-  assert.deepEqual(vocabWebKeys ? [...vocabWebKeys] : [], ['personal', 'business', 'heavy'], 'SCENARIO_WEB_SCALE_KEYS 必须为不含 api 的三档网页规模')
-  assert.match(table, /<el-option v-for="scale in SCENARIO_WEB_SCALE_KEYS"/)
-  assert.match(table, /value="auto"/, '保留首项自动预估')
-  assert.ok(table.includes('bizTypeOf(row as SecurityScenarioSite)'), '必须有独立的业务形态选择器')
-  assert.ok(table.includes('onBizTypeSelect'), '业务形态切换必须有事件处理函数')
-  assert.match(table, /onBizTypeSelect\(row as SecurityScenarioSite, String\(\$event\)\)/)
+  assert.deepEqual(vocabWebKeys ? [...vocabWebKeys] : [], ['personal', 'business', 'heavy'], '弹框手动规模候选 SCENARIO_WEB_SCALE_KEYS 仍保持三档网页规模')
+  assert.match(table, /data-test="site-scale-readonly"/, '规模列标记只读展示')
 
   const trafficFn = section(table, 'const trafficSummary =', "const search = ref('')")
   for (const key of ['tcpTrafficNA', 'disabledTrafficNA', 'statsUnavailable']) {
@@ -146,7 +136,7 @@ test('DS-SN-34 站点表业务形态与流量规模解耦、TCP/停用/统计不
     assert.ok(zhSites[key] && enSites[key], `副行词条 ${key} 必须 zh/en 齐全`)
     assert.ok(!/[一-鿿]/.test(enSites[key]), `英文副行 ${key} 不得含中文`)
   }
-  assert.match(table, /:disabled="!canWrite \|\| row\.protocol === 'tcp' \|\| row\.enabled === false"/)
+  assert.ok(!trafficFn.includes('SCENARIO_WEB_SCALE_KEYS'), '规模统计副行只读不依赖下拉选项')
 
   const badKeys = ['personal', 'business', 'heavy', 'api']
   assert.notDeepEqual(badKeys, ['personal', 'business', 'heavy'], '判别自检：四档含 api 不能与三档 web 规模相等')

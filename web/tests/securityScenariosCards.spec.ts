@@ -81,10 +81,10 @@ test('原型B卡槽位骨架：不显示单选组，处置行为在运行/处置
   assert.doesNotMatch(card, /restoreStandard|emit\('reset'/, '卡上不得放恢复标准按钮')
 })
 
-test('原型B摘要块与操作行常驻：固定hero+3行KV结构化渲染，底部唯一范围入口与设置/规则按钮', () => {
+test('原型B摘要块与操作行常驻：固定hero+4行KV结构化渲染，底部唯一范围入口与设置/规则按钮', () => {
   const card = code(CARD)
   assert.match(card, /<div class="scenario-card-summary">/, '摘要块是固定常驻独立块')
-  assert.match(card, /model\.rows\.slice\(0, 3\)/, '固定渲染前 3 行键值摘要')
+  assert.match(card, /model\.rows\.slice\(0, 4\)/, '固定渲染最多 4 行键值摘要')
   assert.match(card, /\.scenario-kv-value\s*\{[^}]*text-overflow:\s*ellipsis/s, '单行值超长省略且悬停看全值，不撑爆卡片')
   assert.doesNotMatch(card, /configSummary\.split\(' · '\)/, '摘要不再按中点切字符串')
   assert.match(card, /<div class="scenario-card-actions">/, '操作行独立常驻')

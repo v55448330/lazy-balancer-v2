@@ -7,7 +7,8 @@ import { hasOwn } from '../../../utils/hasOwn.ts'
 
 export interface ScenarioSettingsExtra {
   ccMultiplier?: number
-  siteScale?: { mode: 'manual' | 'auto'; manualScale: string }
+  scaleMode?: 'off' | 'manual' | 'smart'
+  siteScale?: { mode: 'off' | 'manual' | 'smart'; manualScale: string }
 }
 
 export interface CCSuggestedRow {

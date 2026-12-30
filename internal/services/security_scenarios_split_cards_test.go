@@ -45,7 +45,7 @@ func TestSplitCards_CatalogOwnershipAndDefaults(t *testing.T) {
 	for _, s := range ccEntry.Settings {
 		ccSettings[s] = true
 	}
-	for _, want := range []string{"trigger_action", "human_verify_type", "exempt_paths", "block_page", "cc_window_sec", "cc_queue_wait_sec"} {
+	for _, want := range []string{"trigger_action", "human_verify_type", "exempt_paths", "block_page", "cc_window_sec", "cc_queue_wait_sec", "block_response_mode", "scale_mode"} {
 		if !ccSettings[want] {
 			t.Errorf("cc card must own setting %s, settings=%v", want, ccEntry.Settings)
 		}
@@ -60,9 +60,15 @@ func TestSplitCards_CatalogOwnershipAndDefaults(t *testing.T) {
 	for _, s := range errEntry.Settings {
 		anomSettings[s] = true
 	}
-	for _, want := range []string{"cc_4xx_ratio", "cc_4xx_count", "cc_min_requests", "cc_session_anomaly", "cc_ua_threshold", "status_rate_limit_enabled", "status_codes", "window_sec", "max_requests", "block_response_mode", "block_page"} {
+	for _, want := range []string{"cc_4xx_ratio", "cc_4xx_count", "cc_min_requests", "cc_session_anomaly", "cc_ua_threshold", "status_rate_limit_enabled", "status_codes", "window_sec", "max_requests"} {
 		if !anomSettings[want] {
 			t.Errorf("errorRateLimit card must own setting %s, settings=%v", want, errEntry.Settings)
+		}
+	}
+	// 异常卡与 CC 合并为同一条策略，不单独拥有拦截页与拦截响应设置（统一在 CC 卡设置）。
+	for _, sharedOnly := range []string{"block_response_mode", "block_page"} {
+		if anomSettings[sharedOnly] {
+			t.Errorf("errorRateLimit card must NOT own shared block setting %s (owned by cc card)", sharedOnly)
 		}
 	}
 	if !errEntry.DefaultOn {

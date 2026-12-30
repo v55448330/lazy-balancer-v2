@@ -28,7 +28,7 @@
         </div>
       </div>
       <div class="scenario-card-kv-rows">
-        <div v-for="(row, i) in model.rows.slice(0, 3)" :key="i" class="scenario-kv-row">
+        <div v-for="(row, i) in model.rows.slice(0, 4)" :key="i" class="scenario-kv-row">
           <span class="scenario-kv-label">{{ row.label }}</span>
           <span class="scenario-kv-value" :title="row.value">{{ row.value }}</span>
         </div>
@@ -191,7 +191,8 @@ const scopeButtonText = computed(() => props.enabled
 .scenario-card :deep(.el-card__body) {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-10, var(--sp-8));
+  gap: var(--sp-6, var(--sp-8));
+  padding: var(--sp-20);
   height: 100%;
 }
 .scenario-card-head { display: flex; align-items: flex-start; gap: var(--sp-12); min-width: 0; min-height: 56px; flex: none; }
@@ -237,9 +238,9 @@ const scopeButtonText = computed(() => props.enabled
 .scenario-hero-side-v { font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scenario-hero-side-l { font-size: var(--fs-caption); color: var(--text-muted); margin-top: var(--sp-4); }
 .scenario-card-kv-rows { display: flex; flex-direction: column; min-width: 0; flex: none; }
-.scenario-kv-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); height: 26px; border-bottom: 1px solid var(--border-subtle); min-width: 0; }
+.scenario-kv-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-6, var(--sp-8)); height: 23px; border-bottom: 1px solid var(--border-subtle); min-width: 0; }
 .scenario-kv-row:last-child { border-bottom: none; }
-.scenario-kv-label { color: var(--text-secondary); font-size: var(--fs-note); flex: none; }
+.scenario-kv-label { color: var(--text-secondary); font-size: var(--fs-caption); flex: none; }
 .scenario-kv-value { color: var(--text-primary); font-weight: 500; font-size: var(--fs-note); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; text-align: right; }
 .scenario-card-runtime { display: flex; align-items: center; flex-wrap: nowrap; gap: var(--sp-4) var(--sp-8); height: var(--control-h); flex: none; overflow: hidden; }
 .scenario-card-runtime .el-button { margin-left: 0; padding-left: 0; font-variant-numeric: tabular-nums; }

@@ -1438,14 +1438,16 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 	humanVerifyType := "slider"
 	exemptPaths := []string{}
 	blockPage := 0
+	blockResponseMode := "auto"
 	if scenarioKey == models.SecurityScenarioCC {
 		raw, ok := intent.Params[models.SecurityScenarioCC]
 		if ok && len(raw) > 0 {
 			var params struct {
-				TriggerAction   string   `json:"trigger_action"`
-				HumanVerifyType string   `json:"human_verify_type"`
-				ExemptPaths     []string `json:"exempt_paths"`
-				BlockPage       int      `json:"block_page"`
+				TriggerAction     string   `json:"trigger_action"`
+				HumanVerifyType   string   `json:"human_verify_type"`
+				ExemptPaths       []string `json:"exempt_paths"`
+				BlockPage         int      `json:"block_page"`
+				BlockResponseMode string   `json:"block_response_mode"`
 			}
 			if err := json.Unmarshal(raw, &params); err != nil {
 				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioCC}}
@@ -1475,6 +1477,12 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioCC}}
 			}
 			blockPage = params.BlockPage
+			if params.BlockResponseMode != "" {
+				if params.BlockResponseMode != "auto" && params.BlockResponseMode != "html" && params.BlockResponseMode != "json" {
+					return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioCC}}
+				}
+				blockResponseMode = params.BlockResponseMode
+			}
 		}
 	}
 	// CC 共享策略行的拦截页只由 cc 自身决定；家族成员的路径规则拦截页经
@@ -1488,15 +1496,17 @@ func scenarioCCFamilyTemplates(scenarioKey string, intent models.SecurityScenari
 		}
 		ccMult = lvCC["cc_multiplier"].(float64)
 	}
+	scaleNodes := scenarioClusterNodeCount()
 	for i, scaleKey := range []string{
 		models.SecurityScenarioScalePersonal, models.SecurityScenarioScaleBusiness,
 		models.SecurityScenarioScaleHeavy, models.SecurityScenarioScaleAPI,
 	} {
-		baseline, err := SecurityScenarioScaleProfileFor(scaleKey, 1)
+		baseline, err := SecurityScenarioScaleProfileFor(scaleKey, scaleNodes)
 		if err != nil {
 			return nil, err
 		}
 		p := scenarioBasePolicy(db.SecurityScenarioPolicyNameCC+scenarioCCScaleSuffixes[i], models.PolicyTypeStage2)
+		p.BlockResponseMode = blockResponseMode
 		p.HumanVerifyMode = "auto"
 		p.HumanVerifyType = humanVerifyType
 		p.CCDetectEnabled = true
@@ -1767,19 +1777,15 @@ func scenarioErrorRateLimitRules(intent models.SecurityScenarioIntent) ([]scenar
 	statusCodes := slices.Clone(lv["status_codes"].([]int))
 	windowSec := lv["window_sec"].(int)
 	maxRequests := lv["max_requests"].(int)
-	bpHTML, bpMode, errBP := scenarioPathRuleBlockFields(intent, key)
-	if errBP != nil {
-		return nil, errBP
-	}
+	// 异常行为限制与 CC 流量防护共用同一条托管策略：不注入独立路径拦截页/响应覆盖，
+	// BlockPageHTML 留空由引擎回退到该共享策略行统一的拦截页与响应方式（同一策略只有一个拦截页）。
 	return []scenarioPathRule{{
-		ID:                "errorratelimit-site",
-		PathPrefixes:      []string{"/"},
-		WindowSec:         windowSec,
-		MaxRequests:       maxRequests,
-		StatusCodes:       statusCodes,
-		Action:            "reject",
-		BlockPageHTML:     bpHTML,
-		BlockResponseMode: bpMode,
+		ID:           "errorratelimit-site",
+		PathPrefixes: []string{"/"},
+		WindowSec:    windowSec,
+		MaxRequests:  maxRequests,
+		StatusCodes:  statusCodes,
+		Action:       "reject",
 	}}, nil
 }
 

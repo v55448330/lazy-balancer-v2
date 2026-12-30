@@ -15,8 +15,10 @@ package services
 // capacity=5000、ttl=10 定标准档，其余档按流量量级推档）为初值，待实例校准。
 
 import (
+	"context"
 	"math"
 
+	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
 )
 
@@ -71,6 +73,22 @@ const (
 )
 
 // scaleShare 与 ccRecommend.ts share() 同语义：value>0 时 max(floor, ceil(value/nodes))。
+// scenarioClusterNodeCount 返回当前集群用于阈值均摊的节点数（本节点 + 已审批从节点，至少 1）。
+func scenarioClusterNodeCount() int {
+	database := db.GetDB()
+	if database == nil {
+		return 1
+	}
+	var slaves int
+	if err := database.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM nodes WHERE COALESCE(is_approved,0)=1`).Scan(&slaves); err != nil || slaves < 0 {
+		return 1
+	}
+	if slaves+1 < 1 {
+		return 1
+	}
+	return slaves + 1
+}
+
 func scaleShare(value, floor, nodes int) int {
 	if value <= 0 {
 		return 0

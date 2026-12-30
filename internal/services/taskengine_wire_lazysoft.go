@@ -25,7 +25,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"os"
+	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -294,6 +298,9 @@ func cloudObjectPayload(payload json.RawMessage) bool {
 func ExecuteCloudCommand(ctx context.Context, commandType string, payload json.RawMessage) (any, func(), error) {
 	switch commandType {
 	case "reload_config":
+		if err := requireCloudMasterWrite(); err != nil {
+			return nil, nil, err
+		}
 		host := currentCloudCommandHost()
 		if host == nil {
 			return nil, nil, errors.New("当前装配不支持重载配置")
@@ -303,6 +310,9 @@ func ExecuteCloudCommand(ctx context.Context, commandType string, payload json.R
 		}
 		return map[string]any{"reloaded": true}, nil, nil
 	case "update_rule_packs", "update_ip_feed":
+		if err := requireCloudMasterWrite(); err != nil {
+			return nil, nil, err
+		}
 		// 保留既有云端指令与 edge 下载契约；节点侧统一经同一内容协调工作体。
 		result, err := SyncLazySoftContent(ctx)
 		return result, nil, err
@@ -368,7 +378,7 @@ func collectCloudDiagnostics() map[string]any {
 	}
 	status := entitlement.CurrentStatus()
 	feed, _ := CommercialIPFeedState()
-	return map[string]any{
+	out := map[string]any{
 		"version":        snapshot.Version,
 		"node_name":      snapshot.NodeName,
 		"uptime_seconds": snapshot.UptimeSec,
@@ -385,6 +395,135 @@ func collectCloudDiagnostics() map[string]any {
 		"tasks":        taskHealthSummary(),
 		"command_caps": CloudCommandCapabilities(),
 	}
+	extra := cloudRuntimeDiagnosticsFields(mode)
+	return map[string]any{
+		"version":        out["version"],
+		"node_name":      out["node_name"],
+		"uptime_seconds": out["uptime_seconds"],
+		"node_mode":      out["node_mode"],
+		"edition":        out["edition"],
+		"features":       out["features"],
+		"license_active": out["license_active"],
+		"rule_packs":     out["rule_packs"],
+		"ip_feed":        out["ip_feed"],
+		"metrics":        out["metrics"],
+		"tasks":          out["tasks"],
+		"command_caps":   out["command_caps"],
+		"go_version":     extra["go_version"],
+		"goroutines":     extra["goroutines"],
+		"mem_alloc_mb":   extra["mem_alloc_mb"],
+		"load_avg":       extra["load_avg"],
+		"disk_free_mb":   extra["disk_free_mb"],
+		"caddy_version":  extra["caddy_version"],
+		"cluster_sync":   extra["cluster_sync"],
+		"cloud_link":     extra["cloud_link"],
+		"cert_summary":   extra["cert_summary"],
+		"recent_errors":  extra["recent_errors"],
+	}
+}
+
+// cloudRuntimeDiagnosticsFields 诊断补充维度：Go 运行时、系统负载与磁盘、Caddy 与主从/云连接状态、证书到期与近期异常标识。
+// 只返回语言无关的数值、枚举标识与错误码，不含口令/令牌/IP/域名，查询失败降级为零值不影响指令回执。
+func cloudRuntimeDiagnosticsFields(mode string) map[string]any {
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	load1 := 0.0
+	if raw, err := os.ReadFile("/proc/loadavg"); err == nil {
+		if fields := strings.Fields(string(raw)); len(fields) > 0 {
+			if v, err := strconv.ParseFloat(fields[0], 64); err == nil {
+				load1 = math.Round(v*100) / 100
+			}
+		}
+	}
+	diskFreeMb := 0
+	var st syscallStatfs
+	if statfsFill("/", &st) == nil {
+		freeBytes := st.freeBytes()
+		if freeBytes > 0 {
+			diskFreeMb = int(freeBytes / (1024 * 1024))
+		}
+	}
+
+	caddyVersion := ""
+	if host := currentCloudCommandHost(); host != nil {
+		if ops, ok := host.(CloudOpsHost); ok && ops != nil {
+			caddyVersion = ops.CloudHostInventory().CaddyVersion
+		}
+	}
+
+	cloudConnectionRuntime.RLock()
+	connected := cloudConnectionRuntime.connected
+	lastErrKey := cloudConnectionRuntime.lastErrorKey
+	lastHeartbeat := cloudConnectionRuntime.lastHeartbeat
+	cloudConnectionRuntime.RUnlock()
+	lastHeartbeatText := ""
+	if !lastHeartbeat.IsZero() {
+		lastHeartbeatText = lastHeartbeat.UTC().Format(time.RFC3339)
+	}
+	cloudLink := map[string]any{"connected": connected, "last_error": lastErrKey, "last_heartbeat_at": lastHeartbeatText}
+
+	database := db.GetDB()
+	certSummary := map[string]any{"total": 0, "expiring_14d": 0, "expired": 0}
+	clusterSync := map[string]any{"status": mode, "last_sync_at": "", "slaves": 0}
+	slaveTotal := 0
+	if database != nil {
+		var total, exp14, expired int
+		if err := database.QueryRow(`SELECT COUNT(*),
+			COALESCE(SUM(CASE WHEN COALESCE(expires_at,'') <> '' AND datetime(expires_at) > datetime('now') AND datetime(expires_at) <= datetime('now','+14 days') THEN 1 ELSE 0 END),0),
+			COALESCE(SUM(CASE WHEN COALESCE(expires_at,'') <> '' AND datetime(expires_at) <= datetime('now') THEN 1 ELSE 0 END),0)
+			FROM cert_jobs`).Scan(&total, &exp14, &expired); err == nil {
+			certSummary["total"], certSummary["expiring_14d"], certSummary["expired"] = total, exp14, expired
+		}
+		var lastSync sql.NullString
+		if err := database.QueryRow(`SELECT COUNT(*), MAX(last_sync_at) FROM nodes WHERE COALESCE(is_approved,0)=1`).Scan(&slaveTotal, &lastSync); err == nil {
+			if lastSync.Valid {
+				clusterSync["last_sync_at"] = lastSync.String
+			}
+		}
+	}
+	clusterSync["slaves"] = slaveTotal
+
+	recentErrors := make([]string, 0, 6)
+	if lastErrKey != "" {
+		recentErrors = append(recentErrors, clipDiagnosticText("cloud:"+lastErrKey, 140))
+	}
+	if database != nil {
+		rows, err := database.Query(`SELECT COALESCE(id,0), COALESCE(last_error_code,'') FROM cert_jobs WHERE status='failed' ORDER BY id DESC LIMIT 5`)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var jobID int64
+				var code string
+				if rows.Scan(&jobID, &code) == nil {
+					item := "cert_job:" + strconv.FormatInt(jobID, 10)
+					if code != "" {
+						item += " " + code
+					}
+					recentErrors = append(recentErrors, clipDiagnosticText(item, 140))
+				}
+			}
+		}
+	}
+	return map[string]any{
+		"go_version":    runtime.Version(),
+		"goroutines":    runtime.NumGoroutine(),
+		"mem_alloc_mb":  math.Round(float64(ms.Alloc)/(1024*1024)*10) / 10,
+		"load_avg":      load1,
+		"disk_free_mb":  diskFreeMb,
+		"caddy_version": caddyVersion,
+		"cluster_sync":  clusterSync,
+		"cloud_link":    cloudLink,
+		"cert_summary":  certSummary,
+		"recent_errors": recentErrors,
+	}
+}
+
+func clipDiagnosticText(s string, maxRunes int) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) <= maxRunes {
+		return string(r)
+	}
+	return string(r[:maxRunes])
 }
 
 // taskHealthSummary 任务面健康摘要：总数、运行中、被引擎停调的任务及其原因。

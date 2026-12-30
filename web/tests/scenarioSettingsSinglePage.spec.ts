@@ -438,18 +438,23 @@ test('DS-SN-33 CC 生效预览胶囊与留空覆盖替代大表；业务区不�
   const dialog = code(DIALOG)
   // 1. 5×6 静态规模表彻底移除
   assert.doesNotMatch(dialog, /scale-effective-table|entryScalePreviewVisible|scaleMatrixNote/, '不再渲染误导性的静态规模基准大表')
-  // 2. CC 顶部紧凑实时预览：只在 cc 场景渲染、位于分区 1 内（cc_multiplier 之后）、数值来自后端 previewScenarioScale
-  assert.match(dialog, /<div v-if="entry\.key === 'cc' \|\| entry\.key === 'errorRateLimit'" class="cc-scale-preview"[^>]*>/, 'CC 与异常行为限制弹框均显示各自生效预览胶囊条')
-  const multPos = dialog.indexOf("levelParamKeys.includes('cc_multiplier')")
-  const previewPos = dialog.indexOf('data-testid="cc-scale-preview"')
+  // 2. CC/异常共享强度与单一规模方式（off/manual/smart 三档，无占整行大预览框），窗口与排队在主区常显准确值
+  assert.doesNotMatch(dialog, /class="cc-scale-preview"|cc-scale-card-rps/, '不渲染占整行大量空间的多档位生效预览框')
+  const modeGroupPos = dialog.indexOf('data-test="cc-scale-mode-group"')
   const bizPos = dialog.indexOf('<div v-if="hasBizSection"')
-  assert.ok(multPos >= 0 && previewPos > multPos && bizPos > previewPos, '预览条紧跟触发倍率且在业务分区之前')
-  assert.match(dialog, /await previewScenarioScale\(/, '预览数值请求后端 scale-preview 同源计算，前端不自算业务公式')
+  assert.ok(modeGroupPos >= 0 && bizPos > modeGroupPos, '规模方式选择位于业务分区之前')
+  for (const mode of ['off', 'manual', 'smart']) {
+    assert.ok(dialog.includes(`<el-radio value="${mode}"`), `规模方式包含 ${mode} 档`)
+  }
+  assert.match(dialog, /data-test="cc-window-field"[\s\S]*?v-model="draft\.cc_window_sec"/, '统计窗口常驻显示准确值')
+  assert.match(dialog, /data-test="cc-queue-field"[\s\S]*?v-model="draft\.cc_queue_wait_sec"/, '排队时长常驻显示准确值')
+  assert.match(dialog, /v-if="entry\.key === 'cc' && scaleModeDraft === 'smart'" class="traffic-autotune-panel"/, '仅选中智能流量预估时显示 7 天预估曲线且常显')
+  assert.match(dialog, /await previewScenarioScale\(/, '阈值数值请求后端 scale-preview 同源计算，前端不自算业务公式')
   assert.match(dialog, /if \(seq === previewSeq && props\.visible\) previewItems\.value = items/, '防乱序响应覆盖最新预览')
-  assert.match(dialog, /ccPreviewCards/, '默认按使用中规模档过滤卡片，避免空档位噪音')
-  // 3. 单项覆盖收进折叠区，留空（null）删键跟随规模基准
-  assert.match(dialog, /:value-on-clear="null"/, 'el-input-number 清空后为 null')
-  assert.match(dialog, /v-show="ccOverridesExpanded"/, '单项覆盖位于可折叠高级区')
+  // 3. 异常卡不单独设置拦截页（与 CC 共用同一条策略拦截页）
+  assert.match(dialog, /const hasBlockPage = computed\(\(\) => has\('block_page'\) && props\.entry\.key !== 'errorRateLimit'\)/, '异常卡隐藏独立拦截页下拉')
+  assert.match(dialog, /delete params\.block_page/, '异常卡保存不覆盖 block_page')
+  assert.match(dialog, /blockPageSharedWithCc/, '异常卡展示与 CC 共用拦截页的说明')
   const splitCardsSrc = code('src/views/security/scenarios/scenarioSplitCards.ts')
   assert.match(splitCardsSrc, /if \(val !== null && val !== undefined && Number\.isFinite\(val\)\) target\[key\] = val[\s\S]*?else delete target\[key\]/, '留空删 params 键不写默认覆盖值')
   // 判别自检：把留空保存退回「不等于默认值就写」必须被识别

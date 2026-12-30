@@ -19,7 +19,7 @@ const hasIconBadge = (src: string): boolean =>
 const hasHeroKvSummary = (src: string): boolean =>
   /class="scenario-card-hero"/.test(src)
   && /class="scenario-card-kv-rows"/.test(src)
-  && /v-for="\(row, i\) in model\.rows\.slice\(0, 3\)"/.test(src)
+  && /v-for="\(row, i\) in model\.rows\.slice\(0, 4\)"/.test(src)
   && /model\.hero\.num/.test(src)
   && /model\.hero\.sideValue/.test(src)
   && !/scenario-card-grid/.test(src)
@@ -79,14 +79,14 @@ test('既有契约保留：开关、全部 emits、名称/状态/档位标签、
   assert.match(card, /proLocked/)
 })
 
-test('判别自检：变异注入下拉、破坏固定3行约束、去掉操作行顶边、裸 hex 色值均判红', () => {
+test('判别自检：变异注入下拉、破坏固定4行约束、去掉操作行顶边、裸 hex 色值均判红', () => {
   const card = code(CARD)
   const withDropdown = card.replace('</el-card>', '<el-dropdown><el-button size="small">x</el-button></el-dropdown></el-card>')
   assert.ok(withDropdown !== card, '变异须真的插入了 el-dropdown')
   assert.ok(withDropdown.includes('<el-dropdown'), '含 el-dropdown 时零下拉断言必须失败')
 
-  const noLimit = card.replace('model.rows.slice(0, 3)', 'model.rows')
-  assert.equal(hasHeroKvSummary(noLimit), false, '去掉固定3行约束必须判红')
+  const noLimit = card.replace('model.rows.slice(0, 4)', 'model.rows')
+  assert.equal(hasHeroKvSummary(noLimit), false, '去掉固定4行约束必须判红')
 
   const noBorder = card.replace(/\.scenario-card-actions\s*\{[^}]*\}/, '.scenario-card-actions { margin-top: auto; }')
   assert.equal(hasFooterZone(noBorder), false, '去掉操作行 border-top 必须判红')

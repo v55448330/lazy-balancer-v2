@@ -64,9 +64,9 @@ func TestR6ExecuteCloudCommand_CloudOpsDispatchAndRoleGate(t *testing.T) {
 		t.Fatalf("precheck call not recorded: %v", host.calls)
 	}
 
-	// 服务操作类在从节点照常执行。
-	if _, _, err := ExecuteCloudCommand(ctx, "reload_config", nil); err != nil {
-		t.Fatalf("reload_config on slave should work: %v", err)
+	// 只读本机诊断类在从节点照常执行；规则/配置重载在从节点拒绝（见专门角色门控测试）。
+	if _, _, err := ExecuteCloudCommand(ctx, "collect_diagnostics", nil); err != nil {
+		t.Fatalf("collect_diagnostics on slave should work: %v", err)
 	}
 
 	// 宿主未实现 CloudOpsHost 时明确报错不 panic。
@@ -89,8 +89,7 @@ func TestR6CloudCommandCapabilities_RoleMatrix(t *testing.T) {
 		"run_cloud_backup", "precheck_security_policy",
 	}
 	slaveWant := []string{
-		"reload_config", "update_rule_packs", "update_ip_feed", "collect_diagnostics",
-		"restart_service", "service_control", "app_upgrade", "forget_cluster_pins",
+		"collect_diagnostics", "restart_service", "service_control", "app_upgrade",
 	}
 	setR6NodeRole(t, true)
 	if got := CloudCommandCapabilities(); !reflect.DeepEqual(got, masterWant) {

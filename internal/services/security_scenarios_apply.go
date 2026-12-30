@@ -637,6 +637,16 @@ func scenarioSiteScale(site scenarioSite, intent models.SecurityScenarioIntent, 
 	if scale == "" {
 		scale = models.SecurityScenarioScalePersonal
 	}
+	switch scenarioCCScaleMode(intent) {
+	case "off":
+		// 关闭规模：只用强度档模板对应的标准基准，不受手动规模或自动预估影响。
+		return models.SecurityScenarioScaleBusiness, ScenarioScaleSourceManual, rps, nil
+	case "smart":
+		// 智能流量预估：持 traffic_autotune 权益时忽略逐站手动档，跟随自动预估规模。
+		if entitlement.FeatureEnabled(entitlement.FeatureTrafficAutotune) {
+			return scale, ScenarioScaleSourceAuto, rps, nil
+		}
+	}
 	if raw, ok := intent.Sites[site.CaddyID]; ok && len(raw) > 0 {
 		var params struct {
 			Scale string `json:"scale"`
@@ -652,6 +662,27 @@ func scenarioSiteScale(site scenarioSite, intent models.SecurityScenarioIntent, 
 		return scale, ScenarioScaleSourceAuto, rps, nil
 	}
 	return models.SecurityScenarioScaleBusiness, ScenarioScaleSourceManual, rps, nil
+}
+
+// scenarioCCScaleMode 读取 CC 家族共享的规模方式参数（off / manual / smart），未设置或非法值返回空串走存量兼容逻辑。
+func scenarioCCScaleMode(intent models.SecurityScenarioIntent) string {
+	m, err := scenarioParamsObject(intent, models.SecurityScenarioCC)
+	if err != nil {
+		return ""
+	}
+	raw, ok := m["scale_mode"]
+	if !ok || len(raw) == 0 {
+		return ""
+	}
+	var mode string
+	if err := json.Unmarshal(raw, &mode); err != nil {
+		return ""
+	}
+	switch mode {
+	case "off", "manual", "smart":
+		return mode
+	}
+	return ""
 }
 
 // ---- 意图规范化 ----

@@ -108,26 +108,26 @@ test('一句话规则预览词条键与参数契约（含 P85、余量、日均�
   }
 })
 
-test('弹框结构守卫：卡 1 高级覆盖区仅窗口/排队，卡 2 有状态码限次子开关且预览按当前卡 key 请求（含判别自检）', () => {
+test('弹框结构守卫：卡 1 主区常显窗口/排队，卡 2 有状态码限次子开关且预览按当前卡 key 请求（含判别自检）', () => {
   const dialog = code(DIALOG)
-  const startIdx = dialog.indexOf('class="cc-overrides-box"')
-  assert.ok(startIdx > 0, '高级覆盖框存在')
-  const endIdx = dialog.indexOf('</div>\n\n        <el-form-item v-if="has(\'site_type\')"', startIdx)
+  const startIdx = dialog.indexOf('data-test="cc-window-field"')
+  assert.ok(startIdx > 0, '主区窗口字段存在')
+  const endIdx = dialog.indexOf('<div v-if="entry.key === \'cc\' && scaleModeDraft === \'smart\'"', startIdx)
   const ccBox = dialog.slice(startIdx, endIdx > startIdx ? endIdx : startIdx + 3500)
-  assert.ok(ccBox.includes('draft.cc_window_sec') && ccBox.includes('draft.cc_queue_wait_sec'), '卡 1 高级覆盖保留窗口与排队')
-  assert.ok(!ccBox.includes('v-model="draft.cc_4xx_ratio"'), '卡 1 高级覆盖不得再放 cc_4xx_ratio 输入框（判别自检：卡 2 的输入框不应落在卡 1 容器内）')
+  assert.ok(ccBox.includes('draft.cc_window_sec') && ccBox.includes('draft.cc_queue_wait_sec'), '主区常显保留窗口与排队准确值')
+  assert.ok(!ccBox.includes('v-model="draft.cc_4xx_ratio"'), '窗口/排队区不得混入卡 2 的 cc_4xx_ratio（判别自检：卡 2 输入框不落在卡 1 容器内）')
 
   assert.ok(dialog.includes('v-model="draft.status_rate_limit_enabled"'), '卡 2 必须有指定状态码限次独立开关控件')
   assert.ok(dialog.includes("previewScenarioScale({"), '保留后端实时预览调用')
   assert.ok(dialog.includes('key: previewScenarioKey'), '预览请求 key 必须按当前弹框卡动态计算（卡 1 传 cc、卡 2 传 errorRateLimit）')
 })
 
-test('智能流量预估面板：模式三档、曲线当前线/建议虚线、应用/解锁/回退按钮齐全（含判别自检）', () => {
+test('智能流量预估面板：合并进规模方式单档、曲线常显与建议虚线及应用/解锁/回退按钮齐全（含判别自检）', () => {
   const dialog = code(DIALOG)
-  assert.match(dialog, /data-testid="traffic-autotune-panel"/, 'CC 弹框必须含智能流量预估面板')
-  for (const v of ['off', 'advise', 'auto']) {
-    assert.ok(dialog.includes(`<el-radio-button value="${v}"`), `模式单选缺少 ${v}`)
-  }
+  assert.match(dialog, /data-testid="traffic-autotune-panel"/, 'CC 弹框选中智能流量预估时必须含智能流量预估面板')
+  assert.ok(!dialog.includes('v-model="autotuneModeDraft"'), '自动预估与自动同步已合并，不再单独提供三模式按钮')
+  assert.ok(dialog.includes('autotune-detail-body">'), '预估曲线主体不设折叠常显')
+  assert.ok(dialog.includes('value="smart"'), '规模方式提供智能流量预估单档入口')
   assert.ok(dialog.includes('autotune-line-current') && dialog.includes('stroke-dasharray="5 4"') && dialog.includes('autotune-polyline'), 'SVG 曲线必须含当前阈值实线、建议阈值虚线与净速率折线')
   for (const act of ["'apply_suggested'", "'unlock_site'", "'revert'"]) {
     assert.ok(dialog.includes(act), `面板缺少动作按钮 ${act}`)

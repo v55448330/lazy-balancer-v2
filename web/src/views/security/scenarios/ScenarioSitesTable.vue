@@ -48,35 +48,10 @@
       </el-table-column>
       <el-table-column :label="t('app.security.scenarios.sites.colScale')" width="340">
         <template #default="{ row }">
-          <div class="site-scale-cell">
+          <div class="site-scale-cell" data-test="site-scale-readonly">
             <div class="site-scale-main">
-              <el-select
-                :model-value="bizTypeOf(row as SecurityScenarioSite)"
-                size="small"
-                class="site-type-select"
-                :disabled="!canWrite || row.protocol === 'tcp' || row.enabled === false"
-                :aria-label="t('app.security.scenarios.sites.colBizType')"
-                @update:model-value="onBizTypeSelect(row as SecurityScenarioSite, String($event))"
-              >
-                <el-option value="web" :label="t('app.security.scenarios.sites.bizWeb')" />
-                <el-option value="api" :label="t('app.security.scenarios.sites.bizApi')" />
-              </el-select>
-              <el-select
-                v-if="bizTypeOf(row as SecurityScenarioSite) !== 'api'"
-                :model-value="scaleSelectValueOf(row as SecurityScenarioSite)"
-                size="small"
-                class="site-scale-select"
-                :disabled="!canWrite || row.protocol === 'tcp' || row.enabled === false"
-                :aria-label="t('app.security.scenarios.sites.colScale')"
-                @update:model-value="onScaleSelect(row as SecurityScenarioSite, String($event))"
-              >
-                <el-option value="auto" :disabled="autotuneAllowed === false" :label="t('app.security.scenarios.sites.source.auto')">
-                  <span class="scale-opt-label">{{ t('app.security.scenarios.sites.source.auto') }}</span>
-                  <span class="scale-opt-hint">{{ t('app.security.scenarios.sites.autoCurrentHint', { scale: scenarioScaleLabel(estimatedScaleOf(row as SecurityScenarioSite)) }) }}</span>
-                </el-option>
-                <el-option v-for="scale in SCENARIO_WEB_SCALE_KEYS" :key="scale" :value="scale" :label="scenarioScaleLabel(scale)" />
-              </el-select>
-              <span v-else class="site-api-note">{{ t('app.security.scenarios.sites.apiBaselineHint') }}</span>
+              <span class="site-scale-name">{{ scenarioScaleLabel(estimatedScaleOf(row as SecurityScenarioSite)) }}</span>
+              <span class="site-scale-est-hint">{{ t('app.security.scenarios.sites.autoCurrentHint', { scale: scenarioScaleLabel(siteIntentOf(row as SecurityScenarioSite).scale || estimatedScaleOf(row as SecurityScenarioSite)) }) }}</span>
             </div>
             <div class="site-scale-traffic">
               <el-tooltip placement="top" :show-after="200" :content="t('app.security.scenarios.sites.trafficTip')">
@@ -124,7 +99,7 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import TablePager from '@/components/common/TablePager.vue'
 import { useClampedPagination } from '@/composables/useClampedPagination'
 import { formatInt } from '@/utils/formatInt'
-import { SCENARIO_WEB_SCALE_KEYS, filterScenarioSites, scenarioNameLabel, scenarioScaleLabel, scenarioWord, siteHasOverride, siteOverrideKeys, type ScenarioSiteIntent } from './scenarioVocabulary.ts'
+import { filterScenarioSites, scenarioNameLabel, scenarioScaleLabel, scenarioWord, siteHasOverride, siteOverrideKeys, type ScenarioSiteIntent } from './scenarioVocabulary.ts'
 import type { SecurityScenarioSite } from '@/api/securityScenarios'
 
 const props = defineProps<{
@@ -139,8 +114,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   scope: [site: SecurityScenarioSite, on: boolean]
-  scale: [site: SecurityScenarioSite, scale: string]
-  'scale-auto': [site: SecurityScenarioSite]
   'open-config': [site: SecurityScenarioSite]
 }>()
 
@@ -151,20 +124,7 @@ const TABLE_HEIGHT = 480
 
 // 规模列交互（DS-SN-7 修订）：单元格一个下拉，首项「自动预估」（选它删除手动 scale 键），
 // 下接四档手动档；本地意图优先显示，未应用改动立即反映在选中值上。
-const SCALE_AUTO_VALUE = 'auto'
-const scaleSelectValueOf = (site: SecurityScenarioSite): string => siteIntentOf(site).scale || SCALE_AUTO_VALUE
-const estimatedScaleOf = (site: SecurityScenarioSite): string => site.estimated_scale || site.scale
-const onScaleSelect = (site: SecurityScenarioSite, value: string): void => {
-  if (value === SCALE_AUTO_VALUE) emit('scale-auto', site)
-  else emit('scale', site, value)
-}
-// 业务形态与流量规模解耦（DS-SN-34）：api 是业务形态（读本地意图 scale==='api'），
-// 切回网页删除手动 scale 回自动预估；流量规模下拉只放三档网页规模档。
-const bizTypeOf = (site: SecurityScenarioSite): string => (siteIntentOf(site).scale === 'api' ? 'api' : 'web')
-const onBizTypeSelect = (site: SecurityScenarioSite, value: string): void => {
-  if (value === 'api') emit('scale', site, 'api')
-  else emit('scale-auto', site)
-}
+const estimatedScaleOf = (site: SecurityScenarioSite): string => site.estimated_scale || siteIntentOf(site).scale || site.scale
 
 const trafficSummary = (row: SecurityScenarioSite): string => {
   if (row.protocol === 'tcp') return t('app.security.scenarios.sites.tcpTrafficNA')
@@ -219,8 +179,7 @@ const rowClass = ({ row }: { row: unknown }): string =>
 
 <style scoped>
 .site-count-summary { font-size: var(--fs-note); color: var(--text-secondary); }
-.site-scale-select { width: 160px; }
-.scale-opt-hint { float: right; margin-left: 16px; font-size: var(--fs-caption); color: var(--text-secondary); }
+.site-scale-est-hint { font-size: var(--fs-caption); color: var(--text-secondary); }
 .site-name-cell { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .site-name-line { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
 .site-name { font-size: var(--fs-body); color: var(--text-primary); }

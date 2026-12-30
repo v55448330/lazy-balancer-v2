@@ -87,7 +87,7 @@ test('DS-SN-1 页面骨架：页头站点范围按钮、四页签（全部场景
   // 站点范围弹框：整体复用站点表，事件原样接到页面既有的意图写入函数（DS-SN-12 修订）
   const sitesDialog = page.slice(page.indexOf('scenario-sites-dialog'), page.indexOf('<ScenarioSiteBindingDialog'))
   assert.ok(sitesDialog.includes('<ScenarioSitesTable'), '站点表整体复用在弹框内')
-  assert.match(sitesDialog, /@scale="\(site, scale\) => setSiteScale\(site\.caddy_id, scale\)"/)
+  assert.doesNotMatch(sitesDialog, /@scale=/, '规模不再在站点表逐站编辑（由场景设置弹框统一规模方式管理）')
   assert.match(sitesDialog, /@open-config="openSiteConfig"/)
   // 判别自检：站点表不在弹框里的合成模板必须被同一判据判红
   const noTable = sitesDialog.replace(/<ScenarioSitesTable[\s\S]*?\/>/, '')

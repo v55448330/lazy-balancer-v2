@@ -35,13 +35,12 @@ test('DS-SN-35：主导规模档选择（手动优先；自动跳过 TCP 与停�
 test('DS-SN-35：双卡共享强度档位、共享动作感知与社区/专业规模来源门控源码契约（含判别自检）', () => {
   const page = code('src/views/security/SecurityScenarios.vue')
   const dlg = code('src/views/security/scenarios/ScenarioSettingsDialog.vue')
-  const sitesTable = code('src/views/security/scenarios/ScenarioSitesTable.vue')
   const vocab = code('src/views/security/scenarios/scenarioVocabulary.ts')
 
   assert.ok(page.includes("key === 'errorRateLimit' ? 'cc' : key"), '异常卡必须共享 CC 强度档位')
   assert.ok(page.includes('applyCcExtras') && page.includes('@cc-extras="applyCcExtras"'), '两卡修改必须经 applyCcExtras 同步档位与倍率')
   assert.ok(dlg.includes(':disabled="!autotuneAllowed"'), '弹框自动预估规模必须受 autotuneAllowed 门控')
-  assert.ok(sitesTable.includes(':disabled="autotuneAllowed === false"'), '站点规模 auto 选项必须在无授权时禁用')
+  assert.ok(dlg.includes('value="smart" :disabled="!autotuneAllowed"'), '智能流量预估必须在无专业版授权时禁用')
   assert.ok(dlg.includes('suggestionNoteFor(') && dlg.includes('restoreSuggested'), '参数必须展示建议值并提供恢复建议值')
   assert.ok(dlg.includes('sharedStrategyNoteText'), '弹框必须展示同一条策略与共享动作说明')
   assert.ok(!dlg.includes('<el-tabs'), 'DS-SN-24：场景弹框保持单页分区无页签')

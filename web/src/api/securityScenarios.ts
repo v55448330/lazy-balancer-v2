@@ -246,6 +246,7 @@ export interface SecurityScenarioView {
   scales: SecurityScenarioScaleOption[]
   /** traffic_autotune 专业版权益是否允许自动预估站点规模（社区版 false，默认手动规模）。 */
   autotune_allowed?: boolean
+  node_count?: number
   scenarios: SecurityScenarioState[]
   sites: SecurityScenarioSite[]
   conflicts: SecurityScenarioNotice[]

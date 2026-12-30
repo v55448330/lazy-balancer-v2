@@ -116,6 +116,7 @@
       :current-params="settingsEntry ? (stateOf(settingsEntry.key)?.current_params ?? {}) : {}"
       :scene-enabled="settingsEntry ? intent.enabled[settingsEntry.key] === true : false"
       :autotune-allowed="view?.autotune_allowed === true"
+      :node-count="view?.node_count ?? 1"
       :shared-cc-params="(intent.params.cc ?? {}) as Record<string, unknown>"
       :cc-level-defaults="view?.level_defaults_by_level?.cc ?? {}"
       @save="applySettings"
@@ -135,8 +136,6 @@
         :site-intents="intent.sites"
         :can-write="canWrite"
         :autotune-allowed="view?.autotune_allowed === true"
-        @scale="(site, scale) => setSiteScale(site.caddy_id, scale)"
-        @scale-auto="(site) => clearSiteScale(site.caddy_id)"
         @scope="(site, on) => toggleSiteScope(site.caddy_id, on)"
         @open-config="openSiteConfig"
       />
@@ -488,11 +487,16 @@ const applyCcExtras = (extra?: ScenarioSettingsExtra): void => {
     else delete ccParams.cc_multiplier
     intent.value.params.cc = ccParams
   }
+  if (extra.scaleMode) {
+    const ccScaleParams: Record<string, unknown> = { ...((intent.value.params.cc ?? {}) as Record<string, unknown>) }
+    ccScaleParams.scale_mode = extra.scaleMode
+    intent.value.params.cc = ccScaleParams
+  }
   if (extra.siteScale) {
     for (const s of view.value?.sites ?? []) {
       if (s.protocol === 'tcp') continue
       if (extra.siteScale.mode === 'manual') setSiteScale(s.caddy_id, extra.siteScale.manualScale)
-      else if (view.value?.autotune_allowed === true) clearSiteScale(s.caddy_id)
+      else clearSiteScale(s.caddy_id)
     }
   }
 }

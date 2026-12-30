@@ -286,6 +286,7 @@ type SecurityScenarioView struct {
 	StrengthLevels    []SecurityScenarioStrengthItem       `json:"strength_levels"`
 	Scales            []SecurityScenarioScaleItem          `json:"scales"`
 	AutotuneAllowed   bool                                 `json:"autotune_allowed"`
+	NodeCount         int                                  `json:"node_count"`
 	Scenarios         []SecurityScenarioStatus             `json:"scenarios"`
 	Sites             []SecurityScenarioSiteView           `json:"sites"`
 	Conflicts         []SecurityScenarioNotice             `json:"conflicts"`
@@ -396,7 +397,13 @@ func scenarioScaleEffectiveForCC(intent models.SecurityScenarioIntent) ([]Securi
 	if len(rows) != len(scenarioScaleOrder) {
 		return []SecurityScenarioScaleEffective{}, nil
 	}
-	profiles := SecurityScenarioScaleProfiles()
+	scaleNodes := scenarioClusterNodeCount()
+	profiles := make([]SecurityScenarioScaleProfile, len(scenarioScaleOrder))
+	for i, sk := range scenarioScaleOrder {
+		if prof, err := SecurityScenarioScaleProfileFor(sk, scaleNodes); err == nil {
+			profiles[i] = prof
+		}
+	}
 	out := make([]SecurityScenarioScaleEffective, 0, len(rows))
 	for i, p := range rows {
 		out = append(out, SecurityScenarioScaleEffective{
@@ -882,6 +889,7 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 
 	return &SecurityScenarioView{
 		AutotuneAllowed: entitlement.FeatureEnabled(entitlement.FeatureTrafficAutotune),
+		NodeCount:       scenarioClusterNodeCount(),
 		Catalog:         catalog,
 		Intent:          viewIntent,
 		LevelDefaults:   scenarioLevelDefaultsByLevel(viewIntent),

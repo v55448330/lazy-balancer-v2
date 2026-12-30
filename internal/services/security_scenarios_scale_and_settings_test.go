@@ -61,7 +61,7 @@ func TestScenarioCatalog_blockSettingsMatchEngineConsumption(t *testing.T) {
 		models.SecurityScenarioWebAttack, models.SecurityScenarioDataLeak, models.SecurityScenarioSensitiveFiles,
 		models.SecurityScenarioHotlink, models.SecurityScenarioCSRF, models.SecurityScenarioGeo,
 		models.SecurityScenarioThreatIntel, models.SecurityScenarioVirtualPatch,
-		models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect, models.SecurityScenarioErrorRateLimit,
+		models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect, models.SecurityScenarioCC,
 		models.SecurityScenarioAutoban,
 	} {
 		wantResp[k] = true
@@ -135,7 +135,6 @@ func TestScenarioTemplates_pathRulesConsumeBlockResponseMode(t *testing.T) {
 			"block_response_mode": "json",
 		}},
 		{models.SecurityScenarioLoginProtect, map[string]any{"block_response_mode": "json"}},
-		{models.SecurityScenarioErrorRateLimit, map[string]any{"block_response_mode": "json"}},
 	} {
 		b, _ := json.Marshal(tc.params)
 		in := intent
@@ -155,6 +154,21 @@ func TestScenarioTemplates_pathRulesConsumeBlockResponseMode(t *testing.T) {
 		if rules[0]["block_response_mode"] != "json" {
 			t.Errorf("%s 路径规则 block_response_mode = %v，want json", tc.key, rules[0]["block_response_mode"])
 		}
+	}
+
+	// 异常行为限制与 CC 共享同一策略，不再独立声明/写入路径级 block_response_mode（回退共享策略拦截响应）。
+	erIn := models.DefaultSecurityScenarioIntent()
+	erIn.Params = map[string]json.RawMessage{models.SecurityScenarioErrorRateLimit: json.RawMessage(`{"block_response_mode":"json"}`)}
+	erPols, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioErrorRateLimit, erIn)
+	if err != nil || len(erPols) == 0 {
+		t.Fatalf("errorRateLimit 模板生成失败: %v", err)
+	}
+	var erRules []map[string]any
+	if err := json.Unmarshal(erPols[0].CCPathRules, &erRules); err != nil || len(erRules) == 0 {
+		t.Fatalf("errorRateLimit CCPathRules 解析失败: %v", err)
+	}
+	if v, ok := erRules[0]["block_response_mode"]; ok && v != "" {
+		t.Errorf("errorRateLimit 路径规则不得覆盖独立 block_response_mode: %v", v)
 	}
 }
 
