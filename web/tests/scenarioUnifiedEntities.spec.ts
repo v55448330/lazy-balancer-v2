@@ -15,6 +15,11 @@ const rulePageViolations = (src: string): string[] => {
   if (!src.includes('v-if="!editingRuleScenarioManaged"')) bad.push('场景托管规则查看弹框必须隐藏保存按钮')
   if (!src.includes('if (writeBlocked() || editingRuleScenarioManaged.value || savingRule.value) return')) bad.push('saveCustomRule 缺少只读拦截')
   if (!src.includes('if (writeBlocked() || row.scenario_key) return')) bad.push('deleteCustomRule 缺少场景规则拦截')
+  // 只读查看弹框纯化：行内删除条件按钮不渲染；UA/正则预设改写区不渲染；removeCondition 入口拦截。
+  if (!/<el-button[^>]*v-if="[^"]*!editingRuleScenarioManaged[^"]*"[^>]*removeCondition/.test(src)) bad.push('只读查看弹框仍渲染删除条件按钮')
+  if (!/<template v-if="!\(isReadOnly \|\| editingRuleScenarioManaged\)">\s*<div v-if="cond\.target === 'user_agent'" class="preset-section">/.test(src)) bad.push('只读查看弹框仍渲染 UA 快捷标签预设区')
+  if (!/<template v-if="!\(isReadOnly \|\| editingRuleScenarioManaged\)">\s*<div v-if="cond\.operator === 'regex'" class="preset-section">/.test(src)) bad.push('只读查看弹框仍渲染正则模板预设区')
+  if (!src.includes('if (isReadOnly.value || editingRuleScenarioManaged.value) return')) bad.push('removeCondition 缺少只读/场景托管拦截')
   return bad
 }
 
@@ -73,6 +78,8 @@ test('DS-SN-45 档位切换重置只取本场景档位默认值', () => {
 test('守卫判别自检：破坏各契约必须全部识别为违规', () => {
   const r = code('src/views/security/SecurityRules.vue')
   assert.ok(rulePageViolations(r.replace('v-if="!row.scenario_key"', '')).length > 0, '显示删除按钮必须报红')
+  assert.ok(rulePageViolations(r.replace('v-if="!(isReadOnly || editingRuleScenarioManaged)"', 'v-if="true"')).length > 0, '去掉预设区只读外层隐藏必须报红')
+  assert.ok(rulePageViolations(r.replace('if (isReadOnly.value || editingRuleScenarioManaged.value) return\n', '')).length > 0, '去掉 removeCondition 拦截必须报红')
   const p = code('src/views/security/SecurityPolicies.vue')
   const moved = p.replace('<el-text v-if="editingPolicyLocked" type="info" size="small">{{ t(\'app.security.policies.managed.readonlyEditTip\') }}</el-text>\n', '')
   assert.ok(footerViolations(moved).some((v) => v.includes('缺少')), '删掉只读提示必须报红')

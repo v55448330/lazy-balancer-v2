@@ -414,7 +414,8 @@
                   <FormNote v-else-if="cond.target === 'headers' && cond.header_name" :text="t('common.app.views.secRules.ruleDialog.headerValueTip', { name: cond.header_name })" />
                 </template>
               </div>
-              <el-button link type="danger" size="small" :disabled="isReadOnly || savingRule || editingRuleScenarioManaged" @click="removeCondition(idx)">{{ t('common.app.views.secRules.common.delete') }}</el-button>
+              <el-button v-if="!isReadOnly && !editingRuleScenarioManaged" link type="danger" size="small" :disabled="isReadOnly || savingRule || editingRuleScenarioManaged" @click="removeCondition(idx)">{{ t('common.app.views.secRules.common.delete') }}</el-button>
+                <template v-if="!(isReadOnly || editingRuleScenarioManaged)">
                 <div v-if="cond.target === 'user_agent'" class="preset-section">
                   <button type="button" class="preset-header" :aria-expanded="!uaCollapsed[idx]" @click="uaCollapsed[idx] = !uaCollapsed[idx]">
                     <span class="preset-toggle">{{ uaCollapsed[idx] ? '▶' : '▼' }} {{ t('common.app.views.secRules.ruleDialog.quickTags') }}</span>
@@ -429,6 +430,8 @@
                     <FormNote block scope="field">{{ t('common.app.views.secRules.ruleDialog.uaPresetNote') }}</FormNote>
                   </div>
                 </div>
+                </template>
+                <template v-if="!(isReadOnly || editingRuleScenarioManaged)">
                 <div v-if="cond.operator === 'regex'" class="preset-section">
                   <button type="button" class="preset-header" :aria-expanded="!regexCollapsed[idx]" @click="regexCollapsed[idx] = !regexCollapsed[idx]">
                     <span class="preset-toggle">{{ regexCollapsed[idx] ? '▶' : '▼' }} {{ t('common.app.views.secRules.ruleDialog.regexTemplatesTitle') }}</span>
@@ -443,6 +446,7 @@
                     </div>
                   </div>
                 </div>
+                </template>
             </div>
             <div class="add-condition-row">
               <el-button v-if="!isReadOnly && !editingRuleScenarioManaged" size="small" type="primary" plain class="add-condition-btn" :disabled="!canAddCondition(ruleForm.conditions.length) || savingRule" @click="ruleForm.conditions.push({ target: 'uri', operator: 'contains', pattern: '' })">
@@ -2013,6 +2017,7 @@ const clientIpErrorText = (cond: CustomRuleCondition): string => {
 }
 
 const removeCondition = (idx: number) => {
+  if (isReadOnly.value || editingRuleScenarioManaged.value) return
   ruleForm.value.conditions.splice(idx, 1)
   // 同步重排 regex 测试字符串的 idx 键，避免错位显示
   const prev = regexTestStrings.value
