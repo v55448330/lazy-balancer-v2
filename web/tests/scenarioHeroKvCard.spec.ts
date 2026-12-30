@@ -30,12 +30,12 @@ test('原型B场景卡片：父页面传结构化摘要与目标站数', () => {
   assert.doesNotMatch(page, /:scope-summary=/)
 })
 
-test('原型B摘要行为：19 场景真实调用纯函数产出的数值与标签均不含未解析的裸词条键且恒为 3 行', () => {
+test('原型B摘要行为：19 场景真实调用纯函数产出的数值与标签均不含未解析的裸词条键且为 3–4 行', () => {
   const keys = ['webAttack','dataLeak','responseHeaders','sensitiveFiles','hotlink','csrf','falsePositive','cc','pathRateLimit','loginProtect','errorRateLimit','waitingRoom','autoban','threatIntel','geo','adminProtect','trustSources','trustedProxy','virtualPatch']
   const lvl = { autoban_threshold: 100, autoban_duration: '10m', autoban_escalation: 'off', autoban_counting: 'classic' }
   for (const k of keys) {
     const m = scenarioHeroKvSummary(k, {}, lvl, { enabled: false })
-    assert.equal(m.rows.length, 3, `${k} 必须恒为 3 行键值`)
+    assert.ok(m.rows.length >= 3 && m.rows.length <= 4, `${k} 必须为 3–4 行键值`)
     const texts = [m.hero.num, m.hero.unit, m.hero.caption, m.hero.sideValue, m.hero.sideLabel, ...m.rows.flatMap((r) => [r.label, r.value])]
     for (const txt of texts) {
       assert.ok(!txt.includes('app.security'), `${k} 不得泄漏未解析词条键: ${txt}`)

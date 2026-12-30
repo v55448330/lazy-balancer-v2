@@ -64,12 +64,12 @@ test('双卡参数保存归属：卡 1 只写窗口与排队，卡 2 只写 4xx/
 test('卡片摘要分流：卡 1 摘要突出速率/动作/窗口不展示样本下限，卡 2 摘要突出 4xx 比例与可选状态码限次', () => {
   const ccSum = scenarioHeroKvSummary('cc', { cc_multiplier: 1.5, cc_window_sec: 30, cc_min_requests: 88, trigger_action: 'challenge' }, undefined, { enabled: true })
   const ccText = [ccSum.hero.num, ccSum.hero.unit, ccSum.hero.caption, ccSum.hero.sideValue, ccSum.hero.sideLabel, ...ccSum.rows.flatMap((r) => [r.label, r.value])].join(' ')
-  assert.equal(ccSum.rows.length, 3)
+  assert.equal(ccSum.rows.length, 4)
   assert.ok(!ccText.includes('88'), `卡 1 摘要不得再把样本下限当主指标展示: ${ccText}`)
 
   const anomSum = scenarioHeroKvSummary('errorRateLimit', { cc_4xx_ratio: 65, status_rate_limit_enabled: false, max_requests: 999, window_sec: 77 }, undefined, { enabled: true })
   const anomText = [anomSum.hero.num, anomSum.hero.unit, anomSum.hero.caption, anomSum.hero.sideValue, anomSum.hero.sideLabel, ...anomSum.rows.flatMap((r) => [r.label, r.value])].join(' ')
-  assert.equal(anomSum.rows.length, 3)
+  assert.equal(anomSum.rows.length, 4)
   assert.ok(anomText.includes('65'), `卡 2 摘要应体现 4xx 比例覆盖值 65: ${anomText}`)
   assert.ok(!anomText.includes('999') && !anomText.includes('77'), `状态码限次子开关关闭时不应把限次参数当主摘要: ${anomText}`)
 

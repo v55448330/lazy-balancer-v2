@@ -69,7 +69,7 @@
             <el-select v-model="manualScaleDraft" style="width: var(--form-control-w-mid)" :aria-label="t('app.security.scenarios.settings.label.manualScale')">
               <el-option v-for="sk in scaleOptionKeys" :key="sk" :value="sk" :label="scenarioScaleLabel(sk)" />
             </el-select>
-            <FormNote :text="t('app.security.scenarios.settings.note.manualScaleNodeNote', { n: nodeCount || 1 })" />
+            <FormNote :text="t('app.security.scenarios.settings.note.manualScaleTierNote')" />
           </el-form-item>
           <template v-if="entry.key === 'cc'">
             <el-form-item :label="t('app.security.scenarios.settings.label.cc_window_sec')" data-test="cc-window-field">
@@ -1130,16 +1130,8 @@ const suggestedRow = computed(() => {
 const ccWinManual = ref(false)
 const ccQueueManual = ref(false)
 const activeWindowBaseline = computed(() => suggestedRow.value?.window ?? 10)
-const activeQueueBaseline = computed(() => {
-  const q = suggestedRow.value?.queue_wait_sec ?? 0
-  return q > 0 ? q : activeWindowBaseline.value
-})
 const isWindowCustomized = computed(() => draft.cc_window_sec !== null && draft.cc_window_sec !== activeWindowBaseline.value)
-const queueFieldNote = computed(() => {
-  const base = t('app.security.scenarios.settings.note.cc_queue_wait_sec_unit')
-  const sug = t('app.security.scenarios.settings.note.suggestedValueInline', { val: activeQueueBaseline.value })
-  return draft.trigger_action === 'queue' ? `${base} ${sug}` : `${base} · ${t('app.security.scenarios.settings.note.followScaleBaseline')}`
-})
+const queueFieldNote = computed(() => suggestionNoteFor('cc_queue_wait_sec', 'app.security.scenarios.settings.note.cc_queue_wait_sec_unit'))
 const onCcWinManualChange = (): void => { ccWinManual.value = true }
 const onCcQueueManualChange = (): void => { ccQueueManual.value = true }
 watch(suggestedRow, (row) => {

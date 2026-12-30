@@ -687,9 +687,11 @@ export const scenarioHeroKvSummary = (
   const num = (v: unknown, fallback = 0): string => (typeof v === 'number' && Number.isFinite(v) ? String(v) : String(fallback))
   const hero = (numV: string, unit: string, caption: string, sideValue: string, sideLabel: string): ScenarioHeroModel =>
     ({ num: numV, unit, caption, sideValue, sideLabel })
-  const pack = (h: ScenarioHeroModel, r1: [string, string], r2: [string, string], r3: [string, string]): ScenarioCardSummaryModel => ({
+  const pack = (h: ScenarioHeroModel, r1: [string, string], r2: [string, string], r3: [string, string], r4?: [string, string]): ScenarioCardSummaryModel => ({
     hero: h,
-    rows: [{ label: r1[0], value: r1[1] }, { label: r2[0], value: r2[1] }, { label: r3[0], value: r3[1] }],
+    rows: r4
+      ? [{ label: r1[0], value: r1[1] }, { label: r2[0], value: r2[1] }, { label: r3[0], value: r3[1] }, { label: r4[0], value: r4[1] }]
+      : [{ label: r1[0], value: r1[1] }, { label: r2[0], value: r2[1] }, { label: r3[0], value: r3[1] }],
   })
   const lvlLabel = opts.levelLabel || ''
   const mode = opts.modeLabel || hkText('ruleActionBlock')
@@ -701,7 +703,8 @@ export const scenarioHeroKvSummary = (
         hero(num(p.anomaly_threshold, typeof level?.waf_anomaly_threshold === 'number' ? level.waf_anomaly_threshold : 0), hkText('uThresh'), lvlLabel || (opts.enabled ? hkText('onCap') : hkText('offCap')), hkText('nRulesGroup', { g: opts.ruleSummary?.groups ?? 0, r: opts.ruleSummary?.rules ?? 0 }), hkText('lRulesScale')),
         [hkText('actionMode'), mode],
         [labelOfSetting('waf_check_response'), onOff(p.waf_check_response === true)],
-        [hkText('lHttpCode'), code]
+        [hkText('lHttpCode'), code],
+        [bpLabel, page]
       )
     case 'dataLeak': {
       const hideOn = opts.enabled === true && (opts.hideTokensEffective ?? p.hide_server_tokens === true)
@@ -709,7 +712,8 @@ export const scenarioHeroKvSummary = (
         hero(num(p.anomaly_threshold, typeof level?.waf_anomaly_threshold === 'number' ? level.waf_anomaly_threshold : 5), hkText('uRespThresh'), opts.enabled ? hkText('onCap') : hkText('offCap'), onOff(hideOn), hkText('lHideTokens')),
         [hkText('lHttpCode'), hkText('respOnly')],
         [hkText('actionMode'), mode],
-        [bpLabel, page]
+        [bpLabel, page],
+        [labelOfSetting('waf_check_response'), onOff(p.waf_check_response === true)]
       )
     }
     case 'responseHeaders':
@@ -717,14 +721,16 @@ export const scenarioHeroKvSummary = (
         hero(p.hsts_enabled === true ? num(opts.hstsDays, 180) : '—', hkText('uDaysHsts'), p.hsts_enabled === true ? lvlLabel : onOff(false), scenarioWord(`${NS}.settings.cspMode.${p.csp_mode === 'enforce' || p.csp_mode === 'report-only' ? p.csp_mode : 'off'}`, String(p.csp_mode ?? '')), hkText('lCsp')),
         ['X-Frame-Options', String(p.x_frame_options || 'SAMEORIGIN')],
         ['Referrer-Policy', String(p.referrer_policy || 'strict-origin-when-cross-origin')],
-        ['X-Content-Type-Options', String(p.x_content_type_options || 'nosniff')]
+        ['X-Content-Type-Options', String(p.x_content_type_options || 'nosniff')],
+        [labelOfSetting('hsts_max_age'), `${num(opts.hstsDays, 180)} ${hkText('uDaysHsts')}`]
       )
     case 'sensitiveFiles':
       return pack(
         hero(num(count('categories')), hkText('uCatsFile'), opts.enabled ? hkText('onCap') : hkText('offCap'), code, hkText('lHttpCode')),
         [hkText('actionMode'), mode],
         [hkText('lProtectedTargets'), hkText('fileTargets')],
-        [bpLabel, page]
+        [bpLabel, page],
+        [labelOfSetting('block_status_code'), code]
       )
     case 'hotlink': {
       const orig = count('allowed_origins')
@@ -760,7 +766,8 @@ export const scenarioHeroKvSummary = (
           : hero(String(mult), hkText('uMult'), action, hkText('winSecFmt', { n: winSec }), hkText('lWinSec')),
         [labelOfSetting('trigger_action'), action],
         opts.scaleSourceText ? [labelOfSetting('scaleMode'), opts.scaleSourceText] : [labelOfSetting('exempt_paths'), count('exempt_paths') > 0 ? hkText('nEntries', { n: count('exempt_paths') }) : '0'],
-        [bpLabel, page]
+        [bpLabel, page],
+        [labelOfSetting('cc_window_sec'), hkText('winSecFmt', { n: winSec })]
       )
     }
     case 'pathRateLimit':
@@ -790,7 +797,8 @@ export const scenarioHeroKvSummary = (
         hero(ratio > 0 ? String(ratio) : '0', '%', ratio > 0 ? hkText('lRatio4xx') : hkText('offShort'), ratio > 0 ? `${ratio}%` : '—', hkText('uRatioPct')),
         [labelOfSetting('cc_4xx_count'), cnt],
         [labelOfSetting('cc_ua_threshold'), ua],
-        subOn ? [labelOfSetting('status_codes'), subInfo] : (opts.sharedTriggerAction ? [labelOfSetting('trigger_action'), opts.sharedTriggerAction] : [labelOfSetting('block_page'), page])
+        subOn ? [labelOfSetting('status_codes'), subInfo] : (opts.sharedTriggerAction ? [labelOfSetting('trigger_action'), opts.sharedTriggerAction] : [labelOfSetting('block_page'), page]),
+        [labelOfSetting('cc_4xx_ratio'), ratio > 0 ? `${ratio}%` : '0%']
       )
     }
     case 'waitingRoom':
@@ -817,7 +825,8 @@ export const scenarioHeroKvSummary = (
         hero(num(count('list_refs')), hkText('uLists'), opts.enabled ? hkText('onCap') : hkText('offCap'), mode || hkText('ruleActionBlock'), hkText('lBlockMode')),
         [labelOfSetting('list_refs'), hkText('nEntries', { n: count('list_refs') })],
         [hkText('lHttpCode'), code],
-        [bpLabel, page]
+        [bpLabel, page],
+        [labelOfSetting('block_response_mode'), mode]
       )
     case 'geo': {
       const isAllow = p.mode === 'allow'
