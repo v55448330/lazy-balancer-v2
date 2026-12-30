@@ -142,28 +142,28 @@
         <!-- 统一 CC 与异常防护判据主区：输入框常显当前强度档与规模档的真实生效数值，切档自动刷新；手动改动与建议不同时记为覆盖。 -->
         <template v-if="entry.key === 'cc'">
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_4xx_ratio')" data-test="cc-ratio-field">
-            <el-input-number v-model="ccRatioInput" :value-on-clear="null" :min="0" :max="100" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
-            <FormNote :text="suggestionNoteFor('cc_4xx_ratio', 'app.security.scenarios.settings.note.cc_4xx_ratio_unit')" />
-            <el-button v-if="isOverrideCustom('cc_4xx_ratio')" size="small" link type="primary" class="scenario-inline-link" @click="draft.cc_4xx_ratio = null">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
+            <el-input-number v-model="levelDraft.cc_4xx_ratio" :min="0" :max="100" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <FormNote :text="t('app.security.scenarios.settings.note.cc_4xx_ratio_unit')" />
+            <el-button v-if="isLevelKeyOverridden('cc_4xx_ratio')" size="small" link type="primary" class="scenario-inline-link" @click="restoreLevelKey('cc_4xx_ratio')">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
           </el-form-item>
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_4xx_count')">
-            <el-input-number v-model="ccCountInput" :value-on-clear="null" :min="0" :max="500" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <el-input-number v-model="draft.cc_4xx_count" :value-on-clear="null" :min="0" :max="500" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
             <FormNote :text="suggestionNoteFor('cc_4xx_count', 'app.security.scenarios.settings.note.cc_4xx_count_unit')" />
             <el-button v-if="isOverrideCustom('cc_4xx_count')" size="small" link type="primary" class="scenario-inline-link" @click="draft.cc_4xx_count = null">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
           </el-form-item>
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_min_requests')" data-test="cc-min-req-field">
-            <el-input-number v-model="ccMinInput" :value-on-clear="null" :min="5" :max="500" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
-            <FormNote :text="suggestionNoteFor('cc_min_requests', 'app.security.scenarios.settings.note.cc_min_requests_unit')" />
-            <el-button v-if="isOverrideCustom('cc_min_requests')" size="small" link type="primary" class="scenario-inline-link" @click="draft.cc_min_requests = null">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
+            <el-input-number v-model="levelDraft.cc_min_requests" :min="5" :max="500" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <FormNote :text="t('app.security.scenarios.settings.note.cc_min_requests_unit')" />
+            <el-button v-if="isLevelKeyOverridden('cc_min_requests')" size="small" link type="primary" class="scenario-inline-link" @click="restoreLevelKey('cc_min_requests')">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
           </el-form-item>
           <el-form-item :label="t('app.security.scenarios.settings.label.cc_session_anomaly')">
             <el-switch v-model="draft.cc_session_anomaly" />
             <FormNote :text="t('app.security.scenarios.settings.note.cc_session_anomaly')" />
           </el-form-item>
           <el-form-item v-if="draft.cc_session_anomaly" :label="t('app.security.scenarios.settings.label.cc_ua_threshold')" data-test="cc-ua-field">
-            <el-input-number v-model="ccUaInput" :value-on-clear="null" :min="1" :max="1000" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
-            <FormNote :text="suggestionNoteFor('cc_ua_threshold', 'app.security.scenarios.settings.note.cc_ua_threshold_unit')" />
-            <el-button v-if="isOverrideCustom('cc_ua_threshold')" size="small" link type="primary" class="scenario-inline-link" @click="draft.cc_ua_threshold = null">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
+            <el-input-number v-model="levelDraft.cc_ua_threshold" :min="1" :max="1000" :step="1" :precision="0" controls-position="right" style="width: var(--form-control-w-short)" />
+            <FormNote :text="t('app.security.scenarios.settings.note.cc_ua_threshold_unit')" />
+            <el-button v-if="isLevelKeyOverridden('cc_ua_threshold')" size="small" link type="primary" class="scenario-inline-link" @click="restoreLevelKey('cc_ua_threshold')">{{ t('app.security.scenarios.settings.note.restoreSuggested') }}</el-button>
           </el-form-item>
           <!-- 折叠子区：指定状态码限次（独立开关，关闭时不做路径限次拦截） -->
           <div v-if="has('status_rate_limit_enabled')" class="anom-status-sub-section">
@@ -902,6 +902,9 @@ interface LevelParamsDraft {
   status_codes?: number[]
   window_sec?: number
   max_requests?: number
+  cc_4xx_ratio?: number
+  cc_min_requests?: number
+  cc_ua_threshold?: number
   [key: string]: unknown
 }
 const levelDraft = reactive<LevelParamsDraft>({})
@@ -912,14 +915,10 @@ const ccMultiplierDefault = computed(() => {
   const v = props.ccLevelDefaults?.[draftLevel.value]?.cc_multiplier ?? currentLevelDefaults.value.cc_multiplier
   return typeof v === 'number' && Number.isFinite(v) ? v : 1
 })
-const isLevelCustom = computed(() => {
-  if (isCcFamily.value) {
-    const cur = typeof levelDraft.cc_multiplier === 'number' ? levelDraft.cc_multiplier : ccMultiplierDefault.value
-    return Math.abs(cur - ccMultiplierDefault.value) > 0.0001
-  }
-  return levelParamKeys.value.length > 0 &&
-    Object.keys(scenarioCommitLevelParams(levelParamKeys.value, levelDraft, currentLevelDefaults.value)).length > 0
-})
+const isLevelCustom = computed(() =>
+  levelParamKeys.value.length > 0 &&
+  Object.keys(scenarioCommitLevelParams(levelParamKeys.value, levelDraft, currentLevelDefaults.value)).length > 0
+)
 const onLevelChange = (value: string | number | boolean | undefined): void => {
   const next = String(value ?? '')
   // 点「自定义」按钮不重置参数（保持当前手调值）；点五档之一恢复该档推荐值并退出自定义。
@@ -1055,7 +1054,6 @@ const runAutotuneAction = async (action: 'apply_suggested' | 'unlock_site' | 're
 }
 
 // 草稿阈值预览数值只取后端按当前草稿算回的结果，前端不重复实现阈值公式（直接填入窗口/排队/建议说明）。
-const ANOMALY_PREVIEW_WATCH_KEYS = ['cc_4xx_ratio', 'cc_ua_threshold', 'cc_min_requests', 'cc_4xx_count'] as const
 const previewItems = ref<ScenarioScaleEffectiveItem[]>(props.scaleEffective)
 const previewMultiplier = computed(() => Number(levelDraft.cc_multiplier ?? 1))
 const statusSubExpanded = ref(false)
@@ -1066,10 +1064,11 @@ const previewScenarioKey = computed(() => 'cc')
 
 const buildCCPreviewParams = (): Record<string, unknown> => {
   const out: Record<string, unknown> = {}
-  for (const k of [...CC_CARD_OVERRIDE_KEYS, ...ANOMALY_PREVIEW_WATCH_KEYS]) {
+  for (const k of CC_CARD_OVERRIDE_KEYS) {
     const v = draft[k]
     if (v !== null && v !== undefined) out[k] = v
   }
+  if (draft.cc_4xx_count !== null && draft.cc_4xx_count !== undefined) out.cc_4xx_count = draft.cc_4xx_count
   out.cc_session_anomaly = draft.cc_session_anomaly
   if (isCcFamily.value) out.cc_multiplier = Number(levelDraft.cc_multiplier ?? previewMultiplier.value)
   return Object.assign(out, scenarioCommitLevelParams(levelParamKeys.value, levelDraft, currentLevelDefaults.value))
@@ -1111,26 +1110,12 @@ const suggestionNoteFor = (paramKey: string, unitNoteKey: string): string => {
   return hasCustom ? `${base} ${suffix} · ${t('app.security.scenarios.settings.note.customOverrideInline')}` : `${base} ${suffix}`
 }
 
-const makeLevelOverrideInput = (key: 'cc_4xx_ratio' | 'cc_4xx_count' | 'cc_min_requests' | 'cc_ua_threshold') => computed<number | null>({
-  get: () => {
-    const v = draft[key]
-    if (typeof v === 'number') return v
-    return ccSuggestedValueForKey(suggestedRow.value, key)
-  },
-  set: (val) => {
-    const sug = ccSuggestedValueForKey(suggestedRow.value, key)
-    if (val === null || val === undefined) {
-      draft[key] = null
-      return
-    }
-    if (sug !== null && Math.abs(val - sug) < 0.0001) draft[key] = null
-    else draft[key] = val
-  },
-})
-const ccRatioInput = makeLevelOverrideInput('cc_4xx_ratio')
-const ccCountInput = makeLevelOverrideInput('cc_4xx_count')
-const ccMinInput = makeLevelOverrideInput('cc_min_requests')
-const ccUaInput = makeLevelOverrideInput('cc_ua_threshold')
+const isLevelKeyOverridden = (k: string): boolean =>
+  Object.prototype.hasOwnProperty.call(scenarioCommitLevelParams([k], levelDraft, currentLevelDefaults.value), k)
+const restoreLevelKey = (k: string): void => {
+  const v = currentLevelDefaults.value[k]
+  levelDraft[k] = Array.isArray(v) ? [...v] : v
+}
 const isOverrideCustom = (key: 'cc_4xx_ratio' | 'cc_4xx_count' | 'cc_min_requests' | 'cc_ua_threshold'): boolean => {
   const v = draft[key]
   if (v === null || v === undefined) return false

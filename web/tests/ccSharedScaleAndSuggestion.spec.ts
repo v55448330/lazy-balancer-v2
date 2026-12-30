@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { scenarioCommitLevelParams } from '../src/views/security/scenarios/scenarioVocabulary.ts'
 import assert from 'node:assert/strict'
 import { code } from './_helpers.ts'
 import {
@@ -42,8 +43,8 @@ test('DS-SN-35：统一 CC 卡档位联动、判据常显准确值与社区/专�
   assert.ok(dlg.includes(':disabled="!autotuneAllowed"'), '弹框自动预估规模必须受 autotuneAllowed 门控')
   assert.ok(dlg.includes('value="smart" :disabled="!autotuneAllowed"'), '智能流量预估必须在无专业版授权时禁用')
   assert.ok(dlg.includes('suggestionNoteFor(') && dlg.includes('restoreSuggested'), '参数必须展示建议值并提供恢复建议值')
-  assert.ok(dlg.includes('v-model="ccRatioInput"') && dlg.includes('v-model="ccMinInput"') && dlg.includes('v-model="ccUaInput"'), '判据阈值必须常显在输入框中并绑定实时基准值')
-  assert.ok(!dlg.includes('v-model="draft.cc_4xx_ratio"'), '判据输入框绑定实时合成值 ccRatioInput，不再仅显示 null 占位')
+  assert.ok(dlg.includes('v-model="levelDraft.cc_4xx_ratio"') && dlg.includes('v-model="levelDraft.cc_min_requests"') && dlg.includes('v-model="levelDraft.cc_ua_threshold"'), '判据阈值必须常显在输入框中并绑定当前强度档 levelDraft 参数')
+  assert.ok(!dlg.includes('v-model="draft.cc_4xx_ratio"'), '判据输入框绑定档位参数 levelDraft，不再仅显示 null 占位')
   assert.ok(!dlg.includes('entry.key === \'errorRateLimit\''), '弹框不再包含已合并场景 errorRateLimit 的条件分支')
   assert.ok(!dlg.includes('<el-tabs'), 'DS-SN-24：场景弹框保持单页分区无页签')
 
@@ -51,4 +52,25 @@ test('DS-SN-35：统一 CC 卡档位联动、判据常显准确值与社区/专�
   const ccBlock = vocab.slice(ccStart, vocab.indexOf("case '", ccStart + 10))
   assert.ok(ccBlock.includes('scaleItem'), '摘要判据与速率必须参考 scaleItem 真实建议值')
   assert.ok(ccBlock.includes('ccJudgeRatioMin'), '摘要须包含比例与样本下限组合的判据阈值行')
+})
+
+test('CC 档位自定义判定：阈值绑定与档位参数同一 levelDraft 单源，修改阈值跳自定义、改回推荐恢复档位', async () => {
+  const dlg = code('src/views/security/scenarios/ScenarioSettingsDialog.vue')
+  assert.match(dlg, /v-model="levelDraft\.cc_4xx_ratio"/, '4xx 比例输入框必须绑定 levelDraft.cc_4xx_ratio（档位参数单源）')
+  assert.match(dlg, /v-model="levelDraft\.cc_min_requests"/, '最小请求输入框必须绑定 levelDraft.cc_min_requests（档位参数单源）')
+  assert.match(dlg, /v-model="levelDraft\.cc_ua_threshold"/, 'UA 阈值输入框必须绑定 levelDraft.cc_ua_threshold（档位参数单源）')
+  assert.doesNotMatch(dlg, /v-model="ccRatioInput"|v-model="ccMinInput"|v-model="ccUaInput"/, '不再用与 levelDraft 脱节的独立 draft 绑定导致切档与自定义判定失真')
+
+  const isCustomBlock = dlg.slice(dlg.indexOf('const isLevelCustom = computed'), dlg.indexOf('const onLevelChange ='))
+  assert.ok(!isCustomBlock.includes('if (isCcFamily.value)'), 'isLevelCustom 不得只对 cc 比对 cc_multiplier 而忽略其它档位阈值')
+
+  const keys = ['cc_multiplier', 'cc_4xx_ratio', 'cc_min_requests', 'cc_ua_threshold']
+  const defaults = { cc_multiplier: 0.5, cc_4xx_ratio: 60, cc_min_requests: 10, cc_ua_threshold: 4 }
+  const draft: Record<string, unknown> = { ...defaults }
+  assert.deepEqual(scenarioCommitLevelParams(keys, draft, defaults), {}, '等于档位推荐值时不判自定义')
+  draft.cc_4xx_ratio = 75
+  const changed = scenarioCommitLevelParams(keys, draft, defaults)
+  assert.deepEqual(changed, { cc_4xx_ratio: 75 }, '手动改阈值后偏离集合非空，isLevelCustom 据此跳自定义')
+  draft.cc_4xx_ratio = 60
+  assert.deepEqual(scenarioCommitLevelParams(keys, draft, defaults), {}, '改回档位推荐值后重新判定非自定义')
 })
