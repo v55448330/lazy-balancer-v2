@@ -268,14 +268,11 @@ test('卡头健康标签组包含 专业版威胁库，由子组件用同一标�
   assert.match(section(parent, 'const libHealthTags = computed', 'const libSummaryWarn'), includesLazy)
 })
 
-test('Lazy 主行「下次更新」与其余时间列同走 formatDate 单源', () => {
-  const src = libraries()
+test('Lazy 主行「下次更新」直接展示引擎本地槽时间（修正旧 formatDate 二次偏移）', () => {
+  const src = code('src/views/SecurityRuleSets.vue')
   const next = section(src, 'const managedDefenseNextUpdate = computed', 'const SCHEDULE_UNKNOWN_HINT')
-  // 判别自检：直出后端 UTC 原文的旧写法必须判红——同表「上次检查」列经
-  // formatDate（本地时区），下次更新直出会相差 8 小时。
-  assert.match(next, /formatDate\(task\.next_run_at\) \|\| '—'/)
-  assert.doesNotMatch(next, /task\?\.next_run_at \|\| '—'/)
-  assert.doesNotMatch(next, /task\.next_run_at \|\| '—'/)
+  assert.doesNotMatch(next, /formatDate\(task\.next_run_at\)/)
+  assert.match(next, /task\.next_run_at \|\| '—'/)
 })
 
 test('来源级自动更新开关失败收口与任务级开关同口径（失败不再逃逸为未处理拒绝）', () => {
@@ -337,4 +334,13 @@ test('DS-LIB-7 专业版威胁库开关双确认且更新与本地生效独立�
   assert.ok(bad(src.replace('  try {\n    await ElMessageBox.confirm(\n      t(value ?', '  if (!value) {\n    try {\n      await ElMessageBox.confirm(\n      t(value ?').replace('  } catch {\n    return\n  }\n  const source', '  } catch {\n      return\n    }\n  }\n  const source'), pol).length > 0)
   assert.ok(bad(src.replace('managedDefenseServiceExpired.value || !managedDefenseTaskKnown.value', 'managedDefenseServiceExpired.value || cloudServicesOff.value || !managedDefenseTaskKnown.value'), pol).length > 0)
   assert.ok(bad(src, pol.replace('const rulePackLicensed = ref(false)', 'const rulePackCloudOff = ref(false)\nconst rulePackLicensed = ref(false)')).length > 0)
+})
+
+test('DS-LIB-8b 上层卡片下次更新时间直接显示引擎本地槽字符串，不做二次时区偏移', () => {
+  const src = code('src/views/SecurityRuleSets.vue')
+  const seg = section(src, 'const managedDefenseNextUpdate = computed', 'const SCHEDULE_UNKNOWN_HINT')
+  const bad = (s: string) => s.includes('formatDate(task.next_run_at)')
+  assert.equal(bad(seg), false, 'next_run_at 已是后端按配置时区格式化的本地槽字符串，再经 formatDate 会当 UTC 二次加时区')
+  assert.ok(seg.includes('task.next_run_at'), '必须直接输出 task.next_run_at')
+  assert.equal(bad(seg), false)
 })

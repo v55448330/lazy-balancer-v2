@@ -214,9 +214,9 @@ const fetchManagedDefenseTask = async (): Promise<void> => {
 const managedDefenseTaskKnown = computed(() => managedDefenseTaskLoaded.value && !managedDefenseTaskError.value && managedDefenseTask.value !== null)
 const managedDefenseNextUpdate = computed(() => {
   const task = managedDefenseTask.value
-  // 「下次更新」与其余时间列同走 formatDate 单源：后端 UTC 原文直出会被读错时区，
-  // 与相邻「上次检查」列（managedLatestUpdateSnapshot）口径不一致。
-  return managedDefenseTaskKnown.value && task?.loop_on === true && task.role_applicable !== false ? formatDate(task.next_run_at) || '—' : '—'
+  // task.next_run_at 已是后端按配置时区格式化好的 YYYY-MM-DD HH:mm:ss 本地槽（与任务监控页同口径），
+  // 必须直接展示——再经 formatDate 会被当成 UTC 数据库墙钟二次加时区，导致比排程时间多出 8 小时。
+  return managedDefenseTaskKnown.value && task?.loop_on === true && task.role_applicable !== false ? task.next_run_at || '—' : '—'
 })
 
 // —— 定时更新排程（与威胁情报库 / 爬虫库弹框同构：星期 + 时间；保存即生效）——
