@@ -389,6 +389,7 @@ func (host cloudCommandHost) RunCloudBackupNow(payload json.RawMessage) (any, er
 func (host cloudCommandHost) PreviewCloudBackup(payload json.RawMessage) (any, error) {
 	var req struct {
 		BackupID string `json:"backup_id"`
+		Ticket   string `json:"ticket"`
 	}
 	if err := json.Unmarshal(payload, &req); err != nil || strings.TrimSpace(req.BackupID) == "" {
 		return nil, errors.New("cloudbackup.backupIdRequired")
@@ -397,7 +398,7 @@ func (host cloudCommandHost) PreviewCloudBackup(payload json.RawMessage) (any, e
 		return nil, errors.New(cloudBackupUnavailableKey())
 	}
 	status, envelope := host.h.cloudCall(context.Background(), http.MethodPost, "/api/v1/settings/cloud-backup/restore/preview", nil,
-		map[string]any{"backup_id": strings.TrimSpace(req.BackupID)}, host.h.CloudBackupRestorePreview)
+		map[string]any{"backup_id": strings.TrimSpace(req.BackupID), "ticket": strings.TrimSpace(req.Ticket)}, host.h.CloudBackupRestorePreview)
 	if status >= http.StatusBadRequest {
 		return nil, cloudOpsEnvelopeError(envelope, "cloudbackup.previewFailed")
 	}
