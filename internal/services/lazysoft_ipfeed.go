@@ -588,8 +588,6 @@ func CommercialIPListAvailability() (licensed, installed bool, blockedReason str
 		installed = feed.Version != "" && feed.SyncedAt != "" && CommercialIPFeedDataPresent()
 	}
 	switch {
-	case licensed && installed && !CloudServicesUsable():
-		blockedReason = CommercialAddressBlockedCloudServicesOff
 	case licensed && installed && !CommercialAddressStorageReady():
 		blockedReason = CommercialAddressBlockedRAMDiskMissing
 	}

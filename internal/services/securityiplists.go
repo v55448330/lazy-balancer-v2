@@ -625,7 +625,7 @@ var commercialReferenceSeen atomic.Bool
 // 且内存盘已挂载（含商业网段的策略名单投影只写内存盘）。云服务关闭后已落盘的地址库
 // 保留，但不再进入渲染。
 func commercialReferenceRenderable() bool {
-	return cloudServicesUsable() && entitlement.FeatureEnabled(entitlement.FeatureCommercialIP) && CommercialAddressStorageReady()
+	return entitlement.FeatureEnabled(entitlement.FeatureCommercialIP) && CommercialAddressStorageReady()
 }
 
 // commercialContentServed 自本次全量渲染开始以来，名单装载路径是否真的供出过商业条目

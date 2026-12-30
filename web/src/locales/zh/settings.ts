@@ -1112,11 +1112,11 @@ export default {
         "title": "关闭云服务",
         "intro": "关闭后本节点不再连接 LazySoft 云端，以下功能会随之停止或关闭：",
         "confirmBtn": "确认关闭",
-        "licenseNote": "专业版授权在到期时间前保持有效。需要续期或更新 Lazy 威胁库时，请重新开启云服务，或导入离线授权包。",
+        "licenseNote": "专业版授权在到期时间前保持有效。需要续期时请重新开启云服务，或导入离线授权包。",
         "items": {
           "connection": "云端连接",
           "connectionEffect": "关闭后将断开心跳与远程指令",
-          "lazyLibrary": "Lazy 威胁库",
+          "lazyLibrary": "专业版威胁库",
           "lazyLibraryEffect": "关闭后将停止更新，已安装的规则库与地址库不再生效；内容保留，重新开启后恢复",
           "cloudBackup": "云备份",
           "cloudBackupEffect": "关闭后将停止自动云备份与云端恢复；本地备份不受影响",

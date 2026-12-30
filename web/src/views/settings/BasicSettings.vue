@@ -905,8 +905,8 @@ const status = computed(() => licenseOverview.value.status)
 const isProLicense = computed(() => status.value.edition === 'pro' && status.value.active === true)
 const cloudManagementLicensed = computed(() => isProLicense.value && licenseFeatureEnabled(licenseOverview.value, 'cloud_mgmt'))
 const managedDefenseLicensed = computed(() => isProLicense.value && (licenseFeatureEnabled(licenseOverview.value, 'commercial_waf') || licenseFeatureEnabled(licenseOverview.value, 'commercial_ip')))
-// 云服务是云端功能的统一前置门：被开关关住时（在线节点关闭了云服务）云备份、威胁数据共享、
-// Lazy 同步与引用、统计上报、版本检查、在线升级一律不可用；离线授权节点没有可用开关，不算关闭。
+// 云服务开关控制数据外发与云端远控：被关住时云备份、威胁数据共享、云纳管长连接停用；
+// 专业版规则库与威胁地址库的更新及本地生效不受此开关影响（2026-12-31 用户裁定）。
 const cloudServicesOff = computed(() => licenseSnapshotConfirmed.value && licenseOverview.value.cloud_services_usable === false)
 const cloudServiceLabel = computed(() => {
   if (!licenseSnapshotConfirmed.value) return t('app.settings.license.editionUnknown')
@@ -1018,7 +1018,7 @@ const onOfflineFile = async (file: File): Promise<void> => {
 // 「立即同步」是用户主动触发的操作：失败走全局拦截器的顶部动态提示框（服务端返回的
 // 「云端同步失败：原因」），不在弹框里留行内错误块；逐类内容状态由下方刷新如实呈现。
 const sync = async (): Promise<void> => {
-  if (licenseBusy.value || !managedDefenseLicensed.value || status.value.update_service_expired || cloudServicesOff.value) return
+  if (licenseBusy.value || !managedDefenseLicensed.value || status.value.update_service_expired) return
   syncing.value = true
   try {
     await request.post('/license/sync')
@@ -1141,10 +1141,6 @@ const cloudOffItems = computed<CloudOffImpactItem[]>(() => {
   const off = t('app.settings.cloudOff.states.off')
   const items = [item('connection', t('app.settings.cloudOff.items.connection'), t('app.settings.cloudOff.items.connectionEffect'), idleEffects.disconnected,
     overview.cloud_connection?.connected === true, t('app.settings.cloudOff.states.connected'), t('app.settings.cloudOff.states.disconnected'))]
-  if (managedDefenseLicensed.value) {
-    items.push(item('lazyLibrary', t('app.settings.cloudOff.items.lazyLibrary'), t('app.settings.cloudOff.items.lazyLibraryEffect'), idleEffects.notInstalled,
-      overview.rule_packs.length > 0 || Boolean(overview.ip_feed.synced_at), t('app.settings.cloudOff.states.installed'), t('app.settings.cloudOff.states.notInstalled')))
-  }
   if (cloudManagementLicensed.value) {
     items.push(item('cloudBackup', t('app.settings.cloudOff.items.cloudBackup'), t('app.settings.cloudOff.items.cloudBackupEffect'), idleEffects.off, overview.cloud_backup_enabled === true, on, off))
   }

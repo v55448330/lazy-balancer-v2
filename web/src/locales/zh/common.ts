@@ -62,7 +62,7 @@ export default {
     qqBotConnection: 'QQ 官方机器人 WebSocket 出站长连（免公网）：鉴权/心跳/重连/绑定指令处理；掉线自动告警至其它通道',
     feishuBotConnection: '飞书应用机器人事件长连接（免公网）：接收配对绑定指令；无凭据时空转等待配对，断线指数退避重连',
     cloudAgent: '专业版：与 LazySoft 云端保持出向长连接，上报节点状态、每日汇总一次托管规则命中统计随心跳上报、执行云端下发的管理指令并回执；开启威胁数据共享后每 10 分钟把已拦截的公网来源 IP 脱敏后上报云端（不含域名、URI 与请求内容）；未激活时空闲',
-    rulePackUpdate: '专业版：按定时更新排程协调云端 Lazy 规则库与 Lazy 地址库，版本变化时安装并重新下发配置',
+    rulePackUpdate: '专业版：按定时更新排程协调云端威胁规则库与威胁地址库，版本变化时安装并重新下发配置',
     cloudBackup: '把配置备份加密后上传到 LazySoft 云端（专业版）；云端无法解密，恢复时在本节点或凭恢复密钥还原',
     configLoad: '从数据库载入配置并应用 Caddy',
     acmeIssuePrefix: 'ACME 签发',

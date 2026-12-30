@@ -91,10 +91,10 @@ test('检查升级与授权管理同处卡头，云服务入口在系统维护�
   assert.doesNotMatch(licenseDialog, /catalogPreviewOpen|hideFeatures|previewFeatures|收起|Collapse/)
 })
 
-test('商业资源使用 Lazy 规则库与 Lazy 地址库，稳定键不变', () => {
+test('商业资源使用威胁规则库与威胁地址库，稳定键不变', () => {
   const zh = code('src/locales/zh/defense.ts') + code('src/locales/zh/settings.ts')
-  assert.ok(zh.includes('Lazy 规则库'))
-  assert.ok(zh.includes('Lazy 地址库'))
+  assert.ok(zh.includes('威胁规则库'))
+  assert.ok(zh.includes('威胁地址库'))
   const src = license()
   assert.match(src, /featureCatalogEntries\(props\.overview\)/)
   assert.match(src, /key: 'rule_packs'/)

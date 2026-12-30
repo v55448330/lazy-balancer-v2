@@ -62,7 +62,7 @@ export default {
     qqBotConnection: 'QQ official bot outbound WebSocket long connection (no public endpoint): auth/heartbeat/reconnect/bind-command handling; alerts other channels on disconnect',
     feishuBotConnection: 'Feishu app bot event long connection (no public endpoint): receives pairing bind commands; idles without credentials, reconnects with exponential backoff on disconnect',
     cloudAgent: 'Pro: keeps an outbound long connection to the LazySoft cloud, reports node status and a daily summary of managed defense rule hits, runs cloud-dispatched management commands and returns their results; with threat data sharing enabled, every 10 minutes reports anonymized blocked public source IPs (no domains, URIs or request content); idle when not activated',
-    rulePackUpdate: 'Pro: coordinates the Lazy rule and address libraries on the update schedule; installs changed versions and re-applies the configuration',
+    rulePackUpdate: 'Pro: coordinates the threat rule and threat address libraries on the update schedule; installs changed versions and re-applies the configuration',
     cloudBackup: 'Encrypts configuration backups and uploads them to the LazySoft cloud (professional edition); the cloud cannot decrypt them — restore on this node or with the recovery key',
     configLoad: 'Loads configuration from the database and applies it to Caddy',
     acmeIssuePrefix: 'ACME issuance',

@@ -976,9 +976,10 @@ func SetCrawlerSchedule(days []int, hhmm string) error {
 	return setGlobalTaskSchedule("crawler", "security_crawler_sources", crawlerSourceRegistryNames(), days, hhmm)
 }
 
-// SetLazySoftSchedule 保存 Lazy 威胁库更新任务排程。该任务没有逐源表：下一槽
-// 由引擎每次经 NextSlotFn 按本排程实时求值，所以这里只写排程两列，
-// 不重排任何源表（保存即生效，无需额外唤醒）。
+// SetLazySoftSchedule 保存专业版威胁库更新任务排程。该任务没有逐源表，下一槽
+// 由 NextSlotFn 按排程列派生；引擎对 Scheduled 任务有槽缓存地板（防读放大），
+// 因此写库后必须调用引擎 ResetScheduleProgress 清空槽缓存与求值节拍，使下一次
+// 读取立即按新排程求值（不改变任务启停状态、不立即触发执行）。
 func SetLazySoftSchedule(days []int, hhmm string) error {
 	norm, err := validateScheduleInput(days, hhmm)
 	if err != nil {
@@ -998,6 +999,9 @@ func SetLazySoftSchedule(days []int, hhmm string) error {
 		return fmt.Errorf("确认定时更新设置写入结果: %w", aerr)
 	} else if affected != 1 {
 		return fmt.Errorf("保存定时更新设置失败: global_config 配置行缺失（命中 %d 行）", affected)
+	}
+	if te := TaskEngine(); te != nil {
+		te.ResetScheduleProgress(RulePackUpdateTaskID)
 	}
 	return nil
 }

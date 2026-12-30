@@ -1,4 +1,4 @@
-// Lazy 威胁库单类聚合、逐源自动更新与紧凑版本守卫。
+// 专业版威胁库单类聚合、逐源自动更新与紧凑版本守卫。
 // 判别性：旧实现只有共享任务开关、全局 IP 配置列与未截短版本，以下新判据均会失败。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -11,7 +11,7 @@ const lazyUsage = (src = libraries()): string => section(src, '<RuleLibUpdateDia
 const sharedDialog = (): string => code('src/components/RuleLibUpdateDialog.vue')
 const managedRows = (src = libraries()): string => section(src, 'const managedSourceRows = computed', 'const managedDefenseLogRef = ref<HTMLDivElement | null>(null)')
 
-test('commercial_waf 与 commercial_ip 只合成一个 Lazy 威胁库行，子项名称稳定', () => {
+test('commercial_waf 与 commercial_ip 只合成一个 专业版威胁库行，子项名称稳定', () => {
   const src = libraries()
   const rows = section(src, 'const commercialLibraryRow = computed', 'const libRows = computed')
   assert.match(rows, /key: COMMERCIAL_LIBRARY_KEY/)
@@ -142,13 +142,13 @@ test('Lazy 更新弹框与其余规则库弹框同构：同一共享组件、来
 test('Lazy 弹框英文界面零中文：日志条显示名本地化、自动更新列头不被截断', () => {
   const dialog = lazyUsage()
   // task:<id> 是动态 key：LogStorageBar 没有 label 时回落后端返回的中文名，
-  // 英文界面出现「Lazy 威胁库更新日志」——必须传入已本地化的显示名（与任务监控页同做法）。
+  // 英文界面出现「专业版威胁库更新日志」——必须传入已本地化的显示名（与任务监控页同做法）。
   assert.ok(dialog.includes('log-key="task:rule-pack-update"'), '弹框底栏须有本任务的日志存储条')
   assert.match(dialog, /:log-label="t\('common\.app\.views\.secRules\.lib\.managedUpdateLog'\)"/)
   const zh = code('src/locales/zh/defense.ts')
   const en = code('src/locales/en/defense.ts')
-  assert.match(zh, /managedUpdateLog: 'Lazy 威胁库更新日志'/)
-  assert.match(en, /managedUpdateLog: 'Lazy threat library update log'/)
+  assert.match(zh, /managedUpdateLog: '专业版威胁库更新日志'/)
+  assert.match(en, /managedUpdateLog: 'Pro threat library update log'/)
   // 英文表头「Auto-update」不得被截断：列宽在共享弹框单源，五个库同一宽度。
   assert.match(sharedDialog(), /:label="t\('common\.app\.views\.secRules\.lib\.colAutoUpdate'\)" width="110"/)
 })
@@ -230,8 +230,8 @@ test('首载、首败、刷新失败和日志空/错分流保留，不能用空�
 test('Lazy 名称、逐源开关与地址引用说明双语成对，后端稳定 key 不变', () => {
   const expectations = {
     // 计数写法与其它库同一形态：数字在前、单位在后（CRS「{count} 条规则」、名单库「{n} 条」）。
-    zh: ['Lazy 威胁库', 'Lazy 规则库', 'Lazy 地址库', '{count} 条规则', '{count} 条', '按策略引用一级/二级签名地址名单'],
-    en: ['Lazy threat library', 'Lazy rule library', 'Lazy address library', '{count} rules', '{count} entries', 'Reference signed tier-1/tier-2 address lists per policy'],
+    zh: ['专业版威胁库', '威胁规则库', '威胁地址库', '{count} 条规则', '{count} 条', '按策略引用一级/二级签名地址名单'],
+    en: ['Pro threat library', 'Threat rule library', 'Threat address library', '{count} rules', '{count} entries', 'Reference signed tier-1/tier-2 address lists per policy'],
   } as const
   for (const locale of ['zh', 'en'] as const) {
     const src = code(`src/locales/${locale}/defense.ts`)
@@ -245,7 +245,7 @@ test('Lazy 名称、逐源开关与地址引用说明双语成对，后端稳定
   assert.match(src, /rule-pack-update/)
 })
 
-test('卡头健康标签组包含 Lazy 威胁库，由子组件用同一标签函数上报', () => {
+test('卡头健康标签组包含 专业版威胁库，由子组件用同一标签函数上报', () => {
   // 判别自检：仅挂了事件而没有并入标签组的父页面必须被同一断言判红。
   const tagsSource = (extra: string) => `const libHealthTags = computed(() => [\n  a(), b(), c(), d(),${extra}\n])`
   const includesLazy = /\.\.\.\(lazyHealthTag\.value \? \[lazyHealthTag\.value\] : \[\]\)/
@@ -290,13 +290,13 @@ test('来源级自动更新开关失败收口与任务级开关同口径（失�
   assert.doesNotMatch(failure, /fetchCommercialLibraries\(\)/)
 })
 
-test('安全总览「防护运行状态」的库列表包含 Lazy 威胁库，状态口径与规则集页一致', () => {
+test('安全总览「防护运行状态」的库列表包含 专业版威胁库，状态口径与规则集页一致', () => {
   const overview = code('src/views/security/SecurityOverview.vue')
   const card = section(overview, '<div class="status-lib">', '</SectionCard>')
   const lazyRow = (text: string): boolean => [...text.matchAll(/<div class="lib-row">/g)].length === 5
     && text.includes("t('app.security.overview.libStatus.lazy')")
     && text.includes(':tone="libraryTone(lazyStatus)" disable-transitions>{{ libraryStatusLabel(lazyStatus) }}')
-  assert.equal(lazyRow(card), true, '防护运行状态必须列出五个库，Lazy 威胁库在列')
+  assert.equal(lazyRow(card), true, '防护运行状态必须列出五个库，专业版威胁库在列')
   // 判别自检：只有四个库的旧卡片必须被同一判据判红。
   assert.equal(lazyRow(card.replace(/<div class="lib-row">[\s\S]*?libStatus\.lazy[\s\S]*?<\/div>\n/, '')), false)
   // 状态口径与规则集页同一套键（同步失败 / 已关闭 / 正常 / 未安装），数据只来自 /license 快照。
@@ -307,6 +307,34 @@ test('安全总览「防护运行状态」的库列表包含 Lazy 威胁库，�
   assert.match(overview, /request\.get<APIResponse<LicenseOverview>>\('\/license', \{ silent: true \}\)/)
   assert.match(overview, /fetchLazyLibrary\(\),/, '随其余库一起刷新')
   for (const locale of ['zh', 'en'] as const) {
-    assert.ok(code(`src/locales/${locale}/security.ts`).includes('"lazy":'), `${locale} 缺 Lazy 威胁库名词条`)
+    assert.ok(code(`src/locales/${locale}/security.ts`).includes('"lazy":'), `${locale} 缺 专业版威胁库名词条`)
   }
+})
+
+
+test('DS-LIB-7 专业版威胁库开关双确认且更新与本地生效独立于云服务开关', () => {
+  const src = code('src/views/SecurityRuleSets.vue')
+  const pol = code('src/views/security/SecurityPolicies.vue')
+  const zh = code('src/locales/zh/defense.ts')
+  const en = code('src/locales/en/defense.ts')
+
+  const bad = (s: string, p: string): string[] => {
+    const out: string[] = []
+    if (!s.includes('managedAutoUpdateOnConfirm') || !s.includes('managedSourceAutoUpdateOnConfirm')) out.push('缺少开启确认调用')
+    if (/if\s*\(!val(?:ue)?\)\s*\{\s*try\s*\{\s*await ElMessageBox\.confirm/.test(s)) out.push('确认框仍只包在关闭分支中')
+    if (!s.includes('common.app.views.secRules.lib.autoUpdateOnTitle') || !s.includes('common.app.views.secRules.lib.confirmOn')) out.push('缺少开启标题/确认按钮词条')
+    if (s.includes('managedDefenseServiceExpired.value || cloudServicesOff.value')) out.push('自动更新或排程控制仍随云服务关闭禁用')
+    if (s.includes('v-else-if="cloudServicesOff"')) out.push('弹框仍显示云服务关闭停用提示条')
+    if (p.includes('rulePackCloudOff')) out.push('策略页规则包选择仍随云服务关闭禁用')
+    return out
+  }
+  assert.deepEqual(bad(src, pol), [])
+  for (const key of ['managedAutoUpdateOnConfirm', 'managedSourceAutoUpdateOnConfirm']) {
+    assert.ok(zh.includes(key + ':'), `zh 缺少 ${key}`)
+    assert.ok(en.includes(key + ':'), `en 缺少 ${key}`)
+  }
+  // 判别自检：恢复只关确认、恢复云服务关闭置灰或恢复策略规则包云开关禁用均判红
+  assert.ok(bad(src.replace('  try {\n    await ElMessageBox.confirm(\n      t(value ?', '  if (!value) {\n    try {\n      await ElMessageBox.confirm(\n      t(value ?').replace('  } catch {\n    return\n  }\n  const source', '  } catch {\n      return\n    }\n  }\n  const source'), pol).length > 0)
+  assert.ok(bad(src.replace('managedDefenseServiceExpired.value || !managedDefenseTaskKnown.value', 'managedDefenseServiceExpired.value || cloudServicesOff.value || !managedDefenseTaskKnown.value'), pol).length > 0)
+  assert.ok(bad(src, pol.replace('const rulePackLicensed = ref(false)', 'const rulePackCloudOff = ref(false)\nconst rulePackLicensed = ref(false)')).length > 0)
 })

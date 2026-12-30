@@ -169,7 +169,7 @@
         <div class="dlg-region-divider license-section-divider" role="separator" />
         <div class="license-section-head">
           <DialogSectionHeader :title="t('app.settings.license.managedDefense.title')" />
-          <el-button size="small" :loading="syncing" :disabled="busy || !managedDefenseLicensed || status.update_service_expired || cloudServicesOff" @click="emit('sync')">
+          <el-button size="small" :loading="syncing" :disabled="busy || !managedDefenseLicensed || status.update_service_expired" @click="emit('sync')">
             {{ t('app.settings.license.managedDefense.syncNow') }}
           </el-button>
         </div>
@@ -180,8 +180,8 @@
             <StatusTag v-if="content.value.error_code" tone="danger">{{ managedDefenseErrorLabel(content.value.error_code) }}</StatusTag>
           </div>
         </el-form-item>
-        <FormNote v-if="cloudServicesOff || !managedDefenseLicensed" block>
-          <p>{{ t(cloudServicesOff ? 'app.settings.license.cloudServicesOffNote' : 'app.settings.license.managedDefenseUnavailable') }}</p>
+        <FormNote v-if="!managedDefenseLicensed" block>
+          <p>{{ t('app.settings.license.managedDefenseUnavailable') }}</p>
         </FormNote>
 
         <div class="dlg-region-divider license-section-divider" role="separator" />

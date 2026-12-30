@@ -83,6 +83,11 @@ func licenseCoversDriver(provider entitlement.Provider, driver entitlementTaskDr
 // 的出站门），不在这里改写调度态：否则离线授权节点上这些任务是「关着的」，联网或复权后
 // 无法按用户偏好恢复。离线授权节点没有云服务开关，这里恒为「未被关住」。
 func entitlementTaskDriverEnabled(provider entitlement.Provider, driver entitlementTaskDriver) bool {
+	if driver.id == RulePackUpdateTaskID {
+		// 专业版内容更新调度只由授权表达，不受云服务开关与连接性影响（2026-12-31 裁定）；
+		// 离线无凭据节点由执行面准入拒绝出站。
+		return licenseCoversDriver(provider, driver)
+	}
 	return cloudServicesUsable() && licenseCoversDriver(provider, driver)
 }
 
@@ -137,7 +142,13 @@ func CheckTaskEntitlement(id string) error {
 	}
 	// 有授权但本节点没有可用的云端通道时（在线节点未开云服务，或离线授权节点），
 	// 统一以稳定错误说明原因。离线授权节点没有云端凭据，同样不得出站。
-	if cloudDependentTask(id) && !cloudOutboundAllowed() {
+	if id == RulePackUpdateTaskID {
+		// 专业版规则库/地址库更新只要求持有云端凭据（在线专业版节点即使关闭云服务开关也可拉取）；
+		// 离线授权无凭据节点仍零出站拒绝。
+		if !cloudCredentialsPresent() {
+			return ErrCloudServicesDisabled
+		}
+	} else if cloudDependentTask(id) && !cloudOutboundAllowed() {
 		return ErrCloudServicesDisabled
 	}
 	return nil

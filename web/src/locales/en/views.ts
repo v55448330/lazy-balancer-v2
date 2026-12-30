@@ -988,6 +988,8 @@ export default {
       'autoUpdateOffConfirmIp': 'Auto-update of "{name}" will be stopped; the current version is kept but no longer updated automatically. Confirm disabling?',
       'autoUpdateOffConfirmSource': 'Auto-update of source "{name}" will be stopped; downloaded entries are kept but no longer updated automatically. Confirm disabling?',
       'autoUpdateOffTitle': 'Disable auto-update',
+      'autoUpdateOnTitle': 'Enable auto-update',
+      'confirmOn': 'Enable',
       'autoUpdateUnknownTip': 'Library status unknown (read failed); switch state unreliable',
       'bundledNotUpdated': 'Bundled version (never updated)',
       'bundledVersion': 'Bundled version',

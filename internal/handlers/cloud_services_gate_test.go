@@ -8,7 +8,7 @@ import (
 )
 
 // Given 在线专业版节点已开启云服务、云备份与 Lazy 自动更新。When 关闭云服务。
-// Then 依赖云服务的写接口一律以同一个稳定键拒绝（界面置灰之外的服务层纵深门），
+// Then 数据外发/云备份类写接口仍以稳定键拒绝（专业版规则库更新不受云服务开关限制），
 // 把依赖开关继续关掉仍然允许。
 func TestCloudServicesOff_rejectsCloudFeatureWritesWithStableKey(t *testing.T) {
 	router, h, rec := setupLicenseTest(t)
@@ -46,11 +46,8 @@ func TestCloudServicesOff_rejectsCloudFeatureWritesWithStableKey(t *testing.T) {
 		t.Fatalf("cloud off: snapshot = backup %v usable %v, want false/false", data["cloud_backup_enabled"], data["cloud_services_usable"])
 	}
 
-	// Then 依赖云服务的写接口一律 409 + license.cloudServicesOff。
+	// Then 数据外发与云备份类写接口仍 409 + license.cloudServicesOff。
 	for _, call := range []struct{ method, path, body string }{
-		{http.MethodPost, "/api/v1/license/sync", ""},
-		{http.MethodPut, "/api/v1/license/managed-defense/auto-update", `{"source":"rule_packs","auto_update":true}`},
-		{http.MethodPut, "/api/v1/license/managed-defense/auto-update", `{"source":"ip_feed","auto_update":true}`},
 		{http.MethodPut, "/api/v1/license/crowd-telemetry", `{"opt_in":true,"consent_version":"` + services.CrowdConsentTextVersion + `"}`},
 		{http.MethodPut, "/api/v1/settings/cloud-backup", `{"enabled":true,"frequency":"daily","time":"03:00","day":1,"keep":14,"sections":["rules"]}`},
 		{http.MethodPost, "/api/v1/settings/cloud-backup/run", ""},
@@ -59,6 +56,19 @@ func TestCloudServicesOff_rejectsCloudFeatureWritesWithStableKey(t *testing.T) {
 		if code != http.StatusConflict || message[0] != "license.cloudServicesOff" {
 			t.Errorf("cloud off: %s %s = %d %v, want 409 license.cloudServicesOff", call.method, call.path, code, message)
 		}
+	}
+	// And 专业版规则库与威胁地址库的自动更新开关不受云服务开关限制（2026-12-31 裁定）。
+	for _, call := range []struct{ method, path, body string }{
+		{http.MethodPut, "/api/v1/license/managed-defense/auto-update", `{"source":"rule_packs","auto_update":true}`},
+		{http.MethodPut, "/api/v1/license/managed-defense/auto-update", `{"source":"ip_feed","auto_update":true}`},
+	} {
+		if code, _, message := licenseCall(t, router, call.method, call.path, call.body); code != http.StatusOK {
+			t.Errorf("cloud off: pro library auto-update %s must be allowed: %d %v", call.path, code, message)
+		}
+	}
+	// And 手动立即更新接口也不得以 license.cloudServicesOff 拒绝（在线持凭据走同步执行）。
+	if code, _, message := licenseCall(t, router, http.MethodPost, "/api/v1/license/sync", ""); code == http.StatusConflict && len(message) > 0 && message[0] == "license.cloudServicesOff" {
+		t.Errorf("cloud off: manual /license/sync must not be rejected with license.cloudServicesOff: %d %v", code, message)
 	}
 
 	// And 关闭方向仍然允许（幂等收敛），畸形请求仍是 400。

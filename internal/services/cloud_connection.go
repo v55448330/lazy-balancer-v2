@@ -245,23 +245,22 @@ func disableCloudServices() error {
 	for _, query := range []string{
 		`UPDATE lazysoft_crowd_state SET cloud_opt_in=0, opt_in=0 WHERE id=1`,
 		`UPDATE global_config SET cloud_backup_enabled=0 WHERE id=1`,
-		`UPDATE global_config SET lazysoft_rule_packs_auto_update=0, lazysoft_ip_feed_auto_update=0 WHERE id=1`,
 	} {
 		if _, err := tx.Exec(query); err != nil {
 			return err
 		}
 	}
-	// Lazy 威胁库的定时更新开关同属「自动更新」：随云服务一并关闭并落为用户偏好，
-	// 重新开启云服务后不自动恢复（逐项重开）。
-	if err := upsertTaskLoopPref(tx, RulePackUpdateTaskID, false); err != nil {
-		return err
-	}
+	// 专业版规则库与威胁地址库的自动更新偏好与任务开关保持用户选择，不随云服务关闭改写
+	//（2026-12-31 用户裁定：数据外发与远控关闭，付费内容更新不受影响）。
 	if err := tx.Commit(); err != nil {
 		return err
 	}
 	scheduled := cloudTasksScheduleOn()
 	cloudOptInChanged()
 	for _, id := range scheduled {
+		if id == RulePackUpdateTaskID {
+			continue
+		}
 		if id == CloudAgentTaskID {
 			TaskLogf(id, "cloud", "云服务已关闭，云端连接已停止")
 			continue

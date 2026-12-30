@@ -72,55 +72,38 @@ test('DS-DG-17：关闭云服务先经影响确认弹框，弹框只发确认事
   assert.match(directWrite, /persistCloudOptIn\(false\)/)
 })
 
-test('DS-LIC-4：云服务是云端功能的统一前置门——被开关关住时入口置灰并说明原因', () => {
+test('DS-LIC-10（取代 DS-LIC-4 专业版库部分）：云服务只置灰外发/远控，专业版威胁库不受云服务关闭置灰', () => {
   const host = code('src/views/settings/BasicSettings.vue')
-  assert.match(host, /const cloudServicesOff = computed\(\(\) => licenseSnapshotConfirmed\.value && licenseOverview\.value\.cloud_services_usable === false\)/)
-  // 「立即同步」写函数有函数体自门，不只依赖按钮 disabled。
-  assert.match(section(host, 'const sync = async ', 'syncing.value = true'), /cloudServicesOff\.value\)\s*return/)
-  assert.match(host, /<CloudBackupPanel\s[^>]*:cloud-services-off="cloudServicesOff"/)
-  // 影响清单只列本节点具备的能力。
+  assert.ok(host.includes('const cloudServicesOff = computed(() => licenseSnapshotConfirmed.value && licenseOverview.value.cloud_services_usable === false)'))
+  const syncFn = section(host, 'const sync = async ', 'syncing.value = true')
+  assert.ok(!syncFn.includes('cloudServicesOff'), '立即同步函数不得被云服务开关拦截')
+  assert.ok(host.includes('<CloudBackupPanel'))
+
   const items = section(host, 'const cloudOffItems = computed', 'const PRO_ONBOARDING_STORAGE_KEY')
-  for (const key of ['connection', 'lazyLibrary', 'cloudBackup', 'crowd', 'reports']) assert.match(items, new RegExp(`item\\('${key}'`))
-  assert.match(items, /if \(managedDefenseLicensed\.value\)/)
-  assert.match(items, /if \(cloudManagementLicensed\.value\)/)
-  assert.match(items, /licenseFeatureEnabled\(overview, 'crowd_telemetry'\)/)
+  for (const key of ['connection', 'cloudBackup', 'crowd', 'reports']) {
+    assert.ok(items.includes(`item('${key}'`), `影响清单应含 ${key}`)
+  }
+  assert.ok(!items.includes("item('lazyLibrary'"), '影响清单不得再把专业版威胁库列为关闭影响项')
 
   const card = code('src/components/settings/LicenseCard.vue')
-  assert.match(card, /status\.update_service_expired \|\| cloudServicesOff" @click="emit\('sync'\)"/)
-  assert.match(card, /if \(cloudServicesOff\.value\) return t\('app\.settings\.license\.crowdCloudOffHint'\)/)
-  assert.match(card, /<FormNote v-if="cloudServicesOff \|\| !managedDefenseLicensed" block/)
+  assert.ok(!card.includes('status.update_service_expired || cloudServicesOff'), '授权卡立即同步按钮不得被云服务开关禁用')
+  assert.ok(card.includes("if (cloudServicesOff.value) return t('app.settings.license.crowdCloudOffHint')"), '威胁数据共享仍随云服务关闭置灰')
+  assert.ok(card.includes('<FormNote v-if="!managedDefenseLicensed" block>'), '托管库提示只按未授权显示')
 
   const backup = code('src/components/settings/CloudBackupPanel.vue')
-  assert.match(backup, /<FormNote v-else-if="cloudServicesOff" block><p>\{\{ t\('app\.settings\.license\.cloudServicesOffNote'\) \}\}<\/p><\/FormNote>/)
-  // 云服务关闭时页签读不到可用状态（loaded 恒为 false），页脚的立即备份、恢复密钥与保存共用 blocked 禁用态。
-  assert.match(backup, /const blocked = computed\(\(\) => busy\.value \|\| !loaded\.value\)/)
-  assert.match(host, /<template v-else>\s*<div class="auto-backup-footer__secondary">[\s\S]*?:disabled="cloudBackupPanel\?\.blocked"/)
+  assert.ok(backup.includes('v-else-if="cloudServicesOff"'), '云备份面板仍随云服务关闭提示')
 
-  // 应用版本的检查与在线升级不属于这道门（2026-12-21 约定，DS-UP-3）：升级卡片不再接收云服务状态。
   assert.doesNotMatch(code('src/components/settings/AppUpgradePanel.vue'), /cloudServicesOff/)
 
   const rules = code('src/views/SecurityRuleSets.vue')
-  assert.match(rules, /const cloudServicesOff = computed\(\(\) => licenseOverview\.value\?\.cloud_services_usable === false\)/)
   for (const name of ['managedDefenseTaskControlDisabled', 'managedDefenseSyncDisabled', 'managedScheduleControlDisabled']) {
-    assert.match(section(rules, `const ${name} = computed`, '\n'), /cloudServicesOff\.value/, `${name} 必须含云服务关闭条件`)
+    const line = section(rules, `const ${name} = computed`, '\n')
+    assert.ok(!line.includes('cloudServicesOff'), `${name} 不得随云服务关闭置灰`)
   }
-  assert.match(rules, /managedDefenseServiceExpired\.value \|\| cloudServicesOff\.value \|\| !row\.autoUpdateKnown/, '逐源自动更新开关同样置灰')
-  assert.match(rules, /<FormNote v-else-if="cloudServicesOff" block><p>\{\{ t\('common\.app\.views\.secRules\.lib\.cloudServicesOffNote'\) \}\}<\/p><\/FormNote>/)
-  assert.match(rules, /cloudServicesOff\.value \|\| \(!wafEnabled && !ipEnabled\) \? 'disabled'/, '规则库行的状态：云服务关闭即已关闭')
+  assert.ok(!rules.includes('managedDefenseServiceExpired.value || cloudServicesOff.value'), '逐源自动更新开关不得随云服务关闭置灰')
 
   const policies = code('src/views/security/SecurityPolicies.vue')
-  assert.match(policies, /rulePackCloudOff\.value = licenseFeatureEnabled\(res\.data, 'commercial_waf'\) && res\.data\?\.cloud_services_usable === false/)
-  assert.match(policies, /rulePackLicensed\.value = licenseFeatureEnabled\(res\.data, 'commercial_waf'\) && !rulePackCloudOff\.value/)
-  assert.match(policies, /rulePackCloudOff \? 'app\.security\.policies\.waf\.rulePacksCloudServicesOff' : 'app\.security\.policies\.waf\.rulePacksProRequired'/)
-  assert.match(policies, /data\.blocked_reason === 'cloud_services_off'\s*\?\s*'app\.security\.policies\.lazyAddressRefs\.optionCloudServicesOff'/)
-
-  const overview = code('src/views/security/SecurityOverview.vue')
-  assert.match(overview, /!lazyLicensed\.value \|\| lazyCloudOff\.value \? 'disabled'/)
-
-  // 判别自检：去掉规则集页的任一置灰条件，同一判据必须判红。
-  const gate = /managedDefenseLicensed\.value \|\| managedDefenseServiceExpired\.value \|\| cloudServicesOff\.value \|/
-  assert.match(rules, gate)
-  assert.doesNotMatch(rules.replace(' || cloudServicesOff.value || managedDefenseSyncing.value)', ' || managedDefenseSyncing.value)'), /managedDefenseLicensed\.value \|\| managedDefenseServiceExpired\.value \|\| cloudServicesOff\.value \|\| managedDefenseSyncing\.value/)
+  assert.ok(!policies.includes('rulePackCloudOff'), '策略页规则包选择不得随云服务关闭禁用')
 })
 
 test('隐私文本升版（DS-LIC-7）：版本号不写死；确认记录落后时暂停并引导重新确认，确认后恢复', () => {

@@ -20,7 +20,7 @@ export default {
       qqBotConnection: 'QQ 机器人连接',
       feishuBotConnection: '飞书机器人连接',
       cloudAgent: '云端集中纳管',
-      rulePackUpdate: 'Lazy 威胁库更新',
+      rulePackUpdate: '专业版威胁库更新',
       cloudBackup: '云备份',
       configLoad: '系统配置载入',
       acmeIssuePrefix: 'ACME 签发',

@@ -18,7 +18,7 @@ export default {
       qqBotConnection: 'QQ bot connection',
       feishuBotConnection: 'Feishu bot connection',
       cloudAgent: 'Cloud management agent',
-      rulePackUpdate: 'Lazy threat library update',
+      rulePackUpdate: 'Pro threat library update',
       cloudBackup: 'Cloud backup',
       configLoad: 'System config load',
       acmeIssuePrefix: 'ACME issuance',

@@ -445,7 +445,7 @@
                  PUT /security/policies/:id/rule-packs 整体替换。未获授权时只给提示。 -->
             <DialogSectionHeader :title="t('app.security.policies.waf.rulePacksLabel')" />
             <el-form-item v-if="!rulePackLicensed" :label="t('app.security.policies.waf.rulePacksLabel')">
-              <FormNote :text="t(rulePackCloudOff ? 'app.security.policies.waf.rulePacksCloudServicesOff' : 'app.security.policies.waf.rulePacksProRequired')" />
+              <FormNote :text="t('app.security.policies.waf.rulePacksProRequired')" />
             </el-form-item>
             <template v-else>
               <el-form-item v-for="pack in rulePacks" :key="pack.pack_id" :label="rulePackName(pack)">
@@ -3696,7 +3696,6 @@ const wizardDirty = computed(() => dialogVisible.value && wizardSnapshot !== '' 
 const rulePacks = ref<RulePackInfo[]>([])
 const rulePackLicensed = ref(false)
 /** 有授权但本节点关闭了云服务：已选的规则包保留在策略里、暂不生效，也不可修改。 */
-const rulePackCloudOff = ref(false)
 /** 试点（canary）规则数：包内随目录带 status（active|canary|retired）。 */
 const rulePackCanaryCount = (pack: RulePackInfo): number => (pack.rules ?? []).filter((meta) => meta.status === 'canary').length
 /** 每包是否启用（启用 = 出现在策略的规则包选择里）。 */
@@ -3712,11 +3711,9 @@ const loadRulePackCatalog = async (): Promise<void> => {
   try {
     const res = await request.get<APIResponse<LicenseOverview>>('/license', { silent: true })
     rulePacks.value = res.data?.rule_packs ?? []
-    rulePackCloudOff.value = licenseFeatureEnabled(res.data, 'commercial_waf') && res.data?.cloud_services_usable === false
-    rulePackLicensed.value = licenseFeatureEnabled(res.data, 'commercial_waf') && !rulePackCloudOff.value
+    rulePackLicensed.value = licenseFeatureEnabled(res.data, 'commercial_waf')
   } catch {
     rulePacks.value = []
-    rulePackCloudOff.value = false
     rulePackLicensed.value = false
   }
 }

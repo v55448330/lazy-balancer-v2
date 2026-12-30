@@ -987,6 +987,8 @@ export default {
       'autoUpdateOffConfirmIp': '将停止“{name}”的自动更新，当前版本保留但不再自动更新。确认关闭？',
       'autoUpdateOffConfirmSource': '将停止来源“{name}”的自动更新，已下载条目保留但不再自动更新。确认关闭？',
       'autoUpdateOffTitle': '关闭自动更新',
+      'autoUpdateOnTitle': '开启自动更新',
+      'confirmOn': '开启',
       'autoUpdateUnknownTip': '库状态未知（读取失败），开关态不可信',
       'bundledNotUpdated': '内置版本（未更新）',
       'bundledVersion': '内置版本',

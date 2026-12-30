@@ -47,33 +47,38 @@ func TestCloudServicesOff_gatesTasksContentBackupAndCrowd(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Then 云任务准入一律拒绝；授权到期检查这类与云无关的任务照常。
+	// Then 云外发与远控任务准入一律拒绝；专业版威胁库更新准入放行。
 	for _, id := range cloudDependentTasks {
+		if id == RulePackUpdateTaskID {
+			continue
+		}
 		if err := CheckTaskEntitlement(id); !errors.Is(err, ErrCloudServicesDisabled) {
 			t.Fatalf("cloud off: %s admission = %v, want ErrCloudServicesDisabled", id, err)
 		}
 	}
-	// 授权到期检查是运行态巡检的子步骤：巡检不得依赖云服务。
+	if err := CheckTaskEntitlement(RulePackUpdateTaskID); err != nil {
+		t.Fatalf("cloud off: rule-pack-update admission must be allowed with Pro credentials: %v", err)
+	}
 	if err := CheckTaskEntitlement(RuntimeConfigRefreshTaskID); err != nil {
 		t.Fatalf("runtime patrol (hosts license expiry check) must not depend on cloud services: %v", err)
 	}
-	if RulePackFeatureEnabled() || lazySoftContentEnabled(entitlement.FeatureCommercialIP) || rulePackUpdateAutoUpdateEnabled() {
-		t.Fatal("cloud off: Lazy content must neither render nor sync nor schedule")
+	if !RulePackFeatureEnabled() || !lazySoftContentEnabled(entitlement.FeatureCommercialIP) || !rulePackUpdateAutoUpdateEnabled() {
+		t.Fatal("cloud off with Pro credentials: installed content and library updates must stay available")
 	}
 	if CloudBackupLicensed() || CrowdTelemetryEligible() {
 		t.Fatal("cloud off: cloud backup and crowd reporting must be unavailable")
 	}
 
-	// And 依赖开关在云服务关闭期间无法被打开（纵深门：绕过界面直接调服务层也不行）。
-	if _, err := SyncLazySoftContent(context.Background()); !errors.Is(err, ErrCloudServicesDisabled) {
-		t.Fatalf("cloud off: manual sync = %v, want ErrCloudServicesDisabled", err)
+	// And 手动同步与自动更新开关可用；云备份与众包数据共享仍拒绝开启。
+	if _, err := SyncLazySoftContent(context.Background()); errors.Is(err, ErrCloudServicesDisabled) {
+		t.Fatalf("cloud off: manual sync must not be blocked by ErrCloudServicesDisabled, got %v", err)
 	}
 	if err := SetCloudBackupSettings(true, DefaultCloudBackupPlan()); !errors.Is(err, ErrCloudServicesDisabled) {
 		t.Fatalf("cloud off: enabling cloud backup = %v, want ErrCloudServicesDisabled", err)
 	}
 	for _, source := range []string{"rule_packs", "ip_feed"} {
-		if err := SetManagedDefenseAutoUpdate(source, true); !errors.Is(err, ErrCloudServicesDisabled) {
-			t.Fatalf("cloud off: enabling %s auto update = %v, want ErrCloudServicesDisabled", source, err)
+		if err := SetManagedDefenseAutoUpdate(source, true); err != nil {
+			t.Fatalf("cloud off: enabling %s auto update must be allowed: %v", source, err)
 		}
 	}
 	if err := ConsentCrowdTelemetry("zh-CN"); !errors.Is(err, ErrLazySoftCrowdUnavailable) {
@@ -106,10 +111,10 @@ func TestLazyContentEffective_offlineLicenseKeepsContentWhileOnlineNodesFollowTh
 		t.Fatal("offline node: refusing outbound must not disable the content shipped in the offline package")
 	}
 
-	// 对照：同一授权一旦持有云端凭据（在线节点），开关关闭即不生效。
+	// 对照：在线节点持有凭据但关闭云服务开关时，本地已装内容同样继续生效（云服务开关本身仍关闭）。
 	useLazySoftFakeProvider(t, &lazysoftFakeProvider{token: "tok-1"})
-	if RulePackFeatureEnabled() || cloudServicesUsable() {
-		t.Fatal("online node with cloud services off must not render Lazy content")
+	if !RulePackFeatureEnabled() || cloudServicesUsable() {
+		t.Fatal("online node with cloud switch off must keep local content effective while cloud switch stays off")
 	}
 }
 
@@ -148,8 +153,8 @@ func TestWithdrawCloudOptIn_turnsOffDependentSwitchesUntilReenabled(t *testing.T
 		t.Fatalf("crowd after opt-out = opt_in %t consented_at %q, want off with consent record kept", crowd.OptIn, crowd.Consent.ConsentedAt)
 	}
 	rulePacksAuto, ipFeedAuto, err := managedDefenseAutoUpdateFlags()
-	if err != nil || rulePacksAuto || ipFeedAuto {
-		t.Fatalf("auto update flags after opt-out = (%t,%t,%v), want both off", rulePacksAuto, ipFeedAuto, err)
+	if err != nil || !rulePacksAuto || !ipFeedAuto {
+		t.Fatalf("pro library auto update flags after cloud opt-out must stay on = (%t,%t,%v), want both on", rulePacksAuto, ipFeedAuto, err)
 	}
 
 	// And 重新开启云服务：门重新放行，但三个开关保持关闭。
@@ -167,8 +172,8 @@ func TestWithdrawCloudOptIn_turnsOffDependentSwitchesUntilReenabled(t *testing.T
 		t.Fatal("crowd reporting must stay off after cloud services are re-enabled")
 	}
 	rulePacksAuto, ipFeedAuto, err = managedDefenseAutoUpdateFlags()
-	if err != nil || rulePacksAuto || ipFeedAuto {
-		t.Fatalf("auto update flags after re-enable = (%t,%t,%v), want still off", rulePacksAuto, ipFeedAuto, err)
+	if err != nil || !rulePacksAuto || !ipFeedAuto {
+		t.Fatalf("pro library auto update flags after re-enable = (%t,%t,%v), want still on", rulePacksAuto, ipFeedAuto, err)
 	}
 }
 
@@ -192,33 +197,26 @@ func TestCloudServicesToggle_reloadsConfigWhenProtectedContentLeavesOrReentersRe
 		cloudRenderReloadPending.Store(false)
 	})
 
-	// When 关闭云服务。Then 重下发一次。
+	// 云服务开关切换不再改变受保护内容的本地渲染面：关闭与重开均零重下发。
 	if err := WithdrawCloudOptIn(); err != nil {
 		t.Fatal(err)
 	}
-	if got := calls.Load(); got != 1 {
-		t.Fatalf("reload after turning cloud services off = %d, want 1", got)
-	}
-
-	// And 重新开启后再下发一次。
 	if err := ConsentCloudOptIn(CloudConsentTextVersion, "zh-CN"); err != nil {
 		t.Fatal(err)
 	}
-	if got := calls.Load(); got != 2 {
-		t.Fatalf("reload after turning cloud services back on = %d, want 2", got)
+	if got := calls.Load(); got != 0 {
+		t.Fatalf("cloud switch toggle must not reload protected content rendering, got %d calls", got)
 	}
 
-	// And 重下发失败：标记待补发，对齐入口重试成功后清标记。
+	// 渲染面变更补发机制本身仍有效（供授权收敛等真实改变渲染面的路径使用）：失败留待补发标记，对齐后补发成功清标记。
 	fail.Store(true)
-	if err := WithdrawCloudOptIn(); err != nil {
-		t.Fatal(err)
-	}
-	if got := calls.Load(); got != 3 || !cloudRenderReloadPending.Load() {
-		t.Fatalf("a failed reload must be retried later: calls=%d pending=%t", got, cloudRenderReloadPending.Load())
+	convergeCloudDependentConfig(false)
+	if got := calls.Load(); got != 1 || !cloudRenderReloadPending.Load() {
+		t.Fatalf("a failed reload must be marked pending: calls=%d pending=%t", got, cloudRenderReloadPending.Load())
 	}
 	fail.Store(false)
 	reconcileLicenseRuntimeObservation()
-	if got := calls.Load(); got != 4 || cloudRenderReloadPending.Load() {
+	if got := calls.Load(); got != 2 || cloudRenderReloadPending.Load() {
 		t.Fatalf("reconcile must retry the pending reload exactly once and clear the flag: calls=%d pending=%t", got, cloudRenderReloadPending.Load())
 	}
 }
@@ -267,15 +265,15 @@ func TestCloudServicesOff_stopsCloudLoopsAndLeavesTaskLogLines(t *testing.T) {
 			t.Fatalf("cloud off: the cloud switch must not write a user task preference for %s (found=%t err=%v)", id, found, err)
 		}
 	}
-	// And Lazy 威胁库的定时更新开关同属自动更新：随云服务关闭并落为用户偏好，留一行日志。
-	if meta, _ := te.Lookup(RulePackUpdateTaskID); meta.LoopOn {
-		t.Fatal("cloud off: the library update schedule must be switched off with its dependent switches")
+	// And 专业版威胁库的定时更新开关保持用户开启状态与偏好，不随云服务关闭。
+	if meta, _ := te.Lookup(RulePackUpdateTaskID); !meta.LoopOn {
+		t.Fatal("cloud off: pro library update schedule must stay on")
 	}
-	if enabled, found, err := TaskLoopPreference(RulePackUpdateTaskID); err != nil || !found || enabled {
-		t.Fatalf("cloud off: library update preference must be recorded as off (enabled=%t found=%t err=%v)", enabled, found, err)
+	if enabled, found, err := TaskLoopPreference(RulePackUpdateTaskID); err != nil || !found || !enabled {
+		t.Fatalf("cloud off: library update preference must remain on (enabled=%t found=%t err=%v)", enabled, found, err)
 	}
-	if log := readTaskLog(t, RulePackUpdateTaskID); !strings.Contains(log, "云服务已关闭，任务已停止") {
-		t.Fatalf("cloud off: library update task log must state the stop; log=%q", log)
+	if log := readTaskLogIfExists(t, RulePackUpdateTaskID); strings.Contains(log, "云服务已关闭，任务已停止") {
+		t.Fatalf("cloud off: library update task must not log cloud-services stop; log=%q", log)
 	}
 	// And 并入 cloud-agent 的规则命中统计子步骤随之停摆（宿主调度关=子步骤停）。
 
@@ -289,7 +287,7 @@ func TestCloudServicesOff_stopsCloudLoopsAndLeavesTaskLogLines(t *testing.T) {
 		}
 	}
 	// Lazy 威胁库定时更新属于依赖开关：重新开启云服务后保持关闭，逐项重开。
-	if meta, _ := te.Lookup(RulePackUpdateTaskID); meta.LoopOn {
-		t.Fatal("cloud re-enabled: the library update schedule must stay off until switched on by hand")
+	if meta, _ := te.Lookup(RulePackUpdateTaskID); !meta.LoopOn {
+		t.Fatal("cloud re-enabled: library update schedule must remain on")
 	}
 }

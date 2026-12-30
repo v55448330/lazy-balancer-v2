@@ -197,11 +197,8 @@ func SetManagedDefenseAutoUpdate(source string, enabled bool) error {
 	default:
 		return fmt.Errorf("%w: %q", ErrManagedDefenseInvalidSource, source)
 	}
-	// 云服务关闭期间不允许把自动更新打开：调度门在云服务重新开启后也不会据此复活。
-	// 离线授权节点没有开关概念，开关可写——真正不与云端通信由执行面的出站门保证。
-	if enabled && !cloudServicesUsable() {
-		return ErrCloudServicesDisabled
-	}
+	// 专业版规则库与地址库的自动更新不受云服务开关限制（2026-12-31 用户裁定）；
+	// 离线无凭据节点执行面仍有凭据门保证零出站。
 	// 偏好随 global_config 集群同步列传播（升主/迁移接管后保持用户选择，不再
 	// 存 lazysoft_ip_feed 节点本地运行态表）；写列在版本触发器 OF 清单内，
 	// 主端保存即 bump 集群版本，同值写零 bump。
@@ -300,12 +297,7 @@ func syncLazySoftContent(ctx context.Context, automatic bool) (LazySoftContentSy
 		recordManagedDefenseResult("ip_feed", ErrLazySoftOfflineLicensed)
 		return out, ErrLazySoftOfflineLicensed
 	}
-	// 云服务被开关关住（在线节点）：两类内容都不再下发，已安装内容保留 last-known-good。
-	if !cloudOutboundAllowed() {
-		recordManagedDefenseResult("rule_packs", ErrCloudServicesDisabled)
-		recordManagedDefenseResult("ip_feed", ErrCloudServicesDisabled)
-		return out, ErrCloudServicesDisabled
-	}
+	// 在线节点持有云端凭据即可同步专业版规则库与地址库（用户裁定不受云服务开关限制）。
 
 	var packErr error
 	if wafEnabled {
@@ -513,10 +505,10 @@ func resolveRulePackIPListRefs(store caddyConfigStore, selections []entitlement.
 	return nil
 }
 
-// RulePackFeatureEnabled 商业规则包此刻能否进入策略：授权含该能力，且云服务内容生效
-// （在线节点云服务关闭后，已安装的规则包保留在磁盘，但不再生效）。
+// RulePackFeatureEnabled 商业规则包此刻能否进入策略：授权含该能力即可。
+// 本地已下载内容在策略中的生效不随云服务开关关闭（2026-12-31 用户裁定）。
 func RulePackFeatureEnabled() bool {
-	return cloudServicesUsable() && entitlement.FeatureEnabled(entitlement.FeatureCommercialWAF)
+	return entitlement.FeatureEnabled(entitlement.FeatureCommercialWAF)
 }
 
 // policyRulePackIncludeLines 渲染钩子：读取策略的规则包选择，逐项交给授权能力

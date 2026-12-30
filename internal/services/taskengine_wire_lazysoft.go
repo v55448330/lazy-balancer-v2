@@ -949,7 +949,7 @@ func watchCloudAgentEligibility(ctx context.Context, cancel context.CancelFunc) 
 // 走任务监控的业务摘要通道，见 taskmonitor.go 的 TaskBusinessDetail）。
 
 func lazySoftContentEnabled(feature string) bool {
-	return cloudServicesUsable() && entitlement.FeatureEnabled(feature) && !lazySoftContentFrozen() && strings.TrimSpace(entitlement.AgentToken()) != ""
+	return cloudCredentialsPresent() && entitlement.FeatureEnabled(feature) && !lazySoftContentFrozen() && strings.TrimSpace(entitlement.AgentToken()) != ""
 }
 
 // lazySoftContentFrozen 内容冻结：永久授权的更新服务已到期——功能保留，但不再
@@ -985,10 +985,8 @@ func runRulePackUpdateTask(rc taskengine.RunContext) error {
 // 表不可读——fail-closed）时引擎整支跳过，任务不空转也不落运行记录；显式
 // 「立即更新」不经此门。
 func rulePackUpdateAutoUpdateEnabled() bool {
-	// 调度资格只由授权与逐源开关表达；能不能连上云端是执行面的出站门在拦。
-	if !cloudServicesUsable() {
-		return false
-	}
+	// 调度资格只由授权与逐源开关表达，不看云服务开关与当前连接性（2026-12-31 裁定）；
+	// 离线无凭据节点由执行面准入拒绝出站。
 	rulePacksAuto, ipFeedAuto, err := managedDefenseAutoUpdateFlags()
 	if err != nil {
 		return false
@@ -1033,8 +1031,8 @@ func registerLazySoftTasks(te *taskengine.Engine, taskLoopPrefs map[string]bool)
 	mustRegisterTask(te, taskengine.Descriptor{
 		ID:          RulePackUpdateTaskID,
 		Family:      "cloud",
-		Name:        "Lazy 威胁库更新",
-		Description: "专业版：按定时更新排程（星期 + 时间，与其它规则库一致）依逐源自动更新开关协调 Lazy 规则库与 Lazy 地址库；两个开关都关闭时不调度。逐类保留稳定版本、错误与 last-known-good，规则包变化后只重下发一次配置",
+		Name:        "专业版威胁库更新",
+		Description: "专业版：按定时更新排程（星期 + 时间，与其它规则库一致）依逐源自动更新开关协调威胁规则库与威胁地址库；两个开关都关闭时不调度。逐类保留稳定版本、错误与 last-known-good，规则包变化后只重下发一次配置",
 		Category:    "云服务",
 		Kind:        taskengine.KindScheduled,
 		RunsOn:      taskengine.RoleMasterOnly,

@@ -72,7 +72,7 @@ export default {
           },
           withdraw: {
             title: 'Withdrawal',
-            summary: 'Disabling stops cloud-agent heartbeats and remote commands, and also turns off cloud backup, threat data sharing and Lazy threat library auto-updates.',
+            summary: 'Disabling stops cloud-agent heartbeats and remote commands and turns off cloud backup and threat data sharing; Pro rule and address library updates and local effectiveness are not affected.',
             fields: '',
             detail: 'The local historical confirmation is retained and re-enabling requires confirmation again; existing cloud records are not deleted automatically.',
           },

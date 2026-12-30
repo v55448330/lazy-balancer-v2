@@ -1112,11 +1112,11 @@ export default {
         "title": "Turn off cloud services",
         "intro": "This node stops connecting to LazySoft Cloud. The following features stop or turn off with it:",
         "confirmBtn": "Turn off",
-        "licenseNote": "The professional license stays valid until it expires. To renew or update the Lazy threat library later, turn cloud services back on or import an offline license package.",
+        "licenseNote": "The professional license stays valid until it expires. To renew or update the Pro threat library later, turn cloud services back on or import an offline license package.",
         "items": {
           "connection": "Cloud connection",
           "connectionEffect": "Turning cloud services off disconnects heartbeats and remote commands",
-          "lazyLibrary": "Lazy threat library",
+          "lazyLibrary": "Pro threat library",
           "lazyLibraryEffect": "Turning it off stops updates; the installed rule and address libraries stop taking effect. Content is kept and returns once cloud services are back on",
           "cloudBackup": "Cloud backup",
           "cloudBackupEffect": "Turning it off stops scheduled cloud backups and cloud restore; local backups are not affected",
