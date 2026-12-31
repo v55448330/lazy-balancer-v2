@@ -672,6 +672,7 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 		// 作用域限定（ip/list）条目收集后统一发射：列表引用需单批解析，合并去重。
 		var scoped []CRSExcludedEntry
 		var pathScoped []CRSExcludedEntry
+		var hostScoped []CRSExcludedEntry
 		var scopeAllTargets []string
 		excludedEntries := ParseCRSExcludedRules(string(p.CRSExcludedRules))
 		if len(excludedEntries) == 0 {
@@ -716,6 +717,10 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 				pathScoped = append(pathScoped, entry)
 				continue
 			}
+			if entry.Scope == "host" {
+				hostScoped = append(hostScoped, entry)
+				continue
+			}
 			// 渲染守卫：未知 scope（带外直写/旧版快照可绕过写侧白名单）不得
 			// 静默降级为 scope=all——那是「对所有客户端删除该规则」，WAF 保护面
 			// 静默扩大。跳过方向安全（排除减少=拦截更多）。
@@ -751,6 +756,11 @@ func buildCorazaDirectivesWithIndex(p *models.SecurityPolicy, store caddyConfigS
 		}
 		if len(pathScoped) > 0 {
 			if err := emitPathScopedCRSExclusions(&sb, p, pathScoped, chainIndex, &budget); err != nil {
+				return "", err
+			}
+		}
+		if len(hostScoped) > 0 {
+			if err := emitHostScopedCRSExclusions(&sb, p, hostScoped, chainIndex, &budget); err != nil {
 				return "", err
 			}
 		}
@@ -1203,6 +1213,9 @@ func customRuleRefTargetSecTarget(cond models.CustomRuleCondition) string {
 }
 
 func customRuleRefEffectiveSecTarget(emitID, idx int, cond models.CustomRuleCondition) string {
+	if cond.TreatMissingAsEmpty {
+		return fmt.Sprintf("TX:crfme_%d_%d", emitID, idx)
+	}
 	if cond.RefTarget != "" && cond.RefHostOnly {
 		return fmt.Sprintf("TX:crf_%d_%d_l", emitID, idx)
 	}
@@ -1220,9 +1233,28 @@ func customRuleRefSecOperand(emitID, idx int, cond models.CustomRuleCondition) s
 // customRuleRefPreExtractDirectives 在规则主体前生成非阻断字段预提取规则：
 // 将右值字段（及 host 模式下的左值字段）用可信正则捕获到独立 tx 命名空间（crf_<emitID>_<idx>_*），
 // 主规则随后用 @streq/@contains/@beginsWith 对该变量求值。全程不拼接任何用户输入到宏名或正则里。
+// customRuleMissingInitIDBase 是 TreatMissingAsEmpty 左值预置规则的独立 ID 段（2 亿起）：
+// 每规则按 emitID*128 分配宽度，槽 0..63 放初始化 SecAction、槽 64..127 放值捕获规则，
+// 与 70M 起字段引用预提取段（上限约 172M）及全部其它 SecRule ID 段无交叠。
+const customRuleMissingInitIDBase = 200000000
+
 func customRuleRefPreExtractDirectives(emitID int, conditions []models.CustomRuleCondition) string {
 	var sb strings.Builder
 	for idx, cond := range conditions {
+		if cond.TreatMissingAsEmpty {
+			key := fmt.Sprintf("crfme_%d_%d", emitID, idx)
+			// ① SecAction 恒执行先写入空串键（避免源请求头缺失时键不存在导致后续规则不求值）；
+			// ② 再用源字段真实值覆盖该键。统一 phase:1 执行，先于 phase:1/2 主链读取。
+			initID := customRuleMissingInitIDBase + emitID*128 + idx
+			capID := customRuleMissingInitIDBase + emitID*128 + 64 + idx
+			sb.WriteString(fmt.Sprintf("SecAction \"id:%d,phase:1,pass,nolog,setvar:tx.%s=\"\n", initID, key))
+			capPat, tPart := customRuleRefRawRegex, ""
+			if cond.RefTarget != "" && cond.RefHostOnly {
+				capPat, tPart = customRuleRefHostRegex, "t:lowercase,"
+			}
+			sb.WriteString(fmt.Sprintf("SecRule %s \"%s\" \"id:%d,phase:1,pass,nolog,%scapture,setvar:tx.%s=%%{TX.1}\"\n",
+				customRuleSecTarget(cond), capPat, capID, tPart, key))
+		}
 		if cond.RefTarget == "" {
 			continue
 		}
@@ -1234,7 +1266,7 @@ func customRuleRefPreExtractDirectives(emitID int, conditions []models.CustomRul
 		rID := customRuleRefPreEmitID(emitID, idx, 0)
 		sb.WriteString(fmt.Sprintf("SecRule %s \"%s\" \"id:%d,phase:1,pass,nolog,%scapture,setvar:tx.%s=%%{TX.1}\"\n",
 			customRuleRefTargetSecTarget(cond), capPat, rID, tPart, rKey))
-		if cond.RefHostOnly {
+		if cond.RefHostOnly && !cond.TreatMissingAsEmpty {
 			lKey := fmt.Sprintf("crf_%d_%d_l", emitID, idx)
 			lID := customRuleRefPreEmitID(emitID, idx, 1)
 			sb.WriteString(fmt.Sprintf("SecRule %s \"%s\" \"id:%d,phase:1,pass,nolog,%scapture,setvar:tx.%s=%%{TX.1}\"\n",
@@ -3441,49 +3473,66 @@ type CRSExcludedEntry struct {
 	IPs      string  `json:"ips"`
 	ListRefs []int64 `json:"listRefs"`
 	Path     string  `json:"path"`
+	Hosts    string  `json:"hosts"` // scope=host 时的逗号分隔站点域名（仅该 Host 豁免，不影响其它绑定站点）
+}
+
+func decodeCRSCSVField(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err == nil {
+		return s
+	}
+	var arr []string
+	if err := json.Unmarshal(raw, &arr); err == nil {
+		return strings.Join(arr, ",")
+	}
+	return ""
 }
 
 // UnmarshalJSON/MarshalJSON 双向兼容 ips 形态（v2.2.2 契约漂移修复）：
 // 前端 tag 输入天然产生数组（["1.2.3.4"]），向导/快捷排除两侧统一以数组
 // 收发；后端内部存储/发射仍用逗号串。收：string|array 均可；发：数组。
 func (e *CRSExcludedEntry) UnmarshalJSON(data []byte) error {
-	type alias CRSExcludedEntry
-	var a alias
-	if err := json.Unmarshal(data, &a); err == nil {
-		*e = CRSExcludedEntry(a)
-		return nil
+	var raw struct {
+		Target   string          `json:"target"`
+		Scope    string          `json:"scope"`
+		IPs      json.RawMessage `json:"ips"`
+		ListRefs []int64         `json:"listRefs"`
+		Path     string          `json:"path"`
+		Hosts    json.RawMessage `json:"hosts"`
 	}
-	type arrayForm struct {
-		Target   string   `json:"target"`
-		Scope    string   `json:"scope"`
-		IPs      []string `json:"ips"`
-		ListRefs []int64  `json:"listRefs"`
-		Path     string   `json:"path"`
-	}
-	var b arrayForm
-	if err := json.Unmarshal(data, &b); err != nil {
+	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
 	}
-	*e = CRSExcludedEntry{Target: b.Target, Scope: b.Scope, IPs: strings.Join(b.IPs, ","), ListRefs: b.ListRefs, Path: b.Path}
+	*e = CRSExcludedEntry{
+		Target: raw.Target, Scope: raw.Scope, IPs: decodeCRSCSVField(raw.IPs),
+		ListRefs: raw.ListRefs, Path: raw.Path, Hosts: decodeCRSCSVField(raw.Hosts),
+	}
 	return nil
 }
 
 func (e CRSExcludedEntry) MarshalJSON() ([]byte, error) {
-	var ips []string
-	for _, item := range strings.Split(e.IPs, ",") {
-		if trimmed := strings.TrimSpace(item); trimmed != "" {
-			ips = append(ips, trimmed)
+	csvArr := func(s string) []string {
+		var arr []string
+		for _, item := range strings.Split(s, ",") {
+			if trimmed := strings.TrimSpace(item); trimmed != "" {
+				arr = append(arr, trimmed)
+			}
 		}
-	}
-	if ips == nil {
-		ips = []string{}
+		if arr == nil {
+			arr = []string{}
+		}
+		return arr
 	}
 	return json.Marshal(map[string]interface{}{
 		"target":   e.Target,
 		"scope":    e.Scope,
-		"ips":      ips,
+		"ips":      csvArr(e.IPs),
 		"listRefs": e.ListRefs,
 		"path":     e.Path,
+		"hosts":    csvArr(e.Hosts),
 	})
 }
 
@@ -3552,7 +3601,7 @@ func dedupeCRSExcludedEntries(entries []CRSExcludedEntry) []CRSExcludedEntry {
 	for _, entry := range entries {
 		refs := append([]int64{}, entry.ListRefs...)
 		sort.Slice(refs, func(i, j int) bool { return refs[i] < refs[j] })
-		key := entry.Target + "\x00" + entry.Scope + "\x00" + entry.IPs + "\x00" + entry.Path + "\x00" + fmt.Sprint(refs)
+		key := entry.Target + "\x00" + entry.Scope + "\x00" + entry.IPs + "\x00" + entry.Path + "\x00" + entry.Hosts + "\x00" + fmt.Sprint(refs)
 		if _, dup := seen[key]; dup {
 			continue
 		}
@@ -3744,6 +3793,79 @@ func emitPathScopedCRSExclusions(sb *strings.Builder, p *models.SecurityPolicy, 
 			*budget++
 			sb.WriteString(fmt.Sprintf("SecRule REQUEST_URI \"@beginsWith %s\" \"id:%d,phase:1,pass,nolog,ctl:ruleRemoveById=%s\"\n",
 				entry.Path, crsScopedExclusionIDBase+*budget, id))
+		}
+	}
+	return nil
+}
+
+// ValidCRSExclusionHosts 是 scope=host 条目 hosts 字段的形态真值（写侧与渲染守卫共用）：
+// 非空逗号分隔域名列表（每项 ≤253 字符，支持 *. 子域通配），无空白/控制字符/双引号/反斜杠/%{ 宏。
+func ValidCRSExclusionHosts(raw string) bool {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || strings.Contains(trimmed, "%{") {
+		return false
+	}
+	count := 0
+	for _, part := range strings.Split(trimmed, ",") {
+		h := strings.TrimSpace(part)
+		if h == "" || len(h) > 253 {
+			return false
+		}
+		count++
+		if count > 200 {
+			return false
+		}
+		for _, r := range h {
+			if r <= 0x20 || r == 0x7f || unicode.IsSpace(r) || r == '"' || r == '\\' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// crsHostScopePattern 由 hosts 列表生成精确匹配请求 Host（可带端口，大小写不敏感）的正则。
+func crsHostScopePattern(raw string) (string, bool) {
+	if !ValidCRSExclusionHosts(raw) {
+		return "", false
+	}
+	var alts []string
+	for _, part := range strings.Split(raw, ",") {
+		h := strings.ToLower(strings.TrimSpace(part))
+		if h == "" {
+			continue
+		}
+		if strings.HasPrefix(h, "*.") {
+			alts = append(alts, `(?:[a-z0-9-]+\.)+`+regexp.QuoteMeta(strings.TrimPrefix(h, "*.")))
+		} else {
+			alts = append(alts, regexp.QuoteMeta(h))
+		}
+	}
+	if len(alts) == 0 {
+		return "", false
+	}
+	return `(?i)^(?:` + strings.Join(alts, "|") + `)(?::[0-9]{1,5})?$`, true
+}
+
+// emitHostScopedCRSExclusions 发射站点域名作用域（scope=host）排除：仅当请求 Host 命中
+// 条目 hosts 时才 ctl:ruleRemoveById，在 CRS Include 之前插入 phase:1 序列（与 ip/path 同预算同段）。
+func emitHostScopedCRSExclusions(sb *strings.Builder, p *models.SecurityPolicy, entries []CRSExcludedEntry, chainIndex func() *CRSRuleIndex, budget *int) error {
+	index := chainIndex()
+	for _, entry := range entries {
+		pattern, ok := crsHostScopePattern(entry.Hosts)
+		if !ok {
+			if msg := fmt.Sprintf("跳过非法 hosts 的 CRS 排除条目 %q（策略 %q）：hosts 必填且不含空白/引号/宏", entry.Target, p.Name); auditFailureShouldLog(msg) {
+				Logf("warn", "%s", msg)
+			}
+			continue
+		}
+		for _, id := range expandCRSScopedExclusionTargets(entry.Target, index, p) {
+			if *budget >= crsScopedExclusionMaxDirectives {
+				return nil
+			}
+			*budget++
+			sb.WriteString(fmt.Sprintf("SecRule REQUEST_HEADERS:Host \"@rx %s\" \"id:%d,phase:1,pass,nolog,t:lowercase,ctl:ruleRemoveById=%s\"\n",
+				pattern, crsScopedExclusionIDBase+*budget, id))
 		}
 	}
 	return nil

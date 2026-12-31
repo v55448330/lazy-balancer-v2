@@ -8,31 +8,10 @@ import (
 )
 
 // policyAuxConfig 是 security_policies.policy_aux_config 的受管 JSON 结构。
-// 承载非请求拦截列无法表达的托管参数（受信代理解析参数、隐藏 Server 标识），
-// 开关状态始终以策略行 enabled 与绑定事实为准。
+// 承载非请求拦截列无法表达的托管参数（隐藏 Server 标识）；受信代理参数归 Caddy 原生安全配置列，
+// 不再写入本结构。
 type policyAuxConfig struct {
-	Ranges           []string `json:"ranges,omitempty"`
-	Refs             []int64  `json:"refs,omitempty"`
-	Headers          []string `json:"headers,omitempty"`
-	Strict           *bool    `json:"strict,omitempty"`
-	HideServerTokens bool     `json:"hide_server_tokens"`
-}
-
-func parsePolicyAuxConfig(raw json.RawMessage) policyAuxConfig {
-	var cfg policyAuxConfig
-	if len(raw) > 0 {
-		_ = json.Unmarshal(raw, &cfg)
-	}
-	if cfg.Ranges == nil {
-		cfg.Ranges = []string{}
-	}
-	if cfg.Refs == nil {
-		cfg.Refs = []int64{}
-	}
-	if cfg.Headers == nil {
-		cfg.Headers = []string{}
-	}
-	return cfg
+	HideServerTokens bool `json:"hide_server_tokens"`
 }
 
 func marshalPolicyAuxConfig(cfg policyAuxConfig) string {

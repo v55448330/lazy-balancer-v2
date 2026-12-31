@@ -181,17 +181,14 @@ func TestScenarioTrustedProxyHeadersParamLands(t *testing.T) {
 	intent.Enabled[models.SecurityScenarioTrustedProxy] = true
 	intent.Params[models.SecurityScenarioTrustedProxy] = json.RawMessage(`{"strict":true,"tp_headers":["CF-Connecting-IP","X-Forwarded-For"]}`)
 	nextBatchApply(t, intent)
-	var auxRaw string
-	if err := db.DB.QueryRow(`SELECT COALESCE(policy_aux_config,'') FROM security_policies WHERE COALESCE(scenario_key,'')='trustedProxy' ORDER BY id LIMIT 1`).Scan(&auxRaw); err != nil {
+	var headersRaw string
+	if err := db.DB.QueryRow(`SELECT COALESCE(trusted_proxy_headers,'[]') FROM global_config WHERE id=1`).Scan(&headersRaw); err != nil {
 		t.Fatal(err)
 	}
-	var aux struct {
-		Headers []string `json:"headers"`
-	}
-	_ = json.Unmarshal([]byte(auxRaw), &aux)
-	got := aux.Headers
+	var got []string
+	_ = json.Unmarshal([]byte(headersRaw), &got)
 	if len(got) != 2 || got[0] != "CF-Connecting-IP" {
-		t.Fatalf("请求头未落策略行扩展配置: %q -> %v", auxRaw, got)
+		t.Fatalf("请求头未落原生 global_config.trusted_proxy_headers: %q -> %v", headersRaw, got)
 	}
 	// 非法头名拒收
 	bad := intent
@@ -207,11 +204,13 @@ func TestScenarioTrustedProxyHeadersParamLands(t *testing.T) {
 	if len(res.Actions) == 0 || spy.count == before {
 		t.Fatalf("仅请求头变更应触发应用动作与重载: actions=%v", res.Actions)
 	}
-	_ = db.DB.QueryRow(`SELECT COALESCE(policy_aux_config,'') FROM security_policies WHERE COALESCE(scenario_key,'')='trustedProxy' ORDER BY id LIMIT 1`).Scan(&auxRaw)
-	_ = json.Unmarshal([]byte(auxRaw), &aux)
-	got = aux.Headers
+	if err := db.DB.QueryRow(`SELECT COALESCE(trusted_proxy_headers,'[]') FROM global_config WHERE id=1`).Scan(&headersRaw); err != nil {
+		t.Fatal(err)
+	}
+	got = nil
+	_ = json.Unmarshal([]byte(headersRaw), &got)
 	if len(got) != 1 || got[0] != "X-Real-IP" {
-		t.Fatalf("第二次请求头未更新: %v", got)
+		t.Fatalf("第二次请求头未更新原生列: %v", got)
 	}
 }
 

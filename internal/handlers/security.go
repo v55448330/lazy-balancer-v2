@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"lazy-balancer-v2/geoipnames"
@@ -2162,9 +2163,9 @@ func validateCRSExcludedRulesPayload(val *string, checkIndices bool) error {
 			scope = "all"
 		}
 		switch scope {
-		case "all", "ip", "list", "path":
+		case "all", "ip", "list", "path", "host":
 		default:
-			return fmt.Errorf("crs_excluded_rules 条目 #%d 的 scope 无效：%q（可选：all、ip、list、path）", i+1, entry.Scope)
+			return fmt.Errorf("crs_excluded_rules 条目 #%d 的 scope 无效：%q（可选：all、ip、list、path、host）", i+1, entry.Scope)
 		}
 		if services.IsCRSGroupCode(target) {
 			if checkIndices {
@@ -2205,6 +2206,9 @@ func validateCRSExcludedRulesPayload(val *string, checkIndices bool) error {
 		if scope != "path" && entry.Path != "" {
 			return fmt.Errorf("crs_excluded_rules 条目 #%d：scope=%s 不允许携带 path（渲染端按 scope 不消费）", i+1, scope)
 		}
+		if scope != "host" && strings.TrimSpace(entry.Hosts) != "" {
+			return fmt.Errorf("crs_excluded_rules 条目 #%d：scope=%s 不允许携带 hosts（渲染端按 scope 不消费）", i+1, scope)
+		}
 		switch scope {
 		case "ip":
 			if ips == "" {
@@ -2223,6 +2227,13 @@ func validateCRSExcludedRulesPayload(val *string, checkIndices bool) error {
 		case "all":
 			if ips != "" || len(entry.ListRefs) > 0 {
 				return fmt.Errorf("crs_excluded_rules 条目 #%d：scope=all 不允许携带 ips/listRefs", i+1)
+			}
+		case "host":
+			if strings.TrimSpace(entry.Hosts) == "" || !services.ValidCRSExclusionHosts(entry.Hosts) {
+				return fmt.Errorf("crs_excluded_rules 条目 #%d：scope=host 必须填写合法 hosts（逗号分隔站点域名）", i+1)
+			}
+			if ips != "" || len(entry.ListRefs) > 0 {
+				return fmt.Errorf("crs_excluded_rules 条目 #%d：scope=host 不允许携带 ips/listRefs", i+1)
 			}
 		case "path":
 			// path 作用域：path 必填、以 / 开头、≤256 字符、无空白/控制字符/
@@ -8143,13 +8154,34 @@ type ccPathRulePayload struct {
 	MaxRequests  int      `json:"max_requests"`
 	StatusCodes  []int    `json:"status_codes"`
 	Action       string   `json:"action"`
+	Hosts        []string `json:"hosts,omitempty"` // 作用域站点域名（场景按站开关写入，策略页保存时保留不洗）
 }
 
 // ccQueueConfigPayload queue_config 对象：max_active=0 不启用等待室。
 type ccQueueConfigPayload struct {
-	MaxActive  int `json:"max_active"`
-	Capacity   int `json:"capacity"`
-	TTLMinutes int `json:"ttl_minutes"`
+	MaxActive  int      `json:"max_active"`
+	Capacity   int      `json:"capacity"`
+	TTLMinutes int      `json:"ttl_minutes"`
+	Hosts      []string `json:"hosts,omitempty"`
+}
+
+// validHostScopeEntries 校验 hosts 域名作用域条目形态（空切片合法）。
+func validHostScopeEntries(hosts []string) bool {
+	if len(hosts) > 200 {
+		return false
+	}
+	for _, h := range hosts {
+		s := strings.TrimSpace(h)
+		if s == "" || len(s) > 253 || strings.Contains(s, "%{") {
+			return false
+		}
+		for _, r := range s {
+			if r <= 0x20 || r == 0x7f || r == '"' || r == '\\' || unicode.IsSpace(r) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 var (
@@ -8216,6 +8248,9 @@ func validateAndNormalizeCCPathRules(val *string) error {
 		if !ccPathRuleValidAction[rule.Action] {
 			return invalid()
 		}
+		if !validHostScopeEntries(rule.Hosts) {
+			return invalid()
+		}
 	}
 	normalized, err := json.Marshal(rules)
 	if err != nil {
@@ -8251,6 +8286,9 @@ func validateAndNormalizeQueueConfig(val *string) error {
 			return &services.ValidationError{Key: "security.ccQueueConfigInvalid"}
 		}
 	} else if cfg.TTLMinutes < 0 || cfg.TTLMinutes > ccQueueTTLMax {
+		return &services.ValidationError{Key: "security.ccQueueConfigInvalid"}
+	}
+	if !validHostScopeEntries(cfg.Hosts) {
 		return &services.ValidationError{Key: "security.ccQueueConfigInvalid"}
 	}
 	normalized, err := json.Marshal(cfg)

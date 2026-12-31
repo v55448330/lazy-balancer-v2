@@ -48,7 +48,7 @@ func assertKeySet(t *testing.T, where string, got map[string]struct{}, want []st
 
 // 契约键清单（一经发布不得改；与结构体 json 标签逐一对应）。
 var scenarioViewContractKeys = map[string][]string{
-	"catalog[]":                     {"key", "tab", "default_on", "has_card", "produces", "settings", "shares_policy_with", "supports_tcp", "has_strength", "has_mode", "has_trigger_action", "default_params", "false_positive_categories", "sensitive_file_categories", "level_param_keys"},
+	"catalog[]":                     {"key", "tab", "default_on", "has_card", "global_only", "produces", "settings", "shares_policy_with", "supports_tcp", "has_strength", "has_mode", "has_trigger_action", "default_params", "false_positive_categories", "sensitive_file_categories", "level_param_keys"},
 	"intent":                        {"strength", "strength_overrides", "mode", "mode_overrides", "level_overrides", "scope", "enabled", "customize_allowed", "params", "sites"},
 	"intent.scope":                  {"all", "excluded"},
 	"strength":                      {"level", "waf_anomaly_threshold", "request_groups", "autoban_enabled", "autoban_profile", "cc_multiplier", "login_failures", "waiting_room_multiplier", "autoban_threshold", "autoban_duration", "autoban_escalation", "autoban_counting", "error_rate_codes", "error_rate_count"},

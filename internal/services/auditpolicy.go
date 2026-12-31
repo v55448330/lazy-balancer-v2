@@ -258,6 +258,7 @@ var auditRoutePolicies = map[string]AuditPolicy{
 	"PUT /api/v1/security/ip-lists/:id":            AuditPolicyExplicit,
 	"DELETE /api/v1/security/ip-lists/:id":         AuditPolicyExplicit,
 	"POST /api/v1/security/ip-lists/:id/ips":       AuditPolicyExplicit,
+	"POST /api/v1/security/ip-lists/:id/ips/batch": AuditPolicyExplicit,
 	"POST /api/v1/security/ip-lists/:id/remove-ip": AuditPolicyExplicit,
 	// 自动封禁：配置写 handler 显式留痕（「更新」，含调度联动）。
 	"PUT /api/v1/security/autoban": AuditPolicyExplicit,

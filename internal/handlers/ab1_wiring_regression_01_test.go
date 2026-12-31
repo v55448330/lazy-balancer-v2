@@ -33,8 +33,8 @@ func TestAutobanUnban_bucketClearWiringPinned(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read securityiplists.go: %v", err)
 	}
-	if got := strings.Count(string(src), "services.AutobanForgetIPs("); got != 4 {
-		t.Fatalf("services.AutobanForgetIPs 调用点=%d, want 恰 4（remove-ip 端点+差集全量保存[含整表保存新增/移除处置集]+AddIPToList 追加+CreateIPList 创建并加入；新增解封/处置面必须走同一入口并更新本钉测）", got)
+	if got := strings.Count(string(src), "services.AutobanForgetIPs("); got != 5 {
+		t.Fatalf("services.AutobanForgetIPs 调用点=%d, want 恰 5（remove-ip 端点+差集全量保存+AddIPToList 追加+BatchAddIPsToList 批量追加+CreateIPList 创建并加入；新增解封/处置面必须走同一入口并更新本钉测）", got)
 	}
 }
 

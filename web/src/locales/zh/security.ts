@@ -908,6 +908,7 @@ export default {
       "attack_types": "攻击类型",
       "protected_extensions": "受保护类型",
       "allowed_origins": "允许来源",
+      "strictness": "防护范围",
       "methods": "校验方法",
       "trigger_action": "触发动作",
       "entries": "限流条目",
@@ -985,7 +986,12 @@ export default {
      "sfNote": "勾选的类别会被拦截：命中这些路径的请求直接拒绝。默认全部勾选。",
       "attack_types": "不勾选 = 启用全部攻击类型检测；勾选后只检测所选类型。",
       "protected_extensions": "留空保护常见静态资源类型。",
-      "allowed_origins": "允许引用本站资源的域名，留空禁止外链。",
+      "allowed_origins": "允许的外部来源域名（支持 *. 通配），对所有已启用防盗链的站点生效；各站自身域名自动放行。",
+      "csrf_allowed_origins": "允许的外部来源 Origin（支持 *. 通配），对所有已启用站点生效；各站自身 Origin 自动放行。",
+      "csrf_exempt_paths": "按前缀豁免路径的 CSRF 校验（供无 Origin 的外部回调接口使用），必须以 / 开头，最多 8 条。",
+      "strictness": "默认只校验带 Cookie 的会话请求，不误伤外部回调与无凭证接口；全部受保护请求则强制校验每个来源。",
+      "adminProtectLockoutWarning": "启用后台保护后，不在允许地址内的来源将无法访问管理面板（回环地址始终放行）。请确认允许地址已包含您当前终端的出口 IP，避免将自己锁在面板外。",
+      "adminProtectLockoutTitle": "确认允许地址防自锁",
       "methods": "勾选需要校验来源的请求方法。",
       "trigger_action": "人机验证：浏览器滑块或 JS 验证；排队等待：倒计时后自动重试；拒绝：直接拦截。",
       "entries": "每条 = 路径前缀 + 方法 + 窗口 + 次数 + 动作；窗口单位为秒；最多 50 条，前缀以 / 开头。",
@@ -1247,7 +1253,12 @@ export default {
        "blockResponsePage": "拦截响应与拦截页"
      },
      "listEditor": {
-       "note": "固定名单：场景创建不可删除；这里的增删与导入立即生效，无需点确定。"
+       "note": "共享固定名单（独立实时生效）：此处的增删与导入会立即保存生效，不随弹框确定或取消而撤销。导入的合法条目一次性原子提交，失败整批回滚。",
+       "batchFailed": "批量导入未生效，整批已回滚，请检查地址格式后重试"
+     },
+     "strictnessOption": {
+       "session_cookie": "带 Cookie 的请求",
+       "all_requests": "全部受保护请求"
      }
     },
     "summary": {
@@ -1283,7 +1294,8 @@ export default {
     "binding": {
      "dialogTitle": "{name} · 生效站点",
      "dialogSubtitle": "默认全部站点生效；可为单个站点设为开启或关闭，或从场景中排除",
-     "summaryEffective": "生效 {n} / 范围内 {m} 个站点",
+     "summaryOnline": "线上已生效 {n} 站",
+     "summaryEffective": "按当前设置预计生效 {n} / 范围内 {m} 站",
      "summaryExcluded": "已排除 {k} 个",
      "expand": "查看站点",
      "collapse": "收起站点",
@@ -1292,6 +1304,8 @@ export default {
      "colState": "当前状态",
      "stateExcluded": "未参与",
      "stateUnsupported": "不支持",
+     "stateLiveOn": "已生效",
+     "stateLiveOff": "未生效",
      "modeAll": "全部",
      "colOverride": "站点覆盖",
      "pendingApplyBadge": "有未应用更改"
@@ -1820,6 +1834,7 @@ export default {
      "pathPlaceholder": "如 /api/upload（前缀匹配）",
      "responsePhaseWarn": "已选含响应阶段的规则组（955 Webshell 等），但未开启“检查响应体”——这些组不会加载生效，请开启“检查响应体”或移除响应阶段组",
      "scopeAll": "全部 IP",
+     "scopeHost": "指定域名",
      "scopeAllHint": "对所有 IP 生效",
      "scopeIp": "指定 IP",
      "scopeList": "地址列表",
@@ -2040,6 +2055,7 @@ export default {
      "exclusionNoIp": "第 {n} 条排除规则（指定 IP）未填写 IP",
      "exclusionNoList": "第 {n} 条排除规则（地址列表）未选择地址列表",
      "exclusionNoPath": "第 {n} 条排除规则（路径 URI）未填写路径",
+     "exclusionNoHosts": "第 {n} 条排除规则（指定域名）未填写域名",
      "exclusionNoTarget": "第 {n} 条排除规则未选择目标",
      "exclusionPathChars": "第 {n} 条排除规则（路径 URI）含非法字符（空白/控制字符/引号/反斜杠）或超过 256 字符",
      "exclusionPathSlash": "第 {n} 条排除规则（路径 URI）必须以 / 开头（如 /api/upload）",

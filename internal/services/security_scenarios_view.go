@@ -32,6 +32,7 @@ type SecurityScenarioCatalogItem struct {
 	Tab              string   `json:"tab"`
 	DefaultOn        bool     `json:"default_on"`
 	HasCard          bool     `json:"has_card"`
+	GlobalOnly       bool     `json:"global_only"`
 	Produces         []string `json:"produces"`
 	Settings         []string `json:"settings"`
 	SharesPolicyWith string   `json:"shares_policy_with"`
@@ -459,18 +460,12 @@ func scenarioEnabledFromFacts(state *scenarioCurrentState, inScope []*scenarioSi
 		}
 		return hasEnabledBoundRow(state, key)
 	}
-	// 受信代理由 scenario_key=trustedProxy 策略行的 enabled 决定（服务器级，不看站点绑定）。
+	// 受信代理与后台保护为原生全局/平台场景：分别看原生 global_config 开关与场景意图总开关，不看站点绑定。
 	if key == models.SecurityScenarioTrustedProxy {
-		rows := state.rowsByScenario(key)
-		if len(rows) == 0 {
-			return state.trustedProxy.Enabled
-		}
-		for _, row := range rows {
-			if row != nil && row.Enabled {
-				return true
-			}
-		}
-		return false
+		return state != nil && state.trustedProxy.Enabled
+	}
+	if key == models.SecurityScenarioAdminProtect {
+		return state != nil && !state.neverWrittenIntent && scenarioEffectiveEnabled(state.intent)[models.SecurityScenarioAdminProtect]
 	}
 	if key == models.SecurityScenarioFalsePositive {
 		// 误报优化的排除写进 webAttack 行，规则 ID 随所选类别变化（categories:[] 时甚至 0 条排除），
@@ -753,7 +748,7 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 			defParams = json.RawMessage("{}")
 		}
 		catalog = append(catalog, SecurityScenarioCatalogItem{
-			Key: entry.Key, Tab: entry.Tab, DefaultOn: entry.DefaultOn, HasCard: entry.HasCard,
+			Key: entry.Key, Tab: entry.Tab, DefaultOn: entry.DefaultOn, HasCard: entry.HasCard, GlobalOnly: entry.GlobalOnly,
 			Produces: produces, Settings: settings, SharesPolicyWith: entry.SharesPolicyWith,
 			SupportsTCP:      entry.SupportsTCP,
 			HasStrength:      entry.HasStrength,
@@ -919,9 +914,27 @@ func scenarioCurrentDefaultsJSON(key string, intent models.SecurityScenarioInten
 			}
 		}
 	}
-	if key == models.SecurityScenarioAdminProtect && panelGuard != nil {
-		m["mfa_write_guard"] = panelGuard.MFAWriteGuard
-		m["mfa_lockout_enabled"] = panelGuard.MFALockoutEnabled
+	if key == models.SecurityScenarioAdminProtect {
+		mw, ml := false, false
+		if panelGuard != nil {
+			mw, ml = panelGuard.MFAWriteGuard, panelGuard.MFALockoutEnabled
+		}
+		if raw, ok := intent.Params[models.SecurityScenarioAdminProtect]; ok && len(raw) > 0 {
+			var p struct {
+				MFAWriteGuard     *bool `json:"mfa_write_guard"`
+				MFALockoutEnabled *bool `json:"mfa_lockout_enabled"`
+			}
+			if json.Unmarshal(raw, &p) == nil {
+				if p.MFAWriteGuard != nil {
+					mw = *p.MFAWriteGuard
+				}
+				if p.MFALockoutEnabled != nil {
+					ml = *p.MFALockoutEnabled
+				}
+			}
+		}
+		m["mfa_write_guard"] = mw
+		m["mfa_lockout_enabled"] = ml
 	}
 	b, _ := json.Marshal(m)
 	return b

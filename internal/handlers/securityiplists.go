@@ -1628,6 +1628,150 @@ func (h *Handlers) AddIPToList(c *gin.Context) {
 	})
 }
 
+// BatchAddIPsToList POST /security/ip-lists/:id/ips/batch 原子批量向地址列表追加条目：
+// 所有值先在同一事务内完成 IP/CIDR 合法性全量校验——任一非法立即回滚零落库（不留下前半批），
+// 已生效条目与批次内重复项幂等跳过；全部成功才一次 UPDATE 并复用单条相同的投影热路径/全量
+// 重载/审计/通知收尾。自动封禁预置名单允许手动追加（备注手动封禁），其余系统名单只读拒绝。
+func (h *Handlers) BatchAddIPsToList(c *gin.Context) {
+	if rejectWriteDuringImport(c, "backup.importInProgressIpListWrite") {
+		return
+	}
+	id := c.Param("id")
+	listID, idOK := parsePositiveNumericID(id)
+	if !idOK {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.invalidIpListId"))
+		return
+	}
+	var req struct {
+		Values []string `json:"values"`
+	}
+	if !guardConfiguredJSONBody(c) {
+		return
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || len(req.Values) == 0 || len(req.Values) > 2000 {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "common.invalidRequestParams"))
+		return
+	}
+	h.caddyOpMu.Lock()
+	defer h.caddyOpMu.Unlock()
+
+	// 事务外先行形态预检（无副作用快速失败）。
+	cleaned := make([]string, 0, len(req.Values))
+	seenInput := map[string]bool{}
+	for _, raw := range req.Values {
+		v := strings.TrimSpace(raw)
+		if !validIPOrCIDR(v) {
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.invalidIpCidr", v))
+			return
+		}
+		if !seenInput[v] {
+			seenInput[v] = true
+			cleaned = append(cleaned, v)
+		}
+	}
+
+	tx, err := beginCaddyWriteTx(c)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.dbTransactionBeginFailed"))
+		return
+	}
+	defer tx.Rollback()
+	var entriesJSON, listName string
+	var system int
+	if err := tx.QueryRowContext(caddyWriteCtx(c), "SELECT COALESCE(name,''), COALESCE(entries,'[]'), COALESCE(system,0) FROM security_ip_lists WHERE id=?", id).Scan(&listName, &entriesJSON, &system); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusNotFound, apimsg.Envelope(404, "security.ipListNotFound"))
+			return
+		}
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
+		return
+	}
+	if system != 0 && listName != services.AutobanPresetListName {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.builtinIpListReadOnly"))
+		return
+	}
+	entriesJSON = normalizeIPListEntriesJSON(entriesJSON)
+	var entries []models.IPListEntry
+	if err := json.Unmarshal([]byte(entriesJSON), &entries); err != nil {
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.ipListEntriesCorruptedOnEntryChange"))
+		return
+	}
+	newEntryRemark := "事件处置"
+	if system != 0 {
+		newEntryRemark = services.AutobanManualUnbanRemark
+	}
+	nowStr := time.Now().UTC().Format("2006-01-02 15:04:05")
+	addedCount := 0
+	skippedCount := len(req.Values) - len(cleaned)
+	changedValues := make([]string, 0, len(cleaned))
+	entryIndexByValue := make(map[string]int, len(entries))
+	for i, entry := range entries {
+		if _, ok := entryIndexByValue[entry.Value]; !ok {
+			entryIndexByValue[entry.Value] = i
+		}
+	}
+	activeCount := len(services.AutobanActiveEntries(entries))
+	for _, value := range cleaned {
+		foundIdx, exists := entryIndexByValue[value]
+		if !exists {
+			foundIdx = -1
+		}
+		if foundIdx >= 0 {
+			if len(services.AutobanActiveEntries([]models.IPListEntry{entries[foundIdx]})) > 0 {
+				skippedCount++
+				continue
+			}
+			entries[foundIdx] = models.IPListEntry{Value: value, Remark: newEntryRemark, CreatedAt: nowStr}
+			activeCount++
+			addedCount++
+			changedValues = append(changedValues, value)
+			continue
+		}
+		if activeCount+1 > ipListMaxEntries {
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.ipListActiveEntryLimitReached", ipListMaxEntries))
+			return
+		}
+		entries = append(entries, models.IPListEntry{Value: value, Remark: newEntryRemark, CreatedAt: nowStr})
+		addedCount++
+		changedValues = append(changedValues, value)
+	}
+	if addedCount == 0 {
+		// 全部重复：零写入直接回滚，返回幂等计数。
+		_ = tx.Rollback()
+		c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"added": 0, "skipped": skippedCount}})
+		return
+	}
+	mergedJSON, err := json.Marshal(entries)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
+		return
+	}
+	if _, err := tx.ExecContext(caddyWriteCtx(c), `UPDATE security_ip_lists SET entries=?, updated_by=?, updated_at=datetime('now') WHERE id=?`, string(mergedJSON), int(contextUserID(c)), id); err != nil {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
+		return
+	}
+	for _, v := range changedValues {
+		if err := services.DeleteAutobanRecidivismFrom(caddyWriteCtx(c), tx, services.AutobanEntryIdentity(v)); err != nil {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
+			return
+		}
+	}
+	services.AutobanForgetIPs(changedValues)
+
+	detail := fmt.Sprintf("名称：%s（#%s）批量追加 IP %d 条（跳过重复 %d 条，现共 %d 条）", listName, id, addedCount, skippedCount, len(entries))
+	finish := txApplyFinish{
+		Resource: "IP 地址列表", AuditAction: "写入",
+		Notify:      &notify.Event{Type: notify.EvtIPListChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "变更了条目", "3": listName}},
+		AuditDetail: detail,
+		SuccessMsg:  apimsg.T("security.ipListEntryAdded"), MessageKey: "security.ipListEntryAdded",
+		Data: gin.H{"added": addedCount, "skipped": skippedCount},
+	}
+	if h.tryIPListHotPathApply(c, tx, listID, true, finish) {
+		return
+	}
+	h.finishTxApply(c, tx, finish)
+}
+
 // RemoveIPFromList POST /security/ip-lists/:id/remove-ip 从地址列表移除单条 IP
 // （弹框重构配套端点，约定：加入/移除统一走地址列表，内置威胁
 // 名单只读）。与追加幂等对称：值不在名单时 200 {removed:false}（重复移除

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
@@ -41,36 +42,15 @@ func EnsureScenarioPolicyCarriersMigrated(ctx context.Context) error {
 	plan := &scenarioPlan{bindKeys: map[string]bool{}}
 	changed := false
 
-	// 1. 后台保护：意图开启、允许地址非空、但无「启用且已绑定」的策略行 → 补齐标准行与绑定。
-	if intent.Enabled[models.SecurityScenarioAdminProtect] && !hasEnabledBoundRow(state, models.SecurityScenarioAdminProtect) {
-		hasAddr := adminProtectHasAllowedAddresses(intent)
-		if hasAddr {
-			listID, err := plan.planAdminProtectIPList(intent)
-			if err != nil {
-				return fmt.Errorf("规划后台保护托管名单失败: %w", err)
-			}
-			tpls, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioAdminProtect, intent)
-			if err != nil {
-				return fmt.Errorf("生成后台保护模板失败: %w", err)
-			}
-			for _, t := range tpls {
-				plan.planAdminProtectWrite(models.SecurityScenarioAdminProtect, t, state, listID)
-			}
-			queueScenarioRowBindings(plan, state, intent, models.SecurityScenarioAdminProtect)
-			changed = true
-		}
-	}
+	// 后台保护（平台自身安全功能）与受信代理（Caddy 原生安全配置）不建策略行；
+	// 存量误建策略行由上方 runScenarioStartupDataMigration 在启动事务内回迁与清理。
 
-	// 2. 受信代理：尚无策略行且全局开关开启 → 落为启用策略行（0 站点绑定，服务器级生效）。
-	if len(state.rowsByScenario(models.SecurityScenarioTrustedProxy)) == 0 && state.trustedProxy.Enabled {
-		tp := state.trustedProxy
-		plan.trustedProxy = &tp
-		changed = true
-	}
-
-	// 3. 自动封禁：尚无策略行且引擎开关开启 → 建标准黑名单行并绑定，与引擎开关同步。
+	// 自动封禁：尚无策略行且引擎开关开启 → 建标准黑名单行并绑定，与引擎开关同步。
 	if len(state.rowsByScenario(models.SecurityScenarioAutoban)) == 0 && state.autoban.Enabled {
-		tpl := scenarioAutobanPolicyTemplate(intent)
+		tpl, errTpl := scenarioAutobanPolicyTemplate(intent)
+		if errTpl != nil {
+			return fmt.Errorf("生成自动封禁模板失败: %w", errTpl)
+		}
 		refs, _ := mergeNumericListRefs(tpl.IPACLListRefs, lookupIPListIDByName(db.AutobanPresetListName))
 		tpl.IPACLListRefs = refs
 		plan.planScenarioPolicyWrites(models.SecurityScenarioAutoban, []models.SecurityPolicy{tpl}, state.rowsByScenario(models.SecurityScenarioAutoban))
@@ -177,6 +157,12 @@ func runScenarioStartupDataMigration() error {
 	if err != nil {
 		return fmt.Errorf("物化存量内嵌自定义规则失败: %w", err)
 	}
+	if err := migrateLegacyTrustedProxyPolicyRowTx(tx); err != nil {
+		return err
+	}
+	if _, err := purgeNonPolicyScenarioPoliciesTx(tx); err != nil {
+		return err
+	}
 	if curIntent, iErr := loadScenarioIntentTx(tx); iErr == nil && curIntent != nil {
 		enabledMap, mErr := scenarioRulesRetainedEnabledMap(tx, *curIntent)
 		if mErr != nil {
@@ -237,31 +223,74 @@ func hasEnabledBoundRow(state *scenarioCurrentState, key string) bool {
 	return false
 }
 
-func adminProtectHasAllowedAddresses(intent models.SecurityScenarioIntent) bool {
-	if raw, ok := intent.Params[models.SecurityScenarioAdminProtect]; ok && len(raw) > 0 {
-		var p struct {
-			Allowed []string `json:"allowed_addresses"`
-		}
-		if json.Unmarshal(raw, &p) == nil {
-			for _, a := range p.Allowed {
-				if len(a) > 0 {
-					return true
-				}
-			}
+// migrateLegacyTrustedProxyPolicyRowTx 把旧策略模型落在 security_policies 的 trustedProxy
+// 策略行参数（enabled 与 policy_aux_config 的 strict/headers/refs/ranges）无损迁回 global_config
+// 原生五列（策略行删除由随后的 purgeNonPolicyScenarioPoliciesTx 统一执行）。零残留行零写。
+func migrateLegacyTrustedProxyPolicyRowTx(tx *sql.Tx) error {
+	var rowEnabled int
+	var auxRaw string
+	err := tx.QueryRow(`SELECT COALESCE(enabled,0), COALESCE(policy_aux_config,'{}') FROM security_policies WHERE COALESCE(scenario_key,'')='trustedProxy' ORDER BY id LIMIT 1`).Scan(&rowEnabled, &auxRaw)
+	if err == sql.ErrNoRows {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("读取存量受信代理策略行: %w", err)
+	}
+	var aux struct {
+		Ranges  []string `json:"ranges"`
+		Refs    []int64  `json:"refs"`
+		Headers []string `json:"headers"`
+		Strict  *bool    `json:"strict"`
+	}
+	_ = json.Unmarshal([]byte(auxRaw), &aux)
+
+	var curEn, curStrict int
+	var curRanges, curRefs, curHeaders string
+	if err := tx.QueryRow(`SELECT COALESCE(trusted_proxy_enabled,0), COALESCE(trusted_proxy_strict,0), COALESCE(trusted_proxy_ranges,'[]'), COALESCE(trusted_proxy_range_refs,'[]'), COALESCE(trusted_proxy_headers,'[]') FROM global_config WHERE id=1`).
+		Scan(&curEn, &curStrict, &curRanges, &curRefs, &curHeaders); err != nil {
+		return fmt.Errorf("读取原生受信代理五列: %w", err)
+	}
+	en := curEn
+	if rowEnabled != 0 || curEn != 0 {
+		en = 1
+	}
+	strict := curStrict
+	if aux.Strict != nil {
+		if *aux.Strict {
+			strict = 1
+		} else {
+			strict = 0
 		}
 	}
-	var entries string
-	if err := db.DB.QueryRow(`SELECT COALESCE(entries,'[]') FROM security_ip_lists WHERE scenario_key=? ORDER BY id LIMIT 1`, models.SecurityScenarioAdminProtect).Scan(&entries); err == nil {
-		var list []models.IPListEntry
-		if json.Unmarshal([]byte(entries), &list) == nil {
-			for _, item := range list {
-				if item.Value != "" {
-					return true
-				}
-			}
+	headers := curHeaders
+	if len(aux.Headers) > 0 {
+		if b, mErr := json.Marshal(aux.Headers); mErr == nil {
+			headers = string(b)
 		}
 	}
-	return false
+	mergedRefs := curRefs
+	for _, refID := range aux.Refs {
+		mergedRefs = mergeSortedNumericListRefs(mergedRefs, refID)
+	}
+	var rangesList []string
+	_ = json.Unmarshal([]byte(curRanges), &rangesList)
+	seenR := map[string]bool{}
+	for _, r := range rangesList {
+		seenR[r] = true
+	}
+	for _, r := range aux.Ranges {
+		r = strings.TrimSpace(r)
+		if r != "" && !seenR[r] {
+			seenR[r] = true
+			rangesList = append(rangesList, r)
+		}
+	}
+	rangesBytes, _ := json.Marshal(rangesList)
+	if _, err := tx.Exec(`UPDATE global_config SET trusted_proxy_enabled=?, trusted_proxy_strict=?, trusted_proxy_headers=?, trusted_proxy_range_refs=?, trusted_proxy_ranges=?, updated_at=datetime('now') WHERE id=1`,
+		en, strict, headers, mergedRefs, string(rangesBytes)); err != nil {
+		return fmt.Errorf("回迁受信代理原生五列: %w", err)
+	}
+	return nil
 }
 
 func queueScenarioRowBindings(plan *scenarioPlan, state *scenarioCurrentState, intent models.SecurityScenarioIntent, key string) {

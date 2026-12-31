@@ -488,3 +488,36 @@ func purgeLegacySiteRulePoliciesTx(tx *sql.Tx) (int, error) {
 	}
 	return len(ids), nil
 }
+
+// purgeNonPolicyScenarioPoliciesTx 清理不属于网站安全策略的原生功能场景（后台保护 adminProtect
+// 由平台中间件执行；受信代理 trustedProxy 由 Caddy 服务器原生配置执行）在旧模型下误建的
+// security_policies 行与其全部站点绑定。随后由 releaseClosedScenarioCustomRulesTx 与
+// cleanupOrphanScenarioCustomRulesTx 回收名下不再被引用的物化规则。绝不触碰用户自建策略行
+// （scenario_key=”）或预置默认行。返回删除的策略行数。
+func purgeNonPolicyScenarioPoliciesTx(tx *sql.Tx) (int, error) {
+	rows, err := tx.Query(`SELECT id FROM security_policies WHERE COALESCE(scenario_key,'') IN ('adminProtect','trustedProxy') ORDER BY id`)
+	if err != nil {
+		return 0, fmt.Errorf("查询非策略载体残留策略行: %w", err)
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if sErr := rows.Scan(&id); sErr != nil {
+			rows.Close()
+			return 0, fmt.Errorf("扫描非策略载体残留策略行 ID: %w", sErr)
+		}
+		ids = append(ids, id)
+	}
+	if cErr := rows.Close(); cErr != nil {
+		return 0, cErr
+	}
+	for _, id := range ids {
+		if _, dErr := tx.Exec(`DELETE FROM security_policy_bindings WHERE policy_id=?`, id); dErr != nil {
+			return 0, fmt.Errorf("解除非策略载体残留行 #%d 绑定: %w", id, dErr)
+		}
+		if _, dErr := tx.Exec(`DELETE FROM security_policies WHERE id=? AND COALESCE(scenario_key,'') IN ('adminProtect','trustedProxy')`, id); dErr != nil {
+			return 0, fmt.Errorf("删除非策略载体残留策略行 #%d: %w", id, dErr)
+		}
+	}
+	return len(ids), nil
+}

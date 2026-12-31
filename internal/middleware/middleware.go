@@ -1156,6 +1156,7 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				admin.PUT("/security/ip-lists/:id", h.UpdateIPList)
 				admin.DELETE("/security/ip-lists/:id", h.DeleteIPList)
 				admin.POST("/security/ip-lists/:id/ips", h.AddIPToList)
+				admin.POST("/security/ip-lists/:id/ips/batch", h.BatchAddIPsToList)
 				admin.POST("/security/ip-lists/:id/remove-ip", h.RemoveIPFromList)
 				// 自动封禁：配置写（主节点门在 handler 内；保存联动
 				// 调度启停——2026-10-14 约定，/run 端点已废除）

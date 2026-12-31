@@ -783,6 +783,9 @@ type CustomRuleCondition struct {
 	// 前置 !，引擎按值翻转算子结果；与 not_in 叠加即双重否定=属于，不特殊处理）。
 	// 存量规则缺键=false，渲染结果逐字节不变。
 	Negate bool `json:"negate,omitempty"`
+	// TreatMissingAsEmpty 为 true 时左值变量缺失按空字符串参与算子求值（编译器经可信预置
+	// TX 键实现，使否定条件在空 Origin/Referer 等头缺失时也按空串语义确定命中，而非变量缺失静默不命中）。
+	TreatMissingAsEmpty bool `json:"treat_missing_as_empty,omitempty"`
 	// RefTarget 非空时右值引用指定请求字段而非 pattern 字面量（受控白名单），
 	// 支持「字段对字段」比较（如 Referer 与请求 Host 比较）；用户手写 pattern 的宏禁令不因此放开。
 	RefTarget string `json:"ref_target,omitempty"`

@@ -293,6 +293,10 @@ func roomEtaSec(pos int, ttl time.Duration, maxActive int) int {
 func (h *HumanHandler) serveQueueStatus(w http.ResponseWriter, r *http.Request, ip string) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	if !hostsScopeAllows(r.Host, h.QueueConfig.Hosts) {
+		_, _ = io.WriteString(w, `{"admitted":false,"position":-1,"eta_sec":`+strconv.Itoa(queuePollIntervalSec)+`}`)
+		return
+	}
 	rm := roomFor(h.RuleID, h.QueueConfig)
 	if rm == nil {
 		// 等待室已停用（重载窗口）：不准入不排队，客户端按等待页逻辑重载原地址。
@@ -374,6 +378,9 @@ const roomWaitPage = `<!DOCTYPE html>
 // validateQueueConfig Provision 阶段校验（仅启用时；max_active=0 其余字段不查）。
 func (h *HumanHandler) validateQueueConfig() error {
 	q := h.QueueConfig
+	if !validHostScopeValues(q.Hosts) {
+		return fmt.Errorf("lb_human queue_config: invalid hosts scope entry")
+	}
 	if q.MaxActive <= 0 {
 		return nil
 	}

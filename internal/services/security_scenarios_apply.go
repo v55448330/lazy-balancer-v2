@@ -303,29 +303,6 @@ func loadScenarioCurrentState() (*scenarioCurrentState, error) {
 		return nil, fmt.Errorf("读取受信代理配置: %w", err)
 	}
 	state.trustedProxy = tp
-	for _, row := range state.rows {
-		if row == nil || row.ScenarioKey != models.SecurityScenarioTrustedProxy {
-			continue
-		}
-		aux := parsePolicyAuxConfig(row.PolicyAuxConfig)
-		tp.Enabled = row.Enabled
-		if aux.Strict != nil {
-			tp.Strict = *aux.Strict
-		}
-		tp.Ranges = append([]string{}, aux.Ranges...)
-		if len(aux.Refs) > 0 {
-			if b, mErr := json.Marshal(aux.Refs); mErr == nil {
-				tp.RangeRefsJSON = string(b)
-			}
-		}
-		if len(aux.Headers) > 0 {
-			if b, mErr := json.Marshal(aux.Headers); mErr == nil {
-				tp.HeadersJSON = string(b)
-			}
-		}
-		break
-	}
-	state.trustedProxy = tp
 
 	intent, neverWritten, err := loadSecurityScenarioIntent()
 	if err != nil {
@@ -607,21 +584,204 @@ func (s *scenarioCurrentState) scenarioBoundOnSite(site scenarioSite, key string
 		return false
 	}
 	switch key {
+	case models.SecurityScenarioAdminProtect, models.SecurityScenarioTrustedProxy:
+		// 平台/服务器级全局场景不绑定业务网站路由，站点生效列表恒为空。
+		return false
+	case models.SecurityScenarioFalsePositive:
+		// 误报优化：本站的启用 webAttack 策略行排除字段含覆盖本站的误报作用域条目。
+		allTargets := scenarioAllFalsePositiveTargetSet()
+		for _, b := range rows {
+			if !b.Enabled || b.ScenarioKey != models.SecurityScenarioWebAttack {
+				continue
+			}
+			for _, p := range s.rows {
+				if p.ID != int(b.PolicyID) || !p.Enabled {
+					continue
+				}
+				for _, e := range ParseCRSExcludedRules(string(p.CRSExcludedRules)) {
+					if !allTargets[e.Target] {
+						continue
+					}
+					if e.Scope == "all" || e.Scope == "" {
+						return true
+					}
+					if e.Scope == "host" && hostScopeListCoversSite(splitHostScopeCSV(e.Hosts), &site) {
+						return true
+					}
+				}
+			}
+		}
+		return false
 	case models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect, models.SecurityScenarioErrorRateLimit:
 		prefix := strings.ToLower(key) + "-"
 		return hasBoundRow(func(p *models.SecurityPolicy) bool {
-			for _, id := range scenarioPathRuleIDsOf(p) {
-				if strings.HasPrefix(id, prefix) {
+			var prs []scenarioPathRule
+			if err := json.Unmarshal(p.CCPathRules, &prs); err != nil {
+				return false
+			}
+			for _, r := range prs {
+				if strings.HasPrefix(r.ID, prefix) && hostScopeListCoversSite(r.Hosts, &site) {
 					return true
 				}
 			}
 			return false
 		})
 	case models.SecurityScenarioWaitingRoom:
-		return hasBoundRow(func(p *models.SecurityPolicy) bool { return models.QueueConfigWaitingRoomOn(p.QueueConfig) })
+		return hasBoundRow(func(p *models.SecurityPolicy) bool {
+			if !models.QueueConfigWaitingRoomOn(p.QueueConfig) {
+				return false
+			}
+			var qc scenarioQueueConfig
+			_ = json.Unmarshal(p.QueueConfig, &qc)
+			return hostScopeListCoversSite(qc.Hosts, &site)
+		})
 	default:
 		return hasBoundRow(nil)
 	}
+}
+
+func scenarioAllFalsePositiveTargetSet() map[string]bool {
+	out := map[string]bool{}
+	for _, c := range scenarioFalsePositiveCategories {
+		for _, id := range c.Targets {
+			out[id] = true
+		}
+	}
+	return out
+}
+
+func splitHostScopeCSV(raw string) []string {
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		if t := strings.TrimSpace(part); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func scenarioSiteDomainList(site *scenarioSite) []string {
+	if site == nil {
+		return nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	add := func(d string) {
+		d = strings.ToLower(strings.TrimSpace(d))
+		d = strings.TrimSuffix(d, ".")
+		if d != "" && !seen[d] {
+			seen[d] = true
+			out = append(out, d)
+		}
+	}
+	add(site.Domain)
+	for _, d := range site.AltDomains {
+		add(d)
+	}
+	return out
+}
+
+// hostScopeListCoversSite 判断策略行字段中的 hosts 作用域是否覆盖该站点（空 hosts = 存量全站兼容）。
+func hostScopeListCoversSite(hosts []string, site *scenarioSite) bool {
+	if len(hosts) == 0 {
+		return true
+	}
+	siteDomains := scenarioSiteDomainList(site)
+	for _, item := range hosts {
+		h := strings.ToLower(strings.TrimSpace(item))
+		if h == "" {
+			continue
+		}
+		for _, sd := range siteDomains {
+			if h == sd {
+				return true
+			}
+			if strings.HasPrefix(h, "*.") {
+				suffix := strings.TrimPrefix(h, "*.")
+				if strings.HasSuffix(sd, "."+suffix) && sd != suffix {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func appendUniqueStrings(base []string, items ...string) []string {
+	seen := map[string]bool{}
+	for _, b := range base {
+		seen[b] = true
+	}
+	for _, it := range items {
+		if it != "" && !seen[it] {
+			seen[it] = true
+			base = append(base, it)
+		}
+	}
+	return base
+}
+
+// scenarioApplyCCHostScopes 把各规模档下各 CC 子场景有效开启站点的域名集合写入对应 CC 合并行的
+// cc_path_rules[].hosts 与 queue_config.hosts（策略行字段，引擎原生消费）；某档位无人开启的子场景
+// 规则/等待室从该行剔除，避免共享行把已关子场景泄漏给其它站点。
+func scenarioApplyCCHostScopes(family []models.SecurityPolicy, hostsByScale map[string]map[string][]string, hasSiteInScale map[string]bool) ([]models.SecurityPolicy, error) {
+	scaleKeys := []string{
+		models.SecurityScenarioScalePersonal, models.SecurityScenarioScaleBusiness,
+		models.SecurityScenarioScaleHeavy, models.SecurityScenarioScaleAPI,
+	}
+	for i := range family {
+		var scaleKey string
+		if i < len(scaleKeys) {
+			scaleKey = scaleKeys[i]
+		}
+		perMember := hostsByScale[scaleKey]
+		scopeHasSites := hasSiteInScale[scaleKey]
+		prHosts := append([]string{}, perMember[models.SecurityScenarioPathRateLimit]...)
+		lpHosts := append([]string{}, perMember[models.SecurityScenarioLoginProtect]...)
+		wrHosts := append([]string{}, perMember[models.SecurityScenarioWaitingRoom]...)
+
+		var prs []scenarioPathRule
+		if len(family[i].CCPathRules) > 0 {
+			if err := json.Unmarshal(family[i].CCPathRules, &prs); err != nil {
+				return nil, fmt.Errorf("解析 CC 合并路径规则失败: %w", err)
+			}
+		}
+		kept := make([]scenarioPathRule, 0, len(prs))
+		for _, r := range prs {
+			switch {
+			case strings.HasPrefix(r.ID, "pathratelimit-") && len(prHosts) > 0:
+				r.Hosts = prHosts
+			case strings.HasPrefix(r.ID, "pathratelimit-") && scopeHasSites:
+				// 该档位有范围内站点但无人开启本成员：剔除防共享行泄漏
+				continue
+			case strings.HasPrefix(r.ID, "loginprotect-") && len(lpHosts) > 0:
+				r.Hosts = lpHosts
+			case strings.HasPrefix(r.ID, "loginprotect-") && scopeHasSites:
+				continue
+			}
+			kept = append(kept, r)
+		}
+		b, errM := json.Marshal(kept)
+		if errM != nil {
+			return nil, errM
+		}
+		family[i].CCPathRules = b
+
+		if string(family[i].QueueConfig) != "" && string(family[i].QueueConfig) != "{}" {
+			if len(wrHosts) == 0 && scopeHasSites {
+				family[i].QueueConfig = json.RawMessage("{}")
+			} else if len(wrHosts) > 0 {
+				var qc map[string]any
+				if errQ := json.Unmarshal(family[i].QueueConfig, &qc); errQ == nil && qc != nil {
+					qc["hosts"] = wrHosts
+					if qb, errQB := json.Marshal(qc); errQB == nil {
+						family[i].QueueConfig = qb
+					}
+				}
+			}
+		}
+	}
+	return family, nil
 }
 
 // scenarioFalsePositiveActive 误报优化事实：启用中的 webAttack 行规则排除含
@@ -924,7 +1084,6 @@ type scenarioPlanPolicyWrite struct {
 	id          int64                 // 既有行 id；0=新建
 	policy      models.SecurityPolicy // 模板字段（含 Name；不含 id/enabled/审计列）
 	managedHash string
-	listInject  bool                   // adminProtect：执行期注入托管名单 id 后重算哈希
 	trustInject bool                   // trustSources：执行期前置内置信任名单 id 后重算哈希
 	row         *models.SecurityPolicy // 匹配到的既有行（nil=新建）
 }
@@ -1298,7 +1457,11 @@ func scenarioTemplateForEnabled(key string, intent models.SecurityScenarioIntent
 	case models.SecurityScenarioFalsePositive:
 		return nil, nil
 	case models.SecurityScenarioAutoban:
-		return []models.SecurityPolicy{scenarioAutobanPolicyTemplate(intent)}, nil
+		tpl, errTpl := scenarioAutobanPolicyTemplate(intent)
+		if errTpl != nil {
+			return nil, errTpl
+		}
+		return []models.SecurityPolicy{tpl}, nil
 	case models.SecurityScenarioCC, models.SecurityScenarioPathRateLimit,
 		models.SecurityScenarioLoginProtect, models.SecurityScenarioErrorRateLimit,
 		models.SecurityScenarioWaitingRoom:
@@ -1467,35 +1630,6 @@ func normalizeIPListEntriesJSONForHash(raw string) string {
 	return buf.String()
 }
 
-// injectAdminProtectListID 把托管名单 id 注入 adminProtect 模板 client_ip 条件
-// 的 IPListIDs（与内联地址取并集，语义不变；模板契约），返回新 custom_rules JSON。
-func injectAdminProtectListID(p *models.SecurityPolicy, listID int64) (json.RawMessage, error) {
-	rules := scenarioCustomRulesOf(p)
-	for i := range rules {
-		for j := range rules[i].Conditions {
-			cond := &rules[i].Conditions[j]
-			if cond.Target != "client_ip" {
-				continue
-			}
-			found := false
-			for _, id := range cond.IPListIDs {
-				if id == listID {
-					found = true
-					break
-				}
-			}
-			if !found {
-				cond.IPListIDs = append(cond.IPListIDs, listID)
-			}
-		}
-	}
-	raw, err := json.Marshal(rules)
-	if err != nil {
-		return nil, err
-	}
-	return raw, nil
-}
-
 // scenarioSiteRuleName 站点规则行的期望名（模板契约：前缀 + 空格 + 主域名）。
 func scenarioSiteRuleName(domain string) string {
 	return fmt.Sprintf("%s %s", db.SecurityScenarioPolicyNameSiteRulePrefix, strings.TrimSpace(domain))
@@ -1621,15 +1755,92 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		}
 	}
 
-	// 管理后台允许地址：托管名单先行（后台保护策略行引用名单 id；守卫状态从启用绑定行推导）。
-	// 场景未启用时不同步名单（关=解绑守卫行，条目原样保留）。
-	adminProtectListID := int64(0)
+	// CC 合并行：先按「全局开关 ∪ 各站点有效开关」生成含全部候选子场景规则的并集模板，
+	// 再把各档位有效开启站点的域名集合写入子场景 hosts（无人开启的子场景规则从该行剔除）。
+	{
+		ccUnionEff := map[string]bool{}
+		for k, v := range effective {
+			ccUnionEff[k] = v
+		}
+		hostsByScale := map[string]map[string][]string{}
+		hasSiteInScale := map[string]bool{}
+		ccAnyMemberOn := effective[models.SecurityScenarioCC]
+		for _, s := range inScopeSites {
+			se := scenarioSiteEnabledFor(intent, s.CaddyID, effective)
+			if se[models.SecurityScenarioCC] {
+				ccAnyMemberOn = true
+			}
+			if scenarioSiteIsTCP(s) {
+				continue
+			}
+			scale, _, _, errScale := scenarioSiteScale(*s, intent, state.siteEstimate(s.CaddyID))
+			if errScale != nil {
+				return nil, errScale
+			}
+			if hostsByScale[scale] == nil {
+				hostsByScale[scale] = map[string][]string{}
+			}
+			hasSiteInScale[scale] = true
+			for _, mk := range []string{models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect, models.SecurityScenarioWaitingRoom} {
+				if se[mk] {
+					ccUnionEff[mk] = true
+					ccAnyMemberOn = true
+					hostsByScale[scale][mk] = appendUniqueStrings(hostsByScale[scale][mk], scenarioSiteDomainList(s)...)
+				}
+			}
+		}
+		if ccAnyMemberOn {
+			unionTemplates, errU := scenarioCCFamilyMerged(intent, strength, ccUnionEff)
+			if errU != nil {
+				return nil, errU
+			}
+			scopedCC, errCC := scenarioApplyCCHostScopes(unionTemplates, hostsByScale, hasSiteInScale)
+			if errCC != nil {
+				return nil, errCC
+			}
+			templatesByKey[models.SecurityScenarioCC] = scopedCC
+		}
+	}
+
+	// 误报优化：按对 falsePositive 有效开启的站点 Host 作用域写入 webAttack 行的 crs_excluded_rules，
+	// 关闭站点不进入 hosts，保持对该站的正常 CRS 拦截；无开启站点则不写排除。
+	// hosts 依据各站子场景开关而非 scope.excluded：被排除站点已解绑 webAttack 不会执行本行，
+	// 从而保持「纯范围排除只改绑定关系、不改写策略行本体」的既有不变量。
+	if webList, ok := templatesByKey[models.SecurityScenarioWebAttack]; ok && len(webList) > 0 {
+		var fpHosts []string
+		for i := range state.sites {
+			s := &state.sites[i]
+			if scenarioSiteIsTCP(s) {
+				continue
+			}
+			if scenarioSiteEnabledFor(intent, s.CaddyID, effective)[models.SecurityScenarioFalsePositive] {
+				fpHosts = appendUniqueStrings(fpHosts, scenarioSiteDomainList(s)...)
+			}
+		}
+		targets := scenarioFalsePositiveTargets(intent)
+		for i := range webList {
+			kept := ParseCRSExcludedRules(string(webList[i].CRSExcludedRules))
+			if len(fpHosts) > 0 && len(targets) > 0 {
+				sort.Strings(fpHosts)
+				joined := strings.Join(fpHosts, ",")
+				for _, t := range targets {
+					kept = append(kept, CRSExcludedEntry{Target: t, Scope: "host", Hosts: joined, ListRefs: []int64{}})
+				}
+			}
+			b, errM := json.Marshal(kept)
+			if errM != nil {
+				return nil, errM
+			}
+			webList[i].CRSExcludedRules = b
+		}
+		templatesByKey[models.SecurityScenarioWebAttack] = webList
+	}
+
+	// 管理后台允许地址：保留托管名单同步供名单页查看；守卫判定直读意图 allowed_addresses。
 	if effective[models.SecurityScenarioAdminProtect] {
-		id, errList := plan.planAdminProtectIPList(intent)
-		if errList != nil {
+		if _, errList := plan.planAdminProtectIPList(intent); errList != nil {
 			return nil, errList
 		}
-		adminProtectListID = id
 	}
 
 	// 拦截页设置项：引用的拦截页必须存在（模板层不读库，存在性在计划期校验）。
@@ -1716,12 +1927,8 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 	plan.autobanListID = lookupIPListIDByName(db.AutobanPresetListName)
 	if list, ok := templatesByKey[models.SecurityScenarioListLinkage]; ok {
 		for i := range list {
-			switch list[i].Name {
-			case db.SecurityScenarioPolicyNameManualBlacklist:
-				list[i].IPACLListRefs = mergeSortedNumericListRefs(list[i].IPACLListRefs, plan.manualListID, plan.autobanListID)
-			case db.SecurityScenarioPolicyNameAutobanLinkage:
-				refs, _ := mergeNumericListRefs(list[i].IPACLListRefs, plan.autobanListID)
-				list[i].IPACLListRefs = refs
+			if list[i].Name == db.SecurityScenarioPolicyNameManualBlacklist {
+				list[i].IPACLListRefs = mergeSortedNumericListRefs(list[i].IPACLListRefs, plan.manualListID)
 			}
 		}
 		templatesByKey[models.SecurityScenarioListLinkage] = list
@@ -1755,14 +1962,8 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 	for _, entry := range securityScenarioCatalog {
 		key := entry.Key
 		templates := templatesByKey[key]
-		// trustSources（含名单 id 注入）单独处理；adminProtect 经专用写入计划注入托管名单 id。
-		if key == models.SecurityScenarioAdminProtect {
-			for _, tmpl := range templates {
-				plan.planAdminProtectWrite(key, tmpl, state, adminProtectListID)
-			}
-			continue
-		}
-		if len(templates) == 0 || key == models.SecurityScenarioTrustSources {
+		// trustSources（含名单 id 注入）与无网站策略行的场景单独处理。
+		if len(templates) == 0 || key == models.SecurityScenarioTrustSources || key == models.SecurityScenarioAdminProtect {
 			continue
 		}
 		if key == models.SecurityScenarioCC {
@@ -1811,23 +2012,23 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		siteEffective := scenarioSiteEnabledFor(intent, site.CaddyID, effective)
 		for _, entry := range securityScenarioCatalog {
 			key := entry.Key
-			if key == models.SecurityScenarioTrustedProxy || !siteEffective[key] {
-				continue
-			}
 			if scenarioSiteIsTCP(site) && !entry.SupportsTCP {
 				continue // unsupported 提示已产出
 			}
-			if key == models.SecurityScenarioResponseHeaders && !site.EnableTLS && scenarioResponseHeadersEnablesHSTS(intent) {
-				// HSTS 只能绑 TLS 规则（绑定不变量，整份配置渲染门）：未启用 TLS
-				// 的站点不绑该场景并提示（存量绑定已在解绑循环收掉）。
-				plan.notice(ScenarioNoticeSiteWithoutTLS, key, site.ID, 0, site.Domain)
+			// CC 家族绑定统一由 CC 主卡分支按「家族任一成员在该站有效开启」处理一次，
+			// 不再由各子场景各自绑/跳过导致假绑定与漏解绑。
+			if key != models.SecurityScenarioCC && scenarioOwnedRowKeys(key)[0] == models.SecurityScenarioCC {
 				continue
 			}
-			switch {
-			case key == models.SecurityScenarioCC || scenarioOwnedRowKeys(key)[0] == models.SecurityScenarioCC:
-				// CC 家族：绑定站点规模档对应的那一条。单选位被自建策略
-				// 占用时跳过（冲突不覆盖）；绑定到其他启用托管 CC 行先解绑
-				//（单选位不变量；含迁移期遗留的错档托管行）。
+			if key == models.SecurityScenarioCC {
+				ccFamilyOn := siteEffective[models.SecurityScenarioCC] ||
+					siteEffective[models.SecurityScenarioPathRateLimit] ||
+					siteEffective[models.SecurityScenarioLoginProtect] ||
+					siteEffective[models.SecurityScenarioErrorRateLimit] ||
+					siteEffective[models.SecurityScenarioWaitingRoom]
+				if !ccFamilyOn {
+					continue
+				}
 				target := plan.resolveCCPolicyForScale(state, siteScale)
 				if target == nil {
 					continue
@@ -1838,7 +2039,23 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 						scenarioSlotOccupantName(state, site.CaddyID, models.PolicyTypeStage2))
 					continue
 				}
-				plan.queueFamilyBinding(state, site, key, target)
+				plan.queueFamilyBinding(state, site, models.SecurityScenarioCC, target)
+				continue
+			}
+			siteOn := siteEffective[key]
+			if entry.GlobalOnly {
+				siteOn = effective[key]
+			}
+			if key == models.SecurityScenarioTrustedProxy || key == models.SecurityScenarioAdminProtect || !siteOn {
+				continue
+			}
+			if key == models.SecurityScenarioResponseHeaders && !site.EnableTLS && scenarioResponseHeadersEnablesHSTS(intent) {
+				// HSTS 只能绑 TLS 规则（绑定不变量，整份配置渲染门）：未启用 TLS
+				// 的站点不绑该场景并提示（存量绑定已在解绑循环收掉）。
+				plan.notice(ScenarioNoticeSiteWithoutTLS, key, site.ID, 0, site.Domain)
+				continue
+			}
+			switch {
 			case key == models.SecurityScenarioListLinkage:
 				// 名单合并行：只绑定合并后的手动黑名单行，解绑同站其它 listLinkage 旧托管行（含旧自动封禁联动行）。
 				var targetRow *models.SecurityPolicy
@@ -1926,10 +2143,8 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		}
 	}
 
-	// 关闭场景 = 解绑该场景的托管绑定（范围内站点），逐站点按生效开关判断：
-	// 全局关 → 全部范围内站点解绑；全局开但某站点强制关 → 只对该站点解绑
-	// （站点级覆盖，scenarioSiteEnabledFor）。家族成员共用 CC 行：贡献由重模板移除，
-	// 绑定不动；合并站点规则两子场景在该站点都关才解绑。
+	// 关闭场景 = 解绑该场景的托管绑定（范围内站点），逐站点按生效开关判断。
+	// 后台保护 / 受信代理无业务网站绑定语义，始终清理解绑其托管行绑定。
 	for _, entry := range securityScenarioCatalog {
 		key := entry.Key
 		if key != models.SecurityScenarioCC && scenarioOwnedRowKeys(key)[0] == models.SecurityScenarioCC {
@@ -1941,9 +2156,12 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		}
 		for _, site := range inScope {
 			siteEffective := scenarioSiteEnabledFor(intent, site.CaddyID, effective)
-			// 响应安全头存量绑定 + 开 HSTS：HSTS 只能绑 TLS 规则（渲染层绑定不变量拒绝整份配置），
-			// 无 TLS 站点落入解绑循环；HSTS 关时无 TLS 站点正常绑定，渲染层只下发非 HSTS 头。
-			if siteEffective[key] && !(key == models.SecurityScenarioResponseHeaders && !site.EnableTLS && scenarioResponseHeadersEnablesHSTS(intent)) {
+			siteOn := siteEffective[key]
+			if entry.GlobalOnly {
+				siteOn = effective[key]
+			}
+			neverSiteBound := key == models.SecurityScenarioAdminProtect || key == models.SecurityScenarioTrustedProxy
+			if !neverSiteBound && siteOn && !(key == models.SecurityScenarioResponseHeaders && !site.EnableTLS && scenarioResponseHeadersEnablesHSTS(intent)) {
 				continue
 			}
 			if key == models.SecurityScenarioCC {
@@ -1967,11 +2185,11 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		}
 	}
 
-	// 受信代理（策略行载体）：开关与参数写入 scenario_key=trustedProxy 的策略行；
-	// 只在「意图与现状不同」时入计划（关闭 = 关受信代理策略行，网段保留）。
+	// 受信代理（Caddy 原生安全配置）：开关与参数写入 global_config.trusted_proxy_* 五列；
+	// 网段是场景拥有的固定名单条目，透传/内联网段由执行期并入名单并写 range_refs。
 	{
 		want := TrustedProxyConfigForIntent(intent, state.trustedProxy)
-		if scenarioTrustedProxyChanged(state.trustedProxy, want) || scenarioOwnedListEntriesCorrupt(db.DefaultTrustedProxyListSeedName) {
+		if scenarioTrustedProxyChanged(state.trustedProxy, want) || len(state.rowsByScenario(models.SecurityScenarioTrustedProxy)) > 0 || scenarioOwnedListEntriesCorrupt(db.DefaultTrustedProxyListSeedName) {
 			plan.trustedProxy = &want
 		}
 	}
@@ -2089,58 +2307,6 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 	plan.enforceBindingBudget(state)
 	plan.finalizeActions()
 	return plan, nil
-}
-
-// planAdminProtectWrite adminProtect 的写入计划：名单新建（listID=0）时视为
-// 有变化（执行期注入名单 id 后重算哈希）。
-func (p *scenarioPlan) planAdminProtectWrite(scenarioKey string, template models.SecurityPolicy, state *scenarioCurrentState, listID int64) {
-	if listID > 0 {
-		if injected, err := injectAdminProtectListID(&template, listID); err == nil {
-			template.CustomRules = injected
-		}
-	}
-	matched := matchScenarioRows([]models.SecurityPolicy{template}, state.rowsByScenario(scenarioKey))
-	row := matched[0]
-	write := &scenarioPlanPolicyWrite{scenarioKey: scenarioKey, policy: template, row: row, listInject: listID == 0}
-	switch {
-	case row == nil:
-		write.op = ScenarioActionCreatePolicy
-	case !row.Enabled:
-		p.notice(ScenarioNoticePolicyDisabled, scenarioKey, 0, int64(row.ID), row.Name)
-		return
-	case row.ManagedHash == "":
-		write.op = ScenarioActionRetemplatePolicy
-	default:
-		write.op = ScenarioActionUpdatePolicy
-	}
-	if row != nil {
-		write.id = int64(row.ID)
-		if SecurityScenarioIsCustomized(scenarioKey, *row) {
-			p.notice(ScenarioNoticeCustomizedOverwrite, scenarioKey, 0, int64(row.ID), row.Name)
-		}
-		if listID != 0 && !scenarioPolicyChanged(scenarioKey, &template, row) {
-			return // 幂等：模板（含名单引用）无变化
-		}
-	}
-	write.managedHash = SecurityScenarioManagedHash(scenarioKey, template)
-	p.addWrite(write)
-}
-
-// adminProtectRef adminProtect 绑定目标：计划中的新建行（write 引用，执行期
-// 回填 id）或现状启用行。
-func (p *scenarioPlan) adminProtectRef(state *scenarioCurrentState) (*scenarioPlanPolicyWrite, *models.SecurityPolicy) {
-	if write, ok := p.writeByName[models.SecurityScenarioAdminProtect+"\x00"+db.SecurityScenarioPolicyNameAdminProtect]; ok {
-		if write.row != nil {
-			return nil, write.row
-		}
-		return write, nil
-	}
-	for _, row := range state.rowsByScenario(models.SecurityScenarioAdminProtect) {
-		if row.Enabled {
-			return nil, row
-		}
-	}
-	return nil, nil
 }
 
 // resolveCCPolicyForScale 规模档对应的 CC 行引用：计划中的写入行优先（含新
@@ -2413,20 +2579,13 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 	if err := moveLegacyTrustRow(tx); err != nil {
 		return err
 	}
-	// 托管名单先行（adminProtect 模板注入需要 id）。
-	listID := int64(0)
+	// 托管名单同步（名单页可查看；守卫判定直读意图）。
 	if plan.ipList != nil {
-		listID = plan.ipList.id
 		if plan.ipList.id == 0 {
-			result, err := tx.Exec(`INSERT INTO security_ip_lists (name, description, category, entries, created_by, created_at, updated_by, updated_at, scenario_key)
+			if _, err := tx.Exec(`INSERT INTO security_ip_lists (name, description, category, entries, created_by, created_at, updated_by, updated_at, scenario_key)
 				VALUES (?, '', '', ?, ?, datetime('now'), ?, datetime('now'), ?)`,
-				plan.ipList.name, plan.ipList.entries, updatedBy, updatedBy, models.SecurityScenarioAdminProtect)
-			if err != nil {
+				plan.ipList.name, plan.ipList.entries, updatedBy, updatedBy, models.SecurityScenarioAdminProtect); err != nil {
 				return fmt.Errorf("创建托管名单: %w", err)
-			}
-			listID, err = result.LastInsertId()
-			if err != nil {
-				return fmt.Errorf("读取托管名单 id: %w", err)
 			}
 		} else if _, err := tx.Exec(`UPDATE security_ip_lists SET entries=?, updated_by=?, updated_at=datetime('now') WHERE id=?`,
 			plan.ipList.entries, updatedBy, plan.ipList.id); err != nil {
@@ -2467,16 +2626,8 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 			w.managedHash = SecurityScenarioManagedHash(w.scenarioKey, w.policy)
 		}
 	}
-	// 策略行（adminProtect 新建名单注入在写入前完成）。
+	// 策略行（trustSources 名单 id 在执行期注入后重算托管哈希）。
 	for _, w := range plan.policyWrites {
-		if w.listInject {
-			raw, err := injectAdminProtectListID(&w.policy, listID)
-			if err != nil {
-				return err
-			}
-			w.policy.CustomRules = raw
-			w.managedHash = SecurityScenarioManagedHash(w.scenarioKey, w.policy)
-		}
 		if w.trustInject {
 			raw, err := injectTrustListID(&w.policy, trustListID)
 			if err != nil {
@@ -2610,14 +2761,18 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 			return fmt.Errorf("写入自动封禁配置: %w", err)
 		}
 	}
-	// 受信代理（策略行载体；观察模式无演练态——策略行 enabled 即生效）。
+	// 受信代理（Caddy 原生安全配置）：写入 global_config.trusted_proxy_* 五列，
+	// 内联网段并入「受信代理地址列表」固定名单并合并其 id 进 trusted_proxy_range_refs（保留用户其它引用）。
 	if plan.trustedProxy != nil {
 		tp := *plan.trustedProxy
 		en := 0
 		if tp.Enabled {
 			en = 1
 		}
-		// 托管名单「受信代理地址列表」保留场景归属与禁删治理，名单 id 写入策略行扩展配置 refs。
+		strict := 0
+		if tp.Strict {
+			strict = 1
+		}
 		tpListID, err := ensureScenarioOwnedList(tx, db.DefaultTrustedProxyListSeedName, defaultTrustedProxyListCategory, updatedBy, models.SecurityScenarioTrustedProxy)
 		if err != nil {
 			return err
@@ -2625,24 +2780,17 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 		if err := migrateInlineRangesIntoList(tx, tpListID, tp.Ranges); err != nil {
 			return err
 		}
-		headers := []string{}
-		_ = json.Unmarshal([]byte(tp.HeadersJSON), &headers)
-		strict := tp.Strict
-		auxRaw := marshalPolicyAuxConfig(policyAuxConfig{Ranges: []string{}, Refs: []int64{tpListID}, Headers: headers, Strict: &strict})
-		var tpRowID int64
-		errQ := tx.QueryRow(`SELECT id FROM security_policies WHERE COALESCE(scenario_key,'')=? ORDER BY id LIMIT 1`, models.SecurityScenarioTrustedProxy).Scan(&tpRowID)
-		switch {
-		case errQ == nil:
-			if _, errU := tx.Exec(`UPDATE security_policies SET enabled=?, policy_aux_config=?, updated_at=datetime('now') WHERE id=?`, en, auxRaw, tpRowID); errU != nil {
-				return fmt.Errorf("更新受信代理策略行: %w", errU)
-			}
-		case errors.Is(errQ, sql.ErrNoRows):
-			if _, errI := tx.Exec(`INSERT INTO security_policies (name, description, mode, policy_type, enabled, scenario_key, policy_aux_config, managed_hash, updated_by, created_at, updated_at) VALUES (?, '', 'off', ?, ?, ?, ?, '', ?, datetime('now'), datetime('now'))`,
-				db.SecurityScenarioPolicyNameTrustedProxy, models.PolicyTypeStage0, en, models.SecurityScenarioTrustedProxy, auxRaw, updatedBy); errI != nil {
-				return fmt.Errorf("创建受信代理策略行: %w", errI)
-			}
-		default:
-			return fmt.Errorf("查询受信代理策略行: %w", errQ)
+		var curRefsRaw string
+		if err := tx.QueryRow(`SELECT COALESCE(trusted_proxy_range_refs,'[]') FROM global_config WHERE id=1`).Scan(&curRefsRaw); err != nil {
+			return fmt.Errorf("读取受信代理名单引用: %w", err)
+		}
+		mergedRefs := mergeSortedNumericListRefs(curRefsRaw, tpListID)
+		headersJSON := tp.HeadersJSON
+		if strings.TrimSpace(headersJSON) == "" {
+			headersJSON = "[]"
+		}
+		if _, errU := tx.Exec(`UPDATE global_config SET trusted_proxy_enabled=?, trusted_proxy_strict=?, trusted_proxy_headers=?, trusted_proxy_range_refs=?, trusted_proxy_ranges='[]', updated_at=datetime('now') WHERE id=1`, en, strict, headersJSON, mergedRefs); errU != nil {
+			return fmt.Errorf("写入受信代理原生配置: %w", errU)
 		}
 	}
 	if plan.panelGuard != nil {
@@ -2667,6 +2815,9 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 			scenarioIntentJSON(*plan.saveIntent), updatedBy); err != nil {
 			return fmt.Errorf("写入场景防护意图: %w", err)
 		}
+	}
+	if _, err := purgeNonPolicyScenarioPoliciesTx(tx); err != nil {
+		return err
 	}
 	if curIntent, iErr := loadScenarioIntentTx(tx); iErr == nil && curIntent != nil {
 		enabledMap, mErr := scenarioRulesRetainedEnabledMap(tx, *curIntent)
@@ -2815,7 +2966,7 @@ func mergeRefsIntoWrite(w *scenarioPlanPolicyWrite, manualID, autobanID, extraID
 		return changed
 	case models.SecurityScenarioListLinkage:
 		if w.policy.Name == db.SecurityScenarioPolicyNameManualBlacklist {
-			next := mergeSortedNumericListRefs(w.policy.IPACLListRefs, manualID, autobanID)
+			next := mergeSortedNumericListRefs(w.policy.IPACLListRefs, manualID)
 			changed := next != w.policy.IPACLListRefs
 			w.policy.IPACLListRefs = next
 			return changed
@@ -3068,23 +3219,8 @@ func ResetSecurityScenario(key string, updatedBy int64) (*SecurityScenarioApplyR
 		}
 		plan.resetScenarioRows(key, templates, state)
 	case key == models.SecurityScenarioAdminProtect:
-		templates, err := SecurityScenarioPolicyTemplates(key, intent)
-		if err != nil {
+		if _, err := plan.planAdminProtectIPList(intent); err != nil {
 			return nil, err
-		}
-		if len(templates) > 0 {
-			listID, err := plan.planAdminProtectIPList(intent)
-			if err != nil {
-				return nil, err
-			}
-			if listID != 0 {
-				raw, err := injectAdminProtectListID(&templates[0], listID)
-				if err != nil {
-					return nil, err
-				}
-				templates[0].CustomRules = raw
-			}
-			plan.resetScenarioRows(key, templates, state)
 		}
 	default:
 		templates, err := SecurityScenarioPolicyTemplates(key, intent)

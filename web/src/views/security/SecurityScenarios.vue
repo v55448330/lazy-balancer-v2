@@ -366,7 +366,7 @@ const cardSummaryModelOf = (key: string): ScenarioCardSummaryModel => {
 
 import { ccDominantScaleKey } from './scenarios/scenarioSplitCards.ts'
 import type { ScenarioSettingsExtra } from './scenarios/scenarioSplitCards.ts'
-import { scenarioScaleLabel } from './scenarios/scenarioVocabulary.ts'
+import { scenarioScaleLabel, isGlobalOnlyScenarioKey } from './scenarios/scenarioVocabulary.ts'
 
 const currentScaleMode = (): 'manual' | 'auto' => {
   const sites = view.value?.sites ?? []
@@ -397,8 +397,7 @@ const sharedCcActionLabel = (): string => {
   return scenarioWord(`app.security.scenarios.settings.action.${action}`, action)
 }
 
-const GLOBAL_ONLY_SCENARIO_KEYS = ['autoban', 'trustedProxy', 'adminProtect']
-const isGlobalOnlyScenario = (key: string): boolean => GLOBAL_ONLY_SCENARIO_KEYS.includes(key)
+const isGlobalOnlyScenario = (key: string): boolean => isGlobalOnlyScenarioKey(key)
 
 const blockPageCatalog = ref<Array<{ id: number; name: string; name_key?: string; is_default?: boolean }>>([])
 const loadBlockPageCatalog = async (): Promise<void> => {

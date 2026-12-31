@@ -146,10 +146,10 @@ func TestScenarioCustomRules_PanelGuardAndScenarioKeysReadTable(t *testing.T) {
 		t.Fatalf("apply adminProtect+hotlink+csrf: %v", err)
 	}
 
-	// PanelGuard 读策略行与规则表事实（不读 intent）：必须拿到允许地址。
+	// PanelGuard 为平台原生守卫，直读意图 allowed_addresses：必须拿到允许地址且零网站策略行。
 	snap := CurrentPanelGuardSnapshot()
 	if !snap.Enabled {
-		t.Fatal("panel guard must be enabled after adminProtect apply with bound site")
+		t.Fatal("panel guard must be enabled after adminProtect apply with allowed addresses")
 	}
 	found := false
 	for _, e := range snap.Entries {
@@ -158,7 +158,7 @@ func TestScenarioCustomRules_PanelGuardAndScenarioKeysReadTable(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("panel guard entries must include 203.0.113.0/24 from materialized rule table, got %v", snap.Entries)
+		t.Fatalf("panel guard entries must include 203.0.113.0/24 from intent params, got %v", snap.Entries)
 	}
 
 	// 场景策略行 scenario_key 与库表自定义规则一致：防盗链行归属 hotlink、CSRF 行归属 csrf（各引用 1 个真实规则 ID）。

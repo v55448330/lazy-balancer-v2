@@ -391,15 +391,16 @@ func TestApplyRetiresLegacyAdminProtectRow(t *testing.T) {
 	if _, err := ApplySecurityScenarios(intent, false, 7); err != nil {
 		t.Fatalf("应用: %v", err)
 	}
-	var enabled int
+	var remaining int
 	var bound int
-	if err := db.DB.QueryRow(`SELECT COALESCE(enabled,0) FROM security_policies WHERE id=10`).Scan(&enabled); err != nil {
-		t.Fatalf("读旧行: %v", err)
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policies WHERE id=10`).Scan(&remaining); err != nil {
+		t.Fatalf("查旧策略行残留: %v", err)
 	}
 	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings WHERE policy_id=10`).Scan(&bound); err != nil {
-		t.Fatalf("读绑定: %v", err)
+		t.Fatalf("查残留绑定: %v", err)
 	}
-	if bound != 0 {
-		t.Fatalf("后台保护关闭后策略行必须解绑（enabled=%d bound=%d）", enabled, bound)
+	// 后台保护归平台自身安全功能（面板中间件），不经 Caddy 策略引擎：旧策略行与绑定均清理为零。
+	if remaining != 0 || bound != 0 {
+		t.Fatalf("后台保护旧策略行与绑定必须清理为零（remaining=%d bound=%d）", remaining, bound)
 	}
 }

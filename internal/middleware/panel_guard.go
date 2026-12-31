@@ -25,10 +25,12 @@ func panelGuardMiddleware() gin.HandlerFunc {
 			return
 		}
 		if services.PanelGuardAllows(snapshot, c.Request.RemoteAddr) {
-			if snapshot.Observe {
-				// 观察档：命中即记（放行），排障可见而不影响访问。
-				services.Logf("warn", "面板守卫观察：来源 %s 不在允许名单（仅记录）", c.ClientIP())
-			}
+			c.Next()
+			return
+		}
+		if snapshot.Observe {
+			// 观察档：名单外来源只记录并放行，不影响访问。
+			services.Logf("warn", "面板守卫观察：来源 %s 不在允许名单（仅记录）", c.ClientIP())
 			c.Next()
 			return
 		}

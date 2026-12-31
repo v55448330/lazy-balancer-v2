@@ -7,9 +7,9 @@
     <!-- 生效摘要（裁定 2026-12-28）：先回答「多少站点会生效」。
          生效 N = 实际生效的站点数（范围内且该站点最终为开）；范围内 M = 全部站点 − 已排除。 -->
     <div class="binding-summary" role="status">
+      <StatusTag v-if="boundCount !== undefined" tone="success" disable-transitions>{{ t('app.security.scenarios.binding.summaryOnline', { n: boundCount }) }}</StatusTag>
       <StatusTag :tone="boolTone(effectiveCount > 0)" disable-transitions>{{ t('app.security.scenarios.binding.summaryEffective', { n: effectiveCount, m: inScopeCount }) }}</StatusTag>
       <StatusTag v-if="excludedKeys.length > 0" tone="info" disable-transitions>{{ t('app.security.scenarios.binding.summaryExcluded', { k: excludedKeys.length }) }}</StatusTag>
-      <StatusTag v-if="boundCount !== undefined" tone="info" disable-transitions>{{ t('app.security.scenarios.card.hk.summaryBound', { n: boundCount }) }}</StatusTag>
       <StatusTag v-if="hasPendingChanges" tone="warning" disable-transitions>{{ t('app.security.scenarios.binding.pendingApplyBadge') }}</StatusTag>
     </div>
 
@@ -191,20 +191,24 @@ watch(() => props.visible, (open) => {
 const protocolLabel = (site: SecurityScenarioSite): string =>
   site.protocol === 'tcp' ? t('app.security.scenarios.sites.protocolTcp') : t('app.security.scenarios.sites.protocolHttp')
 
+// 线上真实生效事实（site.bound 来自服务端已下发绑定与策略作用域计算）：
+// 用户在弹框改三态未应用前，当前状态列不冒充线上状态（差异由顶部「有未应用更改」徽章提示）。
+const liveEffectiveOf = (site: SecurityScenarioSite): boolean => site.bound?.[props.scenarioKey] === true
+
 // 色调走 statusTone 的 DS-TG-8 口径表（禁页面内三元/裸色调）：未参与=disabled(info)、
-// 不支持=warning、生效与否=enabled/disabled。
+// 不支持=warning、线上生效与否=enabled/disabled。
 const stateToken = (site: SecurityScenarioSite): string => {
   const state = stateOf(site)
   if (state === 'excluded') return 'disabled'
   if (state === 'unsupported') return 'warning'
-  return effectiveOf(site) ? 'enabled' : 'disabled'
+  return liveEffectiveOf(site) ? 'enabled' : 'disabled'
 }
 
 const stateLabel = (site: SecurityScenarioSite): string => {
   const state = stateOf(site)
   if (state === 'excluded') return t('app.security.scenarios.binding.stateExcluded')
   if (state === 'unsupported') return t('app.security.scenarios.binding.stateUnsupported')
-  return effectiveOf(site) ? t('app.security.scenarios.card.statusEnabled') : t('app.security.scenarios.card.statusDisabled')
+  return liveEffectiveOf(site) ? t('app.security.scenarios.binding.stateLiveOn') : t('app.security.scenarios.binding.stateLiveOff')
 }
 </script>
 

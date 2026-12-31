@@ -256,7 +256,7 @@
         </el-form-item>
         <el-form-item v-if="has('allowed_origins')" :label="t('app.security.scenarios.settings.label.allowed_origins')">
           <el-select v-model="draft.allowed_origins" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.origins')" style="width: var(--form-control-w-mid)" />
-          <FormNote :text="t('app.security.scenarios.settings.note.allowed_origins')" />
+          <FormNote :text="t(entry.key === 'csrf' ? 'app.security.scenarios.settings.note.csrf_allowed_origins' : 'app.security.scenarios.settings.note.allowed_origins')" />
         </el-form-item>
         <el-form-item v-if="has('methods')" :label="t('app.security.scenarios.settings.label.methods')">
           <el-select v-model="draft.methods" multiple :placeholder="t('app.security.scenarios.settings.ph.methods')" style="width: var(--form-control-w-mid)">
@@ -264,13 +264,20 @@
           </el-select>
           <FormNote :text="t('app.security.scenarios.settings.note.methods')" />
         </el-form-item>
+        <el-form-item v-if="has('strictness')" :label="t('app.security.scenarios.settings.label.strictness')">
+          <el-radio-group v-model="draft.strictness">
+            <el-radio-button value="session_cookie">{{ t('app.security.scenarios.settings.strictnessOption.session_cookie') }}</el-radio-button>
+            <el-radio-button value="all_requests">{{ t('app.security.scenarios.settings.strictnessOption.all_requests') }}</el-radio-button>
+          </el-radio-group>
+          <FormNote :text="t('app.security.scenarios.settings.note.strictness')" />
+        </el-form-item>
         <el-form-item v-if="has('login_paths')" :label="t('app.security.scenarios.settings.label.login_paths')">
           <el-select v-model="draft.login_paths" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.paths')" style="width: var(--form-control-w-mid)" />
           <FormNote :text="t('app.security.scenarios.settings.note.login_paths')" />
         </el-form-item>
         <el-form-item v-if="has('exempt_paths')" :label="t('app.security.scenarios.settings.label.exempt_paths')">
           <el-select v-model="draft.exempt_paths" multiple filterable allow-create default-first-option :placeholder="t('app.security.scenarios.settings.ph.paths')" style="width: var(--form-control-w-mid)" />
-          <FormNote :text="t('app.security.scenarios.settings.note.exempt_paths')" />
+          <FormNote :text="t(entry.key === 'csrf' ? 'app.security.scenarios.settings.note.csrf_exempt_paths' : 'app.security.scenarios.settings.note.exempt_paths')" />
         </el-form-item>
 
         <el-form-item v-if="has('fp_categories')" :label="t('app.security.scenarios.settings.label.fp_categories')">
@@ -507,6 +514,7 @@
 // 场景设置弹框（单页分区 2026-12-28）：本地草稿编辑，「确定」只写回 intent.params[key]
 // 并提交档位与处置覆盖；固定名单条目编辑器走名单 API 立即生效，不进 params。
 import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { ElMessageBox } from 'element-plus'
 import { toast } from '@/utils/feedback'
 import { useI18n } from 'vue-i18n'
 import { hasOwn } from '@/utils/hasOwn'
@@ -579,6 +587,7 @@ interface ScenarioSettingsDraft {
   protected_extensions: string[]
   allowed_origins: string[]
   methods: string[]
+  strictness: string
   trigger_action: string
   human_verify_type: string
   entries: ScenarioEntryDraft[]
@@ -735,7 +744,7 @@ const LEVEL_PARAM_LABEL_KEYS = new Set([
 ])
 const MEASURABLE_OTHER_KEYS = [
   'trigger_action', 'human_verify_type', 'ttl_minutes', 'protected_extensions',
-  'allowed_origins', 'methods', 'login_paths', 'exempt_paths', 'fp_categories', 'sf_categories',
+  'allowed_origins', 'methods', 'strictness', 'login_paths', 'exempt_paths', 'fp_categories', 'sf_categories',
   'regions', 'crawler_exempt', 'allowed_addresses', 'mfa_write_guard', 'mfa_lockout_enabled',
   'tp_strict', 'block_page', 'block_status_code', 'trust_detection', 'waf_check_response', 'detection_only',
 ]
@@ -782,7 +791,7 @@ watch([measurableLabels, () => props.visible, locale], remeasureStableLabels, { 
 
 const hasLevelSection = computed(() => hasLevel.value || props.entry.has_mode || has('trigger_action') || levelParamKeys.value.length > 0 || has('site_type'))
 const BIZ_SECTION_KEYS = [
-  'hide_server_tokens', 'protected_extensions', 'allowed_origins', 'methods', 'login_paths', 'exempt_paths',
+  'hide_server_tokens', 'protected_extensions', 'allowed_origins', 'methods', 'strictness', 'login_paths', 'exempt_paths',
   'fp_categories', 'sf_categories', 'regions', 'crawler_exempt', 'allowed_addresses', 'mfa_write_guard',
   'mfa_lockout_enabled',   'tp_strict', 'tp_headers', 'waf_check_response', 'detection_only', 'trust_detection',
 ]
@@ -797,6 +806,7 @@ const draft = reactive<ScenarioSettingsDraft>({
   protected_extensions: [],
   allowed_origins: [],
   methods: [],
+  strictness: 'session_cookie',
   trigger_action: 'reject',
   human_verify_type: 'slider',
   entries: [],
@@ -1249,6 +1259,7 @@ watch(
     draft.protected_extensions = asStringList(params.protected_extensions)
     draft.allowed_origins = asStringList(params.allowed_origins)
     draft.methods = asStringList(params.methods)
+    draft.strictness = (params.strictness ?? props.entry.default_params?.strictness) === 'all_requests' ? 'all_requests' : 'session_cookie'
     draft.trigger_action = typeof params.trigger_action === 'string' && params.trigger_action !== '' ? params.trigger_action : (props.entry.key === 'cc' ? 'challenge' : 'reject')
     draft.human_verify_type = params.human_verify_type === 'js' ? 'js' : 'slider'
     draftLevel.value = props.level
@@ -1365,6 +1376,17 @@ const writeIfChanged = (params: Record<string, unknown>, key: string, value: unk
 }
 
 const confirmSettings = async (): Promise<void> => {
+  if (props.entry.key === 'adminProtect' && props.sceneEnabled !== false && draft.allowed_addresses.some((item) => item.trim() !== '')) {
+    try {
+      await ElMessageBox.confirm(
+        t('app.security.scenarios.settings.note.adminProtectLockoutWarning'),
+        t('app.security.scenarios.settings.note.adminProtectLockoutTitle'),
+        { type: 'warning', confirmButtonText: t('app.security.scenarios.bar.preview') },
+      )
+    } catch {
+      return
+    }
+  }
   let ccSaveCount4xx = 0
   if (props.entry.key === 'cc') {
     const n = normalizeCC4xxCountInput(levelDraft.cc_4xx_count)
@@ -1411,6 +1433,7 @@ const confirmSettings = async (): Promise<void> => {
     if (key === 'protected_extensions') params.protected_extensions = draft.protected_extensions.map((item) => item.trim()).filter((item) => item !== '')
     else if (key === 'allowed_origins') params.allowed_origins = draft.allowed_origins.map((item) => item.trim()).filter((item) => item !== '')
     else if (key === 'methods') params.methods = [...draft.methods]
+    else if (key === 'strictness') params.strictness = draft.strictness
     else if (key === 'trigger_action') params.trigger_action = draft.trigger_action
     else if (key === 'human_verify_type') params.human_verify_type = draft.human_verify_type
     else if (key === 'entries') {
@@ -1424,7 +1447,7 @@ const confirmSettings = async (): Promise<void> => {
       }))
     } else if (key === 'login_paths') params.login_paths = draft.login_paths.map((item) => item.trim()).filter((item) => item.startsWith('/'))
     else if (key === 'exempt_paths') {
-      params.exempt_paths = draft.exempt_paths.map((item) => item.trim())
+      params.exempt_paths = draft.exempt_paths.map((item) => item.trim()).filter((item) => item !== '')
     }
     else if (key === 'regions') {
       params.regions = fromGeoCascaderModel(draft.regions, regionTree.value.countries ?? [])

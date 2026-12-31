@@ -10,6 +10,7 @@ package lbhuman
 import (
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -33,6 +34,71 @@ type HumanPathRule struct {
 	// 规则级拒绝页（仅 reject 消费；空或含 {{human_ 占位符时回退共享拒绝逻辑）。
 	BlockPageHTML     string `json:"block_page_html,omitempty"`
 	BlockResponseMode string `json:"block_response_mode,omitempty"` // "" | auto | html | json
+	// Hosts 作用域站点域名集合：空 = 不限定（存量兼容）；非空 = 仅对这些站点域名生效。
+	// 由场景 Apply 按各站有效开关写入 CC 策略行字段，lb_human 原生按请求 Host 过滤执行。
+	Hosts []string `json:"hosts,omitempty"`
+}
+
+// normalizeHostScopeName 规范化域名/Host 头为去端口、去尾点的小写形式。
+func normalizeHostScopeName(raw string) string {
+	h := strings.ToLower(strings.TrimSpace(raw))
+	if h == "" {
+		return ""
+	}
+	if hostPart, _, err := net.SplitHostPort(h); err == nil {
+		h = hostPart
+	}
+	h = strings.TrimPrefix(h, "[")
+	h = strings.TrimSuffix(h, "]")
+	return strings.TrimSuffix(h, ".")
+}
+
+// hostsScopeAllows 判断请求 Host 是否落在 hosts 作用域内（hosts 为空 = 全站兼容放行）。
+// 支持精确域名与 "*.example.com" 子域通配（不含 apex 本身）。
+func hostsScopeAllows(reqHost string, hosts []string) bool {
+	if len(hosts) == 0 {
+		return true
+	}
+	h := normalizeHostScopeName(reqHost)
+	if h == "" {
+		return false
+	}
+	for _, item := range hosts {
+		it := normalizeHostScopeName(item)
+		if it == "" {
+			continue
+		}
+		if strings.HasPrefix(it, "*.") {
+			suffix := strings.TrimPrefix(it, "*.")
+			if suffix != "" && strings.HasSuffix(h, "."+suffix) && h != suffix {
+				return true
+			}
+			continue
+		}
+		if h == it {
+			return true
+		}
+	}
+	return false
+}
+
+// validHostScopeValues 校验 hosts 条目形态：每项非空、≤253 字符、无空白/控制字符/引号/反斜杠/宏。
+func validHostScopeValues(hosts []string) bool {
+	for _, item := range hosts {
+		s := strings.TrimSpace(item)
+		if s == "" || len(s) > 253 {
+			return false
+		}
+		if strings.Contains(s, "%{") {
+			return false
+		}
+		for _, r := range s {
+			if r <= 0x20 || r == 0x7f || r == '"' || r == '\\' {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // isHTTPMethodToken RFC 9110 method token（tchar 集合）校验。
@@ -105,6 +171,9 @@ func (h *HumanHandler) validatePathRules() error {
 				return fmt.Errorf("lb_human cc_path_rules[%s]: invalid status code %d", r.ID, c)
 			}
 		}
+		if !validHostScopeValues(r.Hosts) {
+			return fmt.Errorf("lb_human cc_path_rules[%s]: invalid hosts scope entry", r.ID)
+		}
 	}
 	return nil
 }
@@ -147,7 +216,7 @@ func pathRuleCounterKey(siteRuleID, pathRuleID, ip string) string {
 func (h *HumanHandler) evalPathRules(w http.ResponseWriter, r *http.Request, ip string) bool {
 	for i := range h.CCPathRules {
 		rule := &h.CCPathRules[i]
-		if !rule.matches(r.URL.Path, r.Method) {
+		if !hostsScopeAllows(r.Host, rule.Hosts) || !rule.matches(r.URL.Path, r.Method) {
 			continue
 		}
 		key := pathRuleCounterKey(h.RuleID, rule.ID, ip)
@@ -171,7 +240,7 @@ func (h *HumanHandler) evalPathRules(w http.ResponseWriter, r *http.Request, ip 
 func (h *HumanHandler) recordPathRuleResponses(r *http.Request, ip string, status int) {
 	for i := range h.CCPathRules {
 		rule := &h.CCPathRules[i]
-		if len(rule.StatusCodes) == 0 || !rule.matches(r.URL.Path, r.Method) {
+		if !hostsScopeAllows(r.Host, rule.Hosts) || len(rule.StatusCodes) == 0 || !rule.matches(r.URL.Path, r.Method) {
 			continue
 		}
 		for _, c := range rule.StatusCodes {

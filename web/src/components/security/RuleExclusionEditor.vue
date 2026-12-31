@@ -10,14 +10,17 @@
           <template #default="{ row }">
             <div class="exclusion-row-cell">
               <slot name="target" :row="row" />
-              <el-radio-group v-model="row.scope" size="small" class="exclusion-scope-radios" :disabled="disabled" @change="onScopeChange(row as CrsExcludedRow)">
-                <el-radio value="all">{{ t('app.security.policies.waf.scopeAll') }}</el-radio>
-                <el-radio value="ip">{{ t('app.security.policies.waf.scopeIp') }}</el-radio>
-                <el-radio value="list">{{ t('app.security.policies.waf.scopeList') }}</el-radio>
-                <el-radio value="path">{{ t('app.security.policies.waf.scopePath') }}</el-radio>
-                <el-radio v-if="combinedScopes" value="path_ip">{{ t('app.security.policies.waf.scopePath') }} + {{ t('app.security.policies.waf.scopeIp') }}</el-radio>
-                <el-radio v-if="combinedScopes" value="path_list">{{ t('app.security.policies.waf.scopePath') }} + {{ t('app.security.policies.waf.scopeList') }}</el-radio>
-              </el-radio-group>
+              <span v-if="row.scope === 'host'" class="exclusion-scope-all">{{ t('app.security.policies.waf.scopeHost') }}: {{ row.hosts }}</span>
+              <template v-else>
+                <el-radio-group v-model="row.scope" size="small" class="exclusion-scope-radios" :disabled="disabled" @change="onScopeChange(row as CrsExcludedRow)">
+                  <el-radio value="all">{{ t('app.security.policies.waf.scopeAll') }}</el-radio>
+                  <el-radio value="ip">{{ t('app.security.policies.waf.scopeIp') }}</el-radio>
+                  <el-radio value="list">{{ t('app.security.policies.waf.scopeList') }}</el-radio>
+                  <el-radio value="path">{{ t('app.security.policies.waf.scopePath') }}</el-radio>
+                  <el-radio v-if="combinedScopes" value="path_ip">{{ t('app.security.policies.waf.scopePath') }} + {{ t('app.security.policies.waf.scopeIp') }}</el-radio>
+                  <el-radio v-if="combinedScopes" value="path_list">{{ t('app.security.policies.waf.scopePath') }} + {{ t('app.security.policies.waf.scopeList') }}</el-radio>
+                </el-radio-group>
+              </template>
               <el-input
                 v-if="row.scope === 'path' || row.scope === 'path_ip' || row.scope === 'path_list'"
                 v-model="row.path"

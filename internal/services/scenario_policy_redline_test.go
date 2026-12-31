@@ -71,8 +71,9 @@ func TestRedline_CCRowRenderedVerbatimWithoutIntentProjection(t *testing.T) {
 	}
 }
 
-// 红线 2：adminProtect 建标准策略行并绑定；面板守卫状态只读策略行与绑定，不读 intent 旁路。
-func TestRedline_AdminProtectStandardPolicyRowAndGuardSource(t *testing.T) {
+// 原生安全载体契约：adminProtect 是平台自身安全功能（不经 Caddy），零网站策略行、零业务网站绑定，
+// 面板守卫直读场景意图总开关与 allowed_addresses。
+func TestRedline_AdminProtectNativePlatformGuardWithoutPolicyRows(t *testing.T) {
 	scenarioTestEnv(t)
 	seedScenarioSite(t, 9201, "lb_redline_ap", "http", "ap-redline.example.test")
 
@@ -83,35 +84,22 @@ func TestRedline_AdminProtectStandardPolicyRowAndGuardSource(t *testing.T) {
 	if _, err := ApplySecurityScenarios(intent, false, 1); err != nil {
 		t.Fatalf("apply adminProtect on: %v", err)
 	}
-
-	var policyID int
-	err := db.DB.QueryRow(`SELECT id FROM security_policies WHERE COALESCE(scenario_key,'')='adminProtect' AND enabled=1 ORDER BY id LIMIT 1`).Scan(&policyID)
-	if err != nil {
-		t.Fatalf("adminProtect must create an enabled security_policies row: %v", err)
+	if cnt := countPoliciesByScenarioKey(t, models.SecurityScenarioAdminProtect); cnt != 0 {
+		t.Fatalf("adminProtect must NOT create website policy rows, got %d", cnt)
 	}
-	var bindCnt int
-	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings WHERE policy_id=?`, policyID).Scan(&bindCnt); err != nil || bindCnt == 0 {
-		t.Fatalf("adminProtect policy row must be bound to sites (cnt=%d err=%v)", bindCnt, err)
+	if cnt := countBindingsByScenarioKey(t, models.SecurityScenarioAdminProtect); cnt != 0 {
+		t.Fatalf("adminProtect must NOT bind to business websites, got %d", cnt)
 	}
 	snap := CurrentPanelGuardSnapshot()
 	if !snap.Enabled {
-		t.Fatalf("panel guard must be enabled when adminProtect policy row is enabled and bound: %+v", snap)
+		t.Fatalf("panel guard must be enabled when intent on with allowed addresses: %+v", snap)
 	}
 	st := redlineScenarioStatus(t, models.SecurityScenarioAdminProtect)
-	if !st.Enabled || len(st.PolicyIDs) == 0 {
-		t.Fatalf("scenario view adminProtect must show enabled with policy_ids: %+v", st)
+	if !st.Enabled || len(st.PolicyIDs) != 0 {
+		t.Fatalf("scenario view adminProtect must show enabled with empty policy_ids: %+v", st)
 	}
 
-	// 只改 intent（不改策略行与绑定）不应改变守卫：守卫权威源必须是策略行+绑定。
-	intent.Enabled[models.SecurityScenarioAdminProtect] = false
-	if err := SaveSecurityScenarioIntent(intent, 1); err != nil {
-		t.Fatal(err)
-	}
-	if !CurrentPanelGuardSnapshot().Enabled {
-		t.Fatal("panel guard must NOT follow intent directly; policy row + bindings are authoritative")
-	}
-
-	// 真正走场景关闭应用后，解绑与禁用同步，守卫与视图同步关闭。
+	// 关闭 Apply 后，守卫与视图同步关闭，且不产生策略行绑定。
 	off := models.DefaultSecurityScenarioIntent()
 	off.Enabled = redlineAllScenariosOff()
 	off.Enabled[models.SecurityScenarioAdminProtect] = false
@@ -119,15 +107,15 @@ func TestRedline_AdminProtectStandardPolicyRowAndGuardSource(t *testing.T) {
 		t.Fatalf("apply adminProtect off: %v", err)
 	}
 	if CurrentPanelGuardSnapshot().Enabled {
-		t.Fatal("panel guard must be disabled after adminProtect scenario unbound via Apply")
+		t.Fatal("panel guard must be disabled after adminProtect scenario off Apply")
 	}
 	if st := redlineScenarioStatus(t, models.SecurityScenarioAdminProtect); st.Enabled {
 		t.Fatalf("adminProtect view still enabled after close Apply: %+v", st)
 	}
 }
 
-// 红线 3：trustedProxy 由 security_policies 策略行的 enabled 与 policy_aux_config 驱动 Caddy server 配置。
-func TestRedline_TrustedProxyPolicyRowDrivesCaddy(t *testing.T) {
+// 原生安全载体契约：trustedProxy 由 Caddy 原生安全配置 global_config.trusted_proxy_* 驱动，不建策略行。
+func TestRedline_TrustedProxyNativeGlobalConfigDrivesCaddy(t *testing.T) {
 	scenarioTestEnv(t)
 
 	intent := models.DefaultSecurityScenarioIntent()
@@ -137,26 +125,23 @@ func TestRedline_TrustedProxyPolicyRowDrivesCaddy(t *testing.T) {
 	if _, err := ApplySecurityScenarios(intent, false, 1); err != nil {
 		t.Fatalf("apply trustedProxy on: %v", err)
 	}
-
-	var policyID int
-	err := db.DB.QueryRow(`SELECT id FROM security_policies WHERE COALESCE(scenario_key,'')='trustedProxy' ORDER BY id LIMIT 1`).Scan(&policyID)
-	if err != nil {
-		t.Fatalf("trustedProxy must be stored as a security_policies row: %v", err)
+	if cnt := countPoliciesByScenarioKey(t, models.SecurityScenarioTrustedProxy); cnt != 0 {
+		t.Fatalf("trustedProxy must NOT be stored as a security_policies row, got %d", cnt)
 	}
 	fields, degraded := trustedProxyServerFields(db.DB)
 	if fields == nil || degraded != "" {
-		t.Fatalf("trustedProxyServerFields must render enabled row: fields=%v degraded=%q", fields, degraded)
+		t.Fatalf("trustedProxyServerFields must render from native global_config: fields=%v degraded=%q", fields, degraded)
 	}
 
-	// 直接改旧 global_config 开关列不应再影响渲染（策略行是唯一开关源）。
+	// 改原生 global_config 开关列立即决定渲染（与基础设置 / 备份恢复 / 集群同步同源）。
 	if _, err := db.DB.Exec(`UPDATE global_config SET trusted_proxy_enabled=0 WHERE id=1`); err != nil {
 		t.Fatal(err)
 	}
-	if fields2, _ := trustedProxyServerFields(db.DB); fields2 == nil {
-		t.Fatal("trustedProxy rendering must follow security_policies row enabled flag, not global_config.trusted_proxy_enabled")
+	if fields2, _ := trustedProxyServerFields(db.DB); fields2 != nil {
+		t.Fatal("trustedProxy rendering must follow global_config.trusted_proxy_enabled directly")
 	}
 
-	// 场景关闭后策略行 enabled=0，渲染关闭且视图显示未启用。
+	// 场景关闭后 global_config 关闭、渲染关闭且视图显示未启用。
 	off := models.DefaultSecurityScenarioIntent()
 	off.Enabled = redlineAllScenariosOff()
 	off.Enabled[models.SecurityScenarioTrustedProxy] = false
@@ -164,7 +149,7 @@ func TestRedline_TrustedProxyPolicyRowDrivesCaddy(t *testing.T) {
 		t.Fatalf("apply trustedProxy off: %v", err)
 	}
 	if fields3, _ := trustedProxyServerFields(db.DB); fields3 != nil {
-		t.Fatalf("trustedProxy must be disabled when policy row disabled, got %v", fields3)
+		t.Fatalf("trustedProxy must be disabled after scenario close Apply, got %v", fields3)
 	}
 	if st := redlineScenarioStatus(t, models.SecurityScenarioTrustedProxy); st.Enabled {
 		t.Fatalf("trustedProxy view must be disabled after close Apply: %+v", st)
@@ -294,12 +279,14 @@ func TestRedline_StartupCarrierBackfillMigratesLegacyEnabledRows(t *testing.T) {
 		t.Fatalf("EnsureScenarioPolicyCarriersMigrated: %v", err)
 	}
 	if !CurrentPanelGuardSnapshot().Enabled {
-		t.Fatal("backfill must create enabled+bound adminProtect row so guard turns on")
+		t.Fatal("platform guard must turn on from intent adminProtect + allowed_addresses without policy row")
 	}
-	var tpEn, abEn int
-	if err := db.DB.QueryRow(`SELECT COALESCE(enabled,0) FROM security_policies WHERE COALESCE(scenario_key,'')='trustedProxy'`).Scan(&tpEn); err != nil || tpEn != 1 {
-		t.Fatalf("trustedProxy row must be created enabled: en=%d err=%v", tpEn, err)
+	var tpCnt int
+	_ = db.DB.QueryRow(`SELECT COUNT(*) FROM security_policies WHERE COALESCE(scenario_key,'')='trustedProxy'`).Scan(&tpCnt)
+	if tpCnt != 0 {
+		t.Fatalf("trustedProxy must NOT get a policy row, got cnt=%d", tpCnt)
 	}
+	var abEn int
 	if err := db.DB.QueryRow(`SELECT COALESCE(enabled,0) FROM security_policies WHERE COALESCE(scenario_key,'')='autoban'`).Scan(&abEn); err != nil || abEn != 1 {
 		t.Fatalf("autoban row must be created enabled: en=%d err=%v", abEn, err)
 	}

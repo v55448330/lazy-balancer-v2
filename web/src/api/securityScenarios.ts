@@ -14,6 +14,8 @@ export interface SecurityScenarioCatalogEntry {
   tab: string
   default_on: boolean
   has_card: boolean
+  /** 全局生效场景（受信代理 / 后台保护 / 自动封禁）：不涉及单站三态覆盖，单站弹框不渲染假开关。 */
+  global_only?: boolean
   produces: string[]
   settings: string[]
   shares_policy_with: string

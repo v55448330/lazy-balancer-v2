@@ -293,8 +293,27 @@ func TestScenarioMergedIPLinkageSingleStage1Row(t *testing.T) {
 	db.DB.QueryRow(`SELECT p.ip_acl_list_refs FROM security_policy_bindings b JOIN security_policies p ON p.id=b.policy_id WHERE b.rule_caddy_id='zz-link-site' AND p.scenario_key=? AND p.enabled=1`, models.SecurityScenarioListLinkage).Scan(&refs)
 	var ids []int64
 	_ = json.Unmarshal([]byte(refs), &ids)
-	if len(ids) < 2 {
-		t.Fatalf("merged linkage row must reference both manual and autoban lists, got refs=%s", refs)
+	var manualID, autobanListID int64
+	_ = db.DB.QueryRow(`SELECT id FROM security_ip_lists WHERE name=? LIMIT 1`, db.DefaultManualBlacklistListSeedName).Scan(&manualID)
+	_ = db.DB.QueryRow(`SELECT id FROM security_ip_lists WHERE name=? LIMIT 1`, db.AutobanPresetListName).Scan(&autobanListID)
+	// 原生载体契约：手动黑名单合并行只引用手动名单；自动封禁名单由 autoban 自有 stage1 行单独引用。
+	if len(ids) != 1 || ids[0] != manualID {
+		t.Fatalf("manual blacklist linkage row must reference ONLY manual list %d, got refs=%s", manualID, refs)
+	}
+	var abRefs string
+	if err := db.DB.QueryRow(`SELECT COALESCE(ip_acl_list_refs,'[]') FROM security_policies WHERE COALESCE(scenario_key,'')='autoban' ORDER BY id LIMIT 1`).Scan(&abRefs); err != nil {
+		t.Fatalf("autoban policy row must exist: %v", err)
+	}
+	var abIDs []int64
+	_ = json.Unmarshal([]byte(abRefs), &abIDs)
+	hasABList := false
+	for _, id := range abIDs {
+		if id == autobanListID {
+			hasABList = true
+		}
+	}
+	if !hasABList {
+		t.Fatalf("autoban policy row must reference autoban list %d, got %s", autobanListID, abRefs)
 	}
 	// 旧「自动封禁联动」独立行不得再启用绑定
 	var legacyBound int

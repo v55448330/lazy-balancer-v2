@@ -908,6 +908,7 @@ export default {
       "attack_types": "Attack types",
       "protected_extensions": "Protected types",
       "allowed_origins": "Allowed origins",
+      "strictness": "Scope",
       "methods": "Methods",
       "trigger_action": "Action",
       "entries": "Entries",
@@ -985,7 +986,12 @@ export default {
      "sfNote": "Checked categories are blocked: requests hitting these paths are rejected. All are checked by default.",
       "attack_types": "Nothing selected = all attack types enabled; selected types only.",
       "protected_extensions": "Empty = protect common static asset types.",
-      "allowed_origins": "Domains allowed to embed assets; empty blocks external links.",
+      "allowed_origins": "Allowed external origin hosts (*. wildcards supported) shared by all sites with hotlink protection on; each site's own host is always allowed.",
+      "csrf_allowed_origins": "Allowed external Origin values (*. wildcards supported) on all enabled sites; each site's own Origin is always allowed.",
+      "csrf_exempt_paths": "Path prefixes exempt from CSRF checks (for callbacks without Origin); must start with /, up to 8 entries.",
+      "strictness": "Default checks cookie-session requests only (no webhook false blocks); strict mode checks the Origin of every protected request.",
+      "adminProtectLockoutWarning": "Once enabled, sources outside the allowed addresses cannot reach the admin panel (loopback stays allowed). Make sure your current egress IP is included to avoid locking yourself out.",
+      "adminProtectLockoutTitle": "Confirm allowed addresses",
       "methods": "Requests with these methods are validated.",
       "trigger_action": "Challenge: slider or JS check; Queue: auto-retry after countdown; Reject: block immediately.",
       "entries": "Each entry = path prefixes + methods + window + count + action; the window is in seconds; up to 50 entries, prefixes start with /.",
@@ -1247,7 +1253,12 @@ export default {
        "blockResponsePage": "Block response & block page"
      },
      "listEditor": {
-       "note": "Fixed list created by the scenario and cannot be deleted; additions, removals and imports here take effect immediately without clicking Confirm."
+       "note": "Shared fixed list (saved immediately): edits and imports here take effect immediately and are not reverted by dialog Cancel. Imported valid entries are committed atomically in one batch (all-or-nothing).",
+       "batchFailed": "Batch import was rolled back entirely; check address formats and retry."
+     },
+     "strictnessOption": {
+       "session_cookie": "With cookies",
+       "all_requests": "All protected requests"
      }
     },
     "summary": {
@@ -1283,7 +1294,8 @@ export default {
     "binding": {
      "dialogTitle": "{name} · Sites in effect",
      "dialogSubtitle": "All sites by default; a site can be switched on or off individually, or excluded from the scenario",
-     "summaryEffective": "Effective on {n} / {m} sites",
+     "summaryOnline": "Currently effective on {n} sites",
+     "summaryEffective": "Planned effective: {n} / {m} sites",
      "summaryExcluded": "{k} excluded",
      "expand": "Show sites",
      "collapse": "Hide sites",
@@ -1292,6 +1304,8 @@ export default {
      "colState": "Status",
      "stateExcluded": "Not included",
      "stateUnsupported": "Unsupported",
+     "stateLiveOn": "Active",
+     "stateLiveOff": "Inactive",
      "modeAll": "All",
      "colOverride": "Override",
      "pendingApplyBadge": "Unapplied changes"
@@ -1820,6 +1834,7 @@ export default {
      "pathPlaceholder": "e.g. /api/upload (prefix match)",
      "responsePhaseWarn": "Response-phase rule groups are selected (955 Webshell etc.) but \"Check response body\" is off — these groups will not load; turn on \"Check response body\" or remove response-phase groups",
      "scopeAll": "All IPs",
+     "scopeHost": "Specific hosts",
      "scopeAllHint": "Applies to all IPs",
      "scopeIp": "Specific IPs",
      "scopeList": "Address lists",
@@ -2040,6 +2055,7 @@ export default {
      "exclusionNoIp": "Exclusion #{n} (specific IPs): no IP entered",
      "exclusionNoList": "Exclusion #{n} (Address list): no Address list selected",
      "exclusionNoPath": "Exclusion #{n} (path URI): no path entered",
+     "exclusionNoHosts": "Exclusion #{n} (specific hosts): no hosts entered",
      "exclusionNoTarget": "Exclusion #{n}: no target selected",
      "exclusionPathChars": "Exclusion #{n} (path URI) contains invalid characters (whitespace/control chars/quotes/backslash) or exceeds 256 characters",
      "exclusionPathSlash": "Exclusion #{n} (path URI) must start with / (e.g. /api/upload)",

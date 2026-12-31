@@ -275,6 +275,7 @@ var apiDocRoutes = []apiDocRoute{
 	{"POST", "/security/ip-lists", "安全", "创建地址列表", `{"name":"办公网","description":"办公网段","category":"内网","entries":"[{\"value\":\"10.0.0.0/8\",\"remark\":\"内网段\"}]"}`, `{"id":1,"entry_count":1}`, []string{"400 validation_failed", "403 slave_or_admin_required", "409 name_exists", "500 save_or_apply_failed", "428 mfa_step_up_required", "409 import_in_progress（配置导入窗口拒绝写）"}, "entries 为 {value, remark} 对象数组的 JSON 文本；名称 ≤50 字符且全局唯一（忽略大小写）；生效条目 ≤2000（已到期条目保存时剔除、不计入上限）、用户创建名单 ≤200 个（系统内置名单由任务自动补齐、不占用户额度）。带种子条目创建=“创建并加入”，与追加条目同语义中断自动封禁累犯：逐 IP 清计数桶与观察建议、删除累犯身份行（下次达阈值按首次档起算）。"},
 	{"PUT", "/security/ip-lists/:id", "安全", "更新地址列表", `{"name":"办公网","entries":"[{\"value\":\"10.0.0.0/8\",\"remark\":\"内网段\"}]"}`, `{"code":0}`, []string{"400 validation_failed", "403 slave_or_admin_required", "404 not_found", "409 name_exists", "500 save_or_apply_failed", "428 mfa_step_up_required", "409 import_in_progress（配置导入窗口拒绝写）"}, "全量替换；省略的字段保持现值。到期条目保存时剔除（到期即解封），响应 data.entry_count/pruned_expired 披露落库条数与剔除数。携带 entries 时新增条目（相对现存生效条目，所有名单）与追加条目同语义中断自动封禁累犯：逐 IP 清计数桶与观察建议、删除累犯身份行（下次达阈值按首次档起算）；自动封禁预置名单被移除的条目即解封（清计数桶）。元数据-only（不带 entries）不触发处置。"},
 	{"DELETE", "/security/ip-lists/:id", "安全", "删除地址列表", "", `{"code":0}`, []string{"403 slave_or_admin_required", "404 not_found", "409 referenced", "400 caddy_validation_failed", "500 save_or_apply_failed", "428 mfa_step_up_required", "409 import_in_progress（配置导入窗口拒绝写）"}, "被启用中的安全策略或自定义规则（来源 IP 条件）引用时返回 409（security.ipListInUseByPolicies / security.ipListInUseByCustomRules），需先解除引用。"},
+	{"POST", "/security/ip-lists/:id/ips/batch", "安全", "向地址列表批量原子追加条目", `{"values":["203.0.113.7","198.51.100.0/24"]}`, `{"added":2,"skipped":0}`, []string{"400 invalid_value", "400 builtin_list_readonly", "403 slave_or_admin_required", "404 not_found", "500 save_or_apply_failed", "428 mfa_step_up_required", "409 import_in_progress（配置导入窗口拒绝写）"}, "原子批量：任一值非法整批拒绝且零落库；已存在生效条目与批次内重复项幂等跳过；返回 added 实际新增条数与 skipped 跳过条数。"},
 	{"POST", "/security/ip-lists/:id/ips", "安全", "向地址列表追加条目", `{"value":"203.0.113.7"}`, `{"added":true}`, []string{"400 invalid_value", "400 builtin_list_readonly", "403 slave_or_admin_required", "404 not_found", "500 save_or_apply_failed", "428 mfa_step_up_required", "409 import_in_progress（配置导入窗口拒绝写）"}, "幂等：value 已存在（且生效中）时返回 added=false，已到期条目原位覆盖为手动条目。remark 按名单语义：自定义名单固定为“事件处置”；自动封禁预置名单（system=1，名称“自动封禁名单”）手动追加固定为“手动封禁”（任务挤出豁免判据）；任务自动封禁条目备注为具体触发原因（人机验证挑战/人机验证失败/多 UA/突刺/4xx激增/CRS拦截/CRS检测/自定义规则拦截/自定义规则检测），累犯升档冠“累犯·”前缀，无触发详情降级“自动封禁”。威胁情报内置名单（其余 system=1）只读，写路径 400。手动加入任何名单=主动处置：成功写入后中断该 IP 的自动封禁累犯——清计数桶与观察建议、删除累犯身份行（下次达阈值按首次档起算；信任名单豁免与手动封禁均适用）。"},
 	{"POST", "/security/ip-lists/:id/remove-ip", "安全", "从地址列表移除条目", `{"value":"203.0.113.7"}`, `{"removed":true}`, []string{"400 invalid_value", "403 slave_or_admin_required", "404 not_found", "500 save_or_apply_failed", "428 mfa_step_up_required", "409 import_in_progress（配置导入窗口拒绝写）"}, "幂等：value 不在名单时返回 removed=false；内置威胁名单（system=1）只读拒绝。误报处置建议配合信任名单豁免。自动封禁名单删除条目即解封（IP 重新达标会被再次封禁）。"},
 	{"GET", "/security/ip-lists/:id/export", "安全", "导出地址列表（TXT）", "", "198.51.100.1 自动封禁\n198.51.100.2\n", []string{"401 unauthenticated", "404 not_found"}, "每行“IP/CIDR 备注”（备注为空仅 IP）；text/plain 附件下载。自定义名单读 DB 条目；威胁名单（system=1）回退读 .iplist 文件条目。"},
@@ -434,6 +435,7 @@ var importWindowGatedDocRoutes = map[string]struct{}{
 	"POST /security/custom-rules":                   {},
 	"POST /security/ip-lists":                       {},
 	"POST /security/ip-lists/:id/ips":               {},
+	"POST /security/ip-lists/:id/ips/batch":         {},
 	"POST /security/ip-lists/:id/remove-ip":         {},
 	"POST /security/policies":                       {},
 	"POST /security/policies/:id/bind":              {},
@@ -1027,6 +1029,8 @@ func operationDescription(route apiDocRoute) string {
 	case "POST /security/ip-lists/:id/ips":
 		// 幂等追加——条目已存在时返回 added=false,不重复落行。
 		retry = "可安全重试：重复追加同一条目返回 added=false，不产生重复数据。"
+	case "POST /security/ip-lists/:id/ips/batch":
+		retry = "可安全重试：原子批次中已生效条目与重复项自动跳过（skipped），不重复落行。"
 	case "DELETE /security/overview/threat-screen/collector":
 		// 采集租约释放：释放不存在的租约同样返回成功（enabled=true），
 		// 重放无害——与资源型 DELETE 的 404 契约不同。

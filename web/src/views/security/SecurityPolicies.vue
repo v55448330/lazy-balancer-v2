@@ -1591,10 +1591,6 @@ const policyCarriedExtraSummaryItems = (row: Pick<PolicySummary, 'scenario_key' 
   if (aux.hide_server_tokens === true) {
     items.push({ stage: 3, label: t('app.security.scenarios.settings.label.hide_server_tokens'), value: t('app.security.policies.status.enabled') })
   }
-  if (row.scenario_key === 'trustedProxy') {
-    if (Array.isArray(aux.headers) && aux.headers.length > 0) items.push({ stage: 3, label: t('app.security.scenarios.settings.label.tp_headers'), value: aux.headers.join(', ') })
-    if (aux.strict === true) items.push({ stage: 3, label: t('app.security.scenarios.settings.label.tp_strict'), value: t('app.security.policies.status.enabled') })
-  }
   return items
 }
 
@@ -1614,17 +1610,13 @@ const policyCarriedExtraSummary = (row: PolicySummary): string[] => {
   }
   const aux = parsePolicyJSONSafe(row.policy_aux_config)
   if (aux.hide_server_tokens === true) extras.push(t('app.security.scenarios.settings.label.hide_server_tokens'))
-  if (row.scenario_key === 'trustedProxy') {
-    if (Array.isArray(aux.headers) && aux.headers.length > 0) extras.push(`${t('app.security.scenarios.settings.label.tp_headers')} ${aux.headers.join(', ')}`)
-    if (aux.strict === true) extras.push(t('app.security.scenarios.settings.label.tp_strict'))
-  }
   return extras
 }
 const policySummaryLine = (row: PolicySummary): string => {
   const base = policyBaseSummaryLine(row)
   const carried = policyScenarioKeys(row)
   const parts: string[] = []
-  if (carried.length > 0 && row.scenario_key !== 'trustedProxy') parts.push(carried.map(scenarioLabel).join(' / '))
+  if (carried.length > 0) parts.push(carried.map(scenarioLabel).join(' / '))
   parts.push(base)
   parts.push(...policyCarriedExtraSummary(row))
   return parts.filter(Boolean).join(' · ')
@@ -2688,8 +2680,9 @@ const serializedExcludedRules = computed<SerializedExcludedRow[]>(() => {
     // 序列化按 scope 剥离非当前作用域的残留——
       // 带外数据（scope=all 但 ips 非空）会 400 卡保存。
       // path 键仅 scope==='path' 携带（其余作用域保持历史形状，payload 字节兼容）
-      if (row.scope === 'path') out.push({ target, scope: row.scope, ips: [], listRefs: [], path })
-      else out.push({ target, scope: row.scope,
+    if (row.scope === 'host') out.push({ target, scope: row.scope, ips: [], listRefs: [], hosts: (row.hosts ?? '').trim() })
+    else if (row.scope === 'path') out.push({ target, scope: row.scope, ips: [], listRefs: [], path })
+    else out.push({ target, scope: row.scope,
         ips: row.scope === 'ip' ? [...row.ips] : [],
         listRefs: row.scope === 'list' ? [...row.listRefs] : [] })
   }
@@ -2716,6 +2709,10 @@ const validateExcludedRules = (): boolean => {
     }
     if (row.scope === 'list' && row.listRefs.length === 0) {
       toast.error(t('app.security.policies.msg.exclusionNoList', { n: i + 1 }))
+      return false
+    }
+    if (row.scope === 'host' && (row.hosts ?? '').trim() === '') {
+      toast.error(t('app.security.policies.msg.exclusionNoHosts', { n: i + 1 }))
       return false
     }
     if (row.scope === 'path') {

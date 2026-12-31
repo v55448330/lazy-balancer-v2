@@ -95,7 +95,7 @@ func TestScenarioThreatAndLinkageRefsAreNumericIDs(t *testing.T) {
 	if err := db.DB.QueryRow(`SELECT id FROM security_ip_lists WHERE name=?`, db.AutobanPresetListName).Scan(&autobanListID); err != nil {
 		t.Fatal(err)
 	}
-	// 合并后名单联动只保留 1 条合并策略行，refs 同时引用手动黑名单与自动封禁两名单。
+	// 手动名单合并行只引用手动黑名单；自动封禁名单由 autoban 自有黑名单策略行引用，避免双行重复拦截。
 	hasManual, hasAutoban := false, false
 	for _, id := range manualRefs {
 		if id == manualListID {
@@ -105,8 +105,34 @@ func TestScenarioThreatAndLinkageRefsAreNumericIDs(t *testing.T) {
 			hasAutoban = true
 		}
 	}
-	if !hasManual || !hasAutoban {
-		t.Fatalf("合并名单行 refs = %v, 应同时含手动名单 %d 与自动封禁名单 %d", manualRefs, manualListID, autobanListID)
+	if !hasManual || hasAutoban {
+		t.Fatalf("手动名单行 refs = %v, 应只含手动名单 %d 而不含自动封禁名单 %d", manualRefs, manualListID, autobanListID)
+	}
+	// 默认组合下 autoban 未开启 → 无 autoban 策略行；显式开启后自有 stage1 行引用自动封禁名单。
+	var abDefaultCount int
+	_ = db.DB.QueryRow(`SELECT COUNT(*) FROM security_policies WHERE COALESCE(scenario_key,'')='autoban'`).Scan(&abDefaultCount)
+	if abDefaultCount != 0 {
+		t.Fatalf("默认未开启 autoban 不应产生策略行，got %d", abDefaultCount)
+	}
+	onIntent := models.DefaultSecurityScenarioIntent()
+	onIntent.Enabled[models.SecurityScenarioAutoban] = true
+	if _, err := ApplySecurityScenarios(onIntent, false, 7); err != nil {
+		t.Fatalf("enable autoban apply: %v", err)
+	}
+	var abRowRefs string
+	if err := db.DB.QueryRow(`SELECT COALESCE(ip_acl_list_refs,'[]') FROM security_policies WHERE COALESCE(scenario_key,'')='autoban' ORDER BY id LIMIT 1`).Scan(&abRowRefs); err != nil {
+		t.Fatalf("开启后 autoban 策略行应存在: %v", err)
+	}
+	var abIDs []int64
+	_ = json.Unmarshal([]byte(abRowRefs), &abIDs)
+	abHasList := false
+	for _, id := range abIDs {
+		if id == autobanListID {
+			abHasList = true
+		}
+	}
+	if !abHasList {
+		t.Fatalf("autoban 自有策略行应引用自动封禁名单 %d, got %s", autobanListID, abRowRefs)
 	}
 	var legacyLinksBound int
 	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings b JOIN security_policies p ON p.id=b.policy_id WHERE p.name=?`, db.SecurityScenarioPolicyNameAutobanLinkage).Scan(&legacyLinksBound); err != nil {

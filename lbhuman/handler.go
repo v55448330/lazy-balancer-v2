@@ -38,9 +38,10 @@ type HumanConfig struct {
 // HumanQueueConfig 等待室配置（JSON 键为面板发射契约，不得改名）。
 // max_active=0 表示不启用等待室。
 type HumanQueueConfig struct {
-	MaxActive  int `json:"max_active"`  // 有效通行会话数上限（0=不启用）
-	Capacity   int `json:"capacity"`    // 排队队列容量（队满直接 429）
-	TTLMinutes int `json:"ttl_minutes"` // 准入通行 cookie 有效期（分钟）
+	MaxActive  int      `json:"max_active"`      // 有效通行会话数上限（0=不启用）
+	Capacity   int      `json:"capacity"`        // 排队队列容量（队满直接 429）
+	TTLMinutes int      `json:"ttl_minutes"`     // 准入通行 cookie 有效期（分钟）
+	Hosts      []string `json:"hosts,omitempty"` // 作用域站点域名（空=不限定）
 }
 
 // HumanHandler lb_human 主处理器（无实例状态，配置即全部）。
@@ -247,7 +248,7 @@ func (h *HumanHandler) ServeHTTP(w http.ResponseWriter, r *http.Request, next ca
 	}
 	// 等待室容量准入（max_active=0 不启用；room 用途 cookie 已准入，跳过本门）；
 	// admitted 时 cookie 已写响应头，本次请求继续转发。
-	if h.QueueConfig.MaxActive > 0 && cookiePurpose != cookiePurposeRoom {
+	if h.QueueConfig.MaxActive > 0 && cookiePurpose != cookiePurposeRoom && hostsScopeAllows(r.Host, h.QueueConfig.Hosts) {
 		switch h.serveRoomGate(w, r, ip) {
 		case roomQueued, roomRejected:
 			return nil

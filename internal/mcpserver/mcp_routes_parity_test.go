@@ -187,6 +187,7 @@ var mcpUncoveredRoutes = map[string]string{
 	"DELETE /api/v1/security/autoban/recidivism":           "累犯历史重置（低频管理面板操作；面板有二次确认）",
 	"DELETE /api/v1/security/autoban/recidivism/:identity": "单条累犯身份移除（低频管理面板操作；面板弹框操作列有移除按钮，封禁中禁用须先取消封禁）",
 	"GET /api/v1/security/ip-lists/:id/export":             "名单 TXT 导出下载（文本附件下载，面板地址列表页操作）",
+	"POST /api/v1/security/ip-lists/:id/ips/batch":         "名单批量导入条目（面板地址列表页 CSV 导入单次提交，与名单管理同域由面板操作）",
 	// —— 规则库定时调度（v2.3.x）：三库排程设置为低频管理面板操作 ——
 	"PUT /api/v1/security/crs/schedule":             "CRS 定时更新排程（低频管理面板操作）",
 	"GET /api/v1/security/reconcile/stale":          "规则库/地址库更新后失效引用的汇总对账读取，规则集页横幅与面板排查用",

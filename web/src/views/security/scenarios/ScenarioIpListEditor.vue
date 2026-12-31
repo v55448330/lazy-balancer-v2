@@ -1,5 +1,6 @@
 <template>
   <div class="scenario-ip-list-editor">
+    <FormNote :text="t('app.security.scenarios.settings.listEditor.note')" />
     <div class="scenario-ip-list-toolbar">
       <el-input v-model="newEntry" class="scenario-ip-list-input" clearable :placeholder="t('app.security.scenarios.settings.trust.entryPh')" :aria-label="t('app.security.scenarios.settings.trust.entryPh')" @keyup.enter="addEntry" />
       <el-button size="small" :loading="saving" :disabled="listId <= 0" @click="addEntry">{{ t('app.security.scenarios.settings.trust.add') }}</el-button>
@@ -17,7 +18,6 @@
         </template>
       </el-table-column>
     </el-table>
-    <FormNote :text="t('app.security.scenarios.settings.listEditor.note')" />
   </div>
 </template>
 
@@ -121,13 +121,12 @@ const onImportFile = (event: Event): void => {
     saving.value = true
     let added = 0
     try {
-      for (const entry of outcome.newEntries) {
-        try {
-          await request.post(`/security/ip-lists/${props.listId}/ips`, { value: entry.value })
-          added += 1
-        } catch {
-          // 单条失败不中断整批；拦截器已提示
-        }
+      // 合法条目一次原子批量提交：服务端单事务写入，失败整批回滚，不再循环单条 POST 留下半批。
+      if (outcome.newEntries.length > 0) {
+        const res = await request.post<APIResponse<{ added?: number; skipped?: number }>>(`/security/ip-lists/${props.listId}/ips/batch`, {
+          values: outcome.newEntries.map((e) => e.value),
+        }, { silent: true })
+        added = res.data?.added ?? outcome.newEntries.length
       }
       await reload()
       if (added > 0) {
@@ -139,6 +138,10 @@ const onImportFile = (event: Event): void => {
           lines: outcome.invalidLines.slice(0, 10).join('、') + (outcome.invalidLines.length > 10 ? t('common.app.views.secRules.msgs.etcSuffix') : ''),
         }))
       }
+    } catch {
+      // 整批已原子回滚，名单未发生半截变更；提示稳定键文案
+      toast.error(t('app.security.scenarios.settings.listEditor.batchFailed'))
+      await reload()
     } finally {
       saving.value = false
     }
@@ -148,7 +151,14 @@ const onImportFile = (event: Event): void => {
 </script>
 
 <style scoped>
-.scenario-ip-list-editor { width: 100%; min-width: 0; }
+.scenario-ip-list-editor {
+  width: 100%;
+  min-width: 0;
+  padding: var(--sp-8);
+  border: 1px solid var(--el-border-color-lighter, var(--el-border-color));
+  background: var(--el-fill-color-extra-light, var(--el-bg-color));
+}
+.scenario-ip-list-editor :deep(.form-note) { margin-bottom: var(--sp-8); }
 .scenario-ip-list-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-8); }
 .scenario-ip-list-toolbar :deep(.el-button + .el-button) { margin-left: 0; }
 .scenario-ip-list-input { width: var(--form-control-w-mid); max-width: 100%; }

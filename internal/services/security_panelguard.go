@@ -4,8 +4,8 @@ package services
 // 被拒——面板 8000 由 Go 直服（cmd/server net.Listen），不经 Caddy/Coraza 管线，
 // 场景策略行表达不了它（先例=autoban 的非策略行产出）。
 //
-// 状态零新表：从已同步数据推导——enabled = 意图 enabled.adminProtect 且托管名单
-// 「管理后台允许地址」条目非空；entries = 该名单条目；observe = 每场景档位
+// 状态零新表：从意图直接推导——enabled = 意图 enabled.adminProtect 且参数
+// allowed_addresses 非空；entries = 参数 allowed_addresses；observe = 每场景档位
 // （mode_overrides.adminProtect ?? 全局 mode）== detection（只记日志放行）。
 // 不做进程内缓存：面板流量是管理面量级，两条本地 SQLite 读远低于面板请求的
 // 其它成本；免缓存即免失效钩子（意图/名单/换库三条路径天然零滞后）。
@@ -27,71 +27,42 @@ type PanelGuardSnapshot struct {
 	Entries []string
 }
 
-// CurrentPanelGuardSnapshot 取守卫判定输入：只读 security_policies 策略行与绑定事实，
-// 不读场景意图。行启用且有站点绑定才开启；放行地址取策略行 custom_rules 的
-// client_ip 条件内联值与引用名单条目；mode == detection 为观察档。
+// CurrentPanelGuardSnapshot 取守卫判定输入：后台保护是平台自身安全功能（不经 Caddy），
+// 直接读场景意图总开关 enabled.adminProtect 与参数 allowed_addresses（零缓存，本地 SQLite
+// 单行读取）；开关开启且允许地址非空时守卫生效；观察档取场景处置档位（mode_overrides 或全局 mode）。
 func CurrentPanelGuardSnapshot() PanelGuardSnapshot {
 	if db.DB == nil {
 		return PanelGuardSnapshot{}
 	}
-	var rowID int64
-	var mode, customRules string
-	err := db.DB.QueryRow(`SELECT id, COALESCE(mode,''), COALESCE(custom_rules,'[]') FROM security_policies WHERE COALESCE(scenario_key,'')=? AND enabled=1 ORDER BY id LIMIT 1`,
-		models.SecurityScenarioAdminProtect).Scan(&rowID, &mode, &customRules)
+	intent, err := LoadSecurityScenarioIntent()
 	if err != nil {
-		return PanelGuardSnapshot{}
-	}
-	var bindCnt int
-	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings WHERE policy_id=?`, rowID).Scan(&bindCnt); err != nil || bindCnt == 0 {
 		return PanelGuardSnapshot{}
 	}
 	seen := map[string]bool{}
 	entries := make([]string, 0, 8)
 	addEntry := func(v string) {
-		v = strings.TrimSpace(v)
-		if v != "" && !seen[v] {
-			seen[v] = true
-			entries = append(entries, v)
-		}
-	}
-	listIDs := map[int64]bool{}
-	rules := resolvePolicyCustomRules(json.RawMessage(customRules), db.DB)
-	for _, r := range rules {
-		if !r.Enabled {
-			continue
-		}
-		for _, cond := range r.Conditions {
-			if cond.Target != "client_ip" {
-				continue
-			}
-			for _, part := range strings.Split(cond.Pattern, ",") {
-				addEntry(part)
-			}
-			for _, lid := range cond.IPListIDs {
-				if lid > 0 {
-					listIDs[lid] = true
-				}
+		for _, part := range strings.Split(v, ",") {
+			part = strings.TrimSpace(part)
+			if part != "" && !seen[part] {
+				seen[part] = true
+				entries = append(entries, part)
 			}
 		}
 	}
-	for lid := range listIDs {
-		var raw string
-		if err := db.DB.QueryRow(`SELECT COALESCE(entries,'[]') FROM security_ip_lists WHERE id=?`, lid).Scan(&raw); err != nil {
-			continue
+	if raw, ok := intent.Params[models.SecurityScenarioAdminProtect]; ok && len(raw) > 0 {
+		var p struct {
+			AllowedAddresses []string `json:"allowed_addresses"`
 		}
-		var items []models.IPListEntry
-		if json.Unmarshal([]byte(raw), &items) == nil {
-			for _, item := range items {
-				addEntry(item.Value)
+		if json.Unmarshal(raw, &p) == nil {
+			for _, a := range p.AllowedAddresses {
+				addEntry(a)
 			}
 		}
 	}
-	if len(entries) == 0 {
-		return PanelGuardSnapshot{}
-	}
+	enabled := scenarioEffectiveEnabled(intent)[models.SecurityScenarioAdminProtect]
 	return PanelGuardSnapshot{
-		Enabled: true,
-		Observe: mode == scenarioModeDetection,
+		Enabled: enabled && len(entries) > 0,
+		Observe: scenarioObservationModeFor(intent, models.SecurityScenarioAdminProtect),
 		Entries: entries,
 	}
 }
@@ -100,8 +71,9 @@ func CurrentPanelGuardSnapshot() PanelGuardSnapshot {
 // 有无缓存形态（失效点语义=下一次判定即读最新状态，恒成立）。
 func InvalidatePanelGuardCache() {}
 
-// PanelGuardAllows 判定客户端地址是否放行：回环恒放行；未启用恒放行；
-// 观察档放行（调用方记日志）；条目逐个按 IP 相等或 CIDR 包含匹配。
+// PanelGuardAllows 判定客户端地址是否在允许名单内（纯名单成员判定，不含观察档放行分支——
+// 观察档只记日志放行由调用方中间件处理，避免把已放行请求误记为越权）：回环恒放行；
+// 未启用恒放行；条目逐个按 IP 相等或 CIDR 包含匹配。
 func PanelGuardAllows(snapshot PanelGuardSnapshot, remoteAddr string) bool {
 	if !snapshot.Enabled {
 		return true
@@ -112,9 +84,6 @@ func PanelGuardAllows(snapshot PanelGuardSnapshot, remoteAddr string) bool {
 	}
 	ip := net.ParseIP(host)
 	if ip != nil && ip.IsLoopback() {
-		return true
-	}
-	if snapshot.Observe {
 		return true
 	}
 	if ip == nil {

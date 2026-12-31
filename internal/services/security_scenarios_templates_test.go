@@ -53,13 +53,13 @@ func TestSecurityScenarioTemplatesWebAttackMatchesSeedShape(t *testing.T) {
 	if p.BlockPageID != models.BlockPageDefaultID {
 		t.Fatalf("拦截页=%d, want 默认页", p.BlockPageID)
 	}
-	// 缺键场景按目录 DefaultOn 承接：误报优化缺省开 → 恰好两条 FP 排除。
+	// 误报优化不再由 webAttack 模板写全局 scope=all 排除，而由场景 Apply 按开启站点写 scope=host 排除。
 	fpOnly := map[string]bool{}
 	for _, e := range ParseCRSExcludedRules(string(p.CRSExcludedRules)) {
 		fpOnly[e.Target] = true
 	}
-	if len(fpOnly) != 2 || !fpOnly["920273"] || !fpOnly["942431"] {
-		t.Fatalf("标准档缺键应只含误报优化两条排除: %v", fpOnly)
+	if fpOnly["920273"] || fpOnly["942431"] {
+		t.Fatalf("webAttack 模板不应再直接写全局误报排除: %v", fpOnly)
 	}
 	if !p.Enabled {
 		t.Fatalf("模板默认启用")
@@ -125,29 +125,39 @@ func TestSecurityScenarioTemplatesWebAttackStrengthExclusions(t *testing.T) {
 // TestSecurityScenarioTemplatesFalsePositiveExclusions：误报优化写进 webAttack 的
 // 规则排除（920273 / 942431），与强度组排除共存。
 func TestSecurityScenarioTemplatesFalsePositiveExclusions(t *testing.T) {
+	scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_fp_tpl", "http", "fp-tpl.example.test")
 	intent := defaultIntent()
 	intent.Strength = models.SecurityScenarioStrengthRelaxed
+	intent.Enabled[models.SecurityScenarioWebAttack] = true
 	intent.Enabled[models.SecurityScenarioFalsePositive] = true
-	policies, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioWebAttack, intent)
-	if err != nil {
-		t.Fatalf("构建失败: %v", err)
+	if _, err := ApplySecurityScenarios(intent, false, 1); err != nil {
+		t.Fatalf("apply: %v", err)
 	}
-	entries := ParseCRSExcludedRules(string(policies[0].CRSExcludedRules))
+	rows := scenarioPolicyRowsForKey(t, models.SecurityScenarioWebAttack)
+	if len(rows) == 0 {
+		t.Fatalf("webAttack 行缺失")
+	}
+	entries := ParseCRSExcludedRules(string(rows[0].CRSExcludedRules))
 	ruleTargets := map[string]bool{}
 	for _, e := range entries {
-		if IsCRSRuleIDTarget(e.Target) {
+		if e.Scope == "host" && e.Hosts != "" {
 			ruleTargets[e.Target] = true
 		}
 	}
 	if !ruleTargets["920273"] || !ruleTargets["942431"] {
-		t.Fatalf("误报排除缺失: %+v", entries)
+		t.Fatalf("误报 scope=host 排除缺失: %+v", entries)
 	}
 	// 关闭时不出现。
 	intent.Enabled[models.SecurityScenarioFalsePositive] = false
-	policies, _ = SecurityScenarioPolicyTemplates(models.SecurityScenarioWebAttack, intent)
-	for _, e := range ParseCRSExcludedRules(string(policies[0].CRSExcludedRules)) {
-		if e.Target == "920273" || e.Target == "942431" {
-			t.Fatalf("误报优化关闭时不应携带规则排除")
+	if _, err := ApplySecurityScenarios(intent, false, 1); err != nil {
+		t.Fatalf("apply off: %v", err)
+	}
+	for _, r := range scenarioPolicyRowsForKey(t, models.SecurityScenarioWebAttack) {
+		for _, e := range ParseCRSExcludedRules(string(r.CRSExcludedRules)) {
+			if e.Target == "920273" || e.Target == "942431" {
+				t.Fatalf("误报优化关闭时不应携带规则排除")
+			}
 		}
 	}
 }
@@ -527,28 +537,15 @@ func TestSecurityScenarioTemplatesAdminProtect(t *testing.T) {
 	if err != nil {
 		t.Fatalf("adminProtect 模板失败: %v", err)
 	}
-	// 后台保护归一为标准策略行：有允许地址时产 1 条策略行，自定义规则含路径与地址条件。
-	if len(policies) != 1 {
-		t.Fatalf("adminProtect 应产 1 条策略行，得到 %d", len(policies))
-	}
-	if policies[0].PolicyType != models.PolicyTypeStage3 || !strings.Contains(string(policies[0].CustomRules), "10.0.0.1") || !strings.Contains(string(policies[0].CustomRules), "/manage") {
-		t.Fatalf("adminProtect 策略行内容不符合模板: %+v", policies[0])
-	}
-	// admin_paths 参与策略行生成：路径缺 / 前缀必须按非法参数拒绝。
-	bad := defaultIntent()
-	bad.Params[models.SecurityScenarioAdminProtect] = json.RawMessage(`{"admin_paths":["admin"],"allowed_addresses":["10.0.0.1"]}`)
-	if _, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioAdminProtect, bad); err == nil {
-		t.Fatalf("admin_paths 缺 / 前缀应报错")
+	// 后台保护为平台自身安全功能：有允许地址时也不产网站策略行，由平台中间件直读意图执行。
+	if len(policies) != 0 {
+		t.Fatalf("adminProtect 应产零网站策略行，得到 %d", len(policies))
 	}
 	// 非法地址仍报错。
 	bad2 := defaultIntent()
 	bad2.Params[models.SecurityScenarioAdminProtect] = json.RawMessage(`{"allowed_addresses":["not-an-ip"]}`)
 	if _, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioAdminProtect, bad2); err == nil {
 		t.Fatalf("非法地址应报错")
-	}
-	bad.Params[models.SecurityScenarioAdminProtect] = json.RawMessage(`{"admin_paths":["/admin"],"allowed_addresses":["not-an-ip"]}`)
-	if _, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioAdminProtect, bad); err == nil {
-		t.Fatalf("非法允许地址应报错")
 	}
 }
 
@@ -1285,54 +1282,47 @@ func TestSecurityScenarioTemplatesFalsePositiveCategories(t *testing.T) {
 	intent := defaultIntent()
 	intent.Enabled[models.SecurityScenarioWebAttack] = true
 	intent.Enabled[models.SecurityScenarioFalsePositive] = true
-	// 默认（无参数）：两类 = 旧种子两枚。
-	policies, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioWebAttack, intent)
-	if err != nil {
-		t.Fatalf("build: %v", err)
-	}
-	defaultIDs := falsePositiveExcludedTargets(policies[0].CRSExcludedRules)
+	// 默认（无参数）：两类 = 旧种子两枚（类别目标单源 scenarioFalsePositiveTargets）。
+	defaultIDs := scenarioFalsePositiveTargets(intent)
 	slices.Sort(defaultIDs)
 	if !slices.Equal(defaultIDs, []string{"920273", "942431"}) {
 		t.Fatalf("默认误报排除应为 920273/942431, got %v", defaultIDs)
 	}
 	// 选更多类别：并集且去重。
 	intent.Params[models.SecurityScenarioFalsePositive] = json.RawMessage(`{"categories":["non_ascii_body","session_fixation"]}`)
-	policies, err = SecurityScenarioPolicyTemplates(models.SecurityScenarioWebAttack, intent)
-	if err != nil {
-		t.Fatalf("build: %v", err)
-	}
-	got := falsePositiveExcludedTargets(policies[0].CRSExcludedRules)
+	got := scenarioFalsePositiveTargets(intent)
 	slices.Sort(got)
 	if !slices.Equal(got, []string{"920273", "943110", "943120"}) {
 		t.Fatalf("类别排除并集: got %v", got)
 	}
-	// 畸形：非法类别被拒。
-	intent.Params[models.SecurityScenarioFalsePositive] = json.RawMessage(`{"categories":["nope"]}`)
-	if _, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioWebAttack, intent); err == nil {
+	// 畸形：非法类别被拒（Apply 模板校验门）。
+	if _, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioWebAttack, intentWithFPCategory(`{"categories":["nope"]}`)); err == nil {
 		t.Fatalf("非法误报类别必须被拒")
 	}
-	// 回归：场景关闭不产误报排除（即使有参数）。
+	// 回归：场景关闭不产误报排除（Apply 后 webAttack 行无该类目标）。
+	scenarioTestEnv(t)
+	seedScenarioSite(t, 1, "lb_fp_cat", "http", "fp-cat.example.test")
+	intent.Enabled[models.SecurityScenarioWebAttack] = true
 	intent.Enabled[models.SecurityScenarioFalsePositive] = false
 	intent.Params[models.SecurityScenarioFalsePositive] = json.RawMessage(`{"categories":["session_fixation"]}`)
-	policies, err = SecurityScenarioPolicyTemplates(models.SecurityScenarioWebAttack, intent)
-	if err != nil {
-		t.Fatalf("build: %v", err)
+	if _, err := ApplySecurityScenarios(intent, false, 1); err != nil {
+		t.Fatalf("apply off: %v", err)
 	}
-	if ids := falsePositiveExcludedTargets(policies[0].CRSExcludedRules); slices.Contains(ids, "943110") {
-		t.Fatalf("关闭场景不得产误报排除: %v", ids)
+	for _, p := range scenarioPolicyRowsForKey(t, models.SecurityScenarioWebAttack) {
+		for _, e := range ParseCRSExcludedRules(string(p.CRSExcludedRules)) {
+			if e.Target == "943110" {
+				t.Fatalf("关闭场景不得产误报排除: %+v", e)
+			}
+		}
 	}
 }
 
-func falsePositiveExcludedTargets(raw json.RawMessage) []string {
-	var entries []CRSExcludedEntry
-	if err := json.Unmarshal(raw, &entries); err != nil {
-		return nil
-	}
-	out := make([]string, 0, len(entries))
-	for _, e := range entries {
-		out = append(out, e.Target)
-	}
-	return out
+func intentWithFPCategory(params string) models.SecurityScenarioIntent {
+	in := models.DefaultSecurityScenarioIntent()
+	in.Enabled[models.SecurityScenarioWebAttack] = true
+	in.Enabled[models.SecurityScenarioFalsePositive] = true
+	in.Params[models.SecurityScenarioFalsePositive] = json.RawMessage(params)
+	return in
 }
 
 // 4xx 异常限流消费强度档（2026-12-28 用户裁定）：宽松 / 偏宽只看 404（探测扫描），

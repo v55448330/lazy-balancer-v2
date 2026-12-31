@@ -15,6 +15,7 @@ import (
 
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
+	"lazy-balancer-v2/internal/services"
 )
 
 func newPanelGuardTestDB(t *testing.T) {
@@ -41,24 +42,15 @@ func seedPanelGuardList(t *testing.T, entries string) {
 	for _, it := range items {
 		parts = append(parts, it.Value)
 	}
-	rule := models.CustomRule{
-		ID: 1, Name: "panelGuard.allow", Enabled: true, Action: "block",
-		Conditions: []models.CustomRuleCondition{
-			{Target: "uri", Operator: "starts_with", Pattern: "/"},
-			{Target: "client_ip", Operator: "not_in", Pattern: strings.Join(parts, ",")},
-		},
-		ConditionLogic: "and",
-	}
-	rulesRaw, _ := json.Marshal([]models.CustomRule{rule})
-	res, err := db.DB.Exec(`INSERT INTO security_policies (name, mode, policy_type, enabled, custom_rules, scenario_key, created_at, updated_at)
-		VALUES (?, 'custom_only', 'stage3', 1, ?, ?, datetime('now'), datetime('now'))`,
-		db.SecurityScenarioPolicyNameAdminProtect, string(rulesRaw), models.SecurityScenarioAdminProtect)
+	intent, err := services.LoadSecurityScenarioIntent()
 	if err != nil {
-		t.Fatalf("seed adminProtect policy row: %v", err)
+		t.Fatalf("load scenario intent: %v", err)
 	}
-	pid, _ := res.LastInsertId()
-	if _, err := db.DB.Exec(`INSERT INTO security_policy_bindings (rule_caddy_id, policy_id, rank) VALUES ('lb_pg_test', ?, 1)`, pid); err != nil {
-		t.Fatalf("seed policy binding: %v", err)
+	intent.Enabled[models.SecurityScenarioAdminProtect] = true
+	paramsRaw, _ := json.Marshal(map[string]any{"allowed_addresses": parts})
+	intent.Params[models.SecurityScenarioAdminProtect] = paramsRaw
+	if err := services.SaveSecurityScenarioIntent(intent, 1); err != nil {
+		t.Fatalf("save adminProtect intent: %v", err)
 	}
 }
 
@@ -82,7 +74,7 @@ func TestPanelGuardMiddleware(t *testing.T) {
 		t.Fatalf("未启用应放行，得到 %d", res.Code)
 	}
 
-	// 启用（意图 adminProtect 开 + 托管名单两地址）。
+	// 启用（平台原生：意图 adminProtect 总开关开 + allowed_addresses 两地址）。
 	seedPanelGuardList(t, `[{"value":"203.0.113.9"},{"value":"198.51.100.0/24"}]`)
 
 	// 允许名单内（精确 IP）放行。
@@ -133,9 +125,14 @@ func TestPanelGuardMiddleware(t *testing.T) {
 		t.Fatalf("回环应恒放行，得到 %d", res.Code)
 	}
 
-	// 观察档（每场景覆盖 detection）：名单外放行。
-	if _, err := db.DB.Exec(`UPDATE security_policies SET mode='detection' WHERE COALESCE(scenario_key,'')=?`, models.SecurityScenarioAdminProtect); err != nil {
-		t.Fatalf("set policy row detection mode: %v", err)
+	// 观察档（每场景处置覆盖 detection）：名单外放行。
+	intentObs, err := services.LoadSecurityScenarioIntent()
+	if err != nil {
+		t.Fatalf("load scenario intent for observe: %v", err)
+	}
+	intentObs.ModeOverrides[models.SecurityScenarioAdminProtect] = "detection"
+	if err := services.SaveSecurityScenarioIntent(intentObs, 1); err != nil {
+		t.Fatalf("set intent detection mode: %v", err)
 	}
 	res = httptest.NewRecorder()
 	req = httptest.NewRequest("GET", "/api/v1/ping", nil)

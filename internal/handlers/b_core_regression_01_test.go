@@ -60,10 +60,12 @@ func TestParseTLSCertificateWarnings_followConfiguredTimezone(t *testing.T) {
 	})
 
 	t.Run("not yet valid", func(t *testing.T) {
-		// NotBefore = Asia/Shanghai 2026-12-31 00:30（UTC 2026-12-30 16:30）
+		// 相对当前时钟取明日 Asia/Shanghai 00:30（UTC 为前一日 16:30 跨日），避免固定日期跨年后变成已生效。
+		tomorrow := time.Now().In(shanghai).AddDate(0, 0, 1)
+		notBefore := time.Date(tomorrow.Year(), tomorrow.Month(), tomorrow.Day(), 0, 30, 0, 0, shanghai)
 		certPEM, keyPEM := selfSignedCertWithExpiry(t, "u13-02-future.test",
-			time.Date(2026, 12, 31, 0, 30, 0, 0, shanghai),
-			time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC))
+			notBefore,
+			notBefore.Add(48*time.Hour))
 
 		info, err := parseTLSCertificate(certPEM, keyPEM)
 		if err != nil {
@@ -72,8 +74,8 @@ func TestParseTLSCertificateWarnings_followConfiguredTimezone(t *testing.T) {
 		if !strings.Contains(info.Warning, "证书尚未生效") {
 			t.Fatalf("warning=%q, want 未生效提示", info.Warning)
 		}
-		if info.NotBefore != "2026-12-31" {
-			t.Fatalf("not_before=%q, want 2026-12-31（配置时区）", info.NotBefore)
+		if wantDate := notBefore.Format("2006-01-02"); info.NotBefore != wantDate {
+			t.Fatalf("not_before=%q, want %s（配置时区）", info.NotBefore, wantDate)
 		}
 		if !strings.Contains(info.Warning, info.NotBefore) {
 			t.Fatalf("warning=%q, want 日期与 not_before(%s) 一致（配置时区口径）", info.Warning, info.NotBefore)

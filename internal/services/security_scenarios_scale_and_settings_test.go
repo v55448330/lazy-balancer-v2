@@ -101,14 +101,22 @@ func TestScenarioCatalog_blockSettingsMatchEngineConsumption(t *testing.T) {
 	})
 	autoIntent.Params[models.SecurityScenarioAutoban] = autoParams
 	autoIntent.Enabled[models.SecurityScenarioAutoban] = true
+	// 自动封禁是独立的 stage1 黑名单策略行，响应三件套写自身行；手动黑名单合并行不混用自动封禁响应参数。
+	abTemplates, errAB := SecurityScenarioPolicyTemplates(models.SecurityScenarioAutoban, autoIntent)
+	if errAB != nil || len(abTemplates) != 1 {
+		t.Fatalf("自动封禁策略行模板生成失败: n=%d err=%v", len(abTemplates), errAB)
+	}
+	abRow := abTemplates[0]
+	if abRow.BlockPageID != seedPageID || abRow.BlockStatusCode != 503 || abRow.BlockResponseMode != "json" {
+		t.Errorf("自动封禁拦截设置未应用到自动封禁自有策略行: got BlockPageID=%d BlockStatusCode=%d BlockResponseMode=%q，want %d/503/json",
+			abRow.BlockPageID, abRow.BlockStatusCode, abRow.BlockResponseMode, seedPageID)
+	}
 	listRows, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioListLinkage, autoIntent)
 	if err != nil || len(listRows) == 0 {
 		t.Fatalf("名单拦截行模板生成失败: n=%d err=%v", len(listRows), err)
 	}
-	listRow := listRows[0]
-	if listRow.BlockPageID != seedPageID || listRow.BlockStatusCode != 503 || listRow.BlockResponseMode != "json" {
-		t.Errorf("自动封禁拦截设置未应用到名单拦截行: got BlockPageID=%d BlockStatusCode=%d BlockResponseMode=%q，want %d/503/json",
-			listRow.BlockPageID, listRow.BlockStatusCode, listRow.BlockResponseMode, seedPageID)
+	if listRows[0].BlockStatusCode != 0 || listRows[0].BlockResponseMode == "json" {
+		t.Errorf("手动名单合并行不应被自动封禁响应参数污染: BlockStatusCode=%d BlockResponseMode=%q", listRows[0].BlockStatusCode, listRows[0].BlockResponseMode)
 	}
 
 	dlIntent := models.DefaultSecurityScenarioIntent()

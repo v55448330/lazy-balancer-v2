@@ -1143,13 +1143,18 @@ export interface ScenarioSiteConfigRow {
   choice: ScenarioSiteOverrideChoice
 }
 
+export const GLOBAL_ONLY_SCENARIO_KEYS: readonly string[] = ['autoban', 'trustedProxy', 'adminProtect']
+
+export const isGlobalOnlyScenarioKey = (key: string, globalOnly?: boolean): boolean =>
+  globalOnly ?? GLOBAL_ONLY_SCENARIO_KEYS.includes(key)
+
 export const scenarioSiteConfigRows = (
-  catalog: readonly { key: string; has_card: boolean; supports_tcp: boolean }[],
+  catalog: readonly { key: string; has_card: boolean; supports_tcp: boolean; global_only?: boolean }[],
   site: { protocol: string },
   siteIntent: ScenarioSiteIntent,
 ): ScenarioSiteConfigRow[] =>
   catalog
-    .filter((entry) => entry.has_card && (site.protocol !== 'tcp' || entry.supports_tcp))
+    .filter((entry) => entry.has_card && !isGlobalOnlyScenarioKey(entry.key, entry.global_only) && (site.protocol !== 'tcp' || entry.supports_tcp))
     .map((entry) => ({ key: entry.key, supported: true, choice: scenarioSiteOverrideState(siteIntent, entry.key) }))
 
 /** 零值意图（internal/models DefaultSecurityScenarioIntent 同形）：标准强度、

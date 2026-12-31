@@ -29,8 +29,11 @@ func yieldDefaultMatchesScenario(ownerKey, name string) bool {
 		// CC 家族 stage2 场景共同承接预置 CC 默认行（仅放行种子归属为 cc 的默认行）。
 		return seedSK == models.SecurityScenarioCC
 	case models.SecurityScenarioListLinkage:
-		// 名单联动只让位手动黑名单主种子行；自动封禁联动由既有合并退役逻辑单独处理。
+		// 名单联动只让位手动黑名单主种子行；自动封禁联动由自动封禁场景行承接让位。
 		return seedSK == models.SecurityScenarioListLinkage && name != db.SecurityScenarioPolicyNameAutobanLinkage
+	case models.SecurityScenarioAutoban:
+		// 自动封禁策略行承接时，历史预置默认「自动封禁联动」行让位解绑（行本身保留不删不改字段）。
+		return name == db.SecurityScenarioPolicyNameAutobanLinkage || seedSK == models.SecurityScenarioAutoban
 	default:
 		return seedSK == ownerKey
 	}

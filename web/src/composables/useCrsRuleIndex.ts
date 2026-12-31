@@ -54,7 +54,7 @@ export const crsRuleLabelView = (entry: Pick<CrsRuleIndexEntry, 'msg' | 'categor
 }
 
 /** 策略字段 crs_excluded_rules 的行形状；path_ip/path_list 仅托管排除编辑器使用，不进入 CRS 载荷。 */
-type CrsExclusionScope = 'all' | 'ip' | 'list' | 'path' | 'path_ip' | 'path_list'
+type CrsExclusionScope = 'all' | 'ip' | 'list' | 'path' | 'host' | 'path_ip' | 'path_list'
 export interface CrsExcludedRow {
   target: string
   scope: CrsExclusionScope
@@ -62,6 +62,8 @@ export interface CrsExcludedRow {
   listRefs: number[]
   /** 仅 scope==='path' 有意义：URI 前缀（@beginsWith 渲染），上限 256 字符 */
   path: string
+  /** 仅 scope==='host' 有意义：生效站点域名逗号串（场景误报排除按站作用域写入，保存策略时必须原样保留） */
+  hosts?: string
 }
 
 /** 排除规则行数上限（与向导编辑器/事件快捷排除同一条上限） */
@@ -96,7 +98,7 @@ export const parseCrsExcludedRules = (raw: string | undefined | null): CrsExclud
     const rec = item as Record<string, unknown>
     const target = typeof rec.target === 'string' ? rec.target.trim() : ''
     if (target === '') continue
-    const scope: CrsExclusionScope = rec.scope === 'ip' || rec.scope === 'list' || rec.scope === 'path' ? rec.scope : 'all'
+    const scope: CrsExclusionScope = rec.scope === 'ip' || rec.scope === 'list' || rec.scope === 'path' || rec.scope === 'host' ? rec.scope : 'all'
     // 后端契约 ips 为逗号分隔字符串（"1.1.1.1,10.0.0.0/8"）；数组形态一并兼容
     const ips = Array.isArray(rec.ips)
       ? normalizeStringEntries(rec.ips)
@@ -108,7 +110,11 @@ export const parseCrsExcludedRules = (raw: string | undefined | null): CrsExclud
       : []
     // 仅 scope=path 消费 path（截 256 与编辑器 maxlength 同口径）；非 path 作用域一律空串
     const path = scope === 'path' && typeof rec.path === 'string' ? rec.path.trim().slice(0, 256) : ''
-    rows.push({ target, scope, ips, listRefs, path })
+    const hosts = scope === 'host'
+      ? (Array.isArray(rec.hosts) ? rec.hosts.map((v) => String(v).trim()).filter(Boolean).join(',') : (typeof rec.hosts === 'string' ? rec.hosts.trim() : ''))
+      : ''
+    if (scope === 'host') rows.push({ target, scope, ips, listRefs, path, hosts })
+    else rows.push({ target, scope, ips, listRefs, path })
   }
   return rows
 }

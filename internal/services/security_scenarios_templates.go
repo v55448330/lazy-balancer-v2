@@ -62,13 +62,15 @@ type scenarioPathRule struct {
 	Action            string   `json:"action"`
 	BlockPageHTML     string   `json:"block_page_html,omitempty"`
 	BlockResponseMode string   `json:"block_response_mode,omitempty"`
+	Hosts             []string `json:"hosts,omitempty"`
 }
 
 // scenarioQueueConfig queue_config 对象（与写侧 ccQueueConfigPayload 同形状）。
 type scenarioQueueConfig struct {
-	MaxActive  int `json:"max_active"`
-	Capacity   int `json:"capacity"`
-	TTLMinutes int `json:"ttl_minutes"`
+	MaxActive  int      `json:"max_active"`
+	Capacity   int      `json:"capacity"`
+	TTLMinutes int      `json:"ttl_minutes"`
+	Hosts      []string `json:"hosts,omitempty"`
 }
 
 var scenarioValidActions = map[string]bool{"challenge": true, "queue": true, "reject": true}
@@ -288,7 +290,9 @@ func SecurityScenarioPolicyTemplates(scenarioKey string, intent models.SecurityS
 			scenarioObservationModeFor(intent, models.SecurityScenarioThreatIntel),
 			scenarioObservationModeFor(intent, models.SecurityScenarioAutoban))
 	case models.SecurityScenarioAutoban:
-		out = []models.SecurityPolicy{scenarioAutobanPolicyTemplate(intent)}
+		var p models.SecurityPolicy
+		p, err = scenarioAutobanPolicyTemplate(intent)
+		out = []models.SecurityPolicy{p}
 	case models.SecurityScenarioFalsePositive:
 		out = []models.SecurityPolicy{}
 	case models.SecurityScenarioVirtualPatch:
@@ -310,31 +314,6 @@ func SecurityScenarioPolicyTemplates(scenarioKey string, intent models.SecurityS
 			// 非 stage2 策略行统一消费 block_response_mode；stage2 人机组件响应由组件决定（与策略页一致）。
 			if out[i].PolicyType != "stage2" {
 				out[i].BlockResponseMode = respMode
-			}
-		}
-	}
-	// 名单拦截行承载自动封禁命中的拦截（原默认策略「自动封禁联动」已并入该行）：
-	// 拦截页 / 状态码 / 响应方式由自动封禁场景设置驱动（未设置时保持默认 403 与默认拦截页）。
-	if scenarioKey == models.SecurityScenarioListLinkage {
-		respMode, errAB := scenarioBlockResponseModeFor(intent, models.SecurityScenarioAutoban)
-		if errAB != nil {
-			return nil, errAB
-		}
-		page, pageSet, errBP := scenarioBlockPageParam(intent, models.SecurityScenarioAutoban)
-		if errBP != nil {
-			return nil, errBP
-		}
-		bsc, bscSet, errBSC := scenarioBlockStatusCodeOptional(intent, models.SecurityScenarioAutoban)
-		if errBSC != nil {
-			return nil, errBSC
-		}
-		for i := range out {
-			out[i].BlockResponseMode = respMode
-			if pageSet {
-				out[i].BlockPageID = page
-			}
-			if bscSet {
-				out[i].BlockStatusCode = bsc
 			}
 		}
 	}
@@ -706,16 +685,13 @@ func scenarioWebAttackTemplate(intent models.SecurityScenarioIntent, strength Se
 	if err != nil {
 		return nil, err
 	}
-	var fpExclusions []CRSExcludedEntry
-	if intent.Enabled[models.SecurityScenarioFalsePositive] {
-		fpExclusions = scenarioRuleIDExclusions(scenarioFalsePositiveTargets(intent))
-	}
+	// 误报优化（falsePositive）不在此写全局 scope=all 排除；由场景 Apply 按「对该子场景
+	// 有效开启的站点域名集合」以 scope=host 作用域写入本行 crs_excluded_rules（见 planScenarioApply）。
 	exclusions := mergeScenarioGroupExclusions(
 		scenarioLevelRequestGroupExclusions(intent, strength),
 		attackGroupExclusions(attackExcluded),
 		scenarioRuleIDExclusions(excludedRuleIDs),
 		scenarioExtraCategoryExclusions(intent),
-		fpExclusions,
 	)
 	if len(exclusions) > 0 {
 		raw, err := json.Marshal(exclusions)
@@ -729,7 +705,7 @@ func scenarioWebAttackTemplate(intent models.SecurityScenarioIntent, strength Se
 
 // scenarioAutobanPolicyTemplate 自动封禁的标准黑名单策略行模板（stage1 deny 引用自动封禁名单）。
 // 策略行与绑定由场景应用维护；网段条目由后台封禁任务写入自动封禁名单，Caddy 经阶段 1 名单引用拦截。
-func scenarioAutobanPolicyTemplate(intent models.SecurityScenarioIntent) models.SecurityPolicy {
+func scenarioAutobanPolicyTemplate(intent models.SecurityScenarioIntent) (models.SecurityPolicy, error) {
 	p := scenarioBasePolicy(db.SecurityScenarioPolicyNameAutoban, models.PolicyTypeStage1)
 	p.Mode = scenarioEffectiveModeFor(intent, models.SecurityScenarioAutoban)
 	if p.Mode == "off" || p.Mode == "custom_only" {
@@ -739,7 +715,24 @@ func scenarioAutobanPolicyTemplate(intent models.SecurityScenarioIntent) models.
 	p.IPACLMode = "deny"
 	p.IPACLList = "[]"
 	p.IPACLListRefs = "[]"
-	return p
+	if rm, err := scenarioBlockResponseModeFor(intent, models.SecurityScenarioAutoban); err == nil {
+		if rm != "auto" {
+			p.BlockResponseMode = rm
+		}
+	} else {
+		return p, err
+	}
+	if page, set, err := scenarioBlockPageParam(intent, models.SecurityScenarioAutoban); err != nil {
+		return p, err
+	} else if set {
+		p.BlockPageID = page
+	}
+	if bsc, setBsc, err := scenarioBlockStatusCodeOptional(intent, models.SecurityScenarioAutoban); err != nil {
+		return p, err
+	} else if setBsc {
+		p.BlockStatusCode = bsc
+	}
+	return p, nil
 }
 
 // scenarioDataLeakTemplates 信息防泄漏一条：WAF 响应方向全集（响应安全头已是独立场景）。
@@ -2253,52 +2246,13 @@ func scenarioAdminProtectTemplates(intent models.SecurityScenarioIntent) ([]mode
 		}
 		trimmed = append(trimmed, strings.TrimSpace(addr))
 	}
-	if len(trimmed) == 0 {
-		return []models.SecurityPolicy{}, nil
-	}
-	if _, err := customRuleParseInlineIPs(strings.Join(trimmed, ",")); err != nil {
-		return nil, err
-	}
-	paths := []string{"/admin"}
-	if raw, ok := intent.Params[key]; ok && len(raw) > 0 {
-		var params struct {
-			AdminPaths []string `json:"admin_paths"`
-		}
-		if err := json.Unmarshal(raw, &params); err != nil {
-			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{key}}
-		}
-		if len(params.AdminPaths) > 0 {
-			paths = params.AdminPaths
+	if len(trimmed) > 0 {
+		if _, err := customRuleParseInlineIPs(strings.Join(trimmed, ",")); err != nil {
+			return nil, err
 		}
 	}
-	if err := scenarioValidatePathPrefixes(paths, key); err != nil {
-		return nil, err
-	}
-	p := scenarioBasePolicy(db.SecurityScenarioPolicyNameAdminProtect, models.PolicyTypeStage3)
-	p.Mode = "custom_only"
-	p.BlockPageID = models.BlockPageDefaultID
-	scenarioApplyObservationCustomPolicy(&p, intent, key)
-	rules := make([]models.CustomRule, 0, len(paths))
-	for i, path := range paths {
-		rules = append(rules, models.CustomRule{
-			ID:      i + 1,
-			Name:    fmt.Sprintf("scenario.adminProtect.%d", i+1),
-			Enabled: true,
-			Conditions: []models.CustomRuleCondition{
-				{Target: "uri", Operator: "starts_with", Pattern: path},
-				{Target: "client_ip", Operator: "not_in", Pattern: strings.Join(trimmed, ","), IPListIDs: []int64{}},
-			},
-			ConditionLogic: "and",
-			Action:         scenarioCustomRuleAction(intent, key),
-			Score:          5,
-		})
-	}
-	encoded, err := json.Marshal(rules)
-	if err != nil {
-		return nil, err
-	}
-	p.CustomRules = encoded
-	return []models.SecurityPolicy{p}, nil
+	// 平台自身安全功能：由 panelGuard 中间件与平台认证/TLS 执行，不落地为网站安全策略行。
+	return []models.SecurityPolicy{}, nil
 }
 
 // scenarioRefererExistsCondition 「Referer 存在」条件（@rx .+；空 Referer 不命中）。
@@ -2327,10 +2281,10 @@ func scenarioRefererOutsideCondition(origins []string) (models.CustomRuleConditi
 	}, nil
 }
 
-// scenarioRefererOriginPattern 允许来源 → 正则：scheme 归一（去 http(s):// 与
-// 尾斜杠），主机逐个 QuoteMeta（来源含正则元字符不得改变匹配范围），锚定
-// ^https?://主机[:端口][/?#|$]。形状过 validateCustomRulePattern（宏/控制字符/
-// 畸形引号在此拒绝）。
+// scenarioRefererOriginPattern 来源白名单（Referer 或 Origin 共用）→ 精确边界正则：
+// scheme 归一（去 http(s):// 与尾斜杠，若有路径后缀截去），支持 *.example.com 子域通配
+// （不匹配裸 apex），其余主机逐字 QuoteMeta 防正则注入与 evil.com.evil.test 后缀欺骗，
+// 锚定 ^https?://主机[:端口][/?#|$]。
 func scenarioRefererOriginPattern(origins []string) (string, error) {
 	alts := make([]string, 0, len(origins))
 	for _, origin := range origins {
@@ -2340,8 +2294,22 @@ func scenarioRefererOriginPattern(origins []string) (string, error) {
 		} else if strings.HasPrefix(lower, "https://") {
 			host = host[len("https://"):]
 		}
-		host = strings.TrimSuffix(host, "/")
-		if strings.TrimSpace(host) == "" {
+		if slash := strings.IndexByte(host, '/'); slash >= 0 {
+			host = host[:slash]
+		}
+		host = strings.ToLower(strings.TrimSpace(host))
+		if host == "" {
+			return "", &ValidationError{Key: "security.scenarioOriginInvalid"}
+		}
+		if strings.HasPrefix(host, "*.") {
+			suffix := strings.TrimPrefix(host, "*.")
+			if suffix == "" || strings.Contains(suffix, "*") {
+				return "", &ValidationError{Key: "security.scenarioOriginInvalid"}
+			}
+			alts = append(alts, `(?:[a-z0-9-]+\.)+`+regexp.QuoteMeta(suffix))
+			continue
+		}
+		if strings.Contains(host, "*") {
 			return "", &ValidationError{Key: "security.scenarioOriginInvalid"}
 		}
 		alts = append(alts, regexp.QuoteMeta(host))
@@ -2502,18 +2470,67 @@ func scenarioCSRFProtectionTemplate(intent models.SecurityScenarioIntent) ([]mod
 	if _, err := customRuleParseMethods(joined); err != nil {
 		return nil, err
 	}
+	strictness := "session_cookie"
+	exemptPaths := []string{}
+	if raw, ok := intent.Params[models.SecurityScenarioCSRF]; ok && len(raw) > 0 {
+		var params struct {
+			Strictness  string   `json:"strictness"`
+			ExemptPaths []string `json:"exempt_paths"`
+		}
+		if err := json.Unmarshal(raw, &params); err != nil {
+			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioCSRF}}
+		}
+		if params.Strictness != "" {
+			if params.Strictness != "session_cookie" && params.Strictness != "all_requests" {
+				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioCSRF}}
+			}
+			strictness = params.Strictness
+		}
+		if len(params.ExemptPaths) > 8 {
+			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioCSRF}}
+		}
+		for _, prefix := range params.ExemptPaths {
+			t := strings.TrimSpace(prefix)
+			if !ValidCRSExclusionPath(t) {
+				return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioCSRF}}
+			}
+			exemptPaths = append(exemptPaths, t)
+		}
+	}
+	// 单条扁平 AND 德摩根拦截条件：受保护方法 ∧ [Cookie 非空（session_cookie 档）]
+	// ∧ Origin 主机 ≠ 请求 Host ∧（若配白名单则 Origin 不在白名单）∧（若配豁免路径则 URI 不在前缀内）。
+	// Origin 缺失时主机为空串同样不等于 Host 且不匹配白名单 → 空 Origin 受保护请求一并拦截（防 no-referrer 绕过）。
 	conds := []models.CustomRuleCondition{
 		{Target: "method", Operator: "in", Pattern: joined},
-		scenarioRefererExistsCondition(),
 	}
-	extraCond, hasExtra, err := scenarioExtraOriginsOutsideCondition(intent, models.SecurityScenarioCSRF)
-	if err != nil {
-		return nil, err
+	if strictness != "all_requests" {
+		conds = append(conds, models.CustomRuleCondition{Target: "headers", HeaderName: "Cookie", Operator: "regex", Pattern: ".+"})
 	}
-	if hasExtra {
-		conds = append(conds, extraCond)
+	conds = append(conds, models.CustomRuleCondition{
+		Target: "headers", HeaderName: "Origin", Operator: "equals", RefTarget: "request_host", RefHostOnly: true, Negate: true, TreatMissingAsEmpty: true,
+	})
+	if origins, errO := scenarioStringListParam(intent, models.SecurityScenarioCSRF, "allowed_origins"); errO != nil {
+		return nil, errO
+	} else if len(origins) > 0 {
+		pattern, errP := scenarioRefererOriginPattern(origins)
+		if errP != nil {
+			return nil, errP
+		}
+		conds = append(conds, models.CustomRuleCondition{
+			Target: "headers", HeaderName: "Origin", Operator: "regex", Pattern: pattern, Negate: true, TreatMissingAsEmpty: true,
+		})
 	}
-	conds = append(conds, scenarioSameOriginHostRefCondition())
+	if len(exemptPaths) > 0 {
+		quoted := make([]string, 0, len(exemptPaths))
+		for _, prefix := range exemptPaths {
+			quoted = append(quoted, regexp.QuoteMeta(prefix))
+		}
+		pat := "^(?:" + strings.Join(quoted, "|") + ")"
+		if errV := validateCustomRulePattern("regex", pat); errV != nil {
+			return nil, errV
+		}
+		conds = append(conds, models.CustomRuleCondition{Target: "uri", Operator: "regex", Pattern: pat, Negate: true})
+	}
 	rules := []models.CustomRule{{
 		ID: 1, Name: scenarioRuleNameCSRF, Enabled: true, Conditions: conds,
 		ConditionLogic: "and", Action: scenarioCustomRuleAction(intent, models.SecurityScenarioCSRF), Score: 5,

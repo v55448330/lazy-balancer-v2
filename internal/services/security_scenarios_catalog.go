@@ -34,6 +34,7 @@ const (
 	ScenarioSettingProtectedExtensions     = "protected_extensions"      // hotlink：保护扩展名
 	ScenarioSettingAllowedOrigins          = "allowed_origins"           // hotlink/csrf：允许来源
 	ScenarioSettingMethods                 = "methods"                   // csrf：校验方法
+	ScenarioSettingStrictness              = "strictness"                // csrf：防护严格度（session_cookie 带 Cookie 请求 / all_requests 全部受保护请求）
 	ScenarioSettingTriggerAction           = "trigger_action"            // cc：触发动作
 	ScenarioSettingEntries                 = "entries"                   // pathRateLimit：条目表
 	ScenarioSettingLoginPaths              = "login_paths"               // loginProtect：登录路径
@@ -98,6 +99,9 @@ type SecurityScenarioCatalogEntry struct {
 	DefaultOn bool
 	// HasCard 是否有独立场景卡片（名单联动自动随任一场景、无卡片）。
 	HasCard bool
+	// GlobalOnly 全局生效场景（受信代理 / 后台保护 / 自动封禁）：不涉及单站三态覆盖，
+	// 前端不在单站场景配置弹框渲染按站假开关（视图经 SecurityScenarioCatalogItem 下发）。
+	GlobalOnly bool
 	// Produces 落地物稳定标识（SecurityScenarioProduce*）。
 	Produces []string
 	// Settings 设置项键（ScenarioSetting*；nil=无业务设置项）。
@@ -151,7 +155,7 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 		Settings: []string{ScenarioSettingBlockResponseMode, ScenarioSettingProtectedExtensions, ScenarioSettingAllowedOrigins, ScenarioSettingBlockPage, ScenarioSettingBlockStatusCode}},
 	{Key: models.SecurityScenarioCSRF, Tab: models.SecurityScenarioTabProtect, DefaultOn: false, HasCard: true,
 		Produces: []string{SecurityScenarioProduceSiteRules},
-		Settings: []string{ScenarioSettingBlockResponseMode, ScenarioSettingMethods, ScenarioSettingAllowedOrigins, ScenarioSettingBlockPage, ScenarioSettingBlockStatusCode}},
+		Settings: []string{ScenarioSettingBlockResponseMode, ScenarioSettingMethods, ScenarioSettingStrictness, ScenarioSettingAllowedOrigins, ScenarioSettingExemptPaths, ScenarioSettingBlockPage, ScenarioSettingBlockStatusCode}},
 	{Key: models.SecurityScenarioFalsePositive, Tab: models.SecurityScenarioTabProtect, DefaultOn: true, HasCard: true,
 		Produces: []string{SecurityScenarioProduceCRSExclusions}, Settings: []string{ScenarioSettingFalsePositiveCategories}},
 	{Key: models.SecurityScenarioCC, Tab: models.SecurityScenarioTabTraffic, DefaultOn: true, HasCard: true,
@@ -174,7 +178,7 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 		Produces:         []string{SecurityScenarioProduceCC},
 		Settings:         []string{ScenarioSettingMaxActive, ScenarioSettingCapacity, ScenarioSettingTTLMinutes},
 		SharesPolicyWith: models.SecurityScenarioCC, HasStrength: true},
-	{Key: models.SecurityScenarioAutoban, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true,
+	{Key: models.SecurityScenarioAutoban, Tab: models.SecurityScenarioTabTraffic, DefaultOn: false, HasCard: true, GlobalOnly: true,
 		Produces: []string{SecurityScenarioProduceAutoban},
 		Settings: []string{ScenarioSettingAutobanThreshold, ScenarioSettingAutobanDuration, ScenarioSettingBlockResponseMode, ScenarioSettingBlockPage, ScenarioSettingBlockStatusCode}, SupportsTCP: true,
 		HasStrength: true},
@@ -185,14 +189,14 @@ var securityScenarioCatalog = []SecurityScenarioCatalogEntry{
 		Produces:    []string{SecurityScenarioProduceAccessControl},
 		Settings:    []string{ScenarioSettingBlockResponseMode, ScenarioSettingRegions, ScenarioSettingGeoMode, ScenarioSettingCrawlerExempt, ScenarioSettingCrawlerEngines, ScenarioSettingBlockPage, ScenarioSettingBlockStatusCode},
 		SupportsTCP: true},
-	{Key: models.SecurityScenarioAdminProtect, Tab: models.SecurityScenarioTabAccess, DefaultOn: false, HasCard: true,
+	{Key: models.SecurityScenarioAdminProtect, Tab: models.SecurityScenarioTabAccess, DefaultOn: false, HasCard: true, GlobalOnly: true,
 		Produces: []string{SecurityScenarioProducePanelGuard},
 		Settings: []string{ScenarioSettingAllowedAddresses, ScenarioSettingMFAWriteGuard, ScenarioSettingMFALockout}},
 	// 信任地址：固定名单（内置「信任名单地址列表」）强制引用、不可删除；用户只编辑
 	// 它的条目，不在场景里选引用名单（存量 trust_list_refs 参数模板仍读取、不丢）。
 	{Key: models.SecurityScenarioTrustSources, Tab: models.SecurityScenarioTabAccess, DefaultOn: true, HasCard: true,
 		Produces: []string{SecurityScenarioProduceAccessControl}, Settings: []string{ScenarioSettingTrustEntries, ScenarioSettingTrustDetection}, SupportsTCP: true},
-	{Key: models.SecurityScenarioTrustedProxy, Tab: models.SecurityScenarioTabAccess, DefaultOn: false, HasCard: true,
+	{Key: models.SecurityScenarioTrustedProxy, Tab: models.SecurityScenarioTabAccess, DefaultOn: false, HasCard: true, GlobalOnly: true,
 		Produces: []string{SecurityScenarioProduceTrustedProxy}, Settings: []string{ScenarioSettingTrustedProxyRanges, ScenarioSettingTrustedProxyStrict, ScenarioSettingTPHeaders},
 		SupportsTCP: true},
 	// virtualPatch：管理全部已安装的 Lazy 规则库（商业 WAF 规则集与虚拟补丁库）。
@@ -276,7 +280,9 @@ func securityScenarioBaseDefaultParams(scenarioKey string) (json.RawMessage, boo
 	case models.SecurityScenarioCSRF:
 		return marshal(map[string]any{
 			"methods":         []string{"POST", "PUT", "PATCH", "DELETE"},
+			"strictness":      "session_cookie",
 			"allowed_origins": []string{},
+			"exempt_paths":    []string{},
 		}), true
 	case models.SecurityScenarioPathRateLimit:
 		return marshal(map[string]any{"entries": []any{}}), true
