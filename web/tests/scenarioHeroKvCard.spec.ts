@@ -23,10 +23,11 @@ test('原型B场景卡片：卡片模板含核心指标横幅与三行KV，底�
   assert.doesNotMatch(card, /PanelTlsSettings/)
 })
 
-test('原型B场景卡片：父页面传结构化摘要与目标站数', () => {
+test('原型B场景卡片：父页面传结构化摘要与真实生效站数（服务端 site_count）', () => {
   const page = code('src/views/security/SecurityScenarios.vue')
   assert.match(page, /:summary-model="cardSummaryModelOf\(entry\.key\)"/)
-  assert.match(page, /:site-target-count="siteTargetCountOf\(entry\.key\)"/)
+  assert.match(page, /:site-target-count="stateOf\(entry\.key\)\?\.site_count \?\? 0"/)
+  assert.doesNotMatch(page, /siteTargetCountOf/)
   assert.doesNotMatch(page, /:scope-summary=/)
 })
 

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"lazy-balancer-v2/internal/db"
 	"strings"
 
 	"lazy-balancer-v2/internal/models"
@@ -413,4 +414,79 @@ func materializeInlineScenarioCustomRulesForExistingRows(tx *sql.Tx) (int, error
 
 	}
 	return len(list), nil
+}
+
+// cleanupUnboundSiteRuleRowsTx 删除已没有任何站点绑定的 siteRule 私有策略行本体。
+// siteRule 行每行专属一个站点：该站防盗链与 CSRF 均不再生效后解绑循环使其 0 绑定，
+// 留着会继续占住 custom_rules 引用使名下规则无法被孤儿清理删除；调用方随后执行
+// cleanupOrphanScenarioCustomRulesTx 即可一并清掉名下不再被引用的物化规则。
+// 共享行（CC 家族等）不走这里——只解绑站点，策略行本体保留供其它站点共享。
+// 零命中时不产生任何写操作；返回删除的策略行数。
+func cleanupUnboundSiteRuleRowsTx(tx *sql.Tx) (int, error) {
+	rows, err := tx.Query(`SELECT p.id FROM security_policies p
+		WHERE COALESCE(p.scenario_key,'')='siteRule'
+		  AND NOT EXISTS (SELECT 1 FROM security_policy_bindings b WHERE b.policy_id = p.id)
+		ORDER BY p.id`)
+	if err != nil {
+		return 0, fmt.Errorf("查询无绑定站点规则策略行: %w", err)
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if sErr := rows.Scan(&id); sErr != nil {
+			rows.Close()
+			return 0, fmt.Errorf("读取无绑定站点规则策略行 ID: %w", sErr)
+		}
+		ids = append(ids, id)
+	}
+	if cErr := rows.Close(); cErr != nil {
+		return 0, cErr
+	}
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	for _, id := range ids {
+		if _, dErr := tx.Exec(`DELETE FROM security_policies WHERE id=? AND COALESCE(scenario_key,'')='siteRule'`, id); dErr != nil {
+			return 0, fmt.Errorf("删除无绑定站点规则策略行 #%d: %w", id, dErr)
+		}
+	}
+	return len(ids), nil
+}
+
+// syncScenarioSiteRuleDescriptionsTx 把站点私有策略（siteRule）名下的托管自定义规则
+// description 同步为站点域名（纯数据、不含界面文案）：前端规则集据此显示「场景名 · 域名」，
+// 避免多个站点的同名场景规则在列表里全部同名、描述为空。只在值不一致时 UPDATE，保证幂等零写。
+func syncScenarioSiteRuleDescriptionsTx(tx *sql.Tx) error {
+	rows, err := tx.Query(`SELECT id, COALESCE(name,'') FROM security_policies WHERE COALESCE(scenario_key,'')='siteRule' ORDER BY id`)
+	if err != nil {
+		return fmt.Errorf("查询站点规则策略行用于同步描述: %w", err)
+	}
+	type rowItem struct {
+		id     int64
+		domain string
+	}
+	var items []rowItem
+	for rows.Next() {
+		var id int64
+		var name string
+		if sErr := rows.Scan(&id, &name); sErr != nil {
+			rows.Close()
+			return sErr
+		}
+		domain := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(name), db.SecurityScenarioPolicyNameSiteRulePrefix+" "))
+		if domain != "" {
+			items = append(items, rowItem{id: id, domain: domain})
+		}
+	}
+	if rErr := rows.Err(); rErr != nil {
+		rows.Close()
+		return rErr
+	}
+	rows.Close()
+	for _, it := range items {
+		if _, uErr := tx.Exec(`UPDATE security_custom_rules SET description=? WHERE owner_policy_id=? AND COALESCE(scenario_key,'')<>'' AND COALESCE(description,'')<>?`, it.domain, it.id, it.domain); uErr != nil {
+			return fmt.Errorf("同步站点规则描述 #%d: %w", it.id, uErr)
+		}
+	}
+	return nil
 }

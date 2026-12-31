@@ -119,6 +119,12 @@ func runScenarioStartupDataMigration() error {
 			return err
 		}
 	}
+	if err := syncScenarioSiteRuleDescriptionsTx(tx); err != nil {
+		return err
+	}
+	if _, err := cleanupUnboundSiteRuleRowsTx(tx); err != nil {
+		return err
+	}
 	if err := cleanupOrphanScenarioCustomRulesTx(tx); err != nil {
 		return err
 	}

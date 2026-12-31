@@ -131,7 +131,9 @@
                 </el-tooltip>
               </template>
             </el-table-column>
-            <el-table-column prop="description" :label="t('common.app.views.secRules.common.description')" min-width="160" show-overflow-tooltip />
+            <el-table-column prop="description" :label="t('common.app.views.secRules.common.description')" min-width="160" show-overflow-tooltip>
+                <template #default="{ row }">{{ customRuleDisplayDescription(row as CustomRule) }}</template>
+              </el-table-column>
             <!-- 列宽按内容分配（2026-11-30 约定）：当前宽度下不得出现水平滚动条。
                  条件关系只写“同时满足 / 任一满足”，不带括注，把宽度让给条件列。 -->
             <el-table-column :label="t('common.app.views.secRules.customTab.colConditionLogic')" width="112">
@@ -1395,7 +1397,30 @@ const editingRuleId = ref<number | null>(null)
 const savingRule = ref(false)
 const editingRuleScenarioKey = ref('')
 const editingRuleScenarioManaged = computed(() => editingRuleScenarioKey.value !== '')
-const customRuleDisplayName = (row: CustomRule): string => row.scenario_key ? scenarioLabel(row.scenario_key) : row.name
+// 场景托管规则区分（DS-SN-48）：siteRule 物化的防盗链/CSRF 规则 description 落纯站点域名，
+// 列表名显示「场景名 · 域名」消除多站全叫「防盗链」的重名；描述列按词条渲染多语言用途说明，不把域名原文或内部键裸露给用户。
+const customRuleSiteDomain = (row: CustomRule): string => {
+  if (!row.scenario_key) return ''
+  const d = (row.description || '').trim()
+  return d !== '' && !/\s/.test(d) && !/[\u4e00-\u9fff]/.test(d) ? d : ''
+}
+const customRuleDisplayName = (row: CustomRule): string => {
+  if (!row.scenario_key) return row.name
+  const domain = customRuleSiteDomain(row)
+  return domain ? `${scenarioLabel(row.scenario_key)} · ${domain}` : scenarioLabel(row.scenario_key)
+}
+const customRuleDisplayDescription = (row: CustomRule): string => {
+  if (!row.scenario_key) return row.description || ''
+  const map: Record<string, string> = {
+    hotlink: t('common.app.views.secRules.customTab.scenarioDescHotlink'),
+    csrf: t('common.app.views.secRules.customTab.scenarioDescCsrf'),
+    sensitiveFiles: t('common.app.views.secRules.customTab.scenarioDescSensitive'),
+    adminProtect: t('common.app.views.secRules.customTab.scenarioDescDefault'),
+  }
+  const base = hasOwn(map, row.scenario_key) ? map[row.scenario_key] : t('common.app.views.secRules.customTab.scenarioDescDefault')
+  const domain = customRuleSiteDomain(row)
+  return domain ? `${base} · ${domain}` : base
+}
 const ruleForm = ref({ name: '', description: '', conditions: [] as CustomRuleCondition[], condition_logic: 'and' as 'and' | 'or', action: 'block', score: 5, enabled: true })
 
 const CUSTOM_ACTION_LABELS: Record<string, string> = {
@@ -2364,7 +2389,7 @@ const openRuleDialog = (row?: CustomRule) => {
     const conditions: CustomRuleCondition[] = row.conditions.length ? row.conditions.map((c) => ({ ...c })) : [{ target: 'uri', operator: 'contains', pattern: '' }]
     // 来源 IP 条件的名单引用在编辑器里是多选框：缺省成空数组，避免 el-select 绑定 undefined
     for (const c of conditions) if (c.target === 'client_ip' && !c.ip_list_ids) c.ip_list_ids = []
-    ruleForm.value = { name: row.scenario_key ? `${customRuleDisplayName(row)} · ${row.name}` : customRuleDisplayName(row), description: row.description, conditions, condition_logic: row.condition_logic ?? 'and', action: row.action, score: row.score, enabled: row.enabled }
+    ruleForm.value = { name: customRuleDisplayName(row), description: customRuleDisplayDescription(row), conditions, condition_logic: row.condition_logic ?? 'and', action: row.action, score: row.score, enabled: row.enabled }
   } else {
     ruleForm.value = { name: '', description: '', conditions: [{ target: 'uri', operator: 'contains', pattern: '' }], condition_logic: 'and', action: 'block', score: 5, enabled: true }
   }

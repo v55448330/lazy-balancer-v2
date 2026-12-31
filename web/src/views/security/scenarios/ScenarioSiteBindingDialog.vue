@@ -10,6 +10,7 @@
       <StatusTag :tone="boolTone(effectiveCount > 0)" disable-transitions>{{ t('app.security.scenarios.binding.summaryEffective', { n: effectiveCount, m: inScopeCount }) }}</StatusTag>
       <StatusTag v-if="excludedKeys.length > 0" tone="info" disable-transitions>{{ t('app.security.scenarios.binding.summaryExcluded', { k: excludedKeys.length }) }}</StatusTag>
       <StatusTag v-if="boundCount !== undefined" tone="info" disable-transitions>{{ t('app.security.scenarios.card.hk.summaryBound', { n: boundCount }) }}</StatusTag>
+      <StatusTag v-if="hasPendingChanges" tone="warning" disable-transitions>{{ t('app.security.scenarios.binding.pendingApplyBadge') }}</StatusTag>
     </div>
 
     <!-- 站点列表（unifiedScopeFix）：常驻渲染，默认「全部」；范围筛选与协议下拉分离。
@@ -70,6 +71,7 @@
 
     <template #footer>
       <el-button size="default" @click="emit('update:visible', false)">{{ t('app.security.scenarios.common.close') }}</el-button>
+      <el-button size="default" type="primary" :loading="applying === true" :disabled="!canWrite || applying === true" @click="emit('apply-changes')">{{ t('app.security.scenarios.binding.applyChangesBtn') }}</el-button>
     </template>
   </el-dialog>
 </template>
@@ -108,11 +110,16 @@ const props = defineProps<{
   canWrite: boolean
   /** 服务端当前真实已绑定策略站点数（site_count），与本地目标范围区分。 */
   boundCount?: number
+  /** 是否正在提交应用。 */
+  applying?: boolean
+  /** 本地意图相对服务端已应用版本是否有未保存更改。 */
+  hasPendingChanges?: boolean
 }>()
 
 const emit = defineEmits<{
   'update:visible': [value: boolean]
   override: [site: SecurityScenarioSite, choice: ScenarioSiteOverrideChoice]
+  'apply-changes': []
 }>()
 
 const { t } = useI18n()
@@ -202,7 +209,7 @@ const stateLabel = (site: SecurityScenarioSite): string => {
 </script>
 
 <style scoped>
-.binding-summary { display: flex; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-12); }
+.binding-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-12); }
 .binding-site-cell { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .binding-site-line { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
 .binding-site-name { font-size: var(--fs-body); color: var(--text-primary); }

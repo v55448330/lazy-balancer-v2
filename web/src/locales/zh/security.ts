@@ -717,8 +717,8 @@ export default {
         "vpOffLabel": "未开启虚拟补丁",
         "onCap": "场景已开启",
         "offCap": "当前未开启",
-        "scopeTargetBtn": "站点范围 · {n} 站",
-        "scopeOnEnableBtn": "开启后覆盖 {n} 站",
+        "scopeTargetBtn": "生效 · {n} 站",
+        "scopeOnEnableBtn": "生效 · {n} 站",
         "mfaWrite": "写操作 MFA",
         "loginLock": "登录锁定",
         "allowAddrs": "允许地址",
@@ -1293,7 +1293,9 @@ export default {
      "stateExcluded": "未参与",
      "stateUnsupported": "不支持",
      "modeAll": "全部",
-     "colOverride": "站点覆盖"
+     "colOverride": "站点覆盖",
+     "applyChangesBtn": "应用站点更改",
+     "pendingApplyBadge": "有未应用更改"
    },
     "sites": {
      "colActions": "操作",

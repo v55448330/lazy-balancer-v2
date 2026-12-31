@@ -717,8 +717,8 @@ export default {
         "vpOffLabel": "Virtual patch off",
         "onCap": "Scenario enabled",
         "offCap": "Currently disabled",
-        "scopeTargetBtn": "Scope · {n}",
-        "scopeOnEnableBtn": "Scope {n} when on",
+        "scopeTargetBtn": "Effective · {n}",
+        "scopeOnEnableBtn": "Effective · {n}",
         "mfaWrite": "Write MFA",
         "loginLock": "Login lockout",
         "allowAddrs": "Allowed IPs",
@@ -1293,7 +1293,9 @@ export default {
      "stateExcluded": "Not included",
      "stateUnsupported": "Unsupported",
      "modeAll": "All",
-     "colOverride": "Override"
+     "colOverride": "Override",
+     "applyChangesBtn": "Apply site changes",
+     "pendingApplyBadge": "Unapplied changes"
    },
     "sites": {
      "colActions": "Actions",

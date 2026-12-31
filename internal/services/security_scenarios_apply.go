@@ -1799,7 +1799,19 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 	}
 
 	// ② 站点规则（hotlink/csrf 任一启用；每个有主域名的 HTTP 站点一条）。
-	siteRuleWanted := effective[models.SecurityScenarioHotlink] || effective[models.SecurityScenarioCSRF]
+	// siteRule 是否需要在站点上生成，按「该站有效开关」（全局开关 + 单站覆盖）判断：
+	// 全局关闭但某站单独强制开启时同样需要为该站建行；某站两子场景全关则跳过建行。
+	siteRuleWanted := false
+	for _, site := range inScope {
+		if scenarioSiteIsTCP(site) || strings.TrimSpace(site.Domain) == "" {
+			continue
+		}
+		siteEff := scenarioSiteEnabledFor(intent, site.CaddyID, effective)
+		if siteEff[models.SecurityScenarioHotlink] || siteEff[models.SecurityScenarioCSRF] {
+			siteRuleWanted = true
+			break
+		}
+	}
 	siteRuleRows := state.rowsByScenario(models.SecurityScenarioSiteRule)
 	usedSiteRuleRows := map[*models.SecurityPolicy]bool{}
 	siteRuleWriteBySite := map[int]*scenarioPlanPolicyWrite{}
@@ -1809,7 +1821,20 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 			if scenarioSiteIsTCP(site) || strings.TrimSpace(site.Domain) == "" {
 				continue
 			}
-			template, err := SecurityScenarioSiteRuleTemplate(SecurityScenarioSiteFacts{SiteID: site.ID, Domain: site.Domain, AltDomains: site.AltDomains}, intent)
+			// 规则内容只由该站有效开关决定：全局开防盗链但本站点单独关防盗链时，
+			// 模板不得再给该站生成防盗链规则（否则仍随 CSRF 合并行绑定生效）。
+			siteEff := scenarioSiteEnabledFor(intent, site.CaddyID, effective)
+			if !siteEff[models.SecurityScenarioHotlink] && !siteEff[models.SecurityScenarioCSRF] {
+				continue
+			}
+			siteIntent := intent
+			siteIntent.Enabled = make(map[string]bool, len(intent.Enabled))
+			for k, v := range intent.Enabled {
+				siteIntent.Enabled[k] = v
+			}
+			siteIntent.Enabled[models.SecurityScenarioHotlink] = siteEff[models.SecurityScenarioHotlink]
+			siteIntent.Enabled[models.SecurityScenarioCSRF] = siteEff[models.SecurityScenarioCSRF]
+			template, err := SecurityScenarioSiteRuleTemplate(SecurityScenarioSiteFacts{SiteID: site.ID, Domain: site.Domain, AltDomains: site.AltDomains}, siteIntent)
 			if err != nil {
 				return nil, err
 			}
@@ -2793,6 +2818,12 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 		enabledMap = curIntent.Enabled
 	}
 	if err := releaseClosedScenarioCustomRulesTx(tx, enabledMap); err != nil {
+		return err
+	}
+	if err := syncScenarioSiteRuleDescriptionsTx(tx); err != nil {
+		return err
+	}
+	if _, err := cleanupUnboundSiteRuleRowsTx(tx); err != nil {
 		return err
 	}
 	if err := cleanupOrphanScenarioCustomRulesTx(tx); err != nil {

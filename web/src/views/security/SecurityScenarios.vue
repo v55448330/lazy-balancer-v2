@@ -58,7 +58,7 @@
             :mode="effectiveModeOf(entry.key)"
             :level="effectiveLevelOf(entry.key)"
             :summary-model="cardSummaryModelOf(entry.key)"
-            :site-target-count="siteTargetCountOf(entry.key)"
+            :site-target-count="stateOf(entry.key)?.site_count ?? 0"
             :action-summary="actionSummaryOf(entry.key)"
             :global-scope="isGlobalOnlyScenario(entry.key)"
             :queue-runtime="entry.key === 'waitingRoom' ? queueRuntime : null"
@@ -155,6 +155,9 @@
       :can-write="canWrite"
       @override="applySiteBinding"
       :bound-count="stateOf(bindingKey)?.site_count ?? 0"
+      :applying="applying"
+      :has-pending-changes="changeCount > 0"
+      @apply-changes="applySiteChangesNow"
     />
   </div>
 </template>
@@ -457,12 +460,6 @@ const actionSummaryOf = (key: string): string => {
 }
 
 // 目标适用站数（范围排除与不支持后）：仅作卡片唯一「站点范围」入口的说明，不与服务端已绑定数混称。
-const siteTargetCountOf = (key: string): number => {
-  const sites = view.value?.sites ?? []
-  const unsupported = sites.filter((s) => Array.isArray(s.unsupported) && s.unsupported.includes(key)).length
-  const excluded = intent.value.scope?.excluded?.length ?? 0
-  return Math.max(0, sites.length - unsupported - excluded)
-}
 const settingsParams = computed(() =>
   settingsEntry.value === null ? {} : (intent.value.params[settingsEntry.value.key] ?? {}),
 )
@@ -580,6 +577,7 @@ const applySiteBinding = (site: SecurityScenarioSite, choice: ScenarioSiteOverri
   else intent.value.sites[site.caddy_id] = next
 }
 
+
 // 站点级配置（DS-SN-13）：继承全局、可覆盖开关。弹框保存只写本地意图的该站点条目
 // （保留同条目里的规模覆盖），进未应用提示条（DS-SN-3）。
 const siteConfigVisible = ref(false)
@@ -632,6 +630,32 @@ const applyRulePackRules = (params: { disabled_packs: string[]; excluded_rules: 
   intent.value.params[SCENARIO_RULE_PACK_SCENARIO] = { ...(intent.value.params[SCENARIO_RULE_PACK_SCENARIO] ?? {}), ...params }
 }
 void loadRulePackCatalog()
+
+// 「生效站点」弹框内一键应用（DS-SN-47）：直接提交当前本地意图做真实应用（dry_run=false），
+// 落库后重读服务端视图，卡片「生效 N 站」与弹框已绑定数立即刷新为最新事实，无需关闭弹框回页面找「应用」。
+const applySiteChangesNow = async (): Promise<void> => {
+  if (applying.value) return
+  if (changeCount.value === 0) {
+    toast.info(t('app.security.scenarios.apply.noChanges'))
+    return
+  }
+  applying.value = true
+  try {
+    const result = await applySecurityScenarios(intent.value, false)
+    await fetchData()
+    if (result.applied) {
+      bindingVisible.value = false
+    } else {
+      applyResult.value = result
+      applyMode.value = 'result'
+      applyVisible.value = true
+    }
+  } catch {
+    // 拦截器已按服务端稳定键顶部提示
+  } finally {
+    applying.value = false
+  }
+}
 
 // 没有任何变更时不进入预览，直接提示（DS-SN-6）。
 const previewApply = async (): Promise<void> => {
