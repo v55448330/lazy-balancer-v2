@@ -1523,7 +1523,7 @@ const confirmSettings = async (): Promise<void> => {
 </script>
 
 <style scoped>
-.scenario-settings-scroll { max-height: 72vh; overflow-y: auto; overflow-x: hidden; }
+.scenario-settings-scroll { max-height: 72vh; overflow-y: auto; overflow-x: hidden; padding-right: 16px; box-sizing: border-box; }
 .traffic-autotune-panel { margin: var(--sp-4) 0 var(--sp-6); padding: var(--sp-8) var(--sp-12); border: 1px solid var(--border-subtle); background: var(--el-bg-color); }
 .autotune-head { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
 .autotune-title { font-size: var(--fs-body); color: var(--text-primary); }

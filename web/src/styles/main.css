@@ -1253,6 +1253,20 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
   max-height: calc(100vh - 260px);
   overflow-y: auto;
 }
+/* DS-SN-52 修订：用户看到的「贴表单右缘」滚动条多数来自弹框内部的限高滚动容器而非 body。
+ * 统一给弹框内部滚动容器预留 14px 右侧滚动轨道（控件壳收缩 14px 换滚动条不压表单），
+ * 特异度高于组件 scoped 单类规则，无需 !important；不设 scrollbar-gutter 内槽。 */
+body .el-dialog .el-dialog__body .scenario-settings-scroll,
+body .el-dialog .el-dialog__body .block-page-form--scroll,
+body .el-dialog .el-dialog__body .scenario-rules-groups-scroll,
+body .el-dialog .el-dialog__body .scenario-rules-list-scroll,
+body .el-dialog .el-dialog__body .notif-pick-panel,
+body .el-dialog .el-dialog__body .picker-list,
+body .el-dialog .el-dialog__body .readonly-bound-list,
+body .el-dialog .el-dialog__body .bound-rule-list {
+  padding-right: 16px;
+  box-sizing: border-box;
+}
 /* 遮罩层级（设计规范 §26-11）：弹框遮罩必须覆盖到视口底部，并高于页脚与侧栏
  * 底部用户区。Element Plus 的 `.el-overlay` 是 `position: fixed; inset: 0`
  * （视口全覆盖，不足视口高度不会出现），z-index 从 2000 起逐次递增。因此：

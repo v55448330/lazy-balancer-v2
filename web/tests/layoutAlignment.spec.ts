@@ -40,9 +40,8 @@ test('IP 地址列表 tab：搜索框与新建按钮在 tab 切换同行右对�
 test('自定义规则条件行：删除按钮高度=输入框高度（24px small）且内容居中', () => {
   const page = code('src/views/security/SecurityRules.vue')
   const button = cssDeclarations(page, '.rule-condition-row .cond-remove-btn')
-  assert.equal(button.get('position'), 'absolute', '按钮定位于条件卡片右上角')
-  assert.equal(button.get('top'), '10px', '按钮顶端与首行输入框视觉对齐')
-  assert.equal(button.get('height'), 'var(--btn-h-sm)', 'link 按钮默认 height:auto（22px）与 small 输入框 24px 错位（走 --btn-h-sm 令牌）')
+  assert.equal(button.get('margin'), '0 0 0 auto', '按钮在首行右端对齐并与首行控件同流')
+  assert.equal(button.get('height'), '28px', '按钮高度与首行 28px 控件壳同高，顶对齐后中线完全一致')
   assert.equal(button.get('padding'), '0 2px')
   // 条件行输入控件确为 small（24px）档位
   const row = section(page, 'class="rule-condition-row"', 'class="add-condition-row"')

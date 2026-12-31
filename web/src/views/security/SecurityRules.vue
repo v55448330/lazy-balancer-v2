@@ -361,6 +361,7 @@
                   :disabled="isReadOnly || editingRuleScenarioManaged"
                   :class="{ 'is-error': !headerNameSaveAllowed(cond.header_name) }"
                 />
+                <el-button v-if="!isReadOnly && !editingRuleScenarioManaged" class="cond-remove-btn" link type="danger" size="small" :disabled="isReadOnly || savingRule || editingRuleScenarioManaged" @click="removeCondition(idx)">{{ t('common.app.views.secRules.common.delete') }}</el-button>
               </div>
               <div v-if="!isSetConditionTarget(cond.target)" class="cond-grid-line">
                 <span class="cond-line-label">{{ t('common.app.views.secRules.ruleDialog.valueSourceLabel') }}</span>
@@ -373,7 +374,7 @@
                     <el-select v-model="cond.ref_target" size="small" class="ref-target-select" :aria-label="t('common.app.views.secRules.ruleDialog.valueSourceField')" :disabled="isReadOnly || editingRuleScenarioManaged" @change="onConditionRefTargetChange(cond)">
                       <el-option v-for="opt in CONDITION_REF_TARGET_OPTIONS" :key="opt.value" :label="t(opt.labelKey)" :value="opt.value" />
                     </el-select>
-                    <el-checkbox v-if="canRefHostOnly(cond)" :model-value="cond.ref_host_only === true" :disabled="isReadOnly || editingRuleScenarioManaged" @update:model-value="cond.ref_host_only = $event === true ? true : undefined">{{ t('common.app.views.secRules.ruleDialog.refHostOnlyLabel') }}</el-checkbox>
+                    <el-checkbox v-if="canRefHostOnly(cond)" :model-value="cond.ref_host_only === true" class="ref-host-only-check" size="small" :disabled="isReadOnly || editingRuleScenarioManaged" @update:model-value="cond.ref_host_only = $event === true ? true : undefined">{{ t('common.app.views.secRules.ruleDialog.refHostOnlyLabel') }}</el-checkbox>
                   </template>
                 </div>
               </div>
@@ -435,7 +436,6 @@
                 </div>
                 </div>
               </div>
-              <el-button v-if="!isReadOnly && !editingRuleScenarioManaged" class="cond-remove-btn" link type="danger" size="small" :disabled="isReadOnly || savingRule || editingRuleScenarioManaged" @click="removeCondition(idx)">{{ t('common.app.views.secRules.common.delete') }}</el-button>
                 <template v-if="!(isReadOnly || editingRuleScenarioManaged)">
                 <div v-if="cond.target === 'user_agent'" class="preset-section">
                   <button type="button" class="preset-header" :aria-expanded="!uaCollapsed[idx]" @click="uaCollapsed[idx] = !uaCollapsed[idx]">
@@ -2633,17 +2633,22 @@ onUnmounted(() => {
 .rule-condition-row:hover { border-color: var(--border-strong); }
 /* 删除按钮与左侧输入框垂直对齐：link 按钮默认 height:auto（约 22px）与 small
  * 输入框 24px 错位——显式 24px 高度+零垂直内边距，内容在框内居中。 */
-.rule-condition-row .cond-remove-btn { position: absolute; top: 10px; right: 12px; margin: 0; height: var(--btn-h-sm); padding: 0 2px; }
-.cond-grid-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.cond-line-label { width: 88px; flex: none; font-size: var(--fs-body); color: var(--text-regular); line-height: var(--btn-h-sm); }
+.rule-condition-row .cond-remove-btn { margin: 0 0 0 auto; flex: none; height: 28px; padding: 0 2px; align-self: flex-start; }
+/* 条件行网格统一 28px 顶部对齐：控件壳高均为 28px，label 行高固定 28px，
+ * 下方 FormNote 说明再高也不会把 label 往下拉偏，保证标题与输入框中线严格一致。 */
+.cond-grid-line { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.cond-line-label { width: 88px; flex: none; height: 28px; font-size: var(--fs-body); color: var(--text-regular); line-height: 28px; }
 .cond-target-select { width: 160px; flex: none; }
 .cond-op-select { width: 168px; flex: none; }
-.cond-value-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
-.cond-value-line .pattern-col { margin-top: 0; }
+.cond-value-group { display: flex; align-items: flex-start; gap: 8px; flex-wrap: nowrap; min-width: 0; }
+/* 「仅主机」覆盖 Element Plus 默认 500 字重 / 14px 字号 / 32px 行高，与同排 13px/400 文本一致 */
+.cond-value-group .ref-host-only-check { height: 28px; margin-right: 0; font-weight: 400; }
+.cond-value-group .ref-host-only-check :deep(.el-checkbox__label) { font-size: var(--fs-body); font-weight: 400; color: var(--text-regular); line-height: 28px; }
+.cond-value-line .pattern-col { margin-top: 0; max-width: 520px; }
 
 .add-condition-row { display: flex; align-items: center; gap: 8px; }
-.add-condition-row > .form-hint-inline { margin-left: 0; }
-.add-condition-btn { margin-top: 4px; }
+.add-condition-row .form-hint-inline { margin-left: 0; flex: none; line-height: 1; }
+.add-condition-btn { margin-top: 0; }
 .pattern-col { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 6px; }
 .pattern-input-row { display: flex; align-items: center; gap: 6px; }
 .ref-source-select { width: 128px; }

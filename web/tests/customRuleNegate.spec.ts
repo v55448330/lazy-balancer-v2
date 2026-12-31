@@ -54,7 +54,7 @@ test('条件摘要直接显示否定运算符词（不拼「（不匹配）」�
 })
 
 test('条件行使用固定标签列网格对齐，各控件列左缘一致（请求头/头名/匹配值不再错列）', () => {
-  const row = section(page, '<div v-for="(cond, idx) in ruleForm.conditions"', '@click="removeCondition(idx)"')
+  const row = section(page, '<div v-for="(cond, idx) in ruleForm.conditions"', 'class="add-condition-row"')
   assert.ok(row.includes('class="cond-grid-line"'), '条件行须使用 cond-grid-line 网格行')
   assert.ok(row.includes('class="cond-line-label"'), '须有固定宽度 cond-line-label')
   assert.ok(row.includes('class="header-name-input"'), 'headers 头名输入框保留语义锚')
@@ -64,6 +64,16 @@ test('条件行使用固定标签列网格对齐，各控件列左缘一致（�
   const rowCss = section(page, '.rule-condition-row {', '}\n')
   assert.match(rowCss, /flex-direction:\s*column/, '条件卡片须纵向堆叠而非 flex-wrap 混排（判别：改回 wrap 此处判红）')
   assert.doesNotMatch(rowCss, /flex-wrap:\s*wrap/)
+})
+
+test('条件行标签 28px 顶对齐、「仅主机」常规字重与弹框内部滚动条右轨道留白守卫', () => {
+  const labelCss = section(page, '.cond-line-label {', '}')
+  assert.match(labelCss, /height:\s*28px;\s*font-size:\s*var\(--fs-body\);\s*color:\s*var\(--text-regular\);\s*line-height:\s*28px/, '标签高与行高固定 28px，不被 FormNote 撑偏（判别：改回 var(--btn-h-sm) 此处判红）')
+  assert.match(page, /ref-host-only-check[^>]*font-weight:\s*400|\.ref-host-only-check\s*\{[^}]*font-weight:\s*400/, '仅主机 checkbox 显式覆盖 EP 默认 500 字重为 400')
+  const hostCss = section(page, '.cond-value-group .ref-host-only-check {', '}')
+  assert.match(hostCss, /font-weight:\s*400/, '仅主机去异常加粗')
+  const css = code('src/styles/main.css')
+  assert.match(css, /body \.el-dialog \.el-dialog__body \.scenario-settings-scroll,[\s\S]*?\{\s*padding-right:\s*16px/, '弹框内部限高滚动容器须预留 16px（令牌尺）右侧滚动轨道留白')
 })
 
 test('前端保存门与后端同口径：字段引用条件允许空 pattern', () => {
