@@ -2511,7 +2511,7 @@ const saveCustomRule = async () => {
         : t(`common.app.views.secRules.msgs.${invalid.error}`))
       return
     }
-    if (!cond.pattern.trim()) { toast.error(t('common.app.views.secRules.msgs.patternRequired')); return }
+    if (!cond.ref_target && !cond.pattern.trim()) { toast.error(t('common.app.views.secRules.msgs.patternRequired')); return }
     if (patternOverLimit(cond.pattern)) {
       toast.error(t('common.app.views.secRules.msgs.patternOverLimitErr', { max: CUSTOM_RULE_MAX_PATTERN_BYTES, preview: cond.pattern.slice(0, 20), bytes: patternByteLength(cond.pattern) }))
       return

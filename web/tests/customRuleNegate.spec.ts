@@ -66,6 +66,11 @@ test('条件行使用固定标签列网格对齐，各控件列左缘一致（�
   assert.doesNotMatch(rowCss, /flex-wrap:\s*wrap/)
 })
 
+test('前端保存门与后端同口径：字段引用条件允许空 pattern', () => {
+  const save = section(page, 'const saveCustomRule = async', 'const deletingCustomRuleId')
+  assert.match(save, /!cond\.ref_target && !cond\.pattern\.trim\(\)/, '保存门须对 ref_target 非空条件放行空 pattern（判别：去掉 !cond.ref_target 此处判红）')
+})
+
 test('面板条件类型透传 negate（securityStages）', () => {
   assert.match(stages, /header_name\?: string; negate\?: boolean \}/)
 })
