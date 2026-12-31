@@ -49,7 +49,8 @@ const (
 
 // queueEntry 排队条目（按客户端 IP 去重，FIFO）。
 type queueEntry struct {
-	ip       string // normalizeIP 后
+	ip       string // normalizeIP 后（对外排队统计展示用纯 IP）
+	key      string // queueIndex 复合键（IP@Host），跨站共用 ruleID 时索引互不串位
 	entered  int64  // 入队时刻 unix 秒
 	lastPoll int64  // 最近轮询/到达 unix 秒（活跃依据）
 }
@@ -105,7 +106,9 @@ func roomFor(ruleID string, cfg HumanQueueConfig) *siteRoom {
 	return rm
 }
 
-func sessionKey(ip, ua string) string { return normalizeIP(ip) + "|" + uaHash(ua) }
+func sessionKey(ip, ua, host string) string {
+	return normalizeIP(ip) + "|" + uaHash(ua) + "|" + normalizeHostScopeName(host)
+}
 
 // registerSessionLocked 名额内准入登记（调用方持 rm.mu；含硬上限淘汰兜底）。
 func (rm *siteRoom) registerSessionLocked(key string, exp time.Time) {
@@ -147,12 +150,12 @@ func (rm *siteRoom) pruneLocked(now time.Time) {
 		if nowUnix-e.lastPoll <= queuePollStaleSec {
 			kept = append(kept, e)
 		} else {
-			delete(rm.queueIndex, e.ip)
+			delete(rm.queueIndex, e.key)
 		}
 	}
 	rm.queue = kept
 	for i := range rm.queue {
-		rm.queueIndex[rm.queue[i].ip] = i
+		rm.queueIndex[rm.queue[i].key] = i
 	}
 }
 
@@ -169,13 +172,13 @@ func (rm *siteRoom) maybePruneLocked(now time.Time) {
 // releasePassSession 人机验证通过（签发 challenge 用途 cookie）后释放等待室
 // 名额：等待室只计 room 用途准入，challenge 用途不再占用容量（站点未启用
 // 等待室则为空操作）。
-func (h *HumanHandler) releasePassSession(ip, ua string) {
+func (h *HumanHandler) releasePassSession(ip, ua, host string) {
 	rm := roomFor(h.RuleID, h.QueueConfig)
 	if rm == nil {
 		return
 	}
 	rm.mu.Lock()
-	delete(rm.sessions, sessionKey(ip, ua))
+	delete(rm.sessions, sessionKey(ip, ua, host))
 	rm.mu.Unlock()
 }
 
@@ -230,14 +233,16 @@ func (h *HumanHandler) roomDecide(rm *siteRoom, r *http.Request, ip string) room
 	now := timeNow()
 	rm.mu.Lock()
 	rm.maybePruneLocked(now)
-	key := sessionKey(ip, ua)
+	key := sessionKey(ip, ua, r.Host)
 	if _, active := rm.sessions[key]; active {
 		// 已持有效通行会话（准入后重复轮询窗口）：不重签不续期。
 		rm.mu.Unlock()
 		return roomGateOutcome{decision: roomAdmitted}
 	}
 	nkey := normalizeIP(ip)
-	idx, queued := rm.queueIndex[nkey]
+	// qkey 带 Host 维度：同一条 CC 策略行跨站共用 ruleID 时，排队索引按站点隔离不互占队位。
+	qkey := nkey + "@" + normalizeHostScopeName(r.Host)
+	idx, queued := rm.queueIndex[qkey]
 	if queued {
 		rm.queue[idx].lastPoll = now.Unix()
 	}
@@ -246,9 +251,9 @@ func (h *HumanHandler) roomDecide(rm *siteRoom, r *http.Request, ip string) room
 			// 队首准入：出队并重建索引（准入速率=名额周转率，O(n) 可忽略）。
 			head := rm.queue[0]
 			rm.queue = rm.queue[1:]
-			delete(rm.queueIndex, head.ip)
+			delete(rm.queueIndex, head.key)
 			for i := range rm.queue {
-				rm.queueIndex[rm.queue[i].ip] = i
+				rm.queueIndex[rm.queue[i].key] = i
 			}
 			queueAdmittedTotal.Add(1)
 		}
@@ -262,8 +267,8 @@ func (h *HumanHandler) roomDecide(rm *siteRoom, r *http.Request, ip string) room
 			rm.mu.Unlock()
 			return roomGateOutcome{decision: roomRejected}
 		}
-		rm.queue = append(rm.queue, queueEntry{ip: nkey, entered: now.Unix(), lastPoll: now.Unix()})
-		rm.queueIndex[nkey] = len(rm.queue) - 1
+		rm.queue = append(rm.queue, queueEntry{ip: nkey, key: qkey, entered: now.Unix(), lastPoll: now.Unix()})
+		rm.queueIndex[qkey] = len(rm.queue) - 1
 		idx = len(rm.queue) - 1
 	}
 	pos := idx + 1
@@ -293,7 +298,7 @@ func roomEtaSec(pos int, ttl time.Duration, maxActive int) int {
 func (h *HumanHandler) serveQueueStatus(w http.ResponseWriter, r *http.Request, ip string) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	if !hostsScopeAllows(r.Host, h.QueueConfig.Hosts) {
+	if !h.allowsQueueHost(r.Host) {
 		_, _ = io.WriteString(w, `{"admitted":false,"position":-1,"eta_sec":`+strconv.Itoa(queuePollIntervalSec)+`}`)
 		return
 	}

@@ -8,6 +8,27 @@
       <input ref="importInput" type="file" accept=".csv,.txt" class="scenario-ip-list-file" @change="onImportFile" />
       <el-button size="small" :disabled="entries.length === 0" @click="exportEntries">{{ t('app.security.scenarios.settings.trust.export') }}</el-button>
     </div>
+
+    <div v-if="importPreviewVisible" class="scenario-import-preview" data-test="import-preview-panel">
+      <FormNote :text="t('app.security.scenarios.settings.listEditor.importPreviewNote')" />
+      <div class="scenario-import-stats">
+        <span>{{ t('app.security.scenarios.settings.listEditor.importStatAdd') }}: <strong>{{ importPreview.add }}</strong></span>
+        <span>{{ t('app.security.scenarios.settings.listEditor.importStatSkip') }}: <strong>{{ importPreview.skip }}</strong></span>
+        <span>{{ t('app.security.scenarios.settings.listEditor.importStatInvalid') }}: <strong :class="{ 'scenario-import-errors': importPreview.invalid > 0 }">{{ importPreview.invalid }}</strong></span>
+      </div>
+      <p v-if="importPreview.invalid > 0" class="scenario-import-errors scenario-import-lines">
+        {{ t('app.security.scenarios.settings.listEditor.importInvalidLines', { lines: invalidLinesPreviewText }) }}
+      </p>
+      <el-checkbox v-if="importPreview.invalid > 0" v-model="importAllowValidOnly" class="scenario-import-checkbox">
+        {{ t('app.security.scenarios.settings.listEditor.importOnlyValid') }}
+      </el-checkbox>
+      <div class="scenario-import-actions">
+        <el-button size="small" :disabled="saving" @click="importPreviewVisible = false">{{ t('app.security.scenarios.common.cancel') }}</el-button>
+        <el-button size="small" type="primary" :disabled="!canConfirmImport" :loading="saving" data-test="import-preview-confirm" @click="confirmImportBatch">
+          {{ t('app.security.scenarios.settings.listEditor.importConfirm') }}
+        </el-button>
+      </div>
+    </div>
     <el-table class="ds-table scenario-ip-list-table" :data="entries" stripe :empty-text="emptyText || t('app.security.scenarios.settings.trust.empty')">
       <el-table-column prop="value" :label="label || t('app.security.scenarios.settings.trust.colAddress')" min-width="200" />
       <el-table-column :label="t('app.security.scenarios.settings.entry.colActions')" width="80">
@@ -18,13 +39,14 @@
         </template>
       </el-table-column>
     </el-table>
+
   </div>
 </template>
 
 <script setup lang="ts">
 // 固定名单条目编辑器：名单由场景创建不可删除，条目增删 / 导入 / 导出立即生效
 // （走既有名单条目接口，不进场景意图 params）。供信任地址、受信代理与威胁情报黑名单共用。
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FormNote from '@/components/common/FormNote.vue'
 import { request } from '@/utils/api'
@@ -113,40 +135,66 @@ const onImportFile = (event: Event): void => {
     return
   }
   const reader = new FileReader()
-  reader.onload = async () => {
+  reader.onload = () => {
     const text = typeof reader.result === 'string' ? reader.result : ''
     const lines = text.split(/\r?\n/).map((l, i) => ({ no: i + 1, text: l.trim() })).filter((l) => l.text !== '')
     const existing = new Set(entries.value.map((e) => e.value.trim()).filter((v) => v !== ''))
     const outcome = computeImportOutcome(existing, lines, (line) => parseIpListEntryLine(line, isValidCidr))
-    saving.value = true
-    let added = 0
-    try {
-      // 合法条目一次原子批量提交：服务端单事务写入，失败整批回滚，不再循环单条 POST 留下半批。
-      if (outcome.newEntries.length > 0) {
-        const res = await request.post<APIResponse<{ added?: number; skipped?: number }>>(`/security/ip-lists/${props.listId}/ips/batch`, {
-          values: outcome.newEntries.map((e) => e.value),
-        }, { silent: true })
-        added = res.data?.added ?? outcome.newEntries.length
-      }
-      await reload()
-      if (added > 0) {
-        toast.success(t('app.security.scenarios.settings.trust.importDone', { count: added }))
-      }
-      if (outcome.invalidLines.length > 0) {
-        toast.warning(t('common.app.views.secRules.msgs.importDoneWithInvalid', {
-          count: added, invalid: outcome.invalidLines.length,
-          lines: outcome.invalidLines.slice(0, 10).join('、') + (outcome.invalidLines.length > 10 ? t('common.app.views.secRules.msgs.etcSuffix') : ''),
-        }))
-      }
-    } catch {
-      // 整批已原子回滚，名单未发生半截变更；提示稳定键文案
-      toast.error(t('app.security.scenarios.settings.listEditor.batchFailed'))
-      await reload()
-    } finally {
-      saving.value = false
+    importPendingValues.value = outcome.newEntries.map((e) => e.value)
+    importPreview.value = {
+      add: outcome.newEntries.length,
+      skip: outcome.duplicates.length,
+      invalid: outcome.invalidLines.length,
+      invalidLines: outcome.invalidLines,
     }
+    // 默认阻止含非法行的直接导入：需用户显式勾选「仅导入合法项」才放行确认按钮
+    importAllowValidOnly.value = false
+    importPreviewVisible.value = true
   }
   reader.readAsText(file)
+}
+
+interface ImportPreviewState { add: number; skip: number; invalid: number; invalidLines: number[] }
+
+const importPreviewVisible = ref(false)
+const importPendingValues = ref<string[]>([])
+const importAllowValidOnly = ref(false)
+const importPreview = ref<ImportPreviewState>({ add: 0, skip: 0, invalid: 0, invalidLines: [] })
+
+const invalidLinesPreviewText = computed(() => {
+  const lines = importPreview.value.invalidLines
+  const head = lines.slice(0, 20).join(', ')
+  return lines.length > 20 ? `${head}…` : head
+})
+const canConfirmImport = computed(() =>
+  importPreview.value.add > 0 && (importPreview.value.invalid === 0 || importAllowValidOnly.value),
+)
+
+const confirmImportBatch = async (): Promise<void> => {
+  if (!canConfirmImport.value || props.listId <= 0 || saving.value) return
+  saving.value = true
+  let added = 0
+  try {
+    // 预览确认后一次性原子批量提交：服务端单事务写入，失败整批回滚。
+    if (importPendingValues.value.length > 0) {
+      const res = await request.post<APIResponse<{ added?: number; skipped?: number }>>(`/security/ip-lists/${props.listId}/ips/batch`, {
+        values: importPendingValues.value,
+      }, { silent: true })
+      added = res.data?.added ?? importPendingValues.value.length
+    }
+    await reload()
+    importPreviewVisible.value = false
+    if (added > 0) {
+      toast.success(t('app.security.scenarios.settings.trust.importDone', { count: added }))
+    } else {
+      toast.warning(t('app.security.scenarios.settings.listEditor.importStatSkip'))
+    }
+  } catch {
+    toast.error(t('app.security.scenarios.settings.listEditor.batchFailed'))
+    await reload()
+  } finally {
+    saving.value = false
+  }
 }
 </script>
 
@@ -164,4 +212,11 @@ const onImportFile = (event: Event): void => {
 .scenario-ip-list-input { width: var(--form-control-w-mid); max-width: 100%; }
 .scenario-ip-list-file { display: none; }
 .scenario-ip-list-table { width: 100%; }
+.scenario-import-preview { border: 1px solid var(--el-border-color-lighter); padding: var(--sp-8); margin-bottom: var(--sp-8); }
+.scenario-import-stats { display: flex; flex-wrap: wrap; gap: var(--sp-16); margin-bottom: var(--sp-4); }
+.scenario-import-errors { color: var(--el-color-danger); }
+.scenario-import-lines { margin: 0 0 var(--sp-8); }
+.scenario-import-checkbox { margin-bottom: var(--sp-8); }
+.scenario-import-actions { display: flex; justify-content: flex-end; gap: var(--sp-8); }
+.scenario-import-actions :deep(.el-button + .el-button) { margin-left: 0; }
 </style>

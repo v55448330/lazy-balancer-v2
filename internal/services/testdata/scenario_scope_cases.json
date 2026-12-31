@@ -1,0 +1,35 @@
+{
+  "scenario": "pathRateLimit",
+  "cases": [
+    {
+      "name": "global on with one site forced off and one following global",
+      "globalOn": true,
+      "siteEnabled": { "caddy-a": false },
+      "wantEnabled": { "caddy-a": false, "caddy-b": true, "caddy-c": true }
+    },
+    {
+      "name": "global off with one site forced on while sibling follows global",
+      "globalOn": false,
+      "siteEnabled": { "caddy-a": true },
+      "wantEnabled": { "caddy-a": true, "caddy-b": false, "caddy-c": false }
+    },
+    {
+      "name": "global on all explicit overrides off",
+      "globalOn": true,
+      "siteEnabled": { "caddy-a": false, "caddy-b": false },
+      "wantEnabled": { "caddy-a": false, "caddy-b": false, "caddy-c": true }
+    },
+    {
+      "name": "no site overrides inherit global on",
+      "globalOn": true,
+      "siteEnabled": {},
+      "wantEnabled": { "caddy-a": true, "caddy-b": true }
+    },
+    {
+      "name": "global off both sites forced on",
+      "globalOn": false,
+      "siteEnabled": { "caddy-a": true, "caddy-b": true },
+      "wantEnabled": { "caddy-a": true, "caddy-b": true, "caddy-c": false }
+    }
+  ]
+}

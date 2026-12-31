@@ -109,7 +109,7 @@ func (h *HumanHandler) serveJSVerify(w http.ResponseWriter, r *http.Request, ip 
 	// cookie 已在上方签发（exp 已登记进运行态会话），此处只写出响应头，
 	// 并释放等待室名额（challenge 用途 cookie 不占等待室容量）。
 	setPassCookieHeader(w, r, cookieValue, exp)
-	h.releasePassSession(ip, r.UserAgent())
+	h.releasePassSession(ip, r.UserAgent(), r.Host)
 	humanStats.Passes.Add(1)
 	reportHumanEvent(h.RuleID, ip, r.Method, r.URL.RequestURI(), "pass")
 	_, _ = w.Write([]byte(`{"ok":true}`))

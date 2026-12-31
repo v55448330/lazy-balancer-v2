@@ -75,6 +75,7 @@ func (h *HumanHandler) Provision(_ caddy.Context) error {
 // shutdown_lost 对账源（人机通道无 spool 是约定，但丢失量必须可观测）。
 // 进程级队列多实例共享，FlushHumanEvents 幂等（排空后重复调用计 0）。
 func (h *HumanHandler) Cleanup() error {
+	handlerScopeCache.Delete(h)
 	FlushHumanEvents()
 	return nil
 }
@@ -248,7 +249,7 @@ func (h *HumanHandler) ServeHTTP(w http.ResponseWriter, r *http.Request, next ca
 	}
 	// 等待室容量准入（max_active=0 不启用；room 用途 cookie 已准入，跳过本门）；
 	// admitted 时 cookie 已写响应头，本次请求继续转发。
-	if h.QueueConfig.MaxActive > 0 && cookiePurpose != cookiePurposeRoom && hostsScopeAllows(r.Host, h.QueueConfig.Hosts) {
+	if h.QueueConfig.MaxActive > 0 && cookiePurpose != cookiePurposeRoom && h.allowsQueueHost(r.Host) {
 		switch h.serveRoomGate(w, r, ip) {
 		case roomQueued, roomRejected:
 			return nil

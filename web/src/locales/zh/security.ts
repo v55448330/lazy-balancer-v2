@@ -992,6 +992,9 @@ export default {
       "strictness": "默认只校验带 Cookie 的会话请求，不误伤外部回调与无凭证接口；全部受保护请求则强制校验每个来源。",
       "adminProtectLockoutWarning": "启用后台保护后，不在允许地址内的来源将无法访问管理面板（回环地址始终放行）。请确认允许地址已包含您当前终端的出口 IP，避免将自己锁在面板外。",
       "adminProtectLockoutTitle": "确认允许地址防自锁",
+      "adminProtectLockoutIpWarning": "您当前的来源 IP {ip} 不在允许地址内，保存后可能无法继续访问管理面板，确认继续？",
+      "autobanScopeUsage": "封禁统计与名单全局生效。如需个别网站不拦截自动封禁 IP，可将该站加入全局未参与排除范围；运维与办公固定 IP 建议加入信任地址名单防误封。",
+      "csrfMethodsNoPost": "当前未勾选 POST 方法，常规表单提交将不受 CSRF 校验保护。",
       "methods": "勾选需要校验来源的请求方法。",
       "trigger_action": "人机验证：浏览器滑块或 JS 验证；排队等待：倒计时后自动重试；拒绝：直接拦截。",
       "entries": "每条 = 路径前缀 + 方法 + 窗口 + 次数 + 动作；窗口单位为秒；最多 50 条，前缀以 / 开头。",
@@ -1254,7 +1257,15 @@ export default {
      },
      "listEditor": {
        "note": "共享固定名单（独立实时生效）：此处的增删与导入会立即保存生效，不随弹框确定或取消而撤销。导入的合法条目一次性原子提交，失败整批回滚。",
-       "batchFailed": "批量导入未生效，整批已回滚，请检查地址格式后重试"
+       "batchFailed": "批量导入未生效，整批已回滚，请检查地址格式后重试",
+       "importPreviewTitle": "导入预览确认",
+       "importPreviewNote": "以下为本次 CSV 解析统计，确认后才一次性原子写入名单；名单立即生效，不随外层弹框取消撤回。",
+       "importStatAdd": "将新增",
+       "importStatSkip": "重复跳过",
+       "importStatInvalid": "格式错误",
+       "importInvalidLines": "非法行号：{lines}",
+       "importOnlyValid": "仅导入合法项",
+       "importConfirm": "确认导入"
      },
      "strictnessOption": {
        "session_cookie": "带 Cookie 的请求",

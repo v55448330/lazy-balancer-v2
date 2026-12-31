@@ -1058,6 +1058,7 @@ func normalizeScenarioIntent(input models.SecurityScenarioIntent) (models.Securi
 	if err := scenarioCCParamsValidate(intent); err != nil {
 		return intent, err
 	}
+	normalizeLegacyCSRFMethods(&intent)
 	// 虚拟补丁需要专业版授权：无授权不得新打开（与规则包写路径同一判定
 	// 单源）。不拦的后果=开关显示「已启用」而模板静默产零策略。只拦「本次
 	// 提交把它从关变成开」：存量已开的意图原样提交不报错——否则社区版部署
@@ -1073,6 +1074,40 @@ func normalizeScenarioIntent(input models.SecurityScenarioIntent) (models.Securi
 	}
 	stampScenarioIntentVersionCurrent(&intent)
 	return intent, nil
+}
+
+// normalizeLegacyCSRFMethods 存量 CSRF 方法迁移：仅把从未自定义过的旧默认 ["GET","HEAD"]
+// （顺序不限）升级为当前默认 POST/PUT/PATCH/DELETE；用户改过的其它方法组合原样保留。
+func normalizeLegacyCSRFMethods(intent *models.SecurityScenarioIntent) {
+	raw, ok := intent.Params[models.SecurityScenarioCSRF]
+	if !ok || len(raw) == 0 {
+		return
+	}
+	var params map[string]any
+	if err := json.Unmarshal(raw, &params); err != nil {
+		return
+	}
+	methods, ok := params["methods"].([]any)
+	if !ok || len(methods) != 2 {
+		return
+	}
+	seen := map[string]bool{}
+	for _, m := range methods {
+		s, ok := m.(string)
+		if !ok {
+			return
+		}
+		seen[s] = true
+	}
+	if !seen["GET"] || !seen["HEAD"] {
+		return
+	}
+	params["methods"] = []string{"POST", "PUT", "PATCH", "DELETE"}
+	merged, err := json.Marshal(params)
+	if err != nil {
+		return
+	}
+	intent.Params[models.SecurityScenarioCSRF] = merged
 }
 
 // ---- 应用计划 ----

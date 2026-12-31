@@ -992,6 +992,9 @@ export default {
       "strictness": "Default checks cookie-session requests only (no webhook false blocks); strict mode checks the Origin of every protected request.",
       "adminProtectLockoutWarning": "Once enabled, sources outside the allowed addresses cannot reach the admin panel (loopback stays allowed). Make sure your current egress IP is included to avoid locking yourself out.",
       "adminProtectLockoutTitle": "Confirm allowed addresses",
+      "adminProtectLockoutIpWarning": "Your current source IP {ip} is not in the allowed addresses. You may lose access to the admin panel after saving. Continue?",
+      "autobanScopeUsage": "Autoban counting and lists apply globally. To exempt specific sites from blocking autoban IPs, add them to the global excluded scope. Add office or admin fixed IPs to the trusted addresses list to prevent false bans.",
+      "csrfMethodsNoPost": "POST is not selected, so regular form submissions will not be protected by CSRF validation.",
       "methods": "Requests with these methods are validated.",
       "trigger_action": "Challenge: slider or JS check; Queue: auto-retry after countdown; Reject: block immediately.",
       "entries": "Each entry = path prefixes + methods + window + count + action; the window is in seconds; up to 50 entries, prefixes start with /.",
@@ -1254,7 +1257,15 @@ export default {
      },
      "listEditor": {
        "note": "Shared fixed list (saved immediately): edits and imports here take effect immediately and are not reverted by dialog Cancel. Imported valid entries are committed atomically in one batch (all-or-nothing).",
-       "batchFailed": "Batch import was rolled back entirely; check address formats and retry."
+       "batchFailed": "Batch import was rolled back entirely; check address formats and retry.",
+       "importPreviewTitle": "Confirm import",
+       "importPreviewNote": "Review the CSV parsing summary below. Entries are written in one atomic batch only after confirmation and take effect immediately.",
+       "importStatAdd": "To add",
+       "importStatSkip": "Duplicates skipped",
+       "importStatInvalid": "Invalid rows",
+       "importInvalidLines": "Invalid line numbers: {lines}",
+       "importOnlyValid": "Import valid items only",
+       "importConfirm": "Import"
      },
      "strictnessOption": {
        "session_cookie": "With cookies",

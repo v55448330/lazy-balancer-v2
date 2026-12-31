@@ -509,8 +509,17 @@ func (h *Handlers) GetCurrentUser(c *gin.Context) {
 	// AuthProvider/IsSetupAdmin 均由单源查询载入，构造器单点复制（不再
 	// 手工补字段——历史上正因手工补漏项，OIDC 来源与 break-glass 标记
 	// 在同一端点上先后缺失）。
+	// client_ip 仅附加在当前用户端点（不污染共享 UserResponse 的用户管理列表契约），
+	// 与面板守卫读取同一 c.ClientIP() 来源，供后台保护允许地址防自锁精确比对。
+	clientIP := ""
+	if c.Request != nil {
+		clientIP = c.ClientIP()
+	}
 	response := models.NewUserResponse(user, meta.MFAEnabled)
-	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: response})
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: struct {
+		models.UserResponse
+		ClientIP string `json:"client_ip"`
+	}{UserResponse: response, ClientIP: clientIP}})
 }
 
 type UpdateCurrentUserRequest struct {

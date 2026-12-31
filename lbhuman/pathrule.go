@@ -53,16 +53,18 @@ func normalizeHostScopeName(raw string) string {
 	return strings.TrimSuffix(h, ".")
 }
 
-// hostsScopeAllows 判断请求 Host 是否落在 hosts 作用域内（hosts 为空 = 全站兼容放行）。
-// 支持精确域名与 "*.example.com" 子域通配（不含 apex 本身）。
-func hostsScopeAllows(reqHost string, hosts []string) bool {
+// hostScopeSet 预编译的主机作用域匹配集合（构建后只读，配合 handlerScopeCache 按实例缓存，
+// 精确域名 O(1) map 查找 + 少量通配后缀匹配，消除每请求循环归一化字符串开销）。
+type hostScopeSet struct {
+	exact    map[string]struct{}
+	suffixes []string
+}
+
+func buildHostScopeSet(hosts []string) *hostScopeSet {
 	if len(hosts) == 0 {
-		return true
+		return nil
 	}
-	h := normalizeHostScopeName(reqHost)
-	if h == "" {
-		return false
-	}
+	s := &hostScopeSet{exact: map[string]struct{}{}}
 	for _, item := range hosts {
 		it := normalizeHostScopeName(item)
 		if it == "" {
@@ -70,16 +72,70 @@ func hostsScopeAllows(reqHost string, hosts []string) bool {
 		}
 		if strings.HasPrefix(it, "*.") {
 			suffix := strings.TrimPrefix(it, "*.")
-			if suffix != "" && strings.HasSuffix(h, "."+suffix) && h != suffix {
-				return true
+			if suffix != "" {
+				s.suffixes = append(s.suffixes, suffix)
 			}
 			continue
 		}
-		if h == it {
+		s.exact[it] = struct{}{}
+	}
+	if len(s.exact) == 0 && len(s.suffixes) == 0 {
+		return nil
+	}
+	return s
+}
+
+func (s *hostScopeSet) allows(reqHost string) bool {
+	if s == nil {
+		return true
+	}
+	h := normalizeHostScopeName(reqHost)
+	if h == "" {
+		return false
+	}
+	if _, ok := s.exact[h]; ok {
+		return true
+	}
+	for _, suffix := range s.suffixes {
+		if strings.HasSuffix(h, "."+suffix) && h != suffix {
 			return true
 		}
 	}
 	return false
+}
+
+// handlerScopeEntry 与 handlerScopeCache 按实例指针缓存预编译结果：
+// 不改 HumanHandler 结构体字段（兼容全部位置初始化构造），实例随配置替换，
+// 在 Cleanup 中删除缓存项防泄漏，并发首次访问用 LoadOrStore 保证线程安全。
+type handlerScopeEntry struct {
+	queue *hostScopeSet
+	paths map[string]*hostScopeSet
+}
+
+var handlerScopeCache sync.Map // map[*HumanHandler]*handlerScopeEntry
+
+func (h *HumanHandler) scopeEntry() *handlerScopeEntry {
+	if v, ok := handlerScopeCache.Load(h); ok {
+		return v.(*handlerScopeEntry)
+	}
+	entry := &handlerScopeEntry{queue: buildHostScopeSet(h.QueueConfig.Hosts)}
+	if len(h.CCPathRules) > 0 {
+		entry.paths = make(map[string]*hostScopeSet, len(h.CCPathRules))
+		for i := range h.CCPathRules {
+			r := &h.CCPathRules[i]
+			entry.paths[r.ID] = buildHostScopeSet(r.Hosts)
+		}
+	}
+	actual, _ := handlerScopeCache.LoadOrStore(h, entry)
+	return actual.(*handlerScopeEntry)
+}
+
+func (h *HumanHandler) allowsQueueHost(host string) bool {
+	return h.scopeEntry().queue.allows(host)
+}
+
+func (h *HumanHandler) allowsPathHost(ruleID, host string) bool {
+	return h.scopeEntry().paths[ruleID].allows(host)
 }
 
 // validHostScopeValues 校验 hosts 条目形态：每项非空、≤253 字符、无空白/控制字符/引号/反斜杠/宏。
@@ -216,7 +272,7 @@ func pathRuleCounterKey(siteRuleID, pathRuleID, ip string) string {
 func (h *HumanHandler) evalPathRules(w http.ResponseWriter, r *http.Request, ip string) bool {
 	for i := range h.CCPathRules {
 		rule := &h.CCPathRules[i]
-		if !hostsScopeAllows(r.Host, rule.Hosts) || !rule.matches(r.URL.Path, r.Method) {
+		if !h.allowsPathHost(rule.ID, r.Host) || !rule.matches(r.URL.Path, r.Method) {
 			continue
 		}
 		key := pathRuleCounterKey(h.RuleID, rule.ID, ip)
@@ -240,7 +296,7 @@ func (h *HumanHandler) evalPathRules(w http.ResponseWriter, r *http.Request, ip 
 func (h *HumanHandler) recordPathRuleResponses(r *http.Request, ip string, status int) {
 	for i := range h.CCPathRules {
 		rule := &h.CCPathRules[i]
-		if !hostsScopeAllows(r.Host, rule.Hosts) || len(rule.StatusCodes) == 0 || !rule.matches(r.URL.Path, r.Method) {
+		if !h.allowsPathHost(rule.ID, r.Host) || len(rule.StatusCodes) == 0 || !rule.matches(r.URL.Path, r.Method) {
 			continue
 		}
 		for _, c := range rule.StatusCodes {

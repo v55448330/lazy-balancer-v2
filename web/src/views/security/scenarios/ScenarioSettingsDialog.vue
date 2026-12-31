@@ -263,6 +263,7 @@
             <el-option v-for="method in SCENARIO_HTTP_METHODS" :key="method" :value="method" :label="method" />
           </el-select>
           <FormNote :text="t('app.security.scenarios.settings.note.methods')" />
+          <FormNote v-if="entry.key === 'csrf' && !draft.methods.includes('POST')" tone="warning" scope="field" :text="t('app.security.scenarios.settings.note.csrfMethodsNoPost')" />
         </el-form-item>
         <el-form-item v-if="has('strictness')" :label="t('app.security.scenarios.settings.label.strictness')">
           <el-radio-group v-model="draft.strictness">
@@ -337,13 +338,13 @@
           <FormNote :text="t('app.security.scenarios.settings.note.allowed_addresses')" />
         </el-form-item>
         <el-form-item v-if="has('mfa_write_guard')" class="scenario-mfa-item" :label="t('app.security.scenarios.settings.label.mfa_write_guard')">
-          <el-switch v-model="draft.mfa_write_guard" />
-          <FormNote :text="t('app.security.scenarios.settings.note.mfa_write_guard')" />
-          <el-button size="small" link type="primary" class="scenario-inline-link" @click="mfaScopeVisible = true">{{ t('app.settings.basic.security.mfaScopeLink') }}</el-button>
+          <el-switch v-model="draft.mfa_write_guard" :disabled="props.sceneEnabled === false" />
+          <FormNote :text="props.sceneEnabled === false ? t('app.settings.basic.tls.sceneControlledOff') : t('app.security.scenarios.settings.note.mfa_write_guard')" />
+          <el-button v-if="props.sceneEnabled !== false" size="small" link type="primary" class="scenario-inline-link" @click="mfaScopeVisible = true">{{ t('app.settings.basic.security.mfaScopeLink') }}</el-button>
         </el-form-item>
         <el-form-item v-if="has('mfa_lockout_enabled')" :label="t('app.security.scenarios.settings.label.mfa_lockout_enabled')">
-          <el-switch v-model="draft.mfa_lockout_enabled" />
-          <FormNote :text="t('app.security.scenarios.settings.note.mfa_lockout_enabled')" />
+          <el-switch v-model="draft.mfa_lockout_enabled" :disabled="props.sceneEnabled === false" />
+          <FormNote :text="props.sceneEnabled === false ? t('app.settings.basic.tls.sceneControlledOff') : t('app.security.scenarios.settings.note.mfa_lockout_enabled')" />
         </el-form-item>
 
         <el-form-item v-if="has('tp_strict')" :label="t('app.security.scenarios.settings.label.tp_strict')">
@@ -484,6 +485,7 @@
         </el-form-item>
       </div>
     </el-form>
+      <FormNote v-if="entry.key === 'autoban'" block :text="t('app.security.scenarios.settings.note.autobanScopeUsage')" />
     </div>
 
     <template #footer>
@@ -533,6 +535,7 @@ import type { GeoRegionTree } from '@/utils/geoRegions.ts'
 import { request } from '@/utils/api'
 import { CDN_PRESETS } from '@/utils/caddyDefaults'
 import type { APIResponse } from '@/types'
+import { cidrContains, isValidCidr } from '@/utils/ipAddress'
 import { MFA_SCOPE_GROUPS } from '@/utils/mfaScopeGroups'
 import { previewScenarioScale } from '@/api/securityScenarios'
 import type { SecurityScenarioCatalogEntry, ScenarioThreatListOption, SecurityScenarioSite } from '@/api/securityScenarios'
@@ -1377,14 +1380,30 @@ const writeIfChanged = (params: Record<string, unknown>, key: string, value: unk
 
 const confirmSettings = async (): Promise<void> => {
   if (props.entry.key === 'adminProtect' && props.sceneEnabled !== false && draft.allowed_addresses.some((item) => item.trim() !== '')) {
+    // 保存前现取当前会话来源 IP（与面板守卫同源 c.ClientIP()）：回环恒放行或已在名单内不打扰；
+    // 不在名单内才弹含当前 IP 的确认；获取失败时保守沿用通用确认兜底。
+    let currentIp = ''
     try {
-      await ElMessageBox.confirm(
-        t('app.security.scenarios.settings.note.adminProtectLockoutWarning'),
-        t('app.security.scenarios.settings.note.adminProtectLockoutTitle'),
-        { type: 'warning', confirmButtonText: t('app.security.scenarios.bar.preview') },
-      )
+      const res = await request.get<APIResponse<{ client_ip?: string }>>('/users/me', { silent: true })
+      currentIp = (res.data?.client_ip ?? '').trim()
     } catch {
-      return
+      currentIp = ''
+    }
+    const addrs = draft.allowed_addresses.map((item) => item.trim()).filter((item) => item !== '')
+    const isLoopback = currentIp === '::1' || currentIp.startsWith('127.')
+    const inAllowed = currentIp !== '' && addrs.some((item) => item === currentIp || (isValidCidr(item) && cidrContains(item, currentIp)))
+    if (!isLoopback && !inAllowed) {
+      try {
+        await ElMessageBox.confirm(
+          currentIp !== ''
+            ? t('app.security.scenarios.settings.note.adminProtectLockoutIpWarning', { ip: currentIp })
+            : t('app.security.scenarios.settings.note.adminProtectLockoutWarning'),
+          t('app.security.scenarios.settings.note.adminProtectLockoutTitle'),
+          { type: 'warning', confirmButtonText: t('app.security.scenarios.bar.preview') },
+        )
+      } catch {
+        return
+      }
     }
   }
   let ccSaveCount4xx = 0

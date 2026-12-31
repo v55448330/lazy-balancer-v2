@@ -1446,3 +1446,8 @@ export const scenarioParamsCustomizedLocal = (
   if (levelKeys.length === 0) return false
   return Object.keys(scenarioCommitLevelParams(levelKeys, params ?? {}, levelDefaults ?? {})).length > 0
 }
+
+/** 单站有效开关预估（与后端 scenarioSiteEnabledFor 单场景口径一致）：无覆盖跟随全局，有覆盖取覆盖。 */
+export function scenarioEffectiveEnabledForSite(globalOn: boolean, override: boolean | undefined): boolean {
+  return override === undefined ? globalOn : override
+}

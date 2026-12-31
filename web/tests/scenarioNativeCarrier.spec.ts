@@ -89,7 +89,7 @@ test('CSRF 设置弹框：防护范围 strictness 草稿/保存/量宽器齐套�
   assert.match(dialog, /'allowed_origins', 'methods', 'strictness'/)
   assert.match(dialog, /note\.csrf_allowed_origins/)
   assert.match(dialog, /note\.csrf_exempt_paths/)
-  assert.match(dialog, /entry\.key === 'adminProtect' && props\.sceneEnabled !== false[\s\S]{0,200}ElMessageBox\.confirm/)
+  assert.match(dialog, /entry\.key === 'adminProtect' && props\.sceneEnabled !== false[\s\S]{0,900}if \(!isLoopback && !inAllowed\) \{[\s\S]{0,300}ElMessageBox\.confirm/)
   assert.doesNotMatch(dialog, /「|」/)
 
   const mutated = dialog.replace("else if (key === 'strictness') params.strictness = draft.strictness", '')
