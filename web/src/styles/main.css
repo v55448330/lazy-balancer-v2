@@ -413,9 +413,8 @@ body {
  * 步骤条/网格越界时只能内部滚动或换行，不得把正文撑宽。内部可横滚区域（表格
  * body wrapper、代码查看器）自带 overflow-x:auto，不受此条影响。 */
 .el-dialog__body { overflow-x: hidden; }
-/* 正文出现纵向滚动条时左右留白仍须严格相等（24/24）：两侧同时预留滚动条槽位，
- * 避免右侧少 6-8px 造成「内容偏左」（规则向导上游/高级步骤实测）。 */
-.el-dialog__body { scrollbar-gutter: stable both-edges; }
+/* 滚动条位置约定（DS-SN-52）：不使用 scrollbar-gutter 在 padding 内侧开槽（会把滚动条推挤到贴住表单右缘）；
+ * 滚动条自然落在 --dlg-inset（32px）留白外侧、贴近弹框外框，距表单内容右缘保持 32px 呼吸间距。 */
 /* 正文直接子元素不得超过正文内容宽（max-width 兜底，配合 overflow-x:hidden）。 */
 .el-dialog__body > * { max-width: 100%; box-sizing: border-box; }
 /* 说明归属（§27.28 DS-DG-2 / §26-5 三次修订）：说明块/警示条按作用域定宽——
@@ -1251,7 +1250,6 @@ body .rule-lock-popper :is(.lock-stage, .lock-policy-group) { border-radius: 0; 
  * 三段留白（header/body/footer 的 padding）已在上方「弹框三段式」钉死，这里只补
  * 限高与滚动；组件自写的 100vh − 300px / 90vh − 130px 一类公式一律删除。 */
 .el-dialog .el-dialog__body {
-  scrollbar-gutter: stable;
   max-height: calc(100vh - 260px);
   overflow-y: auto;
 }

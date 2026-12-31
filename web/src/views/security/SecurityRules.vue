@@ -328,34 +328,43 @@
         <el-form-item :label="t('common.app.views.secRules.customTab.colConditions')">
           <div style="width: 100%">
             <div v-for="(cond, idx) in ruleForm.conditions" :key="idx" class="rule-condition-row">
-              <el-select v-model="cond.target" style="width: 160px" size="small" @change="onConditionTargetChange(cond)">
-                <el-option :label="t('common.app.views.secRules.ruleDialog.targetUri')" value="uri" />
-                <el-option :label="t('common.app.views.secRules.ruleDialog.targetArgs')" value="args" />
-                <el-option :label="t('common.app.views.secRules.ruleDialog.targetHeaders')" value="headers" />
-                <el-option :label="t('common.app.views.secRules.ruleDialog.targetBody')" value="body" />
-                <el-option label="User-Agent" value="user_agent" />
-                <el-option :label="t('common.app.views.secRules.ruleDialog.targetMethod')" value="method" />
-                <el-option :label="t('common.app.views.secRules.ruleDialog.targetClientIp')" value="client_ip" />
-              </el-select>
-              <el-select v-model="cond.operator" style="width: 160px" size="small">
-                <el-option v-if="isSetConditionTarget(cond.target) && !cond.ref_target" :label="t('common.app.views.secRules.ruleDialog.opIn')" value="in" />
-                <el-option v-if="isSetConditionTarget(cond.target) && !cond.ref_target" :label="t('common.app.views.secRules.ruleDialog.opNotIn')" value="not_in" />
-                <el-option v-if="!isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opContains')" value="contains" />
-                <el-option v-if="!isSetConditionTarget(cond.target) && !cond.ref_target" :label="t('common.app.views.secRules.ruleDialog.opRegex')" value="regex" />
-                <el-option v-if="!isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opEquals')" value="equals" />
-                <el-option v-if="!isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opStartsWith')" value="starts_with" />
-              </el-select>
-              <!-- 条件取反（negate）+ 匹配值来源（固定值/引用请求字段）整行子块：
-                   取反开关左置固定标签「条件取反」+ 纯开关（不再两侧重复同词标签），下方说明讲清正/反双态与多值语义；
-                   选择「引用字段」后右侧下拉选请求字段（支持仅主机归一），与后端 ref_target 白名单同源。 -->
-              <div class="preset-section">
-                <div class="pattern-input-row">
-                  <span class="negate-label">{{ t('common.app.views.secRules.ruleDialog.negateLabel') }}</span>
-                  <el-switch v-model="cond.negate" :aria-label="t('common.app.views.secRules.ruleDialog.negateLabel')" />
-                </div>
-                <FormNote :text="t('common.app.views.secRules.ruleDialog.negateTip')" />
-                <div class="pattern-input-row ref-source-row">
-                  <span class="negate-label">{{ t('common.app.views.secRules.ruleDialog.valueSourceLabel') }}</span>
+              <div class="cond-grid-line">
+                <span class="cond-line-label">{{ t('common.app.views.secRules.ruleDialog.matchTargetLabel') }}</span>
+                <el-select v-model="cond.target" class="cond-target-select" size="small" :disabled="isReadOnly || editingRuleScenarioManaged" @change="onConditionTargetChange(cond)">
+                  <el-option :label="t('common.app.views.secRules.ruleDialog.targetUri')" value="uri" />
+                  <el-option :label="t('common.app.views.secRules.ruleDialog.targetArgs')" value="args" />
+                  <el-option :label="t('common.app.views.secRules.ruleDialog.targetHeaders')" value="headers" />
+                  <el-option :label="t('common.app.views.secRules.ruleDialog.targetBody')" value="body" />
+                  <el-option label="User-Agent" value="user_agent" />
+                  <el-option :label="t('common.app.views.secRules.ruleDialog.targetMethod')" value="method" />
+                  <el-option :label="t('common.app.views.secRules.ruleDialog.targetClientIp')" value="client_ip" />
+                </el-select>
+                <el-select :model-value="operatorChoiceValue(cond)" class="cond-op-select" size="small" :disabled="isReadOnly || editingRuleScenarioManaged" @update:model-value="setConditionOperatorChoice(cond, $event)">
+                  <el-option v-if="isSetConditionTarget(cond.target) && !cond.ref_target" :label="t('common.app.views.secRules.ruleDialog.opIn')" value="in" />
+                  <el-option v-if="isSetConditionTarget(cond.target) && !cond.ref_target" :label="t('common.app.views.secRules.ruleDialog.opNotIn')" value="not_in" />
+                  <el-option v-if="!isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opContains')" value="contains" />
+                  <el-option v-if="!isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opNotContains')" value="not:contains" />
+                  <el-option v-if="!isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opEquals')" value="equals" />
+                  <el-option v-if="!isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opNotEquals')" value="not:equals" />
+                  <el-option v-if="!isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opStartsWith')" value="starts_with" />
+                  <el-option v-if="!isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opNotStartsWith')" value="not:starts_with" />
+                  <el-option v-if="!isSetConditionTarget(cond.target) && !cond.ref_target" :label="t('common.app.views.secRules.ruleDialog.opRegex')" value="regex" />
+                  <el-option v-if="!isSetConditionTarget(cond.target) && !cond.ref_target" :label="t('common.app.views.secRules.ruleDialog.opNotRegex')" value="not:regex" />
+                </el-select>
+                <el-input
+                  v-if="cond.target === 'headers'"
+                  v-model="cond.header_name"
+                  class="header-name-input"
+                  :placeholder="t('common.app.views.secRules.ruleDialog.headerNamePlaceholder')"
+                  size="small"
+                  maxlength="64"
+                  :disabled="isReadOnly || editingRuleScenarioManaged"
+                  :class="{ 'is-error': !headerNameSaveAllowed(cond.header_name) }"
+                />
+              </div>
+              <div v-if="!isSetConditionTarget(cond.target)" class="cond-grid-line">
+                <span class="cond-line-label">{{ t('common.app.views.secRules.ruleDialog.valueSourceLabel') }}</span>
+                <div class="cond-value-group">
                   <el-select :model-value="cond.ref_target ? 'field' : 'literal'" size="small" class="ref-source-select" :aria-label="t('common.app.views.secRules.ruleDialog.valueSourceLabel')" :disabled="isReadOnly || editingRuleScenarioManaged" @update:model-value="setConditionValueSource(cond, $event)">
                     <el-option :label="t('common.app.views.secRules.ruleDialog.valueSourceLiteral')" value="literal" />
                     <el-option :label="t('common.app.views.secRules.ruleDialog.valueSourceField')" value="field" />
@@ -367,18 +376,10 @@
                     <el-checkbox v-if="canRefHostOnly(cond)" :model-value="cond.ref_host_only === true" :disabled="isReadOnly || editingRuleScenarioManaged" @update:model-value="cond.ref_host_only = $event === true ? true : undefined">{{ t('common.app.views.secRules.ruleDialog.refHostOnlyLabel') }}</el-checkbox>
                   </template>
                 </div>
-                <FormNote v-if="cond.ref_target" :text="t('common.app.views.secRules.ruleDialog.fieldRefUsedTip')" />
               </div>
-              <el-input
-                v-if="cond.target === 'headers'"
-                v-model="cond.header_name"
-                class="header-name-input"
-                :placeholder="t('common.app.views.secRules.ruleDialog.headerNamePlaceholder')"
-                size="small"
-                maxlength="64"
-                :class="{ 'is-error': !headerNameSaveAllowed(cond.header_name) }"
-              />
-              <div class="pattern-col">
+              <div v-if="!cond.ref_target" class="cond-grid-line cond-value-line">
+                <span class="cond-line-label">{{ t('common.app.views.secRules.ruleDialog.matchValueLabel') }}</span>
+                <div class="pattern-col">
                 <div v-show="!cond.ref_target" class="ref-literal-wrap">
                 <template v-if="cond.target === 'method'">
                   <!-- 请求方法：固定选项多选（不提供自由输入） -->
@@ -432,9 +433,9 @@
                   <FormNote v-else-if="cond.target === 'headers' && cond.header_name" :text="t('common.app.views.secRules.ruleDialog.headerValueTip', { name: cond.header_name })" />
                 </template>
                 </div>
-                <div v-if="cond.ref_target" class="ref-value-readonly">{{ conditionRefSummary(cond) }}</div>
+                </div>
               </div>
-              <el-button v-if="!isReadOnly && !editingRuleScenarioManaged" link type="danger" size="small" :disabled="isReadOnly || savingRule || editingRuleScenarioManaged" @click="removeCondition(idx)">{{ t('common.app.views.secRules.common.delete') }}</el-button>
+              <el-button v-if="!isReadOnly && !editingRuleScenarioManaged" class="cond-remove-btn" link type="danger" size="small" :disabled="isReadOnly || savingRule || editingRuleScenarioManaged" @click="removeCondition(idx)">{{ t('common.app.views.secRules.common.delete') }}</el-button>
                 <template v-if="!(isReadOnly || editingRuleScenarioManaged)">
                 <div v-if="cond.target === 'user_agent'" class="preset-section">
                   <button type="button" class="preset-header" :aria-expanded="!uaCollapsed[idx]" @click="uaCollapsed[idx] = !uaCollapsed[idx]">
@@ -1233,11 +1234,40 @@ const conditionTargetText = (cond: CustomRuleCondition): string => {
   const targetKey = hasOwn(CONDITION_TARGET_LABEL_KEYS, cond.target) ? CONDITION_TARGET_LABEL_KEYS[cond.target] : undefined
   return cond.target === 'user_agent' ? 'User-Agent' : targetKey ? t(targetKey) : cond.target
 }
+const NEGATED_OPERATOR_LABEL_KEYS: Readonly<Record<string, string>> = {
+  contains: 'common.app.views.secRules.ruleDialog.opNotContains',
+  equals: 'common.app.views.secRules.ruleDialog.opNotEquals',
+  starts_with: 'common.app.views.secRules.ruleDialog.opNotStartsWith',
+  regex: 'common.app.views.secRules.ruleDialog.opNotRegex',
+}
 const conditionOperatorText = (cond: CustomRuleCondition): string => {
+  // 集合目标自带「属于 / 不属于」；其它目标取反直接显示否定运算符词（如「不包含」），不拼「（不匹配）」后缀
+  if (cond.operator === 'in') {
+    return t(cond.negate ? 'common.app.views.secRules.ruleDialog.opNotIn' : 'common.app.views.secRules.ruleDialog.opIn')
+  }
+  if (cond.operator === 'not_in') {
+    return t(cond.negate ? 'common.app.views.secRules.ruleDialog.opIn' : 'common.app.views.secRules.ruleDialog.opNotIn')
+  }
   const operatorKey = hasOwn(CONDITION_OPERATOR_LABEL_KEYS, cond.operator) ? CONDITION_OPERATOR_LABEL_KEYS[cond.operator] : undefined
   const label = operatorKey ? t(operatorKey) : cond.operator
-  // 取反条件在摘要里可辨：操作词后缀标记（chip 操作词段与悬停整句同源）
-  return cond.negate ? `${label}${t('common.app.views.secRules.ruleDialog.negateMark')}` : label
+  if (!cond.negate) return label
+  const negKey = hasOwn(NEGATED_OPERATOR_LABEL_KEYS, cond.operator) ? NEGATED_OPERATOR_LABEL_KEYS[cond.operator] : undefined
+  return negKey ? t(negKey) : `${label}${t('common.app.views.secRules.ruleDialog.negateMark')}`
+}
+// 判定动作下拉的 UI 选中编码：普通项为 operator，否定项为 `not:<operator>`；集合项直接为 in / not_in。
+const operatorChoiceValue = (cond: CustomRuleCondition): string => {
+  if (cond.operator === 'in' || cond.operator === 'not_in') return cond.operator
+  return cond.negate ? `not:${cond.operator}` : cond.operator
+}
+const setConditionOperatorChoice = (cond: CustomRuleCondition, val: unknown): void => {
+  const s = String(val ?? '')
+  if (s.startsWith('not:')) {
+    cond.operator = s.slice(4)
+    cond.negate = true
+  } else {
+    cond.operator = s
+    cond.negate = false
+  }
 }
 const conditionSummary = (cond: CustomRuleCondition): string => {
   const scope = cond.target === 'headers' && cond.header_name ? ` ${cond.header_name}` : ''
@@ -2046,14 +2076,15 @@ const onConditionTargetChange = (cond: CustomRuleCondition) => {
     return
   }
   if (isSetConditionTarget(cond.target)) {
-    // 集合类目标只有「属于 / 不属于」；方法值是固定选项，进入时清空旧文本值。
+    // 集合类目标只有「属于 / 不属于」；进入集合目标重置取反，避免与 not_in 叠出双重否定。
     cond.operator = 'in'
+    cond.negate = false
     cond.pattern = ''
     if (cond.target === 'client_ip' && !cond.ip_list_ids) cond.ip_list_ids = []
   } else {
     // 文本目标携带 ip_list_ids 会被后端拒收（400 文案指向已不可见的字段）——切换即清。
     cond.ip_list_ids = undefined
-    if (cond.operator === 'in' || cond.operator === 'not_in') { cond.operator = 'contains'; cond.pattern = '' }
+    if (cond.operator === 'in' || cond.operator === 'not_in') { cond.operator = 'contains'; cond.negate = false; cond.pattern = '' }
   }
 }
 
@@ -2077,7 +2108,7 @@ const setConditionValueSource = (cond: CustomRuleCondition, mode: unknown): void
     cond.ref_target = cond.ref_target || 'request_host'
     cond.pattern = ''
     cond.ip_list_ids = undefined
-    if (cond.operator !== 'equals' && cond.operator !== 'contains' && cond.operator !== 'starts_with') cond.operator = 'equals'
+    if (cond.operator !== 'equals' && cond.operator !== 'contains' && cond.operator !== 'starts_with') { cond.operator = 'equals'; cond.negate = false }
     if (!canRefHostOnly(cond)) cond.ref_host_only = undefined
   } else {
     cond.ref_target = undefined
@@ -2595,26 +2626,29 @@ onUnmounted(() => {
    本页不再保留本地覆盖。 */
 
 .rule-condition-row {
-  display: flex; gap: 12px; margin-bottom: 12px; align-items: flex-start; flex-wrap: wrap;
+  display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;
   padding: 12px; background: var(--surface-head); border: 1px solid var(--border);
   position: relative; transition: border-color 0.2s;
 }
 .rule-condition-row:hover { border-color: var(--border-strong); }
 /* 删除按钮与左侧输入框垂直对齐：link 按钮默认 height:auto（约 22px）与 small
  * 输入框 24px 错位——显式 24px 高度+零垂直内边距，内容在框内居中。 */
-.rule-condition-row .el-button--danger { margin-left: auto; align-self: flex-start; height: var(--btn-h-sm); padding: 0 2px; }
+.rule-condition-row .cond-remove-btn { position: absolute; top: 10px; right: 12px; margin: 0; height: var(--btn-h-sm); padding: 0 2px; }
+.cond-grid-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cond-line-label { width: 88px; flex: none; font-size: var(--fs-body); color: var(--text-regular); line-height: var(--btn-h-sm); }
+.cond-target-select { width: 160px; flex: none; }
+.cond-op-select { width: 168px; flex: none; }
+.cond-value-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.cond-value-line .pattern-col { margin-top: 0; }
 
 .add-condition-row { display: flex; align-items: center; gap: 8px; }
 .add-condition-row > .form-hint-inline { margin-left: 0; }
 .add-condition-btn { margin-top: 4px; }
 .pattern-col { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 6px; }
 .pattern-input-row { display: flex; align-items: center; gap: 6px; }
-.negate-label { font-size: var(--fs-body); color: var(--text-regular); flex: none; }
-.ref-source-row { margin-top: 6px; flex-wrap: wrap; }
 .ref-source-select { width: 128px; }
 .ref-target-select { width: 160px; }
 .ref-literal-wrap { display: contents; }
-.ref-value-readonly { font-size: var(--fs-body); color: var(--text-regular); line-height: 1.5; }
 .custom-rule-name-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .custom-rule-name-link { white-space: nowrap; }
 .custom-rule-scenario-tag { flex-shrink: 0; white-space: nowrap; }
