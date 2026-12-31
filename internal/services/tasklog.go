@@ -139,11 +139,11 @@ func InvalidateTaskLogSizeCache() {
 var beforeTaskLogSizeQuery = func() {}
 
 func getTaskLogSizeBytes(ctx context.Context) int64 {
-	// 未初始化库回退治理默认值（db.DefaultTaskLogSizeMB）；与多数配置读取
-	// helper 的 db.DB==nil 守卫一致。
+	// 未初始化库回退治理默认值（db.DefaultTaskLogSizeMB）；后台日志写入可能
+	// 存活到换库/关停之后，统一读原子句柄避免与初始化写指针数据竞争。
 	defaultBytes := int64(db.DefaultTaskLogSizeMB) * 1024 * 1024
 	beforeTaskLogSizeQuery()
-	database := db.DB
+	database := db.GetDB()
 	if database == nil {
 		return defaultBytes
 	}

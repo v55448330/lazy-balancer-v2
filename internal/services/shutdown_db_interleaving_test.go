@@ -90,6 +90,7 @@ func TestGetTaskLogSizeBytes_shutdownBetweenHandleCheckAndQueryFallsBack(t *test
 	beforeTaskLogSizeQuery = func() {
 		called = true
 		db.DB = nil
+		db.SetDB(nil)
 		_ = database.Close()
 	}
 	t.Cleanup(func() {

@@ -286,9 +286,9 @@ func hasASCIIPrefixFold(value []byte, prefix string) bool {
 // FixedZone+8 占位时区；装配点即时刷新消除该窗口，导入新时区亦即时生效。
 func ApplyLogLevel() {
 	level := db.DefaultLogLevel
-	// 句柄取局部快照（与同文件 refreshLocation 同形）：nil 判定与查询必须
-	// 针对同一个 *sql.DB——db.DB 双读在关停交错下第二次读可能已置 nil。
-	database := db.DB
+	// 后台轮可能存活到换库/关停之后，统一读原子句柄（与 RefreshRuntimeLogSizeOnce 同口径），
+	// 避免直接读全局 db.DB 与初始化写指针产生数据竞争。
+	database := db.GetDB()
 	if database != nil {
 		if err := database.QueryRow("SELECT COALESCE(log_level,?) FROM global_config WHERE id=1", db.DefaultLogLevel).Scan(&level); err != nil {
 			// 读失败不得静默降级：warn/error 配置失效会放大日志量，与「配置

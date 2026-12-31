@@ -567,7 +567,9 @@ func installBlockableMainDB(t *testing.T) *queryGate {
 		gate:  gate,
 	})
 	db.DB = wrapped
+	db.SetDB(wrapped)
 	t.Cleanup(func() {
+		db.SetDB(previous)
 		_ = wrapped.Close()
 		db.DB = previous
 	})

@@ -373,7 +373,7 @@ func saveMasterCloudPausedByFollow(paused bool) error {
 	if paused {
 		content = "1\n"
 	}
-	return os.WriteFile(p, []byte(content), 0o600)
+	return writeFileAtomicSynced(p, []byte(content), 0o600)
 }
 
 // convergeSlaveCloudServicesFromHeader 解析 304 响应头携带的主节点云服务有效开关并复用同一幂等收敛。
