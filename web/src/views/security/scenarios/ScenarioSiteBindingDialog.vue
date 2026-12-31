@@ -71,7 +71,7 @@
 
     <template #footer>
       <el-button size="default" @click="emit('update:visible', false)">{{ t('app.security.scenarios.common.close') }}</el-button>
-      <el-button size="default" type="primary" :loading="applying === true" :disabled="!canWrite || applying === true" @click="emit('apply-changes')">{{ t('app.security.scenarios.binding.applyChangesBtn') }}</el-button>
+      <el-button size="default" type="primary" :loading="applying === true" :disabled="!canWrite || applying === true" @click="emit('apply-changes')">{{ t('app.security.scenarios.bar.preview') }}</el-button>
     </template>
   </el-dialog>
 </template>

@@ -50,8 +50,11 @@ test('S1 目标下拉里的方法值控件是固定选项多选，无自由输�
 test('S2 来源 IP 值区=名单多选 + 直接填写多行框；运算符只有 in / not_in', () => {
   const lists = openTags(page, 'el-select').find((tag) => tag.includes('ip-lists-select'))
   assert.ok(lists && lists.includes('multiple') && lists.includes('cond.ip_list_ids'), '名单引用多选应绑定 ip_list_ids')
-  const setOps = openTags(page, 'el-option').filter((tag) => tag.includes('v-if="isSetConditionTarget(cond.target)"'))
+  const setOps = openTags(page, 'el-option').filter((tag) => tag.includes('isSetConditionTarget(cond.target)') && (tag.includes('value="in"') || tag.includes('value="not_in"')))
   assert.equal(setOps.length, 2, '集合类目标只提供两个运算符')
+  for (const tag of setOps) {
+    assert.ok(tag.includes('!cond.ref_target'), '字段引用模式下不显示集合算子（判别：删 !cond.ref_target 此处判红）')
+  }
   const values = setOps.map((tag) => /value="(in|not_in)"/.exec(tag)?.[1]).sort()
   assert.deepEqual(values, ['in', 'not_in'])
 })

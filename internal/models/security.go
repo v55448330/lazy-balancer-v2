@@ -783,6 +783,13 @@ type CustomRuleCondition struct {
 	// 前置 !，引擎按值翻转算子结果；与 not_in 叠加即双重否定=属于，不特殊处理）。
 	// 存量规则缺键=false，渲染结果逐字节不变。
 	Negate bool `json:"negate,omitempty"`
+	// RefTarget 非空时右值引用指定请求字段而非 pattern 字面量（受控白名单），
+	// 支持「字段对字段」比较（如 Referer 与请求 Host 比较）；用户手写 pattern 的宏禁令不因此放开。
+	RefTarget string `json:"ref_target,omitempty"`
+	// RefHeaderName 仅 RefTarget=="header" 时必填：右值引用的请求头名（限合法头名 token）。
+	RefHeaderName string `json:"ref_header_name,omitempty"`
+	// RefHostOnly 为 true 时比较两端只取主机部分（去 scheme、去端口、统一小写）后再比较。
+	RefHostOnly bool `json:"ref_host_only,omitempty"`
 	// IPRefsResolved / ResolvedIPEntries 是渲染期由引用解析填充的内部字段（不序列化）：
 	// ResolvedIPEntries=引用名单条目的并集；IPRefsResolved=本条件已完成解析。
 	IPRefsResolved    bool     `json:"-"`

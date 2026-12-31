@@ -80,6 +80,69 @@ func EnsureScenarioPolicyCarriersMigrated(ctx context.Context) error {
 		changed = true
 	}
 
+	// 4. 防盗链 / CSRF 跨站共用全局策略行收敛：旧 siteRule 已在前置数据迁移清理，
+	// 若场景存在开启站点但尚无启用的场景全局策略行，按模板补齐并绑定到有效开启的站点集合。
+	eff := scenarioEffectiveEnabled(intent)
+	for _, key := range []string{models.SecurityScenarioHotlink, models.SecurityScenarioCSRF} {
+		wantedByAny := false
+		for i := range state.sites {
+			site := &state.sites[i]
+			if scenarioSiteIsTCP(site) || !state.inScope(*site, intent) {
+				continue
+			}
+			if scenarioSiteEnabledFor(intent, site.CaddyID, eff)[key] {
+				wantedByAny = true
+				break
+			}
+		}
+		if !wantedByAny {
+			continue
+		}
+		tpls, err := SecurityScenarioPolicyTemplates(key, intent)
+		if err != nil || len(tpls) == 0 {
+			continue
+		}
+		if len(state.rowsByScenario(key)) == 0 {
+			plan.planScenarioPolicyWrites(key, tpls, nil)
+			changed = true
+		}
+		for i := range state.sites {
+			site := &state.sites[i]
+			if scenarioSiteIsTCP(site) || !state.inScope(*site, intent) || !scenarioSiteEnabledFor(intent, site.CaddyID, eff)[key] {
+				continue
+			}
+			already := false
+			for _, b := range state.bindings[site.CaddyID] {
+				if b.ScenarioKey == key {
+					already = true
+					break
+				}
+			}
+			if already {
+				continue
+			}
+			op := &scenarioPlanBindingOp{op: ScenarioActionBind, scenario: key, siteID: site.ID, caddyID: site.CaddyID, name: tpls[0].Name}
+			for _, w := range plan.policyWrites {
+				if w.scenarioKey == key {
+					op.write = w
+					break
+				}
+			}
+			if op.write == nil {
+				for _, row := range state.rowsByScenario(key) {
+					if row != nil && row.Enabled {
+						op.policyID = int64(row.ID)
+						break
+					}
+				}
+			}
+			if op.policyID != 0 || op.write != nil {
+				plan.queueBinding(op)
+				changed = true
+			}
+		}
+	}
+
 	if !changed {
 		return nil
 	}
@@ -115,14 +178,15 @@ func runScenarioStartupDataMigration() error {
 		return fmt.Errorf("物化存量内嵌自定义规则失败: %w", err)
 	}
 	if curIntent, iErr := loadScenarioIntentTx(tx); iErr == nil && curIntent != nil {
-		if err := releaseClosedScenarioCustomRulesTx(tx, curIntent.Enabled); err != nil {
+		enabledMap, mErr := scenarioRulesRetainedEnabledMap(tx, *curIntent)
+		if mErr != nil {
+			return fmt.Errorf("计算启动迁移场景规则保留开关失败: %w", mErr)
+		}
+		if err := releaseClosedScenarioCustomRulesTx(tx, enabledMap); err != nil {
 			return err
 		}
 	}
-	if err := syncScenarioSiteRuleDescriptionsTx(tx); err != nil {
-		return err
-	}
-	if _, err := cleanupUnboundSiteRuleRowsTx(tx); err != nil {
+	if _, err := purgeLegacySiteRulePoliciesTx(tx); err != nil {
 		return err
 	}
 	if err := cleanupOrphanScenarioCustomRulesTx(tx); err != nil {

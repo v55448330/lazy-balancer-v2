@@ -1136,6 +1136,114 @@ var (
 	customRuleValidActions = map[string]bool{"block": true, "log": true, "pass": true}
 )
 
+// customRuleRefTargets 字段引用模式下右值可引用的请求字段白名单（由后端可信代码映射，
+// 不接受用户任意变量名）；pattern 字面量禁宏红线不受字段引用影响。
+var (
+	customRuleRefTargets = map[string]string{
+		"request_host": "REQUEST_HEADERS:Host",
+		"referer":      "REQUEST_HEADERS:Referer",
+		"origin":       "REQUEST_HEADERS:Origin",
+		"method":       "REQUEST_METHOD",
+		"client_ip":    "REMOTE_ADDR",
+		"uri":          "REQUEST_URI",
+		"user_agent":   "REQUEST_HEADERS:User-Agent",
+	}
+	// 字段引用右值只允许字面比较类算子（对应 Coraza 支持宏展开的算子）；禁 regex 防右值字段内容被当正则解析。
+	customRuleRefOperators         = map[string]string{"equals": "@streq", "contains": "@contains", "starts_with": "@beginsWith"}
+	customRuleRefAllowedLeftTarget = map[string]bool{"method": true, "client_ip": true, "uri": true, "headers": true, "user_agent": true}
+	// customRuleRefPreIDBase 字段引用预提取辅助规则独立发射段：70M 起，避开主自定义段（<0.8M）、
+	// 合成段（1M~1.5M）、OR 分支段（3M~53.56M）与 OR 评分段（60M~60.8M）。辅助规则全部 pass,nolog 不产生拦截事件。
+	customRuleRefPreIDBase = 70000000
+	customRuleRefHostRegex = `(?i)^(?:https?://)?([^/:]+)`
+	customRuleRefRawRegex  = `(?s)^(.*)$`
+)
+
+func customRuleRefPreEmitID(emitID, conditionIndex, slot int) int {
+	return customRuleRefPreIDBase + emitID*128 + conditionIndex*2 + slot
+}
+
+func validateCustomRuleRefCondition(condNum int, cond models.CustomRuleCondition) error {
+	isHeaderRef := cond.RefTarget == "header"
+	if !isHeaderRef {
+		if _, ok := customRuleRefTargets[cond.RefTarget]; !ok {
+			return &ValidationError{Key: "security.customRuleCondTargetInvalid", Args: []any{condNum, cond.RefTarget}}
+		}
+	} else {
+		if cond.RefHeaderName == "" || validateHeaderNameToken(cond.RefHeaderName) != nil {
+			return &ValidationError{Key: "security.customRuleCondTargetInvalid", Args: []any{condNum, cond.RefHeaderName}}
+		}
+	}
+	if !customRuleRefAllowedLeftTarget[cond.Target] {
+		return &ValidationError{Key: "security.customRuleCondTargetInvalid", Args: []any{condNum, cond.Target}}
+	}
+	if _, ok := customRuleRefOperators[cond.Operator]; !ok {
+		return &ValidationError{Key: "security.customRuleCondOperatorInvalidSet", Args: []any{condNum, cond.Operator}}
+	}
+	if len(cond.IPListIDs) > 0 {
+		return &ValidationError{Key: "security.customRuleCondIpListIdsNotClientIp", Args: []any{condNum}}
+	}
+	if cond.Target != "headers" && cond.HeaderName != "" {
+		return &ValidationError{Key: "security.customRuleCondTargetInvalid", Args: []any{condNum, cond.HeaderName}}
+	}
+	if cond.RefHostOnly {
+		// 主机归一仅允许「主机/URL 来源字段 vs 主机/URL 请求字段」，method/IP 等开主机归一属于无意义配置。
+		rightHostCapable := isHeaderRef || cond.RefTarget == "request_host" || cond.RefTarget == "referer" || cond.RefTarget == "origin"
+		if cond.Target != "headers" || !rightHostCapable {
+			return &ValidationError{Key: "security.customRuleCondTargetInvalid", Args: []any{condNum, cond.RefTarget}}
+		}
+	}
+	return nil
+}
+
+func customRuleRefTargetSecTarget(cond models.CustomRuleCondition) string {
+	if cond.RefTarget == "header" {
+		return "REQUEST_HEADERS:" + cond.RefHeaderName
+	}
+	return customRuleRefTargets[cond.RefTarget]
+}
+
+func customRuleRefEffectiveSecTarget(emitID, idx int, cond models.CustomRuleCondition) string {
+	if cond.RefTarget != "" && cond.RefHostOnly {
+		return fmt.Sprintf("TX:crf_%d_%d_l", emitID, idx)
+	}
+	return customRuleSecTarget(cond)
+}
+
+func customRuleRefSecOperand(emitID, idx int, cond models.CustomRuleCondition) string {
+	op := customRuleRefOperators[cond.Operator] + " %{TX." + fmt.Sprintf("crf_%d_%d_r", emitID, idx) + "}"
+	if cond.Negate {
+		op = "!" + op
+	}
+	return op
+}
+
+// customRuleRefPreExtractDirectives 在规则主体前生成非阻断字段预提取规则：
+// 将右值字段（及 host 模式下的左值字段）用可信正则捕获到独立 tx 命名空间（crf_<emitID>_<idx>_*），
+// 主规则随后用 @streq/@contains/@beginsWith 对该变量求值。全程不拼接任何用户输入到宏名或正则里。
+func customRuleRefPreExtractDirectives(emitID int, conditions []models.CustomRuleCondition) string {
+	var sb strings.Builder
+	for idx, cond := range conditions {
+		if cond.RefTarget == "" {
+			continue
+		}
+		capPat, tPart := customRuleRefRawRegex, ""
+		if cond.RefHostOnly {
+			capPat, tPart = customRuleRefHostRegex, "t:lowercase,"
+		}
+		rKey := fmt.Sprintf("crf_%d_%d_r", emitID, idx)
+		rID := customRuleRefPreEmitID(emitID, idx, 0)
+		sb.WriteString(fmt.Sprintf("SecRule %s \"%s\" \"id:%d,phase:1,pass,nolog,%scapture,setvar:tx.%s=%%{TX.1}\"\n",
+			customRuleRefTargetSecTarget(cond), capPat, rID, tPart, rKey))
+		if cond.RefHostOnly {
+			lKey := fmt.Sprintf("crf_%d_%d_l", emitID, idx)
+			lID := customRuleRefPreEmitID(emitID, idx, 1)
+			sb.WriteString(fmt.Sprintf("SecRule %s \"%s\" \"id:%d,phase:1,pass,nolog,%scapture,setvar:tx.%s=%%{TX.1}\"\n",
+				customRuleSecTarget(cond), capPat, lID, tPart, lKey))
+		}
+	}
+	return sb.String()
+}
+
 // CustomRuleConditionEnums 自定义规则条件的可选值清单，供 MCP 工具 schema 这类外部契约
 // 注入——与条件校验同一份映射（手抄枚举会与后端校验漂移：后端已支持的条件，契约里没有，
 // 调用方就建不出来）。各清单已排序。
@@ -1242,6 +1350,12 @@ func validateConditions(conditions []models.CustomRuleCondition, maxPatternBytes
 	for i, cond := range conditions {
 		if _, ok := customRuleTargets[cond.Target]; !ok {
 			return &ValidationError{Key: "security.customRuleCondTargetInvalid", Args: []any{i + 1, cond.Target}}
+		}
+		if cond.RefTarget != "" {
+			if err := validateCustomRuleRefCondition(i+1, cond); err != nil {
+				return err
+			}
+			continue
 		}
 		isSet := customRuleSetTargets[cond.Target]
 		if isSet {
@@ -1510,6 +1624,9 @@ func siteTestCustomRuleEmitted(cr models.CustomRule) bool {
 		return false
 	}
 	for _, cond := range cr.Conditions {
+		if cond.RefTarget != "" {
+			continue
+		}
 		switch cond.Target {
 		case "client_ip":
 			if _, err := customRuleIPLocations(cond); err != nil {
@@ -1717,6 +1834,10 @@ func emitCustomRules(sb *strings.Builder, customRules []models.CustomRule, block
 		// 条件算子逐条预构造：来源 IP 条件的名单投影失败等情形整条跳过并留痕。
 		operands := make([]string, len(conditions))
 		for idx, cond := range conditions {
+			if cond.RefTarget != "" {
+				operands[idx] = customRuleRefSecOperand(emitID, idx, cond)
+				continue
+			}
 			op, err := customRuleSecOperand(cond, customRuleProjectionScope(cr, emitID, policyID, idx))
 			if err != nil {
 				if msg := fmt.Sprintf("自定义规则 %d(%s) 条件 %d 无法发射：%v，已跳过发射", cr.ID, cr.Name, idx+1, err); auditFailureShouldLog(msg) {
@@ -1748,6 +1869,7 @@ func emitCustomRules(sb *strings.Builder, customRules []models.CustomRule, block
 			// 仅记录：不累加异常分，避免在拦截/检测模式下因该规则误伤。
 			action = fmt.Sprintf("pass,log,msg:'自定义规则 %s 命中'", safeName)
 		}
+		sb.WriteString(customRuleRefPreExtractDirectives(emitID, conditions))
 		if cr.ConditionLogic == "or" {
 			// 计分 pass 规则：分支只负责匹配并置命中标记，评分由父规则级单一
 			// 评分点执行一次。分支各自携带 setvar 时会按命中分支数重复累加
@@ -1770,7 +1892,7 @@ func emitCustomRules(sb *strings.Builder, customRules []models.CustomRule, block
 				}
 				branchID := customRuleORConditionEmitID(emitID, idx)
 				sb.WriteString(fmt.Sprintf("SecRule %s \"%s\" \"id:%d,phase:%d,%s\"\n",
-					customRuleSecTarget(cond), operands[idx], branchID, phase, branchAction))
+					customRuleRefEffectiveSecTarget(emitID, idx, cond), operands[idx], branchID, phase, branchAction))
 			}
 			if orScoring {
 				hitVar := customRuleORHitVar(emitID)
@@ -1808,7 +1930,7 @@ func emitCustomRules(sb *strings.Builder, customRules []models.CustomRule, block
 			for idx, cond := range conditions {
 				// 非法 target/operator 已在上方 customRuleEmissionIssue 整条跳过，
 				// 此处不再静默丢弃单条条件，避免链式规则产生缺 ID 起始条或悬空 chain。
-				target := customRuleSecTarget(cond)
+				target := customRuleRefEffectiveSecTarget(emitID, idx, cond)
 				op := operands[idx]
 				// 链式规则仅起始条携带 id/phase/disruptive/msg；coraza v3 拒绝非起始条上的 disruptive 动作
 				// 链上所有条目共用同一相位（coraza 以起始条相位执行整条链）

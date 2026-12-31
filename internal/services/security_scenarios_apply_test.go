@@ -412,17 +412,17 @@ func TestSecurityScenarioApplyTCPSiteUnsupported(t *testing.T) {
 	if !scenarioHasNotice(res, ScenarioNoticeUnsupportedSite) {
 		t.Fatalf("unsupported_site notice expected")
 	}
-	// HTTP 站点有站点规则行（hotlink 启用）且绑定。
-	siteRules := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioSiteRule)
-	if len(siteRules) != 1 {
-		t.Fatalf("site rule rows=%d, want 1 (http site only)", len(siteRules))
+	// HTTP 站点绑定防盗链共用策略行（全系统 1 行，不含 CSRF 规则），TCP 站点不绑。
+	hotRules := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioHotlink)
+	if len(hotRules) != 1 {
+		t.Fatalf("hotlink shared policy rows=%d, want 1", len(hotRules))
 	}
-	row := scenarioPolicyRowByID(t, siteRules[0])
+	row := scenarioPolicyRowByID(t, hotRules[0])
 	if !scenarioSiteRuleHasRule(row, scenarioRuleNameHotlink) || scenarioSiteRuleHasRule(row, scenarioRuleNameCSRF) {
-		t.Fatalf("site rule must contain hotlink only, rules=%s", row.CustomRules)
+		t.Fatalf("hotlink shared policy must contain hotlink rule only, rules=%s", row.CustomRules)
 	}
-	if !scenarioBoundPolicyIDs(t, "lb_http")[siteRules[0]] {
-		t.Fatalf("site rule must be bound to http site")
+	if !scenarioBoundPolicyIDs(t, "lb_http")[hotRules[0]] {
+		t.Fatalf("hotlink shared policy must be bound to http site")
 	}
 	_ = spy
 }
@@ -522,10 +522,10 @@ func TestSecurityScenarioApplyObservationMode(t *testing.T) {
 	if ccRow.HumanVerifyMode != "off" || ccRow.CCDetectEnabled || string(ccRow.CCPathRules) != "[]" || string(ccRow.QueueConfig) != "{}" {
 		t.Fatalf("observe cc carrier must be off: mode=%s detect=%v rules=%s queue=%s", ccRow.HumanVerifyMode, ccRow.CCDetectEnabled, ccRow.CCPathRules, ccRow.QueueConfig)
 	}
-	// 自定义规则动作：观察模式全部 log，无任何 action=block 的托管全局模板
-	//（站点规则另行检查，见下方 siteRuleTpl）。
+	// 自定义规则动作：观察模式全部 log，无任何 action=block 的托管全局模板（含防盗链与 CSRF 共用行）。
 	for _, key := range []string{
 		models.SecurityScenarioSensitiveFiles, models.SecurityScenarioAdminProtect,
+		models.SecurityScenarioHotlink, models.SecurityScenarioCSRF,
 	} {
 		templates, err := SecurityScenarioPolicyTemplates(key, observe)
 		if err != nil {
@@ -537,15 +537,6 @@ func TestSecurityScenarioApplyObservationMode(t *testing.T) {
 					t.Fatalf("observe %s must not carry block action, rule=%s", key, rule.Name)
 				}
 			}
-		}
-	}
-	siteRuleTpl, err := SecurityScenarioSiteRuleTemplate(SecurityScenarioSiteFacts{SiteID: 1, Domain: "a.test"}, observe)
-	if err != nil {
-		t.Fatalf("observe site rule template: %v", err)
-	}
-	for _, rule := range scenarioCustomRulesOf(siteRuleTpl) {
-		if rule.Action == "block" {
-			t.Fatalf("observe site rule must not carry block action, rule=%s", rule.Name)
 		}
 	}
 	// 访问控制：拦截开关不下发（威胁情报/黑名单）。
@@ -912,14 +903,17 @@ func TestSecurityScenarioApplyFullFlow(t *testing.T) {
 	if !models.QueueConfigWaitingRoomOn(ccRow.QueueConfig) {
 		t.Fatalf("step2 waiting room config expected")
 	}
-	// 站点规则：两个子场景的规则都在。
-	siteRules := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioSiteRule)
-	if len(siteRules) != 2 {
-		t.Fatalf("step2 site rule rows=%d, want 2", len(siteRules))
+	// 防盗链与 CSRF 各自跨站共用 1 行全局策略、各含自身规则（不再按站增殖私有合并行）。
+	hotShared := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioHotlink)
+	csrfShared := scenarioPolicyIDsByScenarioKey(t, models.SecurityScenarioCSRF)
+	if len(hotShared) != 1 || len(csrfShared) != 1 {
+		t.Fatalf("step2 shared policy rows hotlink=%d csrf=%d, want 1 each", len(hotShared), len(csrfShared))
 	}
-	siteRule := scenarioPolicyRowByID(t, siteRules[0])
-	if !scenarioSiteRuleHasRule(siteRule, scenarioRuleNameHotlink) || !scenarioSiteRuleHasRule(siteRule, scenarioRuleNameCSRF) {
-		t.Fatalf("step2 site rule must contain both rules")
+	if !scenarioSiteRuleHasRule(scenarioPolicyRowByID(t, hotShared[0]), scenarioRuleNameHotlink) {
+		t.Fatalf("step2 hotlink shared row must contain hotlink rule")
+	}
+	if !scenarioSiteRuleHasRule(scenarioPolicyRowByID(t, csrfShared[0]), scenarioRuleNameCSRF) {
+		t.Fatalf("step2 csrf shared row must contain csrf rule")
 	}
 	// 后台保护=面板守卫：托管名单已建（守卫状态从名单推导），但不再产出
 	// 任何策略行（面板 8000 由 Go 直服，不经 Caddy 管线）。

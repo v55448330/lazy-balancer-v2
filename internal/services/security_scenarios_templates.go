@@ -265,6 +265,10 @@ func SecurityScenarioPolicyTemplates(scenarioKey string, intent models.SecurityS
 		out, err = scenarioDataLeakTemplates(intent, scenarioStrength)
 	case models.SecurityScenarioSensitiveFiles:
 		out, err = scenarioSensitiveFilesTemplate(intent)
+	case models.SecurityScenarioHotlink:
+		out, err = scenarioHotlinkTemplate(intent)
+	case models.SecurityScenarioCSRF:
+		out, err = scenarioCSRFProtectionTemplate(intent)
 	case models.SecurityScenarioTrustSources:
 		out, err = scenarioTrustSourcesTemplate(intent)
 	case models.SecurityScenarioCC, models.SecurityScenarioPathRateLimit,
@@ -2397,6 +2401,161 @@ func scenarioStringListParam(intent models.SecurityScenarioIntent, key, field st
 // 同一条策略）：防盗链规则（保护扩展名的 GET/HEAD + Referer 存在 + Referer
 // 主机不在允许来源 → 拒绝；不带 Referer 放行）与 CSRF 规则（校验方法 + 同
 // Referer 判定）按意图开关各出一条内嵌规则。两个子场景都未启用返回错误。
+// scenarioHotlinkTemplate 跨站共用的防盗链全局策略模板（全系统 1 行策略 + 1 条共用规则）：
+// 以通用字段引用比较「Referer 主机 != 当前请求 Host」，替代按站拼域名白名单正则。
+func scenarioHotlinkTemplate(intent models.SecurityScenarioIntent) ([]models.SecurityPolicy, error) {
+	p := scenarioBasePolicy(db.SecurityScenarioPolicyNameHotlink, models.PolicyTypeStage3)
+	p.Mode = "custom_only"
+	p.BlockPageID = models.BlockPageDefaultID
+	if page, set, err := scenarioBlockPageParam(intent, models.SecurityScenarioHotlink); err != nil {
+		return nil, err
+	} else if set {
+		if err := scenarioBlockPageExists(page); err != nil {
+			return nil, err
+		}
+		p.BlockPageID = page
+	}
+	if bsc, setBsc, errBsc := scenarioBlockStatusCodeOptional(intent, models.SecurityScenarioHotlink); errBsc != nil {
+		return nil, errBsc
+	} else if setBsc {
+		p.BlockStatusCode = bsc
+	}
+	scenarioApplyObservationCustomPolicy(&p, intent, models.SecurityScenarioHotlink)
+	if rm, _ := scenarioBlockResponseModeFor(intent, models.SecurityScenarioHotlink); rm != "auto" {
+		p.BlockResponseMode = rm
+	}
+
+	extensions, err := scenarioStringListParam(intent, models.SecurityScenarioHotlink, "protected_extensions")
+	if err != nil {
+		return nil, err
+	}
+	if len(extensions) == 0 {
+		var defaults struct {
+			ProtectedExtensions []string `json:"protected_extensions"`
+		}
+		raw, _ := SecurityScenarioDefaultParams(models.SecurityScenarioHotlink)
+		if err := json.Unmarshal(raw, &defaults); err != nil {
+			return nil, err
+		}
+		extensions = defaults.ProtectedExtensions
+	}
+	extPattern, err := scenarioHotlinkExtensionPattern(extensions)
+	if err != nil {
+		return nil, err
+	}
+	conds := []models.CustomRuleCondition{
+		{Target: "method", Operator: "in", Pattern: "GET,HEAD"},
+		{Target: "uri", Operator: "regex", Pattern: extPattern},
+		scenarioRefererExistsCondition(),
+	}
+	extraCond, hasExtra, err := scenarioExtraOriginsOutsideCondition(intent, models.SecurityScenarioHotlink)
+	if err != nil {
+		return nil, err
+	}
+	if hasExtra {
+		conds = append(conds, extraCond)
+	}
+	conds = append(conds, scenarioSameOriginHostRefCondition())
+	rules := []models.CustomRule{{
+		ID: 1, Name: scenarioRuleNameHotlink, Enabled: true, Conditions: conds,
+		ConditionLogic: "and", Action: scenarioCustomRuleAction(intent, models.SecurityScenarioHotlink), Score: 5,
+	}}
+	raw, err := json.Marshal(rules)
+	if err != nil {
+		return nil, err
+	}
+	p.CustomRules = raw
+	return []models.SecurityPolicy{p}, nil
+}
+
+// scenarioCSRFProtectionTemplate 跨站共用的 CSRF 全局策略模板（全系统 1 行策略 + 1 条共用规则）。
+func scenarioCSRFProtectionTemplate(intent models.SecurityScenarioIntent) ([]models.SecurityPolicy, error) {
+	p := scenarioBasePolicy(db.SecurityScenarioPolicyNameCSRF, models.PolicyTypeStage3)
+	p.Mode = "custom_only"
+	p.BlockPageID = models.BlockPageDefaultID
+	if page, set, err := scenarioBlockPageParam(intent, models.SecurityScenarioCSRF); err != nil {
+		return nil, err
+	} else if set {
+		if err := scenarioBlockPageExists(page); err != nil {
+			return nil, err
+		}
+		p.BlockPageID = page
+	}
+	if bsc, setBsc, errBsc := scenarioBlockStatusCodeOptional(intent, models.SecurityScenarioCSRF); errBsc != nil {
+		return nil, errBsc
+	} else if setBsc {
+		p.BlockStatusCode = bsc
+	}
+	scenarioApplyObservationCustomPolicy(&p, intent, models.SecurityScenarioCSRF)
+	if rm, _ := scenarioBlockResponseModeFor(intent, models.SecurityScenarioCSRF); rm != "auto" {
+		p.BlockResponseMode = rm
+	}
+
+	methods, err := scenarioStringListParam(intent, models.SecurityScenarioCSRF, "methods")
+	if err != nil {
+		return nil, err
+	}
+	if len(methods) == 0 {
+		methods = []string{"POST", "PUT", "PATCH", "DELETE"}
+	}
+	joined := strings.ToUpper(strings.Join(methods, ","))
+	if _, err := customRuleParseMethods(joined); err != nil {
+		return nil, err
+	}
+	conds := []models.CustomRuleCondition{
+		{Target: "method", Operator: "in", Pattern: joined},
+		scenarioRefererExistsCondition(),
+	}
+	extraCond, hasExtra, err := scenarioExtraOriginsOutsideCondition(intent, models.SecurityScenarioCSRF)
+	if err != nil {
+		return nil, err
+	}
+	if hasExtra {
+		conds = append(conds, extraCond)
+	}
+	conds = append(conds, scenarioSameOriginHostRefCondition())
+	rules := []models.CustomRule{{
+		ID: 1, Name: scenarioRuleNameCSRF, Enabled: true, Conditions: conds,
+		ConditionLogic: "and", Action: scenarioCustomRuleAction(intent, models.SecurityScenarioCSRF), Score: 5,
+	}}
+	raw, err := json.Marshal(rules)
+	if err != nil {
+		return nil, err
+	}
+	p.CustomRules = raw
+	return []models.SecurityPolicy{p}, nil
+}
+
+// scenarioExtraOriginsOutsideCondition 场景额外信任来源（allowed_origins）非空时返回「不在额外来源内」条件。
+func scenarioExtraOriginsOutsideCondition(intent models.SecurityScenarioIntent, key string) (models.CustomRuleCondition, bool, error) {
+	extra, err := scenarioStringListParam(intent, key, "allowed_origins")
+	if err != nil {
+		return models.CustomRuleCondition{}, false, err
+	}
+	var cleaned []string
+	for _, o := range extra {
+		if t := strings.TrimSpace(o); t != "" {
+			cleaned = append(cleaned, t)
+		}
+	}
+	if len(cleaned) == 0 {
+		return models.CustomRuleCondition{}, false, nil
+	}
+	pattern, err := scenarioRefererOriginPattern(cleaned)
+	if err != nil {
+		return models.CustomRuleCondition{}, false, err
+	}
+	return models.CustomRuleCondition{
+		Target: "headers", HeaderName: "Referer", Operator: "regex", Pattern: pattern, Negate: true,
+	}, true, nil
+}
+
+func scenarioSameOriginHostRefCondition() models.CustomRuleCondition {
+	return models.CustomRuleCondition{
+		Target: "headers", HeaderName: "Referer", Operator: "equals", RefTarget: "request_host", RefHostOnly: true, Negate: true,
+	}
+}
+
 func SecurityScenarioSiteRuleTemplate(site SecurityScenarioSiteFacts, intent models.SecurityScenarioIntent) (*models.SecurityPolicy, error) {
 	intent = intent.Normalized()
 	if strings.TrimSpace(site.Domain) == "" {

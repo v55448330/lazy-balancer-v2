@@ -10,7 +10,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { code, repoCode, section } from './_helpers.ts'
+import { code, openTags, repoCode, section } from './_helpers.ts'
 
 const page = code('src/views/security/SecurityRules.vue')
 const stages = code('src/utils/securityStages.ts')
@@ -20,10 +20,11 @@ test('后端条件模型带 negate（omitempty：存量渲染不变）', () => {
   assert.match(goModel, /Negate bool `json:"negate,omitempty"`/)
 })
 
-test('编辑器每条条件行带「不匹配」开关（缺省关、常驻标签）', () => {
+test('编辑器每条条件行带「条件取反」开关（缺省关、左侧单一固定标签，无两侧同词重复标签）', () => {
   assert.match(page, /v-model="cond\.negate"/, '开关必须绑定 cond.negate')
-  assert.match(page, /:active-text="t\('common\.app\.views\.secRules\.ruleDialog\.negate'\)"/, '开启态标签')
-  assert.match(page, /:inactive-text="t\('common\.app\.views\.secRules\.ruleDialog\.negate'\)"/, '关闭态标签（常驻可见）')
+  assert.match(page, /<span class="negate-label">\{\{ t\('common\.app\.views\.secRules\.ruleDialog\.negateLabel'\) \}\}<\/span>\s*<el-switch v-model="cond\.negate" :aria-label="t\('common\.app\.views\.secRules\.ruleDialog\.negateLabel'\)" \/>/, '开关须为左置固定标签 + 纯开关')
+  const switchTag = openTags(page, 'el-switch').find((tag) => tag.includes('v-model="cond.negate"')) ?? ''
+  assert.doesNotMatch(switchTag, /active-text|inactive-text/, '开关不得再带 active-text/inactive-text 同词双标签（判别：恢复同词双标签此处判红）')
   // 条件类型带可选 negate；新建条件工厂不写 negate 键（缺省=关）
   assert.match(page, /ip_list_ids\?: number\[\]; negate\?: boolean \}/)
   assert.doesNotMatch(page, /negate: (false|true)/)
@@ -56,19 +57,22 @@ test('「不匹配」开关下方常驻说明（DS-NS + D-1：整行块内下置
   // flex:1 1 100% + margin-top 4），FormNote 紧随开关，说明占满整行宽（≥240）。
   // 开关行必须是 flex 行类（pattern-input-row）：块流行盒的字形下伸会把 belowGap
   // 撑到 10.7（D-1 上限 10）；flex 行行高=开关实高，说明只剩 margin-top 4。
-  assert.match(page, /<div class="preset-section">\s*<div class="pattern-input-row">\s*<el-switch v-model="cond\.negate"/)
+  assert.match(page, /<div class="preset-section">\s*<div class="pattern-input-row">\s*<span class="negate-label">[\s\S]*?<\/span>\s*<el-switch v-model="cond\.negate"/)
   assert.match(page, /<\/div>\s*<FormNote :text="t\('common\.app\.views\.secRules\.ruleDialog\.negateTip'\)" \/>/)
   const cell = page.slice(page.indexOf('<div class="preset-section">'), page.indexOf('negateTip') + 60)
   assert.doesNotMatch(cell, /v-if=/)
 })
 
-test('词条 zh/en 成对（negate + negateMark）', () => {
+test('词条 zh/en 成对（negateLabel + negateMark + 双态 negateTip + 字段引用词条）', () => {
   const zh = code('src/locales/zh/views.ts')
   const en = code('src/locales/en/views.ts')
-  assert.ok(zh.includes("'negate': '不匹配'"), 'zh 缺 negate 词条')
+  assert.ok(zh.includes("'negateLabel': '条件取反'"), 'zh 缺 negateLabel 词条')
   assert.ok(zh.includes("'negateMark': '（不匹配）'"), 'zh 缺 negateMark 词条')
-  assert.ok(en.includes("'negate': 'Negate'"), 'en 缺 negate 词条')
+  assert.ok(en.includes("'negateLabel': 'Negate condition'"), 'en 缺 negateLabel 词条')
   assert.ok(en.includes("'negateMark': ' (negated)'"), 'en 缺 negateMark 词条')
-  assert.ok(zh.includes("'negateTip': '多值目标上任一取值不匹配即命中'"), 'zh 缺 negateTip 词条')
-  assert.ok(en.includes("'negateTip': 'On multi-value targets, a condition hits when any single value does not match'"), 'en 缺 negateTip 词条')
+  assert.ok(zh.includes("'valueSourceField': '引用字段'") && en.includes("'valueSourceField': 'Request field'"), '缺字段引用来源词条')
+  assert.ok(zh.includes('refTargetRequestHost') && en.includes('refTargetRequestHost'), '缺引用字段选项词条')
+  for (const k of ['valueSourceLabel', 'refHostOnlyLabel', 'fieldRefUsedTip', 'refTargetMethod', 'refTargetClientIp', 'refTargetUri', 'refTargetUserAgent']) {
+    assert.ok(zh.includes(`'${k}':`) && en.includes(`'${k}':`), `缺词条 ${k}`)
+  }
 })

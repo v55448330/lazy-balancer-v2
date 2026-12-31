@@ -316,21 +316,20 @@ func TestScenarioPreviewDirectFlagAndTCPOverride(t *testing.T) {
 	scenarioTestEnv(t)
 	seedScenarioSite(t, 1, "site-tcp-1", "tcp", "tcp1.example.com")
 	seedScenarioSite(t, 2, "site-http-1", "http", "http1.example.com")
-	// 先基线应用一次
+	// 先基线应用一次（hotlink 开启，与下方 edit 一致：本次未改 hotlink 开关，仅有托管行内容漂移需被动收敛）
 	base := models.DefaultSecurityScenarioIntent()
+	base.Enabled[models.SecurityScenarioHotlink] = true
 	if _, err := ApplySecurityScenarios(base, false, 1); err != nil {
 		t.Fatalf("基线应用失败: %v", err)
 	}
-	// 造一条托管 siteRule 行并制造字段漂移（模拟历史托管行待对齐）
-	_, err := db.DB.Exec(`INSERT INTO security_policies (name, mode, policy_type, enabled, scenario_key, managed_hash, custom_rules) VALUES ('站点防护规则 http1.example.com','custom_only','stage3',1,'siteRule','old-hash','[]')`)
+	// 直接篡改基线已建好的托管 hotlink 行字段制造模板漂移（非本次直接修改目标，应产生 direct=false 收敛动作）
+	_, err := db.DB.Exec(`UPDATE security_policies SET custom_rules='[]' WHERE COALESCE(scenario_key,'')='hotlink'`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.DB.Exec(`INSERT OR IGNORE INTO security_policy_bindings (rule_caddy_id, policy_id, rank) SELECT 'site-http-1', id, 0 FROM security_policies WHERE scenario_key='siteRule'`); err != nil {
-		t.Fatal(err)
-	}
-	// 本次只改 webAttack 参数
+	// 本次只改 webAttack 参数，hotlink 保持开启使其模板收敛产生非 direct 同步动作
 	edit := models.DefaultSecurityScenarioIntent()
+	edit.Enabled[models.SecurityScenarioHotlink] = true
 	edit.Params[models.SecurityScenarioWebAttack] = json.RawMessage(`{"anomaly_threshold":10}`)
 	res, err := ApplySecurityScenarios(edit, true, 1)
 	if err != nil {
@@ -347,7 +346,7 @@ func TestScenarioPreviewDirectFlagAndTCPOverride(t *testing.T) {
 		if a.Scenario == models.SecurityScenarioWebAttack && a.Op == ScenarioActionUpdatePolicy && !d {
 			// webAttack 模板与基线若阈值已同则不一定产生 update；只要 direct 标识一致即可
 		}
-		if !d && (a.Op == ScenarioActionUnbind || a.Op == ScenarioActionUpdatePolicy || a.Op == ScenarioActionCreatePolicy || a.Op == ScenarioActionBind) {
+		if !d && (a.Op == ScenarioActionUnbind || a.Op == ScenarioActionUpdatePolicy || a.Op == ScenarioActionCreatePolicy || a.Op == ScenarioActionBind || a.Op == ScenarioActionRetemplatePolicy) {
 			sawSyncSiteRule = true
 		}
 		if a.Scenario == models.SecurityScenarioWebAttack && d {

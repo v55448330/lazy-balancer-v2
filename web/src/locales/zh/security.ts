@@ -1294,7 +1294,6 @@ export default {
      "stateUnsupported": "不支持",
      "modeAll": "全部",
      "colOverride": "站点覆盖",
-     "applyChangesBtn": "应用站点更改",
      "pendingApplyBadge": "有未应用更改"
    },
     "sites": {

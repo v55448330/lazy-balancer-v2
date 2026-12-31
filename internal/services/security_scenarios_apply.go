@@ -512,8 +512,8 @@ const (
 	scenarioRuleNameCSRF    = "scenario.csrf"
 )
 
-// scenarioOwnedRowKeys 场景键拥有的策略行 scenario_key 集合：CC 家族共用
-// "cc"；防盗链/CSRF 共用合并行 "siteRule"；其余即场景键本身。
+// scenarioOwnedRowKeys 场景键拥有的策略行 scenario_key 集合：CC 家族共用 "cc"；
+// 防盗链/CSRF 各自使用独立的跨站共用全局策略行（scenario_key 即场景键）；其余即场景键本身。
 func scenarioOwnedRowKeys(key string) []string {
 	if key == models.SecurityScenarioCC {
 		return []string{models.SecurityScenarioCC}
@@ -522,9 +522,6 @@ func scenarioOwnedRowKeys(key string) []string {
 		if key == member {
 			return []string{models.SecurityScenarioCC}
 		}
-	}
-	if key == models.SecurityScenarioHotlink || key == models.SecurityScenarioCSRF {
-		return []string{models.SecurityScenarioSiteRule}
 	}
 	return []string{key}
 }
@@ -610,10 +607,6 @@ func (s *scenarioCurrentState) scenarioBoundOnSite(site scenarioSite, key string
 		return false
 	}
 	switch key {
-	case models.SecurityScenarioHotlink:
-		return hasBoundRow(func(p *models.SecurityPolicy) bool { return scenarioSiteRuleHasRule(p, scenarioRuleNameHotlink) })
-	case models.SecurityScenarioCSRF:
-		return hasBoundRow(func(p *models.SecurityPolicy) bool { return scenarioSiteRuleHasRule(p, scenarioRuleNameCSRF) })
 	case models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect, models.SecurityScenarioErrorRateLimit:
 		prefix := strings.ToLower(key) + "-"
 		return hasBoundRow(func(p *models.SecurityPolicy) bool {
@@ -1306,10 +1299,6 @@ func scenarioTemplateForEnabled(key string, intent models.SecurityScenarioIntent
 		return nil, nil
 	case models.SecurityScenarioAutoban:
 		return []models.SecurityPolicy{scenarioAutobanPolicyTemplate(intent)}, nil
-	case models.SecurityScenarioHotlink, models.SecurityScenarioCSRF:
-		// 每站点「站点规则」由 SecurityScenarioSiteRuleTemplate 另行产出，
-		// 无全局模板；此处只为构建期参数校验占位。
-		return nil, nil
 	case models.SecurityScenarioCC, models.SecurityScenarioPathRateLimit,
 		models.SecurityScenarioLoginProtect, models.SecurityScenarioErrorRateLimit,
 		models.SecurityScenarioWaitingRoom:
@@ -1798,109 +1787,6 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		}
 	}
 
-	// ② 站点规则（hotlink/csrf 任一启用；每个有主域名的 HTTP 站点一条）。
-	// siteRule 是否需要在站点上生成，按「该站有效开关」（全局开关 + 单站覆盖）判断：
-	// 全局关闭但某站单独强制开启时同样需要为该站建行；某站两子场景全关则跳过建行。
-	siteRuleWanted := false
-	for _, site := range inScope {
-		if scenarioSiteIsTCP(site) || strings.TrimSpace(site.Domain) == "" {
-			continue
-		}
-		siteEff := scenarioSiteEnabledFor(intent, site.CaddyID, effective)
-		if siteEff[models.SecurityScenarioHotlink] || siteEff[models.SecurityScenarioCSRF] {
-			siteRuleWanted = true
-			break
-		}
-	}
-	siteRuleRows := state.rowsByScenario(models.SecurityScenarioSiteRule)
-	usedSiteRuleRows := map[*models.SecurityPolicy]bool{}
-	siteRuleWriteBySite := map[int]*scenarioPlanPolicyWrite{}
-	siteRuleRowBySite := map[int]*models.SecurityPolicy{}
-	if siteRuleWanted {
-		for _, site := range inScope {
-			if scenarioSiteIsTCP(site) || strings.TrimSpace(site.Domain) == "" {
-				continue
-			}
-			// 规则内容只由该站有效开关决定：全局开防盗链但本站点单独关防盗链时，
-			// 模板不得再给该站生成防盗链规则（否则仍随 CSRF 合并行绑定生效）。
-			siteEff := scenarioSiteEnabledFor(intent, site.CaddyID, effective)
-			if !siteEff[models.SecurityScenarioHotlink] && !siteEff[models.SecurityScenarioCSRF] {
-				continue
-			}
-			siteIntent := intent
-			siteIntent.Enabled = make(map[string]bool, len(intent.Enabled))
-			for k, v := range intent.Enabled {
-				siteIntent.Enabled[k] = v
-			}
-			siteIntent.Enabled[models.SecurityScenarioHotlink] = siteEff[models.SecurityScenarioHotlink]
-			siteIntent.Enabled[models.SecurityScenarioCSRF] = siteEff[models.SecurityScenarioCSRF]
-			template, err := SecurityScenarioSiteRuleTemplate(SecurityScenarioSiteFacts{SiteID: site.ID, Domain: site.Domain, AltDomains: site.AltDomains}, siteIntent)
-			if err != nil {
-				return nil, err
-			}
-			// 匹配：绑定在本站点的行优先，其次同名行（域名一致）；其余行
-			// 不采用（避免把 A 站点的行划给 B）。
-			var row *models.SecurityPolicy
-			for _, candidate := range siteRuleRows {
-				if usedSiteRuleRows[candidate] || !candidate.Enabled {
-					continue
-				}
-				if scenarioRowBoundToSite(state, candidate, site.CaddyID) {
-					row = candidate
-					break
-				}
-			}
-			if row == nil {
-				for _, candidate := range siteRuleRows {
-					if usedSiteRuleRows[candidate] || !candidate.Enabled {
-						continue
-					}
-					if candidate.Name == template.Name {
-						row = candidate
-						break
-					}
-				}
-			}
-			if row != nil {
-				usedSiteRuleRows[row] = true
-				siteRuleRowBySite[site.ID] = row
-				if row.Name != template.Name {
-					plan.notice(ScenarioNoticeSiteDomainChanged, models.SecurityScenarioHotlink, site.ID, int64(row.ID), row.Name)
-				}
-				if SecurityScenarioIsCustomized(models.SecurityScenarioSiteRule, *row) {
-					ownScene := models.SecurityScenarioHotlink
-					hasHot := scenarioSiteRuleHasRule(row, scenarioRuleNameHotlink)
-					hasCSRF := scenarioSiteRuleHasRule(row, scenarioRuleNameCSRF)
-					if hasCSRF && !hasHot {
-						ownScene = models.SecurityScenarioCSRF
-					}
-					plan.notice(ScenarioNoticeCustomizedOverwrite, ownScene, site.ID, int64(row.ID), row.Name)
-				}
-				if !row.Enabled {
-					plan.notice(ScenarioNoticePolicyDisabled, models.SecurityScenarioHotlink, site.ID, int64(row.ID), row.Name)
-					continue
-				}
-			}
-			write := &scenarioPlanPolicyWrite{scenarioKey: models.SecurityScenarioSiteRule, policy: *template, row: row}
-			if row == nil {
-				write.op = ScenarioActionCreatePolicy
-			} else {
-				write.id = int64(row.ID)
-				if row.ManagedHash == "" {
-					write.op = ScenarioActionRetemplatePolicy
-				} else {
-					write.op = ScenarioActionUpdatePolicy
-				}
-				if !scenarioPolicyChanged(models.SecurityScenarioSiteRule, template, row) {
-					continue // 幂等：行已与模板一致
-				}
-			}
-			write.managedHash = SecurityScenarioManagedHash(models.SecurityScenarioSiteRule, *template)
-			plan.addWrite(write)
-			siteRuleWriteBySite[site.ID] = write
-		}
-	}
-
 	// unsupported 提示：意图启用但站点不支持（TCP 无 HTTP 语义）。
 	for _, site := range inScope {
 		if !scenarioSiteIsTCP(site) {
@@ -1999,32 +1885,6 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 					}
 					plan.queueBinding(op)
 				}
-			case key == models.SecurityScenarioHotlink || key == models.SecurityScenarioCSRF:
-				row := siteRuleRowBySite[site.ID]
-				write := siteRuleWriteBySite[site.ID]
-				if row == nil && write == nil {
-					// 无写入计划时按站点定位既有行（绑定匹配优先，其次同名）。
-					for _, candidate := range siteRuleRows {
-						if candidate.Enabled && (scenarioRowBoundToSite(state, candidate, site.CaddyID) || candidate.Name == scenarioSiteRuleName(site.Domain)) {
-							row = candidate
-							break
-						}
-					}
-				}
-				if (row == nil && write == nil) || (row != nil && !row.Enabled) {
-					continue
-				}
-				if !state.scenarioBoundOnSite(*site, key) {
-					op := &scenarioPlanBindingOp{op: ScenarioActionBind, scenario: key, siteID: site.ID, caddyID: site.CaddyID}
-					if row != nil {
-						op.policyID = int64(row.ID)
-						op.name = row.Name
-					} else {
-						op.write = write
-						op.name = write.policy.Name
-					}
-					plan.queueBinding(op)
-				}
 			default:
 				// 绑定目标 = 既有启用行 ∪ 本次新建行（行不在现状里，经计划
 				// 引用执行期回填 id）。
@@ -2085,11 +1945,6 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 			// 无 TLS 站点落入解绑循环；HSTS 关时无 TLS 站点正常绑定，渲染层只下发非 HSTS 头。
 			if siteEffective[key] && !(key == models.SecurityScenarioResponseHeaders && !site.EnableTLS && scenarioResponseHeadersEnablesHSTS(intent)) {
 				continue
-			}
-			if key == models.SecurityScenarioHotlink || key == models.SecurityScenarioCSRF {
-				if siteEffective[models.SecurityScenarioHotlink] || siteEffective[models.SecurityScenarioCSRF] {
-					continue
-				}
 			}
 			if key == models.SecurityScenarioCC {
 				familyStillOn := false
@@ -2813,17 +2668,16 @@ func executeScenarioPlan(tx *sql.Tx, plan *scenarioPlan, updatedBy int64) error 
 			return fmt.Errorf("写入场景防护意图: %w", err)
 		}
 	}
-	enabledMap := map[string]bool{}
 	if curIntent, iErr := loadScenarioIntentTx(tx); iErr == nil && curIntent != nil {
-		enabledMap = curIntent.Enabled
+		enabledMap, mErr := scenarioRulesRetainedEnabledMap(tx, *curIntent)
+		if mErr != nil {
+			return fmt.Errorf("计算场景规则保留开关集合失败: %w", mErr)
+		}
+		if err := releaseClosedScenarioCustomRulesTx(tx, enabledMap); err != nil {
+			return err
+		}
 	}
-	if err := releaseClosedScenarioCustomRulesTx(tx, enabledMap); err != nil {
-		return err
-	}
-	if err := syncScenarioSiteRuleDescriptionsTx(tx); err != nil {
-		return err
-	}
-	if _, err := cleanupUnboundSiteRuleRowsTx(tx); err != nil {
+	if _, err := purgeLegacySiteRulePoliciesTx(tx); err != nil {
 		return err
 	}
 	if err := cleanupOrphanScenarioCustomRulesTx(tx); err != nil {
@@ -3208,18 +3062,11 @@ func ResetSecurityScenario(key string, updatedBy int64) (*SecurityScenarioApplyR
 		}
 		plan.resetScenarioRows(models.SecurityScenarioCC, templates, state)
 	case key == models.SecurityScenarioHotlink || key == models.SecurityScenarioCSRF:
-		// 合并行按站点重渲染（能定位到站点的行）。
-		for _, row := range state.rowsByScenario(models.SecurityScenarioSiteRule) {
-			site := scenarioSiteForRuleRow(state, row)
-			if site == nil {
-				continue
-			}
-			template, err := SecurityScenarioSiteRuleTemplate(SecurityScenarioSiteFacts{SiteID: site.ID, Domain: site.Domain, AltDomains: site.AltDomains}, intent)
-			if err != nil {
-				return nil, err
-			}
-			plan.resetRow(models.SecurityScenarioSiteRule, *template, row)
+		templates, err := SecurityScenarioPolicyTemplates(key, intent)
+		if err != nil {
+			return nil, err
 		}
+		plan.resetScenarioRows(key, templates, state)
 	case key == models.SecurityScenarioAdminProtect:
 		templates, err := SecurityScenarioPolicyTemplates(key, intent)
 		if err != nil {
@@ -3379,8 +3226,6 @@ func scenarioActionDirectFor(changed map[string]bool, scenarioKey string) bool {
 		return true
 	}
 	switch scenarioKey {
-	case "siteRule":
-		return changed[models.SecurityScenarioHotlink] || changed[models.SecurityScenarioCSRF]
 	case models.SecurityScenarioCC:
 		return changed[models.SecurityScenarioCC] || changed[models.SecurityScenarioPathRateLimit] ||
 			changed[models.SecurityScenarioLoginProtect] || changed[models.SecurityScenarioErrorRateLimit] ||

@@ -211,7 +211,7 @@ export interface SecurityStageCustomRule {
   score?: number
   enabled?: boolean
   condition_logic?: 'and' | 'or'
-  conditions?: Array<{ target: string; operator?: string; pattern?: string; header_name?: string; negate?: boolean }>
+  conditions?: Array<{ target: string; operator?: string; pattern?: string; ref_target?: string; ref_header_name?: string; ref_host_only?: boolean; header_name?: string; negate?: boolean }>
 }
 
 export interface StageDetailSources {

@@ -365,7 +365,7 @@ test('自定义规则列表：条件关系独立窄列（无括注）、条件�
   assert.match(table, /<el-table-column :label="t\('common\.app\.views\.secRules\.customTab\.colConditions'\)" min-width="220" class-name="rule-cond-cell">/)
   // 单条摘要 chip（目标 + 匹配方式）+ tooltip 逐条全文；多条件显示条数
   assert.match(table, /<div v-if="row\.conditions\.length > 0" class="cond-chip-list">/)
-  assert.match(table, /<div v-for="\(cond, idx\) in row\.conditions" :key="idx">\{\{ conditionSummary\(cond\) \}\}：\{\{ cond\.pattern \}\}<\/div>/, 'tooltip 逐条给出摘要 + 匹配内容')
+  assert.match(table, /<div v-for="\(cond, idx\) in row\.conditions" :key="idx"><template v-if="cond\.ref_target">\{\{ conditionRefSummary\(cond\) \}\}<\/template><template v-else>\{\{ conditionSummary\(cond\) \}\}：\{\{ cond\.pattern \}\}<\/template><\/div>/, 'tooltip 逐条给出摘要 + 匹配内容（字段引用条件显示字段摘要）')
   // chip 两段式（2026-12-01 约定：目标 › 操作，请求头条件不带头名；全文在 tooltip）
   assert.match(table, /<StatusTag class="cond-chip" tone="info"><span class="cond-target">\{\{ conditionChipParts\(row\.conditions\[0\]\)\.target \}\}<\/span><span class="cond-sep" aria-hidden="true">›<\/span><span class="cond-op">\{\{ conditionChipParts\(row\.conditions\[0\]\)\.operator \}\}<\/span><span v-if="row\.conditions\.length > 1" class="cond-more"> \+\{\{ row\.conditions\.length - 1 \}\}<\/span><\/StatusTag>/, 'chip 只显示第一条两段式摘要 + 条数')
   // 条件关系词条不带括注（AND/OR 对用户无信息量，白占列宽）

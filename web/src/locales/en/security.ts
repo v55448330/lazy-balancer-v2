@@ -1294,7 +1294,6 @@ export default {
      "stateUnsupported": "Unsupported",
      "modeAll": "All",
      "colOverride": "Override",
-     "applyChangesBtn": "Apply site changes",
      "pendingApplyBadge": "Unapplied changes"
    },
     "sites": {

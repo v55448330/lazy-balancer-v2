@@ -631,8 +631,9 @@ const applyRulePackRules = (params: { disabled_packs: string[]; excluded_rules: 
 }
 void loadRulePackCatalog()
 
-// 「生效站点」弹框内一键应用（DS-SN-47）：直接提交当前本地意图做真实应用（dry_run=false），
-// 落库后重读服务端视图，卡片「生效 N 站」与弹框已绑定数立即刷新为最新事实，无需关闭弹框回页面找「应用」。
+// 「生效站点」弹框内「预览并应用」（DS-SN-47）：与页面顶部主按钮走同一套预览并应用确认弹框——
+// 先 dry_run=true 拉取预览清单，关闭生效站点弹框并打开统一预览确认框；用户点确认才真实落库
+// （confirmApply → dry_run=false），关闭结果弹框由 watch(applyVisible) 统一 fetchData 刷新卡片 site_count。
 const applySiteChangesNow = async (): Promise<void> => {
   if (applying.value) return
   if (changeCount.value === 0) {
@@ -641,15 +642,10 @@ const applySiteChangesNow = async (): Promise<void> => {
   }
   applying.value = true
   try {
-    const result = await applySecurityScenarios(intent.value, false)
-    await fetchData()
-    if (result.applied) {
-      bindingVisible.value = false
-    } else {
-      applyResult.value = result
-      applyMode.value = 'result'
-      applyVisible.value = true
-    }
+    applyResult.value = await applySecurityScenarios(intent.value, true)
+    applyMode.value = 'preview'
+    bindingVisible.value = false
+    applyVisible.value = true
   } catch {
     // 拦截器已按服务端稳定键顶部提示
   } finally {

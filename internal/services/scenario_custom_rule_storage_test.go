@@ -51,8 +51,8 @@ func TestScenarioCustomRules_MaterializedToRuleTableOnApply(t *testing.T) {
 		t.Fatalf("expected csrf custom rules in security_custom_rules table, got %+v", gotScenarios)
 	}
 
-	// 托管策略行 custom_rules 必须是库表 ID 数组，且每个 ID 都在库表中真实存在。
-	pRows, err := db.DB.Query(`SELECT id, custom_rules FROM security_policies WHERE COALESCE(scenario_key,'')='siteRule'`)
+	// 托管策略行 custom_rules 必须是库表 ID 数组，且每个 ID 都在库表中真实存在（防盗链/CSRF 各 1 行跨站共用策略）。
+	pRows, err := db.DB.Query(`SELECT id, custom_rules FROM security_policies WHERE COALESCE(scenario_key,'') IN ('hotlink','csrf')`)
 	if err != nil {
 		t.Fatalf("query siteRule policies: %v", err)
 	}
@@ -76,8 +76,8 @@ func TestScenarioCustomRules_MaterializedToRuleTableOnApply(t *testing.T) {
 		}
 		checked++
 	}
-	if checked == 0 {
-		t.Fatal("no siteRule policy rows created")
+	if checked != 2 {
+		t.Fatalf("expected 2 shared hotlink/csrf policy rows created, got %d", checked)
 	}
 
 	// 幂等：重复 Apply 不得重复新增库表规则行。
@@ -161,30 +161,32 @@ func TestScenarioCustomRules_PanelGuardAndScenarioKeysReadTable(t *testing.T) {
 		t.Fatalf("panel guard entries must include 203.0.113.0/24 from materialized rule table, got %v", snap.Entries)
 	}
 
-	// 多场景合并行 scenario_keys 从库表自定义规则的 scenario_key 推导（hotlink + csrf）。
-	r := db.DB.QueryRow(`SELECT id, custom_rules FROM security_policies WHERE COALESCE(scenario_key,'')='siteRule' ORDER BY id LIMIT 1`)
-	var pid int64
-	var raw string
-	if err := r.Scan(&pid, &raw); err != nil {
-		t.Fatalf("scan siteRule row: %v", err)
-	}
-	var ids []int
-	if err := json.Unmarshal([]byte(raw), &ids); err != nil || len(ids) < 2 {
-		t.Fatalf("merged siteRule row should reference >=2 DB custom rule ids, got %s", raw)
-	}
-	row := scenarioPolicyRowByID(t, pid)
-	keys := PolicyCarriedScenarioKeys(row)
-	hasHotlink, hasCSRF := false, false
-	for _, k := range keys {
-		if k == models.SecurityScenarioHotlink {
-			hasHotlink = true
+	// 场景策略行 scenario_key 与库表自定义规则一致：防盗链行归属 hotlink、CSRF 行归属 csrf（各引用 1 个真实规则 ID）。
+	for _, tc := range []struct{ policyKey, wantRuleSK string }{
+		{models.SecurityScenarioHotlink, models.SecurityScenarioHotlink},
+		{models.SecurityScenarioCSRF, models.SecurityScenarioCSRF},
+	} {
+		r := db.DB.QueryRow(`SELECT id, custom_rules FROM security_policies WHERE COALESCE(scenario_key,'')=? ORDER BY id LIMIT 1`, tc.policyKey)
+		var pid int64
+		var raw string
+		if err := r.Scan(&pid, &raw); err != nil {
+			t.Fatalf("scan %s policy row: %v", tc.policyKey, err)
 		}
-		if k == models.SecurityScenarioCSRF {
-			hasCSRF = true
+		var ids []int
+		if err := json.Unmarshal([]byte(raw), &ids); err != nil || len(ids) != 1 {
+			t.Fatalf("%s policy row should reference 1 shared DB custom rule id, got %s", tc.policyKey, raw)
 		}
-	}
-	if !hasHotlink || !hasCSRF {
-		t.Fatalf("PolicyCarriedScenarioKeys must include hotlink and csrf from table scenario_key, got %v", keys)
+		row := scenarioPolicyRowByID(t, pid)
+		keys := PolicyCarriedScenarioKeys(row)
+		found := false
+		for _, k := range keys {
+			if k == tc.wantRuleSK {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("PolicyCarriedScenarioKeys for %s row must include %s from table scenario_key, got %v", tc.policyKey, tc.wantRuleSK, keys)
+		}
 	}
 }
 

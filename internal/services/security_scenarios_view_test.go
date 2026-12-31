@@ -410,21 +410,18 @@ func TestSecurityScenarioView_enabledDerivation(t *testing.T) {
 		}
 	}
 
-	// hotlink/csrf：绑定的站点规则行内含稳定名内嵌规则。
-	seedScenarioLegacyPolicy(t, 103, "站点规则 view-a.example.test", models.SecurityScenarioSiteRule, "stage3", true)
-	if _, err := db.DB.Exec(`UPDATE security_policies SET custom_rules='[{"id":1,"name":"scenario.hotlink","enabled":true,"action":"block","score":5,"conditions":[]}]' WHERE id=103`); err != nil {
-		t.Fatalf("seed site rule: %v", err)
-	}
+	// hotlink/csrf：各自绑定独立的启用全局策略行才计 enabled，单绑防盗链行不会把 CSRF 也算开。
+	seedScenarioLegacyPolicy(t, 103, "防盗链", models.SecurityScenarioHotlink, "stage3", true)
 	bindScenarioPolicy(t, "lb-view-a", 103)
 	view, err = GetSecurityScenarioView()
 	if err != nil {
-		t.Fatalf("siteRule view: %v", err)
+		t.Fatalf("hotlink/csrf shared row view: %v", err)
 	}
 	if status := scenarioViewStatus(view, models.SecurityScenarioHotlink); !status.Enabled {
-		t.Fatal("站点规则含 scenario.hotlink 但 hotlink enabled=false")
+		t.Fatal("绑定了启用的防盗链全局策略行但 hotlink enabled=false")
 	}
 	if status := scenarioViewStatus(view, models.SecurityScenarioCSRF); status.Enabled {
-		t.Fatal("站点规则无 scenario.csrf 却 csrf enabled=true")
+		t.Fatal("未绑定 CSRF 策略行却 csrf enabled=true")
 	}
 }
 

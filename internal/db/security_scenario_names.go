@@ -48,6 +48,10 @@ const (
 	// SecurityScenarioPolicyNameSiteRulePrefix 是每站点「站点规则」的名称
 	// 前缀（防盗链与 CSRF 合并成同一条；模板按「前缀 + 空格 + 主域名」命名）。
 	SecurityScenarioPolicyNameSiteRulePrefix = "站点防护规则"
+
+	// SecurityScenarioPolicyNameHotlink / CSRF 跨站共用的全局托管策略名（各 1 行、各 1 条共用规则，按开启站点绑定）。
+	SecurityScenarioPolicyNameHotlink = "防盗链"
+	SecurityScenarioPolicyNameCSRF    = "CSRF 防护"
 )
 
 // migrateTrustSourcesOwnership 信任地址场景拆分的存量归属迁移（幂等，

@@ -666,6 +666,9 @@ func anyHit(conds []CustomRuleConditionResult) bool {
 // negate=true = 判定取非，与「不属于」叠加即双重否定）。bodyPhase 表示该条件是否在
 // 第 2 阶段求值（此时 ARGS 同时含查询参数与请求体参数的值）。
 func siteTestConditionHit(cond models.CustomRuleCondition, req CustomRuleSampleRequest, body siteTestBody, clientIP string, bodyPhase bool) bool {
+	if cond.RefTarget != "" {
+		return siteTestRefConditionHit(cond, req, body, clientIP, bodyPhase)
+	}
 	switch cond.Target {
 	case "method":
 		return setMember(strings.Split(cond.Pattern, ","), strings.ToUpper(strings.TrimSpace(req.Method))) == ((cond.Operator == "in") != cond.Negate)
@@ -675,6 +678,80 @@ func siteTestConditionHit(cond models.CustomRuleCondition, req CustomRuleSampleR
 		return ipInEntryRanges(clientIP, entries) == ((cond.Operator == "in") != cond.Negate)
 	}
 	return siteTestTextHit(cond.Operator, cond.Pattern, siteTestTextValues(cond.Target, cond.HeaderName, req, body, bodyPhase), cond.Negate)
+}
+
+var siteTestRefHostRe = regexp.MustCompile(`(?i)^(?:https?://)?([^/:]+)`)
+
+func siteTestHostOnlyPart(raw string) (string, bool) {
+	m := siteTestRefHostRe.FindStringSubmatch(strings.TrimSpace(raw))
+	if len(m) < 2 {
+		return "", false
+	}
+	return strings.ToLower(m[1]), true
+}
+
+func siteTestFirstHeaderValue(req CustomRuleSampleRequest, name string) string {
+	vals := siteTestHeaderValues(req, name)
+	if len(vals) == 0 {
+		return ""
+	}
+	return vals[0]
+}
+
+// siteTestRefConditionHit 字段引用条件的模拟判定：与引擎预提取 tx 变量 + @streq/@contains/@beginsWith
+// 同一取值与主机归一口径，再复用 siteTestTextHit 的按值翻转语义（negate 对多值左值的翻转一致）。
+func siteTestRefConditionHit(cond models.CustomRuleCondition, req CustomRuleSampleRequest, body siteTestBody, clientIP string, bodyPhase bool) bool {
+	var rightRaw string
+	switch cond.RefTarget {
+	case "request_host":
+		rightRaw = siteTestFirstHeaderValue(req, "Host")
+	case "referer":
+		rightRaw = siteTestFirstHeaderValue(req, "Referer")
+	case "origin":
+		rightRaw = siteTestFirstHeaderValue(req, "Origin")
+	case "method":
+		rightRaw = strings.ToUpper(strings.TrimSpace(req.Method))
+	case "client_ip":
+		rightRaw = clientIP
+	case "uri":
+		vals := siteTestTextValues("uri", "", req, body, bodyPhase)
+		if len(vals) > 0 {
+			rightRaw = vals[0]
+		}
+	case "user_agent":
+		rightRaw = siteTestFirstHeaderValue(req, "User-Agent")
+	case "header":
+		rightRaw = siteTestFirstHeaderValue(req, cond.RefHeaderName)
+	}
+
+	var leftVals []string
+	switch cond.Target {
+	case "method":
+		leftVals = []string{strings.ToUpper(strings.TrimSpace(req.Method))}
+	case "client_ip":
+		if clientIP != "" {
+			leftVals = []string{clientIP}
+		}
+	default:
+		leftVals = siteTestTextValues(cond.Target, cond.HeaderName, req, body, bodyPhase)
+	}
+
+	rightVal := rightRaw
+	if cond.RefHostOnly {
+		h, ok := siteTestHostOnlyPart(rightRaw)
+		if !ok {
+			h = ""
+		}
+		rightVal = h
+		normed := make([]string, 0, len(leftVals))
+		for _, lv := range leftVals {
+			if lh, okL := siteTestHostOnlyPart(lv); okL {
+				normed = append(normed, lh)
+			}
+		}
+		leftVals = normed
+	}
+	return siteTestTextHit(cond.Operator, rightVal, leftVals, cond.Negate)
 }
 
 func setMember(items []string, want string) bool {
