@@ -2,6 +2,7 @@ package services
 
 import (
 	"encoding/json"
+	"sort"
 	"strings"
 
 	"lazy-balancer-v2/internal/models"
@@ -20,6 +21,36 @@ func marshalPolicyAuxConfig(cfg policyAuxConfig) string {
 		return "{}"
 	}
 	return string(b)
+}
+
+// ccPolicyAuxConfig 是 CC 合并承载行 policy_aux_config 的受管子集：cc_hosts 记录主卡 CC 对该行
+// 生效的站点域名集合（nil/空 = 不限定，存量全站兼容），避免站点单独强制开启 CC 时串染共享行其它站点。
+type ccPolicyAuxConfig struct {
+	CCHosts []string `json:"cc_hosts,omitempty"`
+}
+
+func marshalCCPolicyAuxConfig(hosts []string) json.RawMessage {
+	if len(hosts) == 0 {
+		return nil
+	}
+	sorted := append([]string(nil), hosts...)
+	sort.Strings(sorted)
+	b, err := json.Marshal(ccPolicyAuxConfig{CCHosts: sorted})
+	if err != nil {
+		return nil
+	}
+	return json.RawMessage(b)
+}
+
+func ccHostsFromPolicyAux(raw json.RawMessage) []string {
+	if len(raw) == 0 {
+		return nil
+	}
+	var probe ccPolicyAuxConfig
+	if json.Unmarshal(raw, &probe) != nil {
+		return nil
+	}
+	return probe.CCHosts
 }
 
 // PolicyCarriedScenarioKeys 返回一条策略行实际承载的场景键列表（顺序稳定、去重）。

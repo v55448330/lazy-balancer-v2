@@ -441,6 +441,11 @@ func (n *txApplyNote) finalize() {
 // rulesWrittenInTx：事务是否写过 lb_rules（ACME 谓词 miss 补查门控——
 // 规则写路径 true；UpdateConfig/名单/策略等不触碰 lb_rules 的路径 false）。
 func (h *Handlers) applyFromTxNote(c *gin.Context, tx *sql.Tx, reloadDetail services.AuditDetail, rulesWrittenInTx bool) (*txApplyNote, error) {
+	// 云控安全策略批量下发：各子步骤只提交本步 DB 事务，Caddy 下发由外层在全部
+	// 步骤成功后统一执行一次（任一步失败回滚 DB 快照，Caddy 零 /load）。
+	if isCloudPolicyBatchDeferredApply(c.Request.Context()) {
+		return &txApplyNote{}, nil
+	}
 	// 约定 ④'：Caddy CLI 层预检（真 validate-only，零运行时副作用）——校验
 	// 输入即事务视图的最终渲染。校验器不可用时放行（记日志），事务内应用
 	// 仍是最终门控；投影快照失败例外——渲染不可回滚，按乱填保障直接失败。

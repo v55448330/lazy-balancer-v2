@@ -13,20 +13,21 @@ import (
 
 // HumanConfig lb_human 渲染配置（LB 按规则注入；字段与 DB/模型同源）。
 type HumanConfig struct {
-	Mode              string           `json:"mode"`              // off | auto | force（off 时不渲染）
-	Type              string           `json:"type"`              // js（M1）| slider（M2）
-	TTLMinutes        int              `json:"ttl"`               // 验证通过有效期（分钟）
-	Secret            string           `json:"secret"`            // cookie 签名密钥（hex，LB 注入）
-	CCRPSLimit        int              `json:"cc_rps_limit"`      // CC 突刺阈值（次/窗口）
-	CCWindowSec       int              `json:"cc_window_sec"`     // CC 窗口秒数
-	CC4xxRatio        int              `json:"cc_4xx_ratio"`      // 4xx 比例触发阈值（%）
-	CCMinRequests     int              `json:"cc_min_requests"`   // 样本下限（4xx 比例/会话异常共用的窗口最小请求数；≤0 缺省 20）
-	CC4xxCount        int              `json:"cc_4xx_count"`      // 4xx 次数触发阈值（0=关；独立于比例与下限）
-	CCSession         bool             `json:"cc_session"`        // 会话异常检测开关
-	CCSessionUA       int              `json:"cc_session_ua"`     // 会话异常 UA 数阈值
-	CCEnabled         bool             `json:"cc_enabled"`        // 突刺/4xx/多UA 触发开关（关闭时仅 force 模式挑战）
-	CCTriggerAction   string           `json:"cc_trigger_action"` // CC 触发后动作：challenge（默认）| queue | reject
-	CCQueueWaitSec    int              `json:"cc_queue_wait_sec"` // 排队等待秒数（0=自动取 CC 窗口）
+	Mode              string           `json:"mode"`               // off | auto | force（off 时不渲染）
+	Type              string           `json:"type"`               // js（M1）| slider（M2）
+	TTLMinutes        int              `json:"ttl"`                // 验证通过有效期（分钟）
+	Secret            string           `json:"secret"`             // cookie 签名密钥（hex，LB 注入）
+	CCRPSLimit        int              `json:"cc_rps_limit"`       // CC 突刺阈值（次/窗口）
+	CCWindowSec       int              `json:"cc_window_sec"`      // CC 窗口秒数
+	CC4xxRatio        int              `json:"cc_4xx_ratio"`       // 4xx 比例触发阈值（%）
+	CCMinRequests     int              `json:"cc_min_requests"`    // 样本下限（4xx 比例/会话异常共用的窗口最小请求数；≤0 缺省 20）
+	CC4xxCount        int              `json:"cc_4xx_count"`       // 4xx 次数触发阈值（0=关；独立于比例与下限）
+	CCSession         bool             `json:"cc_session"`         // 会话异常检测开关
+	CCSessionUA       int              `json:"cc_session_ua"`      // 会话异常 UA 数阈值
+	CCEnabled         bool             `json:"cc_enabled"`         // 突刺/4xx/多UA 触发开关（关闭时仅 force 模式挑战）
+	CCHosts           []string         `json:"cc_hosts,omitempty"` // CC 阈值检测作用域站点域名（空=不限定）
+	CCTriggerAction   string           `json:"cc_trigger_action"`  // CC 触发后动作：challenge（默认）| queue | reject
+	CCQueueWaitSec    int              `json:"cc_queue_wait_sec"`  // 排队等待秒数（0=自动取 CC 窗口）
 	ChallengePageHTML string           `json:"challenge_page_html,omitempty"`
 	RoomPageHTML      string           `json:"room_page_html,omitempty"` // 等待室排队页 HTML（走 security_block_pages 拦截页机制，含 {{queue_widget}}）
 	ExemptPaths       []string         `json:"exempt_paths"`             // 豁免路径前缀
@@ -60,6 +61,9 @@ func (HumanHandler) CaddyModule() caddy.ModuleInfo {
 // Provision implements caddy.Provisioner：路径规则与等待室配置在此校验，
 // 畸形配置整份拒绝（装载失败，不静默忽略）。
 func (h *HumanHandler) Provision(_ caddy.Context) error {
+	if !validHostScopeValues(h.CCHosts) {
+		return fmt.Errorf("lb_human cc_hosts: invalid hosts scope entry")
+	}
 	if err := h.validatePathRules(); err != nil {
 		return err
 	}
@@ -230,7 +234,7 @@ func (h *HumanHandler) ServeHTTP(w http.ResponseWriter, r *http.Request, next ca
 	// cc_enabled=false（策略未启用 CC 检测）时不做阈值触发——避免"关闭开关
 	// 仍在按默认阈值挑战"的装饰性开关；始终验证(force)不受此门影响。
 	key := h.RuleID + "|" + normalizeIP(ip)
-	if h.CCEnabled {
+	if h.CCEnabled && h.allowsCCHost(r.Host) {
 		current := ccPeek(key, h.CCWindowSec)
 		trig := evalCC(current, ccThresholds{RPSLimit: h.CCRPSLimit, Ratio4xx: h.CC4xxRatio, MinRequests: h.CCMinRequests, Count4xx: h.CC4xxCount, SessionUACount: h.CCSessionUA, SessionAnomaly: h.CCSession})
 		if trig.Triggered {
@@ -258,7 +262,9 @@ func (h *HumanHandler) ServeHTTP(w http.ResponseWriter, r *http.Request, next ca
 	sw := &statusCapture{ResponseWriter: w, status: 0}
 	err := next.ServeHTTP(sw, r)
 	uaFp := uaHash(r.UserAgent())
-	ccRecord(key, h.CCWindowSec, sw.status >= 400 && sw.status < 500, uaFp)
+	if h.allowsCCHost(r.Host) {
+		ccRecord(key, h.CCWindowSec, sw.status >= 400 && sw.status < 500, uaFp)
+	}
 	h.recordPathRuleResponses(r, ip, sw.status)
 	return err
 }

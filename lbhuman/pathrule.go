@@ -109,6 +109,7 @@ func (s *hostScopeSet) allows(reqHost string) bool {
 // 在 Cleanup 中删除缓存项防泄漏，并发首次访问用 LoadOrStore 保证线程安全。
 type handlerScopeEntry struct {
 	queue *hostScopeSet
+	cc    *hostScopeSet
 	paths map[string]*hostScopeSet
 }
 
@@ -118,7 +119,7 @@ func (h *HumanHandler) scopeEntry() *handlerScopeEntry {
 	if v, ok := handlerScopeCache.Load(h); ok {
 		return v.(*handlerScopeEntry)
 	}
-	entry := &handlerScopeEntry{queue: buildHostScopeSet(h.QueueConfig.Hosts)}
+	entry := &handlerScopeEntry{queue: buildHostScopeSet(h.QueueConfig.Hosts), cc: buildHostScopeSet(h.CCHosts)}
 	if len(h.CCPathRules) > 0 {
 		entry.paths = make(map[string]*hostScopeSet, len(h.CCPathRules))
 		for i := range h.CCPathRules {
@@ -132,6 +133,10 @@ func (h *HumanHandler) scopeEntry() *handlerScopeEntry {
 
 func (h *HumanHandler) allowsQueueHost(host string) bool {
 	return h.scopeEntry().queue.allows(host)
+}
+
+func (h *HumanHandler) allowsCCHost(host string) bool {
+	return h.scopeEntry().cc.allows(host)
 }
 
 func (h *HumanHandler) allowsPathHost(ruleID, host string) bool {

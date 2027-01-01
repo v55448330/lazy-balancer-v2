@@ -124,10 +124,10 @@ const securityScenarioAutobanListCategory = "自动封禁"
 // ---- 现状装载 ----
 
 // scenarioPolicyRowColumns 托管策略整行列清单：securityPolicyRowColumns（services
-// 读侧单源）追加 scenario_key/managed_hash 两列。列序与 scanScenarioManagedRow
+// 读侧单源，已含 scenario_key）追加 managed_hash/rule_pack_refs。列序与 scanScenarioManagedRow
 // 逐列对应；securityPolicyRowColumns 变更时本 Scan 必须同步（Scan 目标数不匹配
 // 会在运行期响亮失败）。
-var scenarioPolicyRowColumns = securityPolicyRowColumns + `, COALESCE(scenario_key,''), COALESCE(managed_hash,''), COALESCE(rule_pack_refs,'[]')`
+var scenarioPolicyRowColumns = securityPolicyRowColumns + `, COALESCE(managed_hash,''), COALESCE(rule_pack_refs,'[]')`
 
 // scanScenarioManagedRow 按 scenarioPolicyRowColumns 列序扫描一行托管策略。
 func scanScenarioManagedRow(scanner securityPolicyRowScanner) (*models.SecurityPolicy, error) {
@@ -736,6 +736,7 @@ func scenarioApplyCCHostScopes(family []models.SecurityPolicy, hostsByScale map[
 		}
 		perMember := hostsByScale[scaleKey]
 		scopeHasSites := hasSiteInScale[scaleKey]
+		family[i].PolicyAuxConfig = marshalCCPolicyAuxConfig(perMember[models.SecurityScenarioCC])
 		prHosts := append([]string{}, perMember[models.SecurityScenarioPathRateLimit]...)
 		lpHosts := append([]string{}, perMember[models.SecurityScenarioLoginProtect]...)
 		wrHosts := append([]string{}, perMember[models.SecurityScenarioWaitingRoom]...)
@@ -1802,11 +1803,12 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		ccAnyMemberOn := effective[models.SecurityScenarioCC]
 		for _, s := range inScopeSites {
 			se := scenarioSiteEnabledFor(intent, s.CaddyID, effective)
-			if se[models.SecurityScenarioCC] {
-				ccAnyMemberOn = true
-			}
 			if scenarioSiteIsTCP(s) {
 				continue
+			}
+			if se[models.SecurityScenarioCC] {
+				ccAnyMemberOn = true
+				ccUnionEff[models.SecurityScenarioCC] = true
 			}
 			scale, _, _, errScale := scenarioSiteScale(*s, intent, state.siteEstimate(s.CaddyID))
 			if errScale != nil {
@@ -1816,6 +1818,9 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 				hostsByScale[scale] = map[string][]string{}
 			}
 			hasSiteInScale[scale] = true
+			if se[models.SecurityScenarioCC] {
+				hostsByScale[scale][models.SecurityScenarioCC] = appendUniqueStrings(hostsByScale[scale][models.SecurityScenarioCC], scenarioSiteDomainList(s)...)
+			}
 			for _, mk := range []string{models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect, models.SecurityScenarioWaitingRoom} {
 				if se[mk] {
 					ccUnionEff[mk] = true

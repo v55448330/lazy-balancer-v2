@@ -711,7 +711,9 @@ func scenarioAutobanPolicyTemplate(intent models.SecurityScenarioIntent) (models
 	if p.Mode == "off" || p.Mode == "custom_only" {
 		p.Mode = "blocking"
 	}
-	p.IPACLEnabled = true
+	// 观察档只停新增封禁（autoban_dry_run=1），同时关闭托管名单拦截 ACL——
+	// 名单条目保留供切回拦截档恢复，但既有封禁 IP 不在观察期被阶段 1 预检硬拦。
+	p.IPACLEnabled = !scenarioObservationModeFor(intent, models.SecurityScenarioAutoban)
 	p.IPACLMode = "deny"
 	p.IPACLList = "[]"
 	p.IPACLListRefs = "[]"

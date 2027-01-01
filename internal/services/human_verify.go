@@ -39,6 +39,8 @@ type CCConfig struct {
 	//（形状由引擎模块校验）；合并口径与阈值一致——取首个启用 CC 检测的策略。
 	PathRules   json.RawMessage `json:"-"`
 	QueueConfig json.RawMessage `json:"-"`
+	// Hosts CC 主卡阈值检测的站点域名作用域（空 = 不限定；来自策略 policy_aux_config.cc_hosts）。
+	Hosts []string `json:"-"`
 }
 
 // loadCCConfig CC 检测配置=策略合并（2026-11-12 约定：阈值在策略配置，
@@ -92,6 +94,7 @@ func loadCCConfig(policies []*models.SecurityPolicy) CCConfig {
 		cfg.SessionUAThresh = p.CCSessionUAThreshold
 		cfg.TriggerAction = p.CCTriggerAction
 		cfg.QueueWaitSec = p.CCQueueWaitSec
+		cfg.Hosts = ccHostsFromPolicyAux(p.PolicyAuxConfig)
 		return cfg
 	}
 	return cfg
@@ -330,6 +333,9 @@ func buildHumanHandler(ruleCaddyID string, policies []*models.SecurityPolicy, ch
 		"room_page_html":      roomHTML,
 		"exempt_paths":        exemptPaths,
 		"rule_id":             ruleCaddyID,
+	}
+	if len(cc.Hosts) > 0 {
+		cfg["cc_hosts"] = cc.Hosts
 	}
 	return cfg
 }

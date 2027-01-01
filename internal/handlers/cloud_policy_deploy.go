@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
@@ -381,7 +382,153 @@ func (host cloudCommandHost) PrecheckSecurityPolicy(payload json.RawMessage) (an
 	return out.Result, nil
 }
 
-// ApplySecurityPolicy 云控原子下发防护策略：先全量预检（有 block 一行 DB 都不写），再经本地 handler 落策略/规则包/绑定。
+// cloudPolicyBatchCtxKey 标记云控安全策略批量下发上下文：子步骤 finishTxApply 据此
+// 只落本步 DB 事务而推迟 Caddy 下发到整批成功之后。
+type cloudPolicyBatchCtxKey struct{}
+
+// cloudPolicyBatchMu 串行云控策略批量下发，保证快照回滚不与另一批次交错。
+var cloudPolicyBatchMu sync.Mutex
+
+func isCloudPolicyBatchDeferredApply(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	v, _ := ctx.Value(cloudPolicyBatchCtxKey{}).(bool)
+	return v
+}
+
+type cloudPolicyTableSnapshot struct {
+	columns []string
+	rows    [][]any
+}
+
+func captureCloudPolicyTableSnapshot(table string) (*cloudPolicyTableSnapshot, error) {
+	rows, err := db.DB.Query(`SELECT * FROM ` + table)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil {
+		return nil, err
+	}
+	snap := &cloudPolicyTableSnapshot{columns: cols}
+	for rows.Next() {
+		vals := make([]any, len(cols))
+		dest := make([]any, len(cols))
+		for i := range vals {
+			dest[i] = &vals[i]
+		}
+		if err := rows.Scan(dest...); err != nil {
+			return nil, err
+		}
+		snap.rows = append(snap.rows, vals)
+	}
+	return snap, rows.Err()
+}
+
+func insertCloudPolicySnapshotRowsTx(tx *sql.Tx, table string, cols []string, rows [][]any) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(cols)), ",")
+	q := `INSERT INTO ` + table + ` (` + strings.Join(cols, ",") + `) VALUES (` + placeholders + `)`
+	for _, row := range rows {
+		if _, err := tx.Exec(q, row...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func restoreCloudPolicyPolicyRowsTx(tx *sql.Tx, snap *cloudPolicyTableSnapshot) error {
+	idIdx := -1
+	for i, c := range snap.columns {
+		if c == "id" {
+			idIdx = i
+			break
+		}
+	}
+	if idIdx < 0 {
+		return errors.New("security_policies snapshot missing id column")
+	}
+	existing := map[string]bool{}
+	rows, err := tx.Query(`SELECT id FROM security_policies`)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		existing[strconv.FormatInt(id, 10)] = true
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+
+	setCols := make([]string, 0, len(snap.columns)-1)
+	for _, c := range snap.columns {
+		if c != "id" {
+			setCols = append(setCols, c+"=?")
+		}
+	}
+	updateQ := `UPDATE security_policies SET ` + strings.Join(setCols, ",") + ` WHERE id=?`
+	for _, row := range snap.rows {
+		key := fmt.Sprint(row[idIdx])
+		if existing[key] {
+			args := make([]any, 0, len(snap.columns))
+			for i, v := range row {
+				if i != idIdx {
+					args = append(args, v)
+				}
+			}
+			args = append(args, row[idIdx])
+			if _, err := tx.Exec(updateQ, args...); err != nil {
+				return err
+			}
+			delete(existing, key)
+		} else {
+			ph := strings.TrimSuffix(strings.Repeat("?,", len(snap.columns)), ",")
+			if _, err := tx.Exec(`INSERT INTO security_policies (`+strings.Join(snap.columns, ",")+`) VALUES (`+ph+`)`, row...); err != nil {
+				return err
+			}
+		}
+	}
+	for id := range existing {
+		if _, err := tx.Exec(`DELETE FROM security_policies WHERE id=?`, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func restoreCloudPolicyTableSnapshots(polSnap, bindSnap *cloudPolicyTableSnapshot) error {
+	tx, err := db.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// 先清绑定再回写/清理策略行，避免外键约束阻挡批次新建策略删除。
+	if _, err := tx.Exec(`DELETE FROM security_policy_bindings`); err != nil {
+		return err
+	}
+	if err := restoreCloudPolicyPolicyRowsTx(tx, polSnap); err != nil {
+		return err
+	}
+	if err := insertCloudPolicySnapshotRowsTx(tx, "security_policy_bindings", bindSnap.columns, bindSnap.rows); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// ApplySecurityPolicy 云控原子下发防护策略：先全量预检（有 block 一行 DB 都不写），再经本地 handler
+// 落策略/规则包/绑定。子步骤只提交 DB 不触发 Caddy /load；全部步骤成功后统一渲染下发一次；任一步
+// 失败则整体回滚策略与绑定快照并保持 Caddy 零下发。
 func (host cloudCommandHost) ApplySecurityPolicy(payload json.RawMessage) (any, error) {
 	if err := cloudOpsWriteAllowed(); err != nil {
 		return nil, err
@@ -410,17 +557,38 @@ func (host cloudCommandHost) ApplySecurityPolicy(payload json.RawMessage) (any, 
 	if err != nil {
 		return nil, err
 	}
-	ctx := context.Background()
+
+	cloudPolicyBatchMu.Lock()
+	defer cloudPolicyBatchMu.Unlock()
+	polSnap, err := captureCloudPolicyTableSnapshot("security_policies")
+	if err != nil {
+		return nil, err
+	}
+	bindSnap, err := captureCloudPolicyTableSnapshot("security_policy_bindings")
+	if err != nil {
+		return nil, err
+	}
+	rollbackBatch := func(cause error) (any, error) {
+		host.h.caddyOpMu.Lock()
+		rerr := restoreCloudPolicyTableSnapshots(polSnap, bindSnap)
+		host.h.caddyOpMu.Unlock()
+		if rerr != nil {
+			return nil, errors.Join(cause, fmt.Errorf("回滚云控策略批量下发失败: %w", rerr))
+		}
+		return nil, cause
+	}
+
+	ctx := context.WithValue(context.Background(), cloudPolicyBatchCtxKey{}, true)
 	var policyID int64
 	err = db.DB.QueryRow(`SELECT id FROM security_policies WHERE name=? ORDER BY id LIMIT 1`, req.Name).Scan(&policyID)
 	if errors.Is(err, sql.ErrNoRows) {
 		status, env := host.h.cloudCall(ctx, http.MethodPost, "/api/v1/security/policies", nil, body, host.h.CreateSecurityPolicy)
 		if status >= http.StatusBadRequest {
-			return nil, cloudOpsEnvelopeError(env, "common.serverInternalError")
+			return rollbackBatch(cloudOpsEnvelopeError(env, "common.serverInternalError"))
 		}
 		policyID = envelopeID(env.Data)
 		if policyID == 0 {
-			return nil, errors.New("policy_create_no_id")
+			return rollbackBatch(errors.New("policy_create_no_id"))
 		}
 	} else if err != nil {
 		return nil, err
@@ -429,7 +597,7 @@ func (host cloudCommandHost) ApplySecurityPolicy(payload json.RawMessage) (any, 
 		status, env := host.h.cloudCall(ctx, http.MethodPut, "/api/v1/security/policies/"+idValue,
 			gin.Params{{Key: "id", Value: idValue}}, body, host.h.UpdateSecurityPolicy)
 		if status >= http.StatusBadRequest {
-			return nil, cloudOpsEnvelopeError(env, "common.serverInternalError")
+			return rollbackBatch(cloudOpsEnvelopeError(env, "common.serverInternalError"))
 		}
 	}
 
@@ -441,7 +609,7 @@ func (host cloudCommandHost) ApplySecurityPolicy(payload json.RawMessage) (any, 
 			status, env := host.h.cloudCall(ctx, http.MethodPut, "/api/v1/security/policies/"+idValue+"/rule-packs",
 				gin.Params{{Key: "id", Value: idValue}}, map[string]any{"rule_pack_refs": packs}, host.h.UpdateSecurityPolicyRulePacks)
 			if status >= http.StatusBadRequest {
-				return nil, cloudOpsEnvelopeError(env, "security.rulePackRefsInvalid")
+				return rollbackBatch(cloudOpsEnvelopeError(env, "security.rulePackRefsInvalid"))
 			}
 		}
 	}
@@ -456,10 +624,21 @@ func (host cloudCommandHost) ApplySecurityPolicy(payload json.RawMessage) (any, 
 			status, env := host.h.cloudCall(ctx, http.MethodPut, "/api/v1/security/rules/"+cid+"/policies",
 				gin.Params{{Key: "caddy_id", Value: cid}}, map[string]any{"policy_ids": nextIDs}, host.h.SetRuleSecurityPolicies)
 			if status >= http.StatusBadRequest {
-				return nil, cloudOpsEnvelopeError(env, "security.policyBindingsReadWriteFailed")
+				return rollbackBatch(cloudOpsEnvelopeError(env, "security.policyBindingsReadWriteFailed"))
 			}
 			boundSites++
 		}
+	}
+
+	host.h.caddyOpMu.Lock()
+	applyErr := host.h.caddyService.GenerateAndApplyConfig()
+	host.h.caddyOpMu.Unlock()
+	if applyErr != nil {
+		res, rerr := rollbackBatch(applyErr)
+		host.h.caddyOpMu.Lock()
+		_ = host.h.caddyService.GenerateAndApplyConfigForceInLock()
+		host.h.caddyOpMu.Unlock()
+		return res, rerr
 	}
 
 	warnings := []string{}
