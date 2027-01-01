@@ -77,27 +77,79 @@ func packageStringConstants(files []*ast.File) map[string]string {
 	return constants
 }
 
+// i18nImportAliases 收集文件内指向 internal/apimsg 或 internal/i18n 的 import
+// 本地限定名 -> 规范包名（apimsg / i18n），以及点导入集合（不限定包名直接调用）。
+func i18nImportAliases(file *ast.File) (aliases map[string]string, dots map[string]bool) {
+	aliases = map[string]string{}
+	dots = map[string]bool{}
+	for _, imp := range file.Imports {
+		path, err := strconv.Unquote(imp.Path.Value)
+		if err != nil {
+			continue
+		}
+		var pkg string
+		switch {
+		case strings.HasSuffix(path, "/internal/apimsg"):
+			pkg = "apimsg"
+		case strings.HasSuffix(path, "/internal/i18n"):
+			pkg = "i18n"
+		default:
+			continue
+		}
+		if imp.Name != nil {
+			switch imp.Name.Name {
+			case "_":
+				continue
+			case ".":
+				dots[pkg] = true
+			default:
+				aliases[imp.Name.Name] = pkg
+			}
+		} else {
+			aliases[pkg] = pkg
+		}
+	}
+	return aliases, dots
+}
+
 // keyArgumentIndex 返回 call 里键实参的下标；不是取词条的调用返回 -1。
-//   - apimsg.T / apimsg.Tf、i18n.T / i18n.Tf，以及 i18n 包内不带限定名的 T / Tf：
-//     键是第一个实参（下标 0）；
-//   - apimsg.Envelope(code, key, args...)：带键响应信封的构造入口，键是第二个
-//     实参（下标 1）。
-func keyArgumentIndex(call *ast.CallExpr, inI18nPackage bool) int {
+//   - T / Tf / Text / MessageNode：键是第一个实参（下标 0）；
+//   - Envelope(code, key, ...) / EnvelopeKeyed(code, key, ...)：键是第二个实参（下标 1）。
+//
+// 限定名先按文件 import 表解析别名（如 am.T），再认规范包名 apimsg / i18n。
+func keyArgumentIndex(call *ast.CallExpr, inI18nPackage bool, aliases map[string]string, dots map[string]bool) int {
 	switch fn := call.Fun.(type) {
 	case *ast.SelectorExpr:
-		pkg, ok := fn.X.(*ast.Ident)
-		if !ok || (pkg.Name != "apimsg" && pkg.Name != "i18n") {
+		ident, ok := fn.X.(*ast.Ident)
+		if !ok {
 			return -1
 		}
-		if fn.Sel.Name == "T" || fn.Sel.Name == "Tf" {
-			return 0
+		pkg := aliases[ident.Name]
+		if pkg == "" && (ident.Name == "apimsg" || ident.Name == "i18n") {
+			pkg = ident.Name
 		}
-		if fn.Sel.Name == "Envelope" {
-			return 1
+		switch fn.Sel.Name {
+		case "T", "Tf":
+			return 0
+		case "Text", "MessageNode":
+			if pkg == "i18n" {
+				return 0
+			}
+		case "Envelope", "EnvelopeKeyed":
+			if pkg != "" {
+				return 1
+			}
 		}
 	case *ast.Ident:
-		if inI18nPackage && (fn.Name == "T" || fn.Name == "Tf") {
+		if (inI18nPackage || dots["i18n"]) &&
+			(fn.Name == "T" || fn.Name == "Tf" || fn.Name == "Text" || fn.Name == "MessageNode") {
 			return 0
+		}
+		if (dots["apimsg"] || inI18nPackage) && (fn.Name == "T" || fn.Name == "Tf") {
+			return 0
+		}
+		if dots["apimsg"] && (fn.Name == "Envelope" || fn.Name == "EnvelopeKeyed") {
+			return 1
 		}
 	}
 	return -1
@@ -160,6 +212,7 @@ func scanMessageKeyUses(packages map[string][]string) (uses []messageKeyUse, che
 		}
 		inI18nPackage := filepath.Base(dir) == "i18n"
 		for _, file := range files {
+			aliases, dots := i18nImportAliases(file)
 			ast.Inspect(file, func(n ast.Node) bool {
 				switch node := n.(type) {
 				case *ast.BasicLit:
@@ -175,7 +228,7 @@ func scanMessageKeyUses(packages map[string][]string) (uses []messageKeyUse, che
 						record(value, fset.Position(node.Value.Pos()))
 					}
 				case *ast.CallExpr:
-					index := keyArgumentIndex(node, inI18nPackage)
+					index := keyArgumentIndex(node, inI18nPackage, aliases, dots)
 					if index < 0 || len(node.Args) <= index {
 						return true
 					}

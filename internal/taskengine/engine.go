@@ -3196,11 +3196,24 @@ func (e *Engine) Stats24hHourlySeries() []TaskHourlyStat {
 	now := time.Now().In(loc)
 	curHour := time.Date(now.Year(), now.Month(), now.Day(), now.Hour(), 0, 0, 0, loc)
 	out := make([]TaskHourlyStat, 24)
+	anchors := make([]time.Time, 24)
+	wallCount := map[string]int{}
+	for i := range 24 {
+		t := curHour.Add(time.Duration(i-23) * time.Hour)
+		anchors[i] = t
+		wallCount[t.Format("2006-01-02 15:04:05")]++
+	}
 	idx := map[string]int{}
-	for i := 0; i < 24; i++ {
-		h := curHour.Add(time.Duration(i-23) * time.Hour).Format("2006-01-02 15:04:05")
-		out[i].Hour = h
-		idx[h] = i
+	for i, t := range anchors {
+		wall := t.Format("2006-01-02 15:04:05")
+		label := wall
+		if wallCount[wall] > 1 {
+			// 夏令时回拨同一墙面小时出现两次：标签附时区偏移消歧，
+			// SQL 按墙面串聚合的计数仍合并写入后桶（计数不丢、无同名 0 柱）。
+			label = t.Format("2006-01-02 15:04:05 -07:00")
+		}
+		out[i].Hour = label
+		idx[wall] = i
 	}
 	// 句柄单次快照 + nil 守卫（同上：关停窗口内不得二次读全局句柄）。
 	database := db.DB
