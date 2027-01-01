@@ -216,9 +216,8 @@ func HandleFeishuInbound(appID, chatType, chatID, senderOpenID, text string) boo
 	if matchedUID < 0 {
 		// 防撞码计数（按应用）：格式合法但不匹配 → 累计；到阈值作废该应用全部
 		// 会话并清零。绑定成功后清零（见下）。
-		key := appKey(appID, sessionSecretOf(appID))
-		feishuBruteCounters[key]++
-		if feishuBruteCounters[key] >= feishuPairBruteLimit {
+		feishuBruteCounters[appID]++
+		if feishuBruteCounters[appID] >= feishuPairBruteLimit {
 			voided := 0
 			for uid, s := range feishuPairSessions {
 				if s.AppID == appID {
@@ -226,7 +225,7 @@ func HandleFeishuInbound(appID, chatType, chatID, senderOpenID, text string) boo
 					voided++
 				}
 			}
-			feishuBruteCounters[key] = 0
+			delete(feishuBruteCounters, appID)
 			if voided > 0 {
 				taskLogWarn(context.Background(), "delivery", "飞书配对防撞码触发：应用 %s 累计 %d 条不匹配的绑定指令，已作废其上 %d 个配对会话", appID, feishuPairBruteLimit, voided)
 			}
@@ -252,7 +251,7 @@ func HandleFeishuInbound(appID, chatType, chatID, senderOpenID, text string) boo
 		return false
 	}
 	receiver := s.ReceiveID
-	delete(feishuBruteCounters, appKey(appID, s.AppSecret))
+	delete(feishuBruteCounters, appID)
 	feishuPairMu.Unlock()
 
 	// 确认回复（锁外）：内容与 QQ/邮件两端同一信息层级；发送失败只记日志。
@@ -278,8 +277,8 @@ func feishuBindConfirmMessage() Message {
 	}
 }
 
-// sessionSecretOf 取该应用任一在用会话的 secret（计数键与作废范围都按应用算；
-// 没有会话时计数键不含 secret——同一应用不同会话共用一个键）。
+// sessionSecretOf 取该应用任一在用会话的 secret（仅供错误码引导回执取发送凭据；
+// 多会话时随机返回其中一个，不作计数键用——计数桶只按 appID）。
 //
 // 调用方必须持有 feishuPairMu：表被发起/领取/取消/作废/过期清理在锁内改写，
 // 无锁遍历会与写并发触发运行时 fatal（concurrent map iteration and map write）。
