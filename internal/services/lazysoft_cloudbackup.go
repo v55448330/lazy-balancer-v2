@@ -26,6 +26,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"lazy-balancer-v2/internal/atomicfile"
@@ -422,12 +423,42 @@ func syncTenantPublicKey(ctx context.Context, client *LazySoftCloudClient) (bool
 	return true, nil
 }
 
+var tenantKeyEnsureMu sync.Mutex
+
+func tenantPendingPrivPath(dataDir string) string {
+	return filepath.Join(dataDir, "license", "tenant_key_pending")
+}
+
+func loadPendingTenantPriv(dataDir string) *ecdh.PrivateKey {
+	raw, err := os.ReadFile(tenantPendingPrivPath(dataDir))
+	if err != nil {
+		return nil
+	}
+	seed, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
+	if err != nil {
+		return nil
+	}
+	priv, err := ecdh.X25519().NewPrivateKey(seed)
+	if err != nil {
+		return nil
+	}
+	return priv
+}
+
+func clearPendingTenantPriv(dataDir string) {
+	_ = os.Remove(tenantPendingPrivPath(dataDir))
+}
+
 // EnsureTenantKey 保证云端有本租户的恢复密钥公钥。云端没有时由本节点生成密钥对、
-// 上传公钥并把恢复密钥（私钥）返回给用户——只此一次；节点与云端都不保存私钥。
+// 上传公钥并把恢复密钥（私钥）返回给用户——只此一次；云端确认前私钥暂存本机 0600
+// pending 文件，若上传响应丢失（502/超时）但云端已落库同一把公钥，重试仍能交付配对私钥。
 func EnsureTenantKey(ctx context.Context) (recoveryKey string, created bool, err error) {
 	if cloudBackupDataDir == "" {
 		return "", false, ErrCloudBackupKeys
 	}
+	tenantKeyEnsureMu.Lock()
+	defer tenantKeyEnsureMu.Unlock()
+	dataDir := cloudBackupDataDir
 	client, err := lazySoftNodeClient()
 	if err != nil {
 		return "", false, err
@@ -437,35 +468,65 @@ func EnsureTenantKey(ctx context.Context) (recoveryKey string, created bool, err
 		return "", false, err
 	}
 	if found {
+		if localRaw, readErr := os.ReadFile(filepath.Join(dataDir, "license", "tenant_pub")); readErr == nil {
+			if pending := loadPendingTenantPriv(dataDir); pending != nil {
+				if base64.StdEncoding.EncodeToString(pending.PublicKey().Bytes()) == strings.TrimSpace(string(localRaw)) {
+					clearPendingTenantPriv(dataDir)
+					return FormatRecoveryKey(pending), true, nil
+				}
+				// 云端公钥属于另一把密钥：本机 pending 已失效，绝不交付不配对私钥。
+				clearPendingTenantPriv(dataDir)
+			}
+		}
 		return "", false, nil
 	}
-	priv, err := ecdh.X25519().GenerateKey(rand.Reader)
-	if err != nil {
+	priv := loadPendingTenantPriv(dataDir)
+	if priv == nil {
+		priv, err = ecdh.X25519().GenerateKey(rand.Reader)
+		if err != nil {
+			return "", false, err
+		}
+	}
+	seed := priv.Bytes()
+	if len(seed) == 64 {
+		seed = seed[:32]
+	}
+	// 私钥先落 0600 pending、公钥先落本地再上传：任何一步失败都不会产生云端有公钥而本机丢私钥的孤儿。
+	if err := writeSecretFile(tenantPendingPrivPath(dataDir), []byte(base64.StdEncoding.EncodeToString(seed)+"\n")); err != nil {
 		return "", false, err
 	}
 	pubB64 := base64.StdEncoding.EncodeToString(priv.PublicKey().Bytes())
-	// 先落本地、再上传云端：本地写盘失败时云端还没有记录，故障解除后重试会重新
-	// 生成并成功取得私钥。若先上传后落盘，本地失败会让私钥随内存丢弃，而云端已有
-	// 公钥——之后只能得到「密钥只显示一次」，私钥永久不可得。
-	pubPath := filepath.Join(cloudBackupDataDir, "license", "tenant_pub")
+	pubPath := filepath.Join(dataDir, "license", "tenant_pub")
 	if err := writeSecretFile(pubPath, []byte(pubB64+"\n")); err != nil {
+		clearPendingTenantPriv(dataDir)
 		return "", false, err
 	}
-	if err := client.CloudBackupPutTenantKey(ctx, pubB64); err != nil {
-		var cloudErr *LazySoftCloudError
-		if errors.As(err, &cloudErr) && (cloudErr.Status == http.StatusConflict || cloudErr.Code == "backup_key_exists") {
-			// 云端已有另一把公钥（其他节点先完成了生成）：本地尚未使用的公钥按云端为准覆盖。
-			found, syncErr := syncTenantPublicKey(ctx, client)
-			if syncErr != nil {
-				return "", false, syncErr
+	deliver := func() (string, bool, error) {
+		clearPendingTenantPriv(dataDir)
+		return FormatRecoveryKey(priv), true, nil
+	}
+	putErr := client.CloudBackupPutTenantKey(ctx, pubB64)
+	if putErr == nil {
+		return deliver()
+	}
+	var cloudErr *LazySoftCloudError
+	isConflict := errors.As(putErr, &cloudErr) && (cloudErr.Status == http.StatusConflict || cloudErr.Code == "backup_key_exists")
+	// 502/超时/409 都可能是云端已提交：回读云端公钥，同一把则确认交付，另一把则以云端为准。
+	if ctx.Err() == nil {
+		if remoteFound, syncErr := syncTenantPublicKey(ctx, client); syncErr == nil && remoteFound {
+			localRaw, _ := os.ReadFile(pubPath)
+			if strings.TrimSpace(string(localRaw)) == pubB64 {
+				return deliver()
 			}
-			if found {
+			clearPendingTenantPriv(dataDir)
+			if isConflict {
 				return "", false, nil
 			}
+			return "", false, putErr
 		}
-		return "", false, err
 	}
-	return FormatRecoveryKey(priv), true, nil
+	// 未能确认云端是否落库：保留 0600 pending 私钥，待后续重试按云端公钥配对找回或收敛。
+	return "", false, putErr
 }
 
 // FormatRecoveryKey 恢复密钥的呈现形式：32 字节种子 base32，13 组、组间连字符。
@@ -889,6 +950,11 @@ func runCloudBackupTask(rc taskengine.RunContext) error {
 	}
 	payload, sections, err := cloudBackupExporter(rc.Ctx, plan.Sections)
 	if err != nil {
+		// 导出被取消（手动停止、关停或导入排空）没有备份结论：不改写运行态、不推进 last_run_at。
+		if errors.Is(err, context.Canceled) || errors.Is(err, taskengine.ErrRunCancelled) || errors.Is(rc.Ctx.Err(), context.Canceled) {
+			TaskLogfWarnContext(rc.Ctx, CloudBackupTaskID, "export", "导出配置备份已取消: %v", err)
+			return err
+		}
 		setCloudBackupState("failed", CloudBackupErrorExport)
 		TaskLogfWarnContext(rc.Ctx, CloudBackupTaskID, "export", "导出配置备份失败: %v", err)
 		return err

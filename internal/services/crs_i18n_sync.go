@@ -195,8 +195,11 @@ func isLoopbackHostForSync(h string) bool {
 	return h == "127.0.0.1" || h == "localhost" || h == "::1"
 }
 
-// MaybeRefreshCRSI18nZhAsync 后台节流刷新（30 分钟一次；云端源未配置时跳过）。
+// MaybeRefreshCRSI18nZhAsync 后台节流刷新（30 分钟一次；云服务开关关闭或云端源未配置时跳过）。
 func MaybeRefreshCRSI18nZhAsync(crsVersion string) {
+	if !cloudServicesUsable() {
+		return
+	}
 	crsI18nMu.Lock()
 	if time.Since(crsI18nLastFetch) < 30*time.Minute {
 		crsI18nMu.Unlock()
@@ -209,6 +212,9 @@ func MaybeRefreshCRSI18nZhAsync(crsVersion string) {
 		return
 	}
 	go func() {
+		if !cloudServicesUsable() {
+			return
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		defer cancel()
 		if _, err := FetchAndCacheCRSI18nZh(ctx, base, crsVersion); err != nil {
