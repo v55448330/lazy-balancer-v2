@@ -1179,9 +1179,13 @@ func refreshSecurityOverviewAggIncremental(metricsDB *sql.DB, prev securityOverv
 		// 删除/收缩检测命中：全量重建（走既有全路径，水位在重建内重铸）。
 		return computeSecurityOverviewAggregatesFull(metricsDB, dayStarts, today, now, false)
 	}
-	scanned, err := scanSecurityOverviewIncrementalRows(metricsDB, &state)
+	scanned, overflow, err := scanSecurityOverviewIncrementalRows(metricsDB, &state)
 	if err != nil {
 		return securityOverviewAggregates{}, state, err
+	}
+	if overflow {
+		// top-IP 账本超过容量上限：回退全量重建重铸账本与水位（防高基数去重 IP 洪峰使账本无限膨胀）。
+		return computeSecurityOverviewAggregatesFull(metricsDB, dayStarts, today, now, false)
 	}
 	state.seenTotal = alive + scanned
 
@@ -1241,12 +1245,12 @@ func refreshSecurityOverviewAggIncremental(metricsDB *sql.DB, prev securityOverv
 // SELECT 时驱动会把声明为 DATETIME 的列转成 time.Time，再扫进 string 时被
 // database/sql 按 RFC3339Nano 重排（全量路径的 MAX(event_time) 聚合无声明
 // 类型、保持原文本）——增量扫描必须 CAST 成 TEXT 保持与全量路径同形。
-func scanSecurityOverviewIncrementalRows(metricsDB *sql.DB, state *securityOverviewAggState) (int64, error) {
+func scanSecurityOverviewIncrementalRows(metricsDB *sql.DB, state *securityOverviewAggState) (int64, bool, error) {
 	rows, err := metricsDB.Query(`SELECT id, CAST(event_time AS TEXT) AS event_time, COALESCE(client_ip,''), COALESCE(rule_triggered,''), COALESCE(rule_msg,''), action
 		FROM security_events WHERE id > ? AND event_time >= ? AND `+services.AttackEventSQLPredicate("rule_triggered", "action")+`
 		ORDER BY id ASC`, state.maxEventID, state.dayBounds[0])
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	defer rows.Close()
 	var scanned, maxScanned int64
@@ -1254,7 +1258,7 @@ func scanSecurityOverviewIncrementalRows(metricsDB *sql.DB, state *securityOverv
 		var id int64
 		var eventTime, ip, triggered, msg, action string
 		if err := rows.Scan(&id, &eventTime, &ip, &triggered, &msg, &action); err != nil {
-			return 0, err
+			return 0, false, err
 		}
 		scanned++
 		if id > maxScanned {
@@ -1284,14 +1288,17 @@ func scanSecurityOverviewIncrementalRows(metricsDB *sql.DB, state *securityOverv
 			}
 			state.topIPs[ip] = acc
 		}
+		if len(state.topIPs) > securityOverviewTopIPLedgerCap {
+			return scanned, true, rows.Close()
+		}
 	}
 	if err := rows.Err(); err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	if maxScanned > state.maxEventID {
 		state.maxEventID = maxScanned
 	}
-	return scanned, nil
+	return scanned, false, nil
 }
 
 // securityOverviewTopIPCandidateCap top-IP 候选重排的有界上限：候选集=
@@ -1300,6 +1307,10 @@ func scanSecurityOverviewIncrementalRows(metricsDB *sql.DB, state *securityOverv
 // 计入账本，故有界前缀外的 IP 不可能属于 top-10（严格相等不变式不受截断
 // 影响）。上限只为封顶洪峰下单趟 IN 查询的参数量。
 const securityOverviewTopIPCandidateCap = 500
+
+// securityOverviewTopIPLedgerCap top-IP 增量账本容量上限：去重 IP 数超过该阈值时
+// 放弃增量累加并回退全量重建（重播种 top-500 并推进水位），避免高基数洪峰无界撑大账本。
+const securityOverviewTopIPLedgerCap = 50000
 
 // rerankSecurityOverviewTopIPs top-IP 重排：候选（b+l 降序、ip 升序
 // tiebreak——与全量路径 SQL 的 ORDER BY 逐字对齐，并列 IP 展示顺序跨刷新
