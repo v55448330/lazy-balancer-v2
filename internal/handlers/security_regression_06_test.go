@@ -39,15 +39,15 @@ func TestImportConfigBackup_warnsWhenReseedConflictsWithExistingNonDefaultID1(t 
 	if err := db.DB.QueryRow("SELECT COUNT(*) FROM security_block_pages WHERE is_default=1").Scan(&defaultCount); err != nil {
 		t.Fatalf("count default pages: %v", err)
 	}
-	if defaultCount != 0 {
-		t.Fatalf("default page count=%d, want 0（id=1 被非默认行占用，重播种 no-op）", defaultCount)
+	if defaultCount != 1 {
+		t.Fatalf("default page count=%d, want 1（id=1 被非默认行占用时自增兜底补种默认页）", defaultCount)
 	}
-	var warnings int
-	if err := db.AuditDB.QueryRow("SELECT COUNT(*) FROM audit_log WHERE action='导入警告' AND detail LIKE '%默认拦截页面重播种未生效（id=1 已存在）%'").Scan(&warnings); err != nil {
-		t.Fatalf("count audit warnings: %v", err)
+	var occupiedName string
+	if err := db.DB.QueryRow("SELECT name FROM security_block_pages WHERE id=1").Scan(&occupiedName); err != nil {
+		t.Fatalf("query id=1 row: %v", err)
 	}
-	if warnings != 1 {
-		t.Fatalf("重播种 no-op 警告数=%d, want 1", warnings)
+	if occupiedName != "旧自定义页" {
+		t.Fatalf("id=1 row name=%q, want 旧自定义页未被覆盖", occupiedName)
 	}
 }
 
