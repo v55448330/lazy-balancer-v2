@@ -50,7 +50,7 @@ test('证书有效期结论：过期不足一天（天数为 0 且状态为已�
 
 test('接线：五个面都经单源取结论', () => {
   const rules = code('src/views/Rules.vue')
-  assert.match(rules, /certExpiryConclusion\(certInfo\.daysUntilExpiry\)/, '向导预览行与 TLS 步提示框必须经单源')
+  assert.match(rules, /certExpiryConclusion\(certInfo\.daysUntilExpiry, certInfo\.expired\)/, '向导预览行与 TLS 步提示框必须经单源')
   assert.match(rules, /certDaysConclusion\(certInfoMap\[row\.caddy_id\]\)/, '规则列表 TLS 列证书提示必须经单源')
   assert.match(rules, /\? certExpiryConclusion\(cert\?\.days_remaining \?\? 0, cert\?\.status === 'expired'\) : null/, '列表提示的结论必须来自单源并带过期状态（天数不可得时为空）')
   assert.doesNotMatch(rules, /if \(days < 0\) return t\('common\.app\.rules\.wizard\.expiredDaysAgo'/, 'Rules.vue 不得再自写有效期判定')
