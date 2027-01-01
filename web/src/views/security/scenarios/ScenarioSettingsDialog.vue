@@ -574,7 +574,7 @@ import type { ScenarioStrengthLevelItem, ScenarioScaleEffectiveItem, ScenarioSca
 import QueueLiveDialog from '@/components/security/QueueLiveDialog.vue'
 import { applySplitCardOverrides, CC_CARD_OVERRIDE_KEYS, normalizeCC4xxCountInput, isCC4xxCountValid, ccDominantManualScale, ccDominantScaleKey } from './scenarioSplitCards.ts'
 import type { ScenarioSettingsExtra } from './scenarioSplitCards.ts'
-import { getTrafficAutotune, updateTrafficAutotuneMode } from '@/api/securityScenarios'
+import { getTrafficAutotune } from '@/api/securityScenarios'
 import type { TrafficAutotuneView } from '@/api/securityScenarios'
 
 /** 拦截页目录条目（GET /security/block-pages；content 供组件占位符过滤）。 */
@@ -707,7 +707,6 @@ const emit = defineEmits<{
   'update:visible': [value: boolean]
   save: [params: Record<string, unknown>, level: string, mode: string]
   'cc-extras': [extra?: ScenarioSettingsExtra]
-  'autotune-changed': []
 }>()
 
 const { t, locale } = useI18n()
@@ -940,11 +939,9 @@ const scaleModeNoteText = computed(() => {
   return t('app.security.scenarios.settings.note.manualScaleNodeNote', { n: props.nodeCount || 1 })
 })
 
-// ---- 智能流量预估面板状态与动作（CC 卡内嵌；独立接口读写并即时生效） ----
+// ---- 智能流量预估面板状态（CC 卡内嵌；只读拉取，模式随本地意图统一保存应用） ----
 const autotuneData = ref<TrafficAutotuneView | null>(null)
-const autotuneModeDraft = ref<string>('off')
 const autotuneSelectedCaddy = ref('')
-const autotuneBusy = ref(false)
 const autotuneChartOpen = ref(false)
 
 const lockedAutotuneSiteCount = computed(() => (autotuneData.value?.sites ?? []).filter((s) => s.locked).length)
@@ -999,7 +996,6 @@ const loadAutotuneData = async (): Promise<void> => {
   try {
     const first = await getTrafficAutotune()
     autotuneData.value = first
-    autotuneModeDraft.value = first.mode
     if (!autotuneSelectedCaddy.value && (first.sites ?? []).length > 0) {
       autotuneSelectedCaddy.value = first.sites[0].caddy_id
     }
@@ -1017,21 +1013,6 @@ const onAutotuneSiteChange = async (): Promise<void> => {
   }
 }
 
-
-const onAutotuneModeChange = async (val: string | number | boolean | undefined): Promise<void> => {
-  const mode = String(val ?? '')
-  if (autotuneBusy.value) return
-  autotuneBusy.value = true
-  try {
-    autotuneData.value = await updateTrafficAutotuneMode(mode)
-    autotuneModeDraft.value = autotuneData.value.mode
-    emit('autotune-changed')
-  } catch {
-    autotuneModeDraft.value = autotuneData.value?.mode ?? 'off'
-  } finally {
-    autotuneBusy.value = false
-  }
-}
 
 // 草稿阈值预览数值只取后端按当前草稿算回的结果，前端不重复实现阈值公式（直接填入窗口/排队/建议说明）。
 const previewItems = ref<ScenarioScaleEffectiveItem[]>(props.scaleEffective)
@@ -1493,7 +1474,7 @@ const confirmSettings = async (): Promise<void> => {
         status_codes: row.status_codes.map((code) => Number(code)),
         action: row.action,
       }))
-    } else if (key === 'login_paths') params.login_paths = draft.login_paths.map((item) => item.trim()).filter((item) => item.startsWith('/'))
+    } else if (key === 'login_paths') params.login_paths = [...new Set(draft.login_paths.map((item) => item.trim()).filter((item) => item !== '').map((item) => (item.startsWith('/') ? item : `/${item}`)))]
     else if (key === 'exempt_paths') {
       params.exempt_paths = draft.exempt_paths.map((item) => item.trim()).filter((item) => item !== '')
     }
@@ -1581,10 +1562,10 @@ const confirmSettings = async (): Promise<void> => {
     if (scaleModeDraft.value !== initialScaleMode.value || (scaleModeDraft.value === 'manual' && manualScaleDraft.value !== initialManualScale.value)) {
       extra.siteScale = { mode: scaleModeDraft.value, manualScale: manualScaleDraft.value }
     }
-    const wantAuto = scaleModeDraft.value === 'smart'
-    const curAuto = (autotuneData.value?.mode ?? 'off') === 'auto'
-    if (props.autotuneAllowed === true && wantAuto !== curAuto) {
-      await onAutotuneModeChange(wantAuto ? 'auto' : 'off')
+    // 智能预估开关只写入本地意图 params，随页面「预览并应用」统一提交，不旁路即时改服务端再重读覆盖本地改动。
+    if (props.entry.key === 'cc') {
+      if (scaleModeDraft.value === 'smart' && props.autotuneAllowed === true) params.traffic_autotune_mode = 'auto'
+      else delete params.traffic_autotune_mode
     }
   }
   emit('save', params, draftLevel.value || props.level, draftMode.value)

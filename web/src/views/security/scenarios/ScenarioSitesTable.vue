@@ -50,8 +50,8 @@
         <template #default="{ row }">
           <div class="site-scale-cell" data-test="site-scale-readonly">
             <div class="site-scale-main">
-              <span class="site-scale-name">{{ scenarioScaleLabel(estimatedScaleOf(row as SecurityScenarioSite)) }}</span>
-              <span class="site-scale-est-hint">{{ t('app.security.scenarios.sites.autoCurrentHint', { scale: scenarioScaleLabel(siteIntentOf(row as SecurityScenarioSite).scale || estimatedScaleOf(row as SecurityScenarioSite)) }) }}</span>
+              <span class="site-scale-name">{{ scenarioScaleLabel(siteDisplayScale(siteIntentOf(row as SecurityScenarioSite).scale, row.scale || row.estimated_scale)) }}</span>
+              <span class="site-scale-est-hint">{{ t('app.security.scenarios.sites.autoCurrentHint', { scale: scenarioScaleLabel(estimatedScaleOf(row as SecurityScenarioSite)) }) }}</span>
             </div>
             <div class="site-scale-traffic">
               <el-tooltip placement="top" :show-after="200" :content="t('app.security.scenarios.sites.trafficTip')">
@@ -99,7 +99,7 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import TablePager from '@/components/common/TablePager.vue'
 import { useClampedPagination } from '@/composables/useClampedPagination'
 import { formatInt } from '@/utils/formatInt'
-import { filterScenarioSites, scenarioNameLabel, scenarioScaleLabel, scenarioWord, siteHasOverride, siteOverrideKeys, type ScenarioSiteIntent } from './scenarioVocabulary.ts'
+import { filterScenarioSites, scenarioNameLabel, scenarioScaleLabel, scenarioWord, siteDisplayScale, siteHasOverride, siteOverrideKeys, type ScenarioSiteIntent } from './scenarioVocabulary.ts'
 import type { SecurityScenarioSite } from '@/api/securityScenarios'
 
 const props = defineProps<{
@@ -124,7 +124,7 @@ const TABLE_HEIGHT = 480
 
 // 规模列交互（DS-SN-7 修订）：单元格一个下拉，首项「自动预估」（选它删除手动 scale 键），
 // 下接四档手动档；本地意图优先显示，未应用改动立即反映在选中值上。
-const estimatedScaleOf = (site: SecurityScenarioSite): string => site.estimated_scale || siteIntentOf(site).scale || site.scale
+const estimatedScaleOf = (site: SecurityScenarioSite): string => site.estimated_scale || site.scale
 
 const trafficSummary = (row: SecurityScenarioSite): string => {
   if (row.protocol === 'tcp') return t('app.security.scenarios.sites.tcpTrafficNA')

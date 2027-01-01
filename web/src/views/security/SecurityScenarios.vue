@@ -121,7 +121,6 @@
       :cc-level-defaults="view?.level_defaults_by_level?.cc ?? {}"
       @save="applySettings"
       @cc-extras="applyCcExtras"
-      @autotune-changed="fetchData"
     />
     <ScenarioApplyDialog v-model:visible="applyVisible" :mode="applyMode" :result="applyResult ?? emptyApplyResult" :summary="changeLines" :sites="view?.sites ?? []" @confirm="confirmApply" />
 
