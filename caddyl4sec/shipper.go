@@ -725,6 +725,21 @@ func (s *l4Shipper) flushIfDue(now time.Time) {
 func (s *l4Shipper) flush() {
 	s.flushMu.Lock()
 	defer s.flushMu.Unlock()
+	s.flushLocked()
+}
+
+// tryFlush 非阻塞领取 flushMu：在途慢 POST 持锁时立即返回 false，不阻塞调用方。
+func (s *l4Shipper) tryFlush() bool {
+	if !s.flushMu.TryLock() {
+		return false
+	}
+	defer s.flushMu.Unlock()
+	s.flushLocked()
+	return true
+}
+
+// flushLocked 投递当前批次；调用方须已持有 flushMu。
+func (s *l4Shipper) flushLocked() {
 	s.mu.Lock()
 	batch := s.batch
 	s.batch = nil
@@ -1147,7 +1162,27 @@ func (p *l4Pipeline) flushQuiesced(timeout time.Duration) {
 	for p.pending.Load() > 0 && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
 	}
-	p.flushNowSafely()
+	p.tryFlushUntil(deadline)
+}
+
+// tryFlushUntil 在截止时刻前尝试冲刷批内残留行：在途慢 POST 占用 flushMu 时
+// 不无限期阻塞（窗口内实例共享在途冲刷结果），截止未取到锁则留给在途冲刷
+// 完成后的周期刷新投递（批内行仍留缓冲不丢）。
+func (p *l4Pipeline) tryFlushUntil(deadline time.Time) {
+	if p.shipper == nil {
+		return
+	}
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			l4DropLogf("l4sec: recovered panic while flushing security events: %v", recovered)
+		}
+	}()
+	for {
+		if p.shipper.tryFlush() || !time.Now().Before(deadline) {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
 }
 
 // shipperCounters 投递/兜底过程计数（/lb/l4-shipper-stats 消费）。
