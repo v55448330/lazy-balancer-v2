@@ -14,8 +14,10 @@ import (
 )
 
 const (
-	authFailureDedupWindow = 10 * time.Minute
-	authFailureThreshold   = 5 // 10 分钟内同用户|IP 失败 ≥5 次才通知
+	authFailureDedupWindow   = 10 * time.Minute
+	authFailureThreshold     = 5 // 10 分钟内同用户|IP 失败 ≥5 次才通知
+	authFailureMaxKeys       = 10000
+	authFailurePruneInterval = 30 * time.Second
 )
 
 type authFailureState struct {
@@ -28,7 +30,8 @@ var (
 	authFailureMu   sync.Mutex
 	authFailureSeen = map[string]*authFailureState{} // 用户|IP → 窗口计数
 	// authFailureNow 测试缝（生产恒 time.Now）。
-	authFailureNow = time.Now
+	authFailureNow       = time.Now
+	authFailureLastPrune time.Time
 )
 
 // PublishLoginFailed 发布登录失败（用户|IP 去抖；终态原因绕过）。
@@ -73,7 +76,8 @@ func authFailureDebounced(username, ip, reason string) bool {
 		authFailureSeen[key] = st
 	}
 	st.count++
-	pruneAuthFailureLocked(now)
+	maybePruneAuthFailureLocked(now)
+	trimMapToCapLocked(authFailureSeen, authFailureMaxKeys)
 	if st.count < authFailureThreshold {
 		return true
 	}
@@ -91,7 +95,35 @@ func authFailureTerminalReason(reason string) bool {
 	return strings.Contains(reason, "已锁定") || strings.Contains(reason, "已禁用")
 }
 
-// pruneAuthFailureLocked 清理超窗条目（随写入懒清理，map 有界）。
+// trimMapToCapLocked 超容量上界时批量淘汰部分键至 90% 容量。map range 提前
+// break 只遍历被淘汰的键，不做全表扫描，摊销 O(1)。
+func trimMapToCapLocked[K comparable, V any](m map[K]V, maxKeys int) {
+	if len(m) <= maxKeys {
+		return
+	}
+	target := maxKeys - maxKeys/10
+	for k := range m {
+		delete(m, k)
+		if len(m) <= target {
+			return
+		}
+	}
+}
+
+// maybePruneAuthFailureLocked 按固定间隔做低频过期清理；读取路径已做惰性
+// 过期判断，避免每次写入都在全局锁内全表扫描造成 O(n²)。
+func maybePruneAuthFailureLocked(now time.Time) {
+	if now.Before(authFailureLastPrune) {
+		authFailureLastPrune = now
+	}
+	if now.Sub(authFailureLastPrune) < authFailurePruneInterval {
+		return
+	}
+	authFailureLastPrune = now
+	pruneAuthFailureLocked(now)
+}
+
+// pruneAuthFailureLocked 清理超窗条目（低频批量清理 + 键数上界淘汰）。
 func pruneAuthFailureLocked(now time.Time) {
 	for key, st := range authFailureSeen {
 		if now.Sub(st.first) >= authFailureDedupWindow {

@@ -18,12 +18,18 @@ import (
 )
 
 // suppressionWindow 抑制/去抖共用窗口。
-const suppressionWindow = 10 * time.Minute
+const (
+	suppressionWindow        = 10 * time.Minute
+	autobanArmedMaxKeys      = 50000
+	ccLastPublishedMaxKeys   = 10000
+	suppressionPruneInterval = 30 * time.Second
+)
 
 var (
-	suppressMu      sync.Mutex
-	autobanArmed    = map[string]time.Time{} // 抑制键（IPv4 裸地址 / IPv6 /64）→ 自动封禁事件发出时刻
-	ccLastPublished = map[string]time.Time{} // IP（原始地址）→ CC 事件上次发出时刻
+	suppressMu           sync.Mutex
+	suppressionLastPrune time.Time
+	autobanArmed         = map[string]time.Time{} // 抑制键（IPv4 裸地址 / IPv6 /64）→ 自动封禁事件发出时刻
+	ccLastPublished      = map[string]time.Time{} // IP（原始地址）→ CC 事件上次发出时刻
 	// 封禁风暴合并：5 分钟内第 5 个封禁起不再逐 IP 发，改为一条摘要。
 	autobanBurstStart time.Time
 	autobanBurstCount int
@@ -81,7 +87,9 @@ func PublishAutobanTriggered(ip, detail string) {
 	key := suppressionKey(ip)
 	suppressMu.Lock()
 	autobanArmed[key] = now
-	pruneSuppressionLocked(now)
+	maybePruneSuppressionLocked(now)
+	trimMapToCapLocked(autobanArmed, autobanArmedMaxKeys)
+	trimMapToCapLocked(ccLastPublished, ccLastPublishedMaxKeys)
 	suppressMu.Unlock()
 	// 计入已开启的拦截聚合窗口（挑战/自动封禁是攻击规模的两项补充计数）。
 	recordAutobanInWindow()
@@ -145,7 +153,9 @@ func PublishCCTriggered(ip, reason string) {
 		return
 	}
 	ccLastPublished[ip] = now
-	pruneSuppressionLocked(now)
+	maybePruneSuppressionLocked(now)
+	trimMapToCapLocked(ccLastPublished, ccLastPublishedMaxKeys)
+	trimMapToCapLocked(autobanArmed, autobanArmedMaxKeys)
 	suppressMu.Unlock()
 	Publish(Event{Type: EvtCCTriggered, Fields: map[string]string{"1": ip, "2": reason}})
 }
@@ -178,7 +188,20 @@ func PublishAutobanExpired(ip string) {
 	Publish(Event{Type: EvtAutobanExpired, Fields: map[string]string{"1": ip}})
 }
 
-// pruneSuppressionLocked 清理超窗条目（随写入懒清理，map 有界）。
+// maybePruneSuppressionLocked 距上次全量清理 ≥30s 才扫一次；查询路径已按窗口
+// 惰性判过期，新写入摊销 O(1)。
+func maybePruneSuppressionLocked(now time.Time) {
+	if now.Before(suppressionLastPrune) {
+		suppressionLastPrune = now
+	}
+	if now.Sub(suppressionLastPrune) < suppressionPruneInterval {
+		return
+	}
+	suppressionLastPrune = now
+	pruneSuppressionLocked(now)
+}
+
+// pruneSuppressionLocked 低频批量清理超窗条目（配合键数上界淘汰保证有界）。
 func pruneSuppressionLocked(now time.Time) {
 	for ip, at := range autobanArmed {
 		if now.Sub(at) >= suppressionWindow {

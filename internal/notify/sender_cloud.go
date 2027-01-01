@@ -89,15 +89,18 @@ func (cloudSender) Send(ctx context.Context, targetJSON string, msg Message) err
 	if msg.ContentFormat == "html" {
 		fields["format"] = "html_text"
 	}
-	sum := sha256.Sum256([]byte(msg.Title + msg.Body))
+	level := normalizeCloudNotifyLevel(msg.Level)
+	// 长度前缀编码消除字段切分歧义，并纳入节点与归一级别避免跨节点/跨级覆盖。
+	sum := sha256.Sum256(fmt.Appendf(nil, "%d:%s%d:%s%d:%s%d:%s%d:%s",
+		len(eventType), eventType, len(level), level, len(msg.Node), msg.Node, len(msg.Title), msg.Title, len(msg.Body), msg.Body))
 	payload := CloudNotifyPayload{
 		EventType:     eventType,
-		Level:         normalizeCloudNotifyLevel(msg.Level),
+		Level:         level,
 		Title:         msg.Title,
 		Body:          msg.Body,
 		NodeLabel:     msg.Node,
 		OccurredAt:    ts.Format(time.RFC3339),
-		DedupeKey:     fmt.Sprintf("%s:%d:%s", eventType, ts.Unix()/300, hex.EncodeToString(sum[:4])),
+		DedupeKey:     fmt.Sprintf("%s:%d:%s", eventType, ts.Unix()/300, hex.EncodeToString(sum[:16])),
 		TemplateStyle: "cloud_v1",
 		Fields:        fields,
 	}
