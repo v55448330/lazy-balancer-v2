@@ -718,8 +718,12 @@ func TestRuleFailurePathAudits_pinAllPostCommitBranches(t *testing.T) {
 // 路径上存在留痕调用——同块前序直呼 recordAudit / recordRuleWriteFailure，
 // 或经由 fail* 闭包，或外层块的同一判据。新增失败分支漏记即红。
 func TestRuleWriteFailureBranches_allAudited(t *testing.T) {
+	srcBytes, err := os.ReadFile("rules.go")
+	if err != nil {
+		t.Fatalf("read rules.go: %v", err)
+	}
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "rules.go", nil, 0)
+	file, err := parser.ParseFile(fset, "rules.go", srcBytes, 0)
 	if err != nil {
 		t.Fatalf("parse rules.go: %v", err)
 	}
@@ -754,7 +758,7 @@ func TestRuleWriteFailureBranches_allAudited(t *testing.T) {
 	}
 	isServerErrorResponse := func(call *ast.CallExpr) bool {
 		switch callName(call) {
-		case "writeInternalError":
+		case "writeInternalError", "writeInternalErrorKey":
 			return true
 		case "JSON":
 			if len(call.Args) == 0 {
@@ -793,6 +797,9 @@ func TestRuleWriteFailureBranches_allAudited(t *testing.T) {
 		{"c.JSON(500, nil)", true},
 		{"c.JSON(http.StatusBadGateway, nil)", true},
 		{"c.JSON(status, nil)", true},
+		{"writeInternalErrorKey(c, http.StatusInternalServerError, \"rule.dbWriteCreateRuleFailed\", nil)", true},
+		{"writeInternalError(c, http.StatusInternalServerError, \"boom\", nil)", true},
+		{"c.JSON(http.StatusInternalServerError, apimsg.Envelope(http.StatusInternalServerError, \"k\"))", true},
 	} {
 		expr, err := parser.ParseExpr(tc.expr)
 		if err != nil {
@@ -822,99 +829,128 @@ func TestRuleWriteFailureBranches_allAudited(t *testing.T) {
 		"CreateRule": true, "UpdateRule": true, "DeleteRule": true,
 		"DisableRule": true, "EnableRule": true,
 	}
-	checked := 0
-	for _, decl := range file.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Body == nil || !handlerFuncs[fn.Name.Name] {
-			continue
-		}
-		// 本函数内定义的闭包（failEnableWithStatus/failEnable/failUpdateWithStatus 等）
-		// 供「块内只调了 fail* 名字」时下钻验证：留痕必须真实存在于闭包链上。
-		closureBodies := map[string]*ast.BlockStmt{}
-		ast.Inspect(fn.Body, func(n ast.Node) bool {
-			assign, ok := n.(*ast.AssignStmt)
-			if !ok || len(assign.Lhs) != 1 || len(assign.Rhs) != 1 {
-				return true
+	scanAST := func(fset *token.FileSet, file *ast.File) (int, []string) {
+		checked := 0
+		issues := []string{}
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil || !handlerFuncs[fn.Name.Name] {
+				continue
 			}
-			ident, ok := assign.Lhs[0].(*ast.Ident)
-			if !ok {
-				return true
-			}
-			lit, ok := assign.Rhs[0].(*ast.FuncLit)
-			if !ok {
-				return true
-			}
-			closureBodies[ident.Name] = lit.Body
-			return true
-		})
-		var closureAudits func(name string, seen map[string]bool) bool
-		closureAudits = func(name string, seen map[string]bool) bool {
-			body, ok := closureBodies[name]
-			if !ok || seen[name] {
-				return false
-			}
-			seen[name] = true
-			var names []string
-			ast.Inspect(body, func(n ast.Node) bool {
-				if call, ok := n.(*ast.CallExpr); ok {
-					names = append(names, callName(call))
+			// 本函数内定义的闭包（failEnableWithStatus/failEnable/failUpdateWithStatus 等）
+			// 供「块内只调了 fail* 名字」时下钻验证：留痕必须真实存在于闭包链上。
+			closureBodies := map[string]*ast.BlockStmt{}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				assign, ok := n.(*ast.AssignStmt)
+				if !ok || len(assign.Lhs) != 1 || len(assign.Rhs) != 1 {
+					return true
 				}
+				ident, ok := assign.Lhs[0].(*ast.Ident)
+				if !ok {
+					return true
+				}
+				lit, ok := assign.Rhs[0].(*ast.FuncLit)
+				if !ok {
+					return true
+				}
+				closureBodies[ident.Name] = lit.Body
 				return true
 			})
-			for _, called := range names {
-				if called == "recordAudit" || closureAudits(called, seen) {
-					return true
+			// 只认闭包主路径（外层语句块）上的无条件留痕调用，不深入 if/块内条件分支
+			// 以免「仅在某个条件子分支留痕」被误判为整个闭包调用都必有留痕。
+			var closureAudits func(name string, seen map[string]bool) bool
+			closureAudits = func(name string, seen map[string]bool) bool {
+				body, ok := closureBodies[name]
+				if !ok || seen[name] {
+					return false
 				}
-			}
-			return false
-		}
-		// 直呼留痕调用（非 if 分支内）：只有无条件执行才支配后续 5xx。
-		auditStatement := func(stmt ast.Stmt) bool {
-			expr, ok := stmt.(*ast.ExprStmt)
-			if !ok {
-				return false
-			}
-			call, ok := expr.X.(*ast.CallExpr)
-			if !ok {
-				return false
-			}
-			name := callName(call)
-			return name == "recordAudit" || name == "recordRuleWriteFailure" || closureAudits(name, map[string]bool{})
-		}
-		var walk func(block *ast.BlockStmt, auditPrefix []bool)
-		walk = func(block *ast.BlockStmt, auditPrefix []bool) {
-			audited := false
-			for _, stmt := range block.List {
-				covered := audited
-				for _, ancestorAudited := range auditPrefix {
-					covered = covered || ancestorAudited
-				}
-				for _, call := range directServerErrorCalls(stmt) {
-					checked++
-					if !covered {
-						t.Errorf("%s: 5xx 响应缺少留痕（同块前序无审计，外层块的审计也不支配该分支）@ %s",
-							fn.Name.Name, fset.Position(call.Pos()))
+				seen[name] = true
+				for _, stmt := range body.List {
+					expr, ok := stmt.(*ast.ExprStmt)
+					if !ok {
+						continue
+					}
+					call, ok := expr.X.(*ast.CallExpr)
+					if !ok {
+						continue
+					}
+					called := callName(call)
+					if called == "recordAudit" || called == "recordRuleWriteFailure" || closureAudits(called, seen) {
+						return true
 					}
 				}
-				if auditStatement(stmt) {
-					audited = true
-				}
-				// 进入嵌套块时携带「截至该语句之前的无条件审计」状态。
-				prefix := append(append([]bool{}, auditPrefix...), audited)
-				ast.Inspect(stmt, func(n ast.Node) bool {
-					if child, ok := n.(*ast.BlockStmt); ok {
-						walk(child, prefix)
-						return false
-					}
-					return true
-				})
+				return false
 			}
+			// 直呼留痕调用（非 if 分支内）：只有无条件执行才支配后续 5xx。
+			auditStatement := func(stmt ast.Stmt) bool {
+				expr, ok := stmt.(*ast.ExprStmt)
+				if !ok {
+					return false
+				}
+				call, ok := expr.X.(*ast.CallExpr)
+				if !ok {
+					return false
+				}
+				name := callName(call)
+				return name == "recordAudit" || name == "recordRuleWriteFailure" || closureAudits(name, map[string]bool{})
+			}
+			var walk func(block *ast.BlockStmt, auditPrefix []bool)
+			walk = func(block *ast.BlockStmt, auditPrefix []bool) {
+				audited := false
+				for _, stmt := range block.List {
+					covered := audited
+					for _, ancestorAudited := range auditPrefix {
+						covered = covered || ancestorAudited
+					}
+					for _, call := range directServerErrorCalls(stmt) {
+						checked++
+						if !covered {
+							issues = append(issues, fmt.Sprintf("%s: 5xx 响应缺少留痕（同块前序无审计，外层块的审计也不支配该分支）@ %s",
+								fn.Name.Name, fset.Position(call.Pos())))
+						}
+					}
+					if auditStatement(stmt) {
+						audited = true
+					}
+					// 进入嵌套块时携带「截至该语句之前的无条件审计」状态。
+					prefix := append(append([]bool{}, auditPrefix...), audited)
+					ast.Inspect(stmt, func(n ast.Node) bool {
+						if child, ok := n.(*ast.BlockStmt); ok {
+							walk(child, prefix)
+							return false
+						}
+						return true
+					})
+				}
+			}
+			walk(fn.Body, nil)
 		}
-		walk(fn.Body, nil)
+		return checked, issues
+	}
+	checked, issues := scanAST(fset, file)
+	for _, issue := range issues {
+		t.Error(issue)
 	}
 	const minServerErrorCandidates = 20
 	if checked < minServerErrorCandidates {
 		t.Fatalf("仅枚举到 %d 个 5xx 候选，want >= %d——AST 锚点漂移（分支集合等价门失效）", checked, minServerErrorCandidates)
+	}
+
+	// 变异自检：删掉 rule.dbWriteCreateRuleFailed 分支唯一一行 recordRuleWriteFailure，
+	// 同一扫描判据必须把该 writeInternalErrorKey 5xx 出口报为缺审计（判别自检不通过则守卫失效）。
+	auditLine := `recordRuleWriteFailure(c, "创建", "写入数据库失败（创建规则）", err)`
+	if !strings.Contains(string(srcBytes), auditLine) {
+		t.Fatalf("变异自检锚点不存在: %s", auditLine)
+	}
+	mutSrc := strings.Replace(string(srcBytes), auditLine, "", 1)
+	mfset := token.NewFileSet()
+	mfile, err := parser.ParseFile(mfset, "rules.go", mutSrc, 0)
+	if err != nil {
+		t.Fatalf("parse mutated rules.go: %v", err)
+	}
+	_, mutIssues := scanAST(mfset, mfile)
+	if len(mutIssues) <= len(issues) {
+		t.Fatalf("变异自检失效：删除 rule.dbWriteCreateRuleFailed 分支 recordRuleWriteFailure 后问题数 %d → %d，未检出", len(issues), len(mutIssues))
 	}
 }
 

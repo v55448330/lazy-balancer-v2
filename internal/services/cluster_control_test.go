@@ -55,6 +55,11 @@ func TestServiceControlTicketRoundtrip(t *testing.T) {
 func TestServiceControlTicketRejectsExpired(t *testing.T) {
 	now := time.Date(2026, 8, 30, 12, 0, 0, 0, time.UTC)
 	service, ticket := issueControlTicket(t, now, models.ClusterServiceActionRestartApp)
+	// 窗口内正样本：签发后 80s（>5s 且 <90s）独立票据仍须校验通过（独立 jti 不干扰过期断言）。
+	withinService, withinTicket := issueControlTicket(t, now, models.ClusterServiceActionRestartApp)
+	if err := withinService.ValidateServiceControlTicket(context.Background(), withinTicket, models.ClusterServiceActionRestartApp, now.Add(80*time.Second)); err != nil {
+		t.Fatalf("service control ticket at now+80s within 90s skew window rejected: %v", err)
+	}
 	// 签发 TTL 90s（含时钟偏移容差），越过该窗口必须拒绝
 	if err := service.ValidateServiceControlTicket(context.Background(), ticket, models.ClusterServiceActionRestartApp, now.Add(91*time.Second)); !errors.Is(err, ErrInvalidServiceControlTicket) {
 		t.Fatalf("expired error=%v", err)

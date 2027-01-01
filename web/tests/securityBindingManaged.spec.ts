@@ -56,14 +56,82 @@ test('DS-SN-11 绑定弹框：托管策略在下拉选项里带「场景」标�
   assert.doesNotMatch(noMark, /v-if="policy\.scenario_key"[^>]*tone="primary"/)
 })
 
+// 逐桶精确切片提交映射与单选槽保护，拒绝「全文件出现过 withManagedBound( 就算通过」：
+// - stage0 / stage1 / stage3 多选桶：submit 分桶数组对应成员 ids 必须经 keepManaged 并回已绑托管策略；
+// - stage2 / response_headers 单选桶：桶成员 + 单选槽托管占用保护（禁清空、禁改选非托管项，
+//   判据含 isManagedLocked 且作用于当前选中项），防止托管项被替换/清空后随全量替换解绑。
+const collectManagedSubmitProtectionErrors = (editor: string): string[] => {
+  const errors: string[] = []
+  const start = editor.indexOf('flattenBindingOrder(boundIds, [')
+  const end = start >= 0 ? editor.indexOf('])', start) : -1
+  if (start < 0 || end < 0) {
+    errors.push('submit 未找到 flattenBindingOrder(boundIds, [...]) 分桶提交段')
+  } else {
+    const buckets = editor.slice(start, end)
+    const idsExpr = (stage: string): string | null => {
+      const m = buckets.match(new RegExp(`\\{\\s*stage: '${stage}',\\s*ids: ([^}]+?)\\s*\\}\\s*[,\\]]`))
+      return m ? m[1].trim() : null
+    }
+    for (const stage of ['stage0', 'stage1', 'stage3'] as const) {
+      const want = `keepManaged('${stage}', bindStage${stage.slice(-1)}.value)`
+      if (idsExpr(stage) !== want) {
+        errors.push(`提交桶 ${stage} 的 ids=${idsExpr(stage) ?? '<缺失>'}，want ${want}`)
+      }
+    }
+    for (const [stage, ref] of [['stage2', 'bindStage2'], ['response_headers', 'bindResponseHeaders']] as const) {
+      const want = `${ref}.value.slice(0, 1)`
+      if (idsExpr(stage) !== want) {
+        errors.push(`单选桶 ${stage} 的 ids=${idsExpr(stage) ?? '<缺失>'}，want ${want}`)
+      }
+    }
+  }
+
+  // 单选槽托管占用保护函数体切片：必须同时校验「当前选中项属于托管策略」。
+  const guardStart = editor.indexOf('const singleSlotManagedOccupied =')
+  const guardEnd = guardStart >= 0 ? editor.indexOf('const ruleModeTotal', guardStart) : -1
+  const guardSlice = guardStart >= 0 && guardEnd > guardStart ? editor.slice(guardStart, guardEnd) : ''
+  if (!/section\.selection\.value\[0\]/.test(guardSlice) || !/isManagedLocked\(/.test(guardSlice)) {
+    errors.push('singleSlotManagedOccupied 未基于当前选中项 isManagedLocked 判定托管占用')
+  }
+  if (!editor.includes(':clearable="section.single && !singleSlotManagedOccupied(section)"')) {
+    errors.push('单选槽 el-select :clearable 未受 singleSlotManagedOccupied 门控')
+  }
+  if (!editor.includes('singleSlotOptionLock(section, policy)')) {
+    errors.push('单选槽 el-option 未挂 singleSlotOptionLock 保护（非托管选项未禁改选）')
+  }
+  return errors
+}
+
 test('DS-SN-11 绑定弹框：已绑定的托管策略不可在此取消，并给出指向场景页的说明', () => {
   const editor = code(EDITOR)
   // 已绑定的托管策略：选项禁选（不能取消选择）
   assert.match(editor, /:disabled="section\.tcpLocked === true \|\| isManagedLocked\(policy\)"/, '已绑定托管策略的选项禁选')
   // 说明块：标题下、指向场景页
   assert.match(editor, /managedBoundNote/, '托管策略说明')
-  // 提交前兜底：已绑定的托管策略并回选择集（全量替换语义下不丢场景页建立的绑定）
-  assert.match(editor, /withManagedBound\(/, '提交前并回已绑定的托管策略')
+
+  // 提交桶逐桶保护断言（不只搜全文件是否含 withManagedBound 字样）
+  assert.deepEqual(collectManagedSubmitProtectionErrors(editor), [], '提交桶映射与单选槽托管保护逐桶齐备')
+
+  // 纯函数层绑定夹具：含 stage0 / stage2 / response_headers 托管策略时，并回与禁选判定均成立
+  const policies = [P(1, 'webAttack'), P(10, 'cc'), P(20, 'dataLeak'), P(99, '')]
+  assert.equal(isManagedLocked(policies[1]), true, 'stage2 托管策略禁选')
+  assert.equal(isManagedLocked(policies[2]), true, 'response_headers 托管策略禁选')
+  assert.deepEqual(withManagedBound(policies, [10, 20, 99], []), [10, 20], '托管绑定兜底并回托管 id 且不混入未绑托管')
+
+  // 判别自检：删任一阶段 keepManaged 调用或删掉 stage2/响应头单选保护，同一判据必须判红
+  for (const stage of ['stage0', 'stage1', 'stage3'] as const) {
+    const ref = `bindStage${stage.slice(-1)}`
+    const from = `{ stage: '${stage}', ids: keepManaged('${stage}', ${ref}.value) }`
+    const to = `{ stage: '${stage}', ids: ${ref}.value }`
+    assert.ok(editor.includes(from), `判别自检锚点存在: ${from}`)
+    const mutant = editor.replace(from, to)
+    assert.ok(collectManagedSubmitProtectionErrors(mutant).length > 0, `删掉 ${stage} 桶 keepManaged 后必须判红`)
+  }
+  const clearMutant = editor.replace(':clearable="section.single && !singleSlotManagedOccupied(section)"', ':clearable="section.single"')
+  assert.notEqual(clearMutant, editor, '判别自检替换生效')
+  assert.ok(collectManagedSubmitProtectionErrors(clearMutant).length > 0, '删掉单选槽禁清空保护后必须判红')
+  const guardMutant = editor.replace('const singleSlotManagedOccupied =', 'const singleSlotManagedOccupiedDisabled =')
+  assert.ok(collectManagedSubmitProtectionErrors(guardMutant).length > 0, '删掉单选槽托管占用判定函数后必须判红')
 })
 
 test('DS-SN-11 绑定弹框：未绑定的托管策略禁选（绑定关系只由场景页建立）', () => {

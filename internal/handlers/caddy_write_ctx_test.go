@@ -146,6 +146,46 @@ func scanCaddyWriteContextViolations(filename string, source []byte) (bool, []st
 		if len(txVars) == 0 {
 			continue
 		}
+		// 先收集 Gin 上下文变量集合：*gin.Context 形参名 + `x := y` 派生的别名链
+		// （不动点迭代收敛 `a := c; b := a` 等多级/乱序别名），不再只认字面名 `c`。
+		ginVars := map[string]bool{}
+		isGinContextType := func(expr ast.Expr) bool {
+			if star, ok := expr.(*ast.StarExpr); ok {
+				expr = star.X
+			}
+			sel, ok := expr.(*ast.SelectorExpr)
+			return ok && sel.Sel.Name == "Context"
+		}
+		if function.Type.Params != nil {
+			for _, field := range function.Type.Params.List {
+				if !isGinContextType(field.Type) {
+					continue
+				}
+				for _, name := range field.Names {
+					ginVars[name.Name] = true
+				}
+			}
+		}
+		for changed := true; changed; {
+			changed = false
+			ast.Inspect(function.Body, func(node ast.Node) bool {
+				assignment, ok := node.(*ast.AssignStmt)
+				if !ok {
+					return true
+				}
+				for index, rhs := range assignment.Rhs {
+					ident, ok := rhs.(*ast.Ident)
+					if !ok || !ginVars[ident.Name] || index >= len(assignment.Lhs) {
+						continue
+					}
+					if target, ok := assignment.Lhs[index].(*ast.Ident); ok && !ginVars[target.Name] {
+						ginVars[target.Name] = true
+						changed = true
+					}
+				}
+				return true
+			})
+		}
 		requestCtxVars := map[string]bool{}
 		ast.Inspect(function.Body, func(node ast.Node) bool {
 			assignment, ok := node.(*ast.AssignStmt)
@@ -153,7 +193,7 @@ func scanCaddyWriteContextViolations(filename string, source []byte) (bool, []st
 				return true
 			}
 			for index, rhs := range assignment.Rhs {
-				if !exprUsesRequestContext(rhs, requestCtxVars) {
+				if !exprUsesRequestContext(rhs, requestCtxVars, ginVars) {
 					continue
 				}
 				if index < len(assignment.Lhs) {
@@ -175,7 +215,7 @@ func scanCaddyWriteContextViolations(filename string, source []byte) (bool, []st
 				return true
 			}
 			for _, arg := range call.Args {
-				if exprUsesRequestContext(arg, requestCtxVars) {
+				if exprUsesRequestContext(arg, requestCtxVars, ginVars) {
 					position := fileSet.Position(call.Pos())
 					violations = append(violations, fmt.Sprintf("%s 第 %d 行事务语句绑定请求 ctx（必须用 caddyWriteCtx(c)）", function.Name.Name, position.Line))
 					break
@@ -219,7 +259,7 @@ func caddyWriteCallPassesTx(call *ast.CallExpr, txVars map[string]bool) bool {
 	return false
 }
 
-func exprUsesRequestContext(expr ast.Expr, requestCtxVars map[string]bool) bool {
+func exprUsesRequestContext(expr ast.Expr, requestCtxVars, ginVars map[string]bool) bool {
 	found := false
 	ast.Inspect(expr, func(node ast.Node) bool {
 		switch typed := node.(type) {
@@ -230,7 +270,7 @@ func exprUsesRequestContext(expr ast.Expr, requestCtxVars map[string]bool) bool 
 		case *ast.SelectorExpr:
 			if typed.Sel.Name == "Context" {
 				if inner, ok := typed.X.(*ast.SelectorExpr); ok {
-					if base, ok := inner.X.(*ast.Ident); ok && base.Name == "c" && inner.Sel.Name == "Request" {
+					if base, ok := inner.X.(*ast.Ident); ok && ginVars[base.Name] && inner.Sel.Name == "Request" {
 						found = true
 					}
 				}
@@ -267,6 +307,20 @@ func f(c *gin.Context,tx *sql.Tx){ tx, _ = beginCaddyWriteTx(c); replacePathRule
 func f(c *gin.Context,tx *sql.Tx){ tx, _ = beginCaddyWriteTx(c); ctx := c.Request.Context(); replaceUpstreamsTx(ctx, tx, "id", nil) }`, want: 1},
 		{name: "事务 helper caddyWriteCtx 正形状", src: `package handlers
 func f(c *gin.Context,tx *sql.Tx){ tx, _ = beginCaddyWriteTx(c); replacePathRulesTx(caddyWriteCtx(c), tx, "id", nil) }`, want: 0},
+		{name: "Gin 上下文别名 ginCtx 直接绑事务", src: `package handlers
+func f(c *gin.Context,tx *sql.Tx){ ginCtx := c; tx, _ = beginCaddyWriteTx(c); tx.ExecContext(ginCtx.Request.Context(), "UPDATE x") }`, want: 1},
+		{name: "Gin 上下文多级别名链绑事务", src: `package handlers
+func f(c *gin.Context,tx *sql.Tx){ tx, _ = beginCaddyWriteTx(c); ginCtx := c; gc2 := ginCtx; ctx := gc2.Request.Context(); tx.QueryContext(ctx, "SELECT 1") }`, want: 1},
+		{name: "自定义形参名的 Gin 上下文请求 ctx", src: `package handlers
+func f(ginCtx *gin.Context,tx *sql.Tx){ tx, _ = beginCaddyWriteTx(ginCtx); tx.ExecContext(ginCtx.Request.Context(), "UPDATE x") }`, want: 1},
+		{name: "Gin 别名派生取消 ctx", src: `package handlers
+func f(c *gin.Context,tx *sql.Tx){ tx, _ = beginCaddyWriteTx(c); ginCtx := c; ctx, cancel := context.WithCancel(ginCtx.Request.Context()); defer cancel(); tx.QueryRowContext(ctx, "SELECT 1") }`, want: 1},
+		{name: "Gin 别名经 helper 传 tx", src: `package handlers
+func f(c *gin.Context,tx *sql.Tx){ ginCtx := c; tx, _ = beginCaddyWriteTx(c); replacePathRulesTx(ginCtx.Request.Context(), tx, "id", nil) }`, want: 1},
+		{name: "自定义形参名 caddyWriteCtx 正形状不误报", src: `package handlers
+func f(ginCtx *gin.Context,tx *sql.Tx){ tx, _ = beginCaddyWriteTx(ginCtx); ctx := caddyWriteCtx(ginCtx); tx.ExecContext(ctx, "UPDATE x") }`, want: 0},
+		{name: "Gin 别名非事务调用不误报", src: `package handlers
+func f(c *gin.Context,tx *sql.Tx){ ginCtx := c; tx, _ = beginCaddyWriteTx(c); helper(ginCtx.Request.Context()); _ = tx }`, want: 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -41,6 +41,7 @@ func TestSecurityWrites409DuringImport(t *testing.T) {
 	router.DELETE("/security/ip-lists/:id", h.DeleteIPList)
 	router.POST("/security/ip-lists/:id/ips", h.AddIPToList)
 	router.DELETE("/security/ip-lists/:id/ips", h.RemoveIPFromList)
+	router.PUT("/security/policies/:id/rule-packs", h.UpdateSecurityPolicyRulePacks)
 
 	// 落库侧快照：409 必须是「未落库」而不是「落库后报错」。
 	tables := []string{"security_policies", "security_custom_rules", "security_block_pages", "security_ip_lists", "security_policy_bindings"}
@@ -73,9 +74,10 @@ func TestSecurityWrites409DuringImport(t *testing.T) {
 		{"DELETE", "/security/ip-lists/1", ""},
 		{"POST", "/security/ip-lists/1/ips", `{"ip":"10.0.0.1"}`},
 		{"DELETE", "/security/ip-lists/1/ips", `{"ip":"10.0.0.1"}`},
+		{"PUT", "/security/policies/1/rule-packs", `{"rule_pack_refs":[]}`},
 	}
-	if len(calls) != 20 {
-		t.Fatalf("写端点清单=%d，want 20（增删端点时须同步本清单与门）", len(calls))
+	if len(calls) != 21 {
+		t.Fatalf("写端点清单=%d，want 21（增删端点时须同步本清单与门）", len(calls))
 	}
 	for _, call := range calls {
 		rec := httptest.NewRecorder()
@@ -123,14 +125,24 @@ func TestSecurityWritesAllowedOutsideImportWindow(t *testing.T) {
 			t.Fatalf("%s status=409, want 非冲突（导入窗口外必须放行）: %s", call.path, rec.Body.String())
 		}
 	}
+
+	// 规则包选择端点在导入窗口外同样不得被导入门恒拒。
+	router.PUT("/security/policies/:id/rule-packs", h.UpdateSecurityPolicyRulePacks)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPut, "/security/policies/1/rule-packs", strings.NewReader(`{"rule_pack_refs":[]}`))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(rec, req)
+	if rec.Code == http.StatusConflict || strings.Contains(rec.Body.String(), "配置导入进行中") {
+		t.Fatalf("PUT /security/policies/1/rule-packs 导入窗口外被导入门拒绝: status=%d body=%s", rec.Code, rec.Body.String())
+	}
 }
 
-// 结构性覆盖判据：本族每个写端点都以 caddyOpMu.Lock() 串行化（15+5 处，与
-// 上表 20 个端点一一对应）——凡持该锁的 handler 必须在入口先过导入门。
-// 「单源门函数 + 逐端点手工接」正是漏接的根源：新增写端点时若只加锁不加门，
-// 本测试失败并点名函数。
+// 结构性覆盖判据：本族每个写端点都以 caddyOpMu.Lock() 串行化——凡持该锁的
+// handler 必须在入口先过导入门。「单源门函数 + 逐端点手工接」正是漏接的根源：
+// 新增写端点时若只加锁不加门，本测试失败并点名函数。
 func TestSecurityWriteHandlersDeclareImportGate(t *testing.T) {
-	for _, file := range []string{"security.go", "securityiplists.go"} {
+	seenRulePacks := false
+	for _, file := range []string{"security.go", "securityiplists.go", "security_rulepacks.go"} {
 		source, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)
@@ -141,6 +153,9 @@ func TestSecurityWriteHandlersDeclareImportGate(t *testing.T) {
 			if !strings.Contains(body, "caddyOpMu.Lock()") {
 				continue
 			}
+			if file == "security_rulepacks.go" && name == "UpdateSecurityPolicyRulePacks" {
+				seenRulePacks = true
+			}
 			gated++
 			if !strings.Contains(body, "rejectWriteDuringImport(") {
 				t.Errorf("%s: %s 持 caddyOpMu 写库但未接导入窗口门（rejectWriteDuringImport）", file, name)
@@ -149,6 +164,9 @@ func TestSecurityWriteHandlersDeclareImportGate(t *testing.T) {
 		if gated == 0 {
 			t.Fatalf("%s: 未识别到任何持锁 handler（扫描器失效）", file)
 		}
+	}
+	if !seenRulePacks {
+		t.Fatal("结构扫描未覆盖 UpdateSecurityPolicyRulePacks（security_rulepacks.go 持锁 handler 切片失效）")
 	}
 }
 

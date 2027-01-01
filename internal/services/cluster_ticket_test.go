@@ -38,6 +38,11 @@ func issueClusterLoginTicket(t *testing.T, now time.Time) (*ClusterService, stri
 func TestClusterLoginTicketRejectsExpiredTicket(t *testing.T) {
 	now := time.Date(2026, 7, 31, 12, 0, 0, 0, time.UTC)
 	service, ticket := issueClusterLoginTicket(t, now)
+	// 窗口内正样本：签发后 80s（>5s 且 <90s）独立票据仍须校验通过（独立 jti 不干扰过期断言）。
+	withinService, withinTicket := issueClusterLoginTicket(t, now)
+	if _, _, _, err := withinService.ValidateLoginTicket(context.Background(), withinTicket, now.Add(80*time.Second)); err != nil {
+		t.Fatalf("ticket at now+80s within 90s skew window rejected: %v", err)
+	}
 	// 签发 TTL 为 90s（含时钟偏移容差），越过该窗口后必须拒绝
 	if _, _, _, err := service.ValidateLoginTicket(context.Background(), ticket, now.Add(91*time.Second)); !errors.Is(err, ErrInvalidLoginTicket) {
 		t.Fatalf("expired ticket error=%v", err)
