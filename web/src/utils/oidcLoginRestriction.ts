@@ -89,17 +89,17 @@ const normalizeDomains = (raw: string): OidcListResult => {
   return { ok: true, value: out }
 }
 
-/** 精确邮箱名单：含 @、两侧非空、域形态合法；去重不区分大小写，保留原大小写。 */
+/** 精确邮箱名单：恰好一个 @、两侧非空、域形态合法；去重不区分大小写，保留原大小写。 */
 const normalizeEmails = (raw: string): OidcListResult => {
   const out: string[] = []
   const seen = new Set<string>()
   for (const item of raw.split(EMAIL_SEPARATORS)) {
     const e = item.trim()
     if (!e) continue
-    const at = e.lastIndexOf('@')
+    const at = e.indexOf('@')
     const local = at > 0 ? e.slice(0, at) : ''
     const domain = at > 0 && at < e.length - 1 ? e.slice(at + 1).toLowerCase() : ''
-    if (!local.trim() || !DOMAIN_RE.test(domain) || domain.includes('..')) return invalid('invalidEmail', e, '')
+    if (at !== e.lastIndexOf('@') || !local || !DOMAIN_RE.test(domain) || domain.includes('..')) return invalid('invalidEmail', e, '')
     if (seen.has(e.toLowerCase())) continue
     seen.add(e.toLowerCase())
     out.push(e)

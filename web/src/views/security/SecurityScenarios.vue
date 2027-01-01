@@ -440,11 +440,14 @@ const actionSummaryOf = (key: string): string => {
     parts.push(scenarioModeLabel(effectiveModeOf(key)))
   } else if (key === 'virtualPatch' && p.detection_only === true) {
     parts.push(scenarioModeLabel('detection'))
+  } else if (intent.value.mode_overrides?.[key]) {
+    // 目录 has_mode=false 但存在模式覆盖时，按生效覆盖档显示，不硬编码拦截
+    parts.push(scenarioModeLabel(effectiveModeOf(key)))
   } else {
     parts.push(scenarioModeLabel('blocking'))
   }
   const hasBlockPageOpt = (cat?.settings.includes('block_page') || key === 'hotlink' || key === 'csrf' || key === 'loginProtect' || key === 'errorRateLimit' || key === 'pathRateLimit') && !isGlobalOnlyScenario(key)
-  if (hasBlockPageOpt) {
+  if (hasBlockPageOpt && effectiveModeOf(key) !== 'detection') {
     const respMode = typeof p.block_response_mode === 'string' ? p.block_response_mode : 'auto'
     parts.push(respMode === 'html'
       ? t('app.security.scenarios.card.respHtmlShort')
