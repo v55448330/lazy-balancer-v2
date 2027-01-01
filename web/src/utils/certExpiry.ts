@@ -19,8 +19,11 @@ export interface CertExpiryConclusion {
  * expired：调用方手里的过期状态位。后端的天数按整天截断，刚过期几小时的证书
  * 天数也是 0——只看天数会把它显示成「今天到期」。 */
 export const certExpiryConclusion = (daysUntilExpiry: number, expired = false): CertExpiryConclusion => {
-  if (daysUntilExpiry < 0 || expired) {
+  if (daysUntilExpiry < 0) {
     return { text: t('common.app.rules.wizard.expiredDaysAgo', { n: Math.abs(daysUntilExpiry) }), tone: 'is-danger' }
+  }
+  if (expired) {
+    return { text: t('common.app.rules.wizard.expiredToday'), tone: 'is-danger' }
   }
   if (daysUntilExpiry === 0) return { text: t('common.app.rules.wizard.expiresToday'), tone: 'is-warning' }
   return {

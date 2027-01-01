@@ -2326,6 +2326,8 @@ const openToolbarLookupRule = (id: string): void => {
   toolbarSelectedRule.value = { id: entry.id, title: crsRuleMsgDisplay(entry.msg) || entry.file, file: entry.file, raw: entry.raw ?? '' }
   toolbarRuleDialogVisible.value = true
 }
+// 弹框会话号：同一次弹框内连续按 ID 查找复用同一份索引缓存；失败不落 loadedSession 可重试。
+let ruleLookupSession = issueCrsIndexSession()
 const ruleLookup = async (): Promise<void> => {
   const id = ruleIdQuery.value.trim()
   if (id === '') {
@@ -2333,7 +2335,7 @@ const ruleLookup = async (): Promise<void> => {
     ruleLookupState.value = ''
     return
   }
-  await ensureCrsIndex(issueCrsIndexSession())
+  await ensureCrsIndex(ruleLookupSession)
   if (!crsIndexLoaded.value) {
     ruleLookupState.value = 'error'
     lookedUpRule.value = null
@@ -2355,6 +2357,7 @@ const openRuleContent = async (row: CRSRuleFile) => {
   ruleIdQuery.value = ''
   lookedUpRule.value = null
   ruleLookupState.value = ''
+  ruleLookupSession = issueCrsIndexSession()
   currentFilename.value = row.filename
   contentDialogVisible.value = true
   loadingContent.value = true

@@ -469,6 +469,7 @@ export default {
         enableHttps: 'Enable HTTPS',
         enableTlsTransport: 'Enable TLS encrypted transport',
         expiredDaysAgo: 'Expired {n} days ago',
+        expiredToday: 'Expired today',
         expiresColon: 'Expires: ',
         expiresInDays: 'in {n} days',
         expiresToday: 'Expires today',

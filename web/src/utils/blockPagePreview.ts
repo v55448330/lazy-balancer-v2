@@ -16,7 +16,17 @@ export const resolveBlockPageJson = (json: string, html: string): string => {
   const trimmed = (json || '').trim()
   if (trimmed) return trimmed
   const match = (html || '').match(/<title[^>]*>([\s\S]*?)<\/title>/i)
-  const title = (match?.[1] || '').replace(/<[^>]*>/g, '').trim()
+  // 与后端 defaultBlockPageJSONMessage 同序：去标签 → 反转义实体 → TrimSpace → 200 码点截断
+  const stripped = (match?.[1] || '').replace(/<[^>]*>/g, '')
+  let decoded = stripped
+  if (typeof document !== 'undefined') {
+    const el = document.createElement('div')
+    el.innerHTML = stripped
+    decoded = el.textContent || ''
+  } else {
+    decoded = stripped.replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' ' } as Record<string, string>)[name])
+  }
+  const title = Array.from(decoded.trim()).slice(0, 200).join('')
   return JSON.stringify({ message: title || 'Request blocked' }, null, 2)
 }
 

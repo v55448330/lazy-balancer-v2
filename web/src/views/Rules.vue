@@ -1573,6 +1573,7 @@ interface CertificateParseResult {
   not_before: string
   not_after: string
   days_until_expiry: number
+  expired: boolean
   warning?: string
   error?: string
 }
@@ -2298,6 +2299,7 @@ const certInfo = reactive({
   domain: '',
   expiryDate: '',
   daysUntilExpiry: 0,
+  expired: false,
   warning: '',
   error: ''
 })
@@ -2370,6 +2372,7 @@ const resetCertInfo = (): void => {
     domain: '',
     expiryDate: '',
     daysUntilExpiry: 0,
+    expired: false,
     warning: '',
     error: '',
   })
@@ -2378,8 +2381,8 @@ const resetCertInfo = (): void => {
 // 证书有效期结论——预览行、TLS 步骤提示框与列表 TLS 列证书提示共用单源
 // （utils/certExpiry）：过期「已过期 N 天」、当天「今天到期」、否则「N 天后」；
 // 带符号的剩余天数不直接上屏。
-const certExpiryText = computed(() => certExpiryConclusion(certInfo.daysUntilExpiry).text)
-const certExpiryMood = computed(() => certExpiryConclusion(certInfo.daysUntilExpiry).tone)
+const certExpiryText = computed(() => certExpiryConclusion(certInfo.daysUntilExpiry, certInfo.expired).text)
+const certExpiryMood = computed(() => certExpiryConclusion(certInfo.daysUntilExpiry, certInfo.expired).tone)
 // 后端警告按「；」拆成条目逐行列出；过期类警告尾部的「(过期时间: …)」与上方已展示的
 // 过期时间重复，上屏前去掉。
 const certWarnings = computed(() => certInfo.warning
@@ -2758,6 +2761,7 @@ const validateCertificate = async () => {
       certInfo.domain = data.domain || t('common.app.rules.common.unknown')
       certInfo.expiryDate = data.not_after || ''
       certInfo.daysUntilExpiry = data.days_until_expiry || 0
+      certInfo.expired = data.expired === true
       certInfo.warning = data.warning || ''
       certInfo.error = ''
     } else {

@@ -468,6 +468,7 @@ export default {
         enableHttps: '启用 HTTPS',
         enableTlsTransport: '启用 TLS 加密传输',
         expiredDaysAgo: '已过期 {n} 天',
+        expiredToday: '今天已过期',
         expiresColon: '过期:',
         expiresInDays: '{n} 天后',
         expiresToday: '今天到期',
