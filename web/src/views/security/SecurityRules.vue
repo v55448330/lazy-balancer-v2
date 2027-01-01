@@ -1801,7 +1801,7 @@ const saveIpList = async () => {
     return
   }
   // 允许空列表保存（约定）：后端 validateIPListShape 不要求非空；
-  // allow 模式策略引用的清空由后端守卫 409 拦截（fail-open 防护）
+  // allow 模式策略引用的清空由后端守卫 409 拦截（fail-closed 防护）
   // 上限按**生效**条目计（与后端 validateIPListShape 及手动追加上限同口径）：
   // 已到期条目不渲染、保存时由后端剔除，若按原始条数计，自动封禁关闭后滞留
   // 的到期条目会把整表保存顶到上限（用户只能逐行删除）。

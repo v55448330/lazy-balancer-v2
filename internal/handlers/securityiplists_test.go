@@ -708,7 +708,7 @@ func TestDeleteIPList_referenceGuardEnabledPoliciesOnly(t *testing.T) {
 // 配套钉住（有意不对称，非遗漏）：UpdateIPList 清空门保持偏严——
 // 禁用 allow 策略引用的列表同样禁止清空（不按 enabled 过滤）。重启用门
 // 只校验引用存在性、不校验引用列表条目非空，门只数 ref ID
-// 个数；若清空门放过禁用策略，重启用后 allow+空生效名单 fail-open 无兜底。
+// 个数；若清空门放过禁用策略，重启用后 allow+空生效名单将触发 fail-closed 全拒（403）。
 func TestUpdateIPList_clearGateCountsDisabledAllowPolicy(t *testing.T) {
 	setupSecurityPolicyTestDB(t)
 	router := newIPListRouter(t)
@@ -874,7 +874,7 @@ func TestRemoveIPFromList_rejectsEmptyingAllowReferencedList(t *testing.T) {
 		t.Fatalf("seed policy status=%d body=%s", rec.Code, rec.Body.String())
 	}
 
-	// When：移除最后一条 → 生效 allow 集合将为空（fail-open），必须 409
+	// When：移除最后一条 → 生效 allow 集合将为空（fail-closed 全拒 403），必须 409
 	rec = postJSON(t, router, fmt.Sprintf("/security/ip-lists/%d/remove-ip", listID), map[string]any{"value": "10.0.0.0/8"})
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("emptying allow-referenced list status=%d body=%s, want 409", rec.Code, rec.Body.String())
@@ -943,7 +943,7 @@ func TestUpdateIPList_expiredOnlyEntriesBlockedByAllowPolicy(t *testing.T) {
 		"entries": `[{"value":"10.9.9.9","remark":"","expires_at":"2000-01-01 00:00:00"}]`,
 	})
 	if rec.Code != http.StatusConflict {
-		t.Fatalf("expired-only save status=%d body=%s, want 409（生效集合为空=放行全部）", rec.Code, rec.Body.String())
+		t.Fatalf("expired-only save status=%d body=%s, want 409（生效集合为空触发 fail-closed 全拒 403）", rec.Code, rec.Body.String())
 	}
 	var stored string
 	if err := db.DB.QueryRow(`SELECT entries FROM security_ip_lists WHERE id=?`, id).Scan(&stored); err != nil {

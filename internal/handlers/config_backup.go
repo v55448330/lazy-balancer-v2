@@ -6960,8 +6960,9 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 	wafFilePhase := sectionTables["security_crs_version"] && lbbakFiles != nil &&
 		(lbbakFiles.CRSTarGz != nil || lbbakFiles.Xdb != nil || len(lbbakFiles.ThreatIplists) > 0)
 	// 威胁源表随备份全量替换时，文件收敛（删除空/缺席源的本地旧
-	// 名单）也必须在 WafFileLock 内执行——纯 JSON 备份不带任何文件条目，
-	// 但表体仍会替换。
+	// 名单）也必须在 WafFileLock 内执行。纯 JSON（非完整包）导入在准备
+	// 阶段已跳过威胁源表替换、保留本地 security_threat_sources，只有表体
+	// 实际随包保留（lbbak 完整包）时才进入替换与文件收敛。
 	threatFileReconcile := sectionTables["security_crs_version"]
 	if _, carried := backup.Tables["security_threat_sources"]; !carried {
 		threatFileReconcile = false

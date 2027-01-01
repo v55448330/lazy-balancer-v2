@@ -10,10 +10,10 @@ import (
 	"lazy-balancer-v2/internal/services"
 )
 
-// 纯 JSON 备份（不带 lbbak 文件条目，payload==nil）同样会整表替换
-// security_threat_sources：表里已不存在的源，本地 threat-*.iplist/.fast 必须
-// 一起收敛——否则 DB 无记录而文件仍被 WAF 加载（记录与执行面分叉），集群
-// ref 也会认为本端持有该源。
+// 直接传入含 security_threat_sources 的 tables（表已进入替换分支）时，
+// 表里已不存在的源对应的本地 threat-*.iplist/.fast 必须一起收敛——
+// 否则 DB 无记录而文件仍被 WAF 加载。纯 JSON 导入在准备阶段已剔除该表、
+// 保留本地威胁源配置，不会携带该表进入本收敛分支。
 func TestReconcileImportedThreatFiles_prunesDeletedSourcesWithoutPayload(t *testing.T) {
 	dir := t.TempDir()
 	restore := services.OverrideThreatWafDirForTest(dir)
