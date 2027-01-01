@@ -1387,7 +1387,7 @@ const main = async () => {
             if (!n.classList.contains('is-section')) continue
             const nr = n.getBoundingClientRect()
             const lh = Number.parseFloat(getComputedStyle(n).lineHeight) || (Number.parseFloat(getComputedStyle(n).fontSize) || 12) * 1.6
-            const lines = Math.round(n.height / lh)
+            const lines = Math.round(nr.height / lh)
             cardNotes.push({ w: +nr.width.toFixed(1), innerW: +innerW.toFixed(1), lines, len: (n.innerText || '').trim().length, over: +(nr.right - (body.getBoundingClientRect().right - (Number.parseFloat(bs.paddingRight) || 0))).toFixed(1) })
           }
         }

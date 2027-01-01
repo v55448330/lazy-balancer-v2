@@ -985,7 +985,7 @@ export default {
      "list_refs": "Sources in the selected lists follow the rule below; built-in lists update with the threat feed.",
 "anomalyLevelDefaults": "Recommended threshold by level: {values}",
      "block_response_mode": "Format of the block response: follow the request type, or always return HTML or JSON.",
-     "hide_server_tokens": "Removes Server and X-Powered-By headers. Off by recommendation in Relaxed and Lenient, on from Standard upward; editing marks Custom. Applies globally and is not reverted when the scenario is turned off.",
+     "hide_server_tokens": "Removes Server and X-Powered-By headers. Off by recommendation in Relaxed and Lenient, on from Standard upward; editing marks Custom. Takes effect with the information leak prevention scenario switch on bound sites where the policy is enabled, and stops hiding when the scenario is turned off.",
      "fpNote": "Checked categories are no longer blocked: their rules are excluded from Web attack protection. Check only traffic you have confirmed is normal business.",
      "sfNote": "Checked categories are blocked: requests hitting these paths are rejected. All are checked by default.",
       "attack_types": "Nothing selected = all attack types enabled; selected types only.",
