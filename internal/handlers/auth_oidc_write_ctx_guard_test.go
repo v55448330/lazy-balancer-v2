@@ -142,7 +142,7 @@ func TestDeliberateCtxlessWritesAreRegistered(t *testing.T) {
 		// 披露的同族分离形态，注释互引）。
 		{file: "apikeys.go", fn: "func deleteAPIKey(c *gin.Context, scopedUserID int) {", count: 1},
 		// SeedDefaultBlockPage：默认页/内置页播种族，boot/同步语境漂移自愈。
-		{file: "branding.go", fn: "func SeedDefaultBlockPage(dataDir string) (bool, error) {", count: 3},
+		{file: "branding.go", fn: "func SeedDefaultBlockPage(dataDir string) (bool, error) {", count: 4},
 		// importConfigBackupCore 水位收敛：auto_backup_last_run 单行 UPDATE，
 		// 恢复通道自有一致性机制。
 		{file: "config_backup.go", fn: "func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename, action string) {", count: 1},
