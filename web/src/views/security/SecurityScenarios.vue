@@ -726,7 +726,7 @@ const loadRuntimeCards = async (): Promise<void> => {
             }),
           }
         } catch {
-          queueRuntime.value = { waiting: 0, admitted: 0, rejected: 0, items: [] }
+          // 轮询瞬时失败保留上次成功值（首次失败仍为 null 走兜底展示），不伪装成 0
         }
       })())
     } else {
@@ -758,7 +758,7 @@ const loadRuntimeCards = async (): Promise<void> => {
             items,
           }
         } catch {
-          autobanRuntime.value = { active: 0, today: 0, escalated: 0, items: [] }
+          // 同上：接口失败不清零，仅在拿到真实 200 响应时更新计数
         }
       })())
     } else {
