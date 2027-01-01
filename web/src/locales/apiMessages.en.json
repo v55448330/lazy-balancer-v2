@@ -1804,6 +1804,8 @@
   "system.adminTlsLoadFailedSaveAborted": "Failed to read current HTTPS config; save aborted: %s",
   "system.adminTlsNotPersisted": "The HTTPS configuration was not persisted (the configuration row does not exist)",
   "system.adminTlsPemFieldMissing": "Missing %s field (PEM string)",
+  "system.adminTlsProbeCertUnusable": "Certificate unusable or certificate chain incomplete; check panel certificate configuration first",
+  "system.adminTlsProbeConfigReadFailed": "Failed to read current HTTPS config; save aborted",
   "system.adminTlsRequestBodyTooLarge": "The request body exceeds the 4 MiB limit",
   "system.adminTlsSaveFailed": "Failed to save HTTPS config: %s",
   "system.adminTlsSavedRestarting": "Saved; the service is restarting to apply the HTTPS configuration",

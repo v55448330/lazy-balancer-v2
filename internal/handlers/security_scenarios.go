@@ -259,7 +259,7 @@ func (h *Handlers) ApplySecurityScenarios(c *gin.Context) {
 func (h *Handlers) checkScenarioAdminTLSProbe(c *gin.Context, intent models.SecurityScenarioIntent) bool {
 	cfg, err := services.LoadAdminTLSConfigE()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "system.adminTlsLoadFailedSaveAborted", apimsg.ErrMsg(err)))
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "system.adminTlsProbeConfigReadFailed"))
 		return false
 	}
 	wantTLS := cfg.Enabled
@@ -280,12 +280,12 @@ func (h *Handlers) checkScenarioAdminTLSProbe(c *gin.Context, intent models.Secu
 		if errors.As(err, &valErr) {
 			respondAdminTLSInputError(c, err)
 		} else {
-			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "system.adminTlsCertificateUnusable", apimsg.ErrMsg(err)))
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "system.adminTlsProbeCertUnusable"))
 		}
 		return false
 	}
 	if _, err := probe.ResolveCertificate(h.cfg.DataDir); err != nil {
-		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "system.adminTlsCertificateUnusable", apimsg.ErrMsg(err)))
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "system.adminTlsProbeCertUnusable"))
 		return false
 	}
 	return true

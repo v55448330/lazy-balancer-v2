@@ -68,6 +68,8 @@ func init() {
 	Register("apikey.updateFieldsRequired", "至少需要提交一个字段")
 	Register("cert.ruleDomainNotAcmeEligible", "规则域名不符合 ACME 签发要求")
 	Register("system.adminTlsLoadFailedSaveAborted", "读取当前 HTTPS 配置失败，已中止保存: %s")
+	Register("system.adminTlsProbeConfigReadFailed", "读取当前 HTTPS 配置失败，已中止保存")
+	Register("system.adminTlsProbeCertUnusable", "证书不可用或证书链不完整，请先检查面板证书配置")
 	Register("cluster.switchToSlaveFailedRemoteRegistrationCreated", "保存从节点模式失败；远端注册已创建，请管理员清理后重试")
 	Register("rule.deleteBlockedByCertIssuance", "该规则有正在进行的证书签发任务（约需几分钟），请任务完成后再删除或稍后重试")
 	Register("cluster.nodeNotInCluster", "节点已不在集群")
