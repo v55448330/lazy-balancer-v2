@@ -84,6 +84,11 @@ func loadCCConfig(policies []*models.SecurityPolicy) CCConfig {
 		if p == nil || !p.CCDetectEnabled {
 			continue
 		}
+		hosts, scoped := ccHostsScopeFromPolicyAux(p.PolicyAuxConfig)
+		if scoped && len(hosts) == 0 {
+			// 该行显式声明无基础 CC 作用域站点（如仅有登录防爆破绑定本行）：基础 CC 不对任何站生效。
+			continue
+		}
 		cfg.Enabled = true
 		cfg.RPSLimit = p.CCRPSLimit
 		cfg.MinRequests = p.CCMinRequests
@@ -94,7 +99,7 @@ func loadCCConfig(policies []*models.SecurityPolicy) CCConfig {
 		cfg.SessionUAThresh = p.CCSessionUAThreshold
 		cfg.TriggerAction = p.CCTriggerAction
 		cfg.QueueWaitSec = p.CCQueueWaitSec
-		cfg.Hosts = ccHostsFromPolicyAux(p.PolicyAuxConfig)
+		cfg.Hosts = hosts
 		return cfg
 	}
 	return cfg

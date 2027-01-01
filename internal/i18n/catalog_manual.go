@@ -596,6 +596,11 @@ func init() {
 	Register("cert.jobDeleteFailedRequeued", "删除失败，重新排队签发")
 	Register("cert.jobDeleteFailedQueueRestoreFailed", "删除失败且恢复队列失败")
 	Register("cert.acmeCertNotIssued", "ACME 证书尚未签发或不存在")
+	// 规则证书卡查询结果 Error 的稳定键（与 acmeCertNotIssued / certNotYetValid 同面）。
+	Register("cert.acmeCertExpired", "ACME 证书已过期")
+	Register("cert.manualCertMissing", "证书不存在")
+	Register("cert.certPemFormatInvalid", "证书格式无效")
+	Register("cert.certParseFailed", "证书解析失败: %s")
 	// 证书配置/任务端点的响应文案（此前直写英文，中文界面收到英文）与入参校验。
 	Register("cert.invalidRequest", "无效的请求")
 	Register("cert.unknownDnsProvider", "未知的 DNS 提供商")

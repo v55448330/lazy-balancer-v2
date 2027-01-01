@@ -444,6 +444,8 @@ type RuleCertInfo struct {
 	// ErrorKey 是 Error 的稳定语义键（有键时前端按界面语言渲染，缺键回落 Error
 	// 原文）。2026-11-25 约定：后端只下发键 + 原文，展示文案归前端词条。
 	ErrorKey string `json:"error_key,omitempty"`
+	// ErrorParams 是 ErrorKey 词条模板按序填槽的参数（与前端 message_params 同口径）。
+	ErrorParams []string `json:"error_params,omitempty"`
 }
 
 // CertInfoBatchRequest represents a batch cert-info query request

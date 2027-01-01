@@ -40,6 +40,51 @@ export function compileJSRegex(pattern: string): RegexPreviewCompile {
     }
     src = src.slice(lead[0].length)
   }
+  // RE2 专属记号转 JS 等价语义：\A 串首（不受 m 影响）→ (?<![\s\S])、\z 串尾 → (?![\s\S])、
+  // \Q...\E 字面引用转义；\p{...}/\P{...} 需 JS u 标志才按 Unicode 属性解析而非字面 p{...}。
+  let hasUnicodeProp = false
+  let re2Converted = ''
+  let inClass = false
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i] as string
+    if (ch === '\\') {
+      const next = src[i + 1]
+      if (next === undefined) { re2Converted += ch; continue }
+      if (next === 'Q') {
+        const end = src.indexOf('\\E', i + 2)
+        const literal = end === -1 ? src.slice(i + 2) : src.slice(i + 2, end)
+        re2Converted += literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        i = end === -1 ? src.length - 1 : end + 1
+        continue
+      }
+      if (!inClass && next === 'A') { re2Converted += '(?<![\\s\\S])'; i++; continue }
+      if (!inClass && next === 'z') { re2Converted += '(?![\\s\\S])'; i++; continue }
+      if (!inClass && (next === 'p' || next === 'P') && src[i + 2] === '{') {
+        hasUnicodeProp = true
+        const close = src.indexOf('}', i + 3)
+        if (close !== -1) {
+          const prop = src.slice(i + 3, close)
+          // JS u 模式只认 gc=/sc= 前缀、泛类别短码与二元属性；RE2 脚本简写（如 Han/Greek）需补 sc= 前缀。
+          const gcCode = /^(?:L|Lu|Ll|Lt|Lm|Lo|M|Mn|Mc|Me|N|Nd|Nl|No|P|Pc|Pd|Ps|Pe|Pi|Pf|Po|S|Sm|Sc|Sk|So|Z|Zs|Zl|Zp|C|Cc|Cf|Co|Cn|Cs)$/
+          if (!prop.includes('=') && !gcCode.test(prop)) {
+            re2Converted += '\\' + next + '{sc=' + prop + '}'
+          } else {
+            re2Converted += src.slice(i, close + 1)
+          }
+          i = close
+          continue
+        }
+      }
+      re2Converted += ch + next
+      i++
+      continue
+    }
+    if (ch === '[') inClass = true
+    else if (ch === ']') inClass = false
+    re2Converted += ch
+  }
+  src = re2Converted
+  if (hasUnicodeProp && !flags.includes('u')) flags += 'u'
   src = src.replace(/\(\?P</g, '(?<')
   // 中置内联 flag((?i)a(?m)b)——JS 不识别，剥离后重试（RE2 合法）。
   const midFlagStripped = src.replace(/\(\?(?:[imsU]+(?:-[imsU]+)?|-[imsU]+)\)/g, '')

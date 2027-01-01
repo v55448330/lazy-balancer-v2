@@ -24,16 +24,14 @@ func marshalPolicyAuxConfig(cfg policyAuxConfig) string {
 }
 
 // ccPolicyAuxConfig 是 CC 合并承载行 policy_aux_config 的受管子集：cc_hosts 记录主卡 CC 对该行
-// 生效的站点域名集合（nil/空 = 不限定，存量全站兼容），避免站点单独强制开启 CC 时串染共享行其它站点。
+// 生效的站点域名集合。键存在即显式作用域（空数组 = 该承载行上没有任何站点开启基础 CC，
+// 不回落全站）；键不存在（存量行）才是 nil = 不限定。
 type ccPolicyAuxConfig struct {
-	CCHosts []string `json:"cc_hosts,omitempty"`
+	CCHosts []string `json:"cc_hosts"`
 }
 
 func marshalCCPolicyAuxConfig(hosts []string) json.RawMessage {
-	if len(hosts) == 0 {
-		return nil
-	}
-	sorted := append([]string(nil), hosts...)
+	sorted := append([]string{}, hosts...)
 	sort.Strings(sorted)
 	b, err := json.Marshal(ccPolicyAuxConfig{CCHosts: sorted})
 	if err != nil {
@@ -42,15 +40,24 @@ func marshalCCPolicyAuxConfig(hosts []string) json.RawMessage {
 	return json.RawMessage(b)
 }
 
-func ccHostsFromPolicyAux(raw json.RawMessage) []string {
+// ccHostsScopeFromPolicyAux 返回 cc_hosts 列表与「是否显式声明了 cc_hosts」。
+func ccHostsScopeFromPolicyAux(raw json.RawMessage) ([]string, bool) {
 	if len(raw) == 0 {
-		return nil
+		return nil, false
 	}
-	var probe ccPolicyAuxConfig
-	if json.Unmarshal(raw, &probe) != nil {
-		return nil
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil {
+		return nil, false
 	}
-	return probe.CCHosts
+	rawHosts, ok := fields["cc_hosts"]
+	if !ok || len(rawHosts) == 0 || string(rawHosts) == "null" {
+		return nil, false
+	}
+	var hosts []string
+	if json.Unmarshal(rawHosts, &hosts) != nil {
+		return nil, false
+	}
+	return hosts, true
 }
 
 // PolicyCarriedScenarioKeys 返回一条策略行实际承载的场景键列表（顺序稳定、去重）。

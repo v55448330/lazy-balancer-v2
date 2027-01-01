@@ -232,23 +232,26 @@ func formatRuleCertInfo(certPEM string, cert *x509.Certificate, source, ruleDoma
 
 	if strings.TrimSpace(certPEM) == "" {
 		if source == "acme_dns" {
-			info.Error = "ACME 证书尚未签发或不存在"
+			info.ErrorKey = "cert.acmeCertNotIssued"
 		} else {
-			info.Error = "证书不存在"
+			info.ErrorKey = "cert.manualCertMissing"
 		}
+		info.Error = i18n.T(info.ErrorKey)
 		return info
 	}
 
 	if cert == nil {
 		block, _ := pem.Decode([]byte(certPEM))
 		if block == nil {
-			info.Error = "证书格式无效"
+			info.Error = i18n.T("cert.certPemFormatInvalid")
+			info.ErrorKey = "cert.certPemFormatInvalid"
 			return info
 		}
 
 		parsed, err := x509.ParseCertificate(block.Bytes)
 		if err != nil {
-			info.Error = fmt.Sprintf("证书解析失败: %v", err)
+			info.Error, info.ErrorParams = i18n.Text("cert.certParseFailed", err.Error())
+			info.ErrorKey = "cert.certParseFailed"
 			return info
 		}
 		cert = parsed
@@ -278,7 +281,10 @@ func formatRuleCertInfo(certPEM string, cert *x509.Certificate, source, ruleDoma
 	// 天数，而客户端在 NotBefore 前会拒绝该证书（与 /certificates/parse 的
 	// warning 口径相反）。ACME 路径由 ExpiredACMECertInfoFallback 单列处理。
 	if now.Before(cert.NotBefore) {
-		info.Error = fmt.Sprintf("证书尚未生效（生效时间 %s）", cert.NotBefore.In(CurrentLocation()).Format("2006-01-02 15:04:05"))
+		notBeforeText := cert.NotBefore.In(CurrentLocation()).Format("2006-01-02 15:04:05")
+		info.Error = fmt.Sprintf("证书尚未生效（生效时间 %s）", notBeforeText)
+		info.ErrorParams = []string{notBeforeText}
+		info.ErrorKey = "cert.certNotYetValid"
 	}
 
 	return info
@@ -385,7 +391,8 @@ func ExpiredACMECertInfoFallback(candidates []CertificateCandidate, caddyID, rul
 		}
 		info := formatRuleCertInfo(candidate.CertPEM, candidate.Leaf, "acme_dns", ruleDomain, caddyID, expiryDays, now)
 		if info.Status == "expired" {
-			info.Error = "ACME 证书已过期"
+			info.Error = i18n.T("cert.acmeCertExpired")
+			info.ErrorKey = "cert.acmeCertExpired"
 			return info
 		}
 		// 已签发但未生效：selectCertificate 因 now<NotBefore 跳过该候选，
@@ -395,7 +402,10 @@ func ExpiredACMECertInfoFallback(candidates []CertificateCandidate, caddyID, rul
 			info.Status = "unknown"
 			// 与手动路径同一口径：配置时区显示，等于前端同卡 NotBefore 列
 			// （此前是不带标记的 UTC，默认时区下早 8 小时）。
-			info.Error = fmt.Sprintf("ACME 证书尚未生效（生效时间 %s）", leaf.NotBefore.In(CurrentLocation()).Format("2006-01-02 15:04:05"))
+			notBeforeText := leaf.NotBefore.In(CurrentLocation()).Format("2006-01-02 15:04:05")
+			info.Error = fmt.Sprintf("ACME 证书尚未生效（生效时间 %s）", notBeforeText)
+			info.ErrorParams = []string{notBeforeText}
+			info.ErrorKey = "cert.certNotYetValid"
 			return info
 		}
 	}

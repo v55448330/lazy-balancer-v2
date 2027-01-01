@@ -612,6 +612,19 @@ func (s *scenarioCurrentState) scenarioBoundOnSite(site scenarioSite, key string
 			}
 		}
 		return false
+	case models.SecurityScenarioCC:
+		// CC 主卡与子场景共享策略行：绑定共享行只代表家族成员需要下发，主卡 CC 是否在该站开启
+		// 须看该行的 cc_hosts 显式作用域（无 cc_hosts 键的存量行维持绑定即生效）。
+		return hasBoundRow(func(p *models.SecurityPolicy) bool {
+			hosts, scoped := ccHostsScopeFromPolicyAux(p.PolicyAuxConfig)
+			if !scoped {
+				return true
+			}
+			if len(hosts) == 0 {
+				return false
+			}
+			return hostScopeListCoversSite(hosts, &site)
+		})
 	case models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect, models.SecurityScenarioErrorRateLimit:
 		prefix := strings.ToLower(key) + "-"
 		return hasBoundRow(func(p *models.SecurityPolicy) bool {

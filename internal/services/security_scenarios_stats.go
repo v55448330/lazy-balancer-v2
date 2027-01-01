@@ -29,6 +29,7 @@ const (
 type scenarioMetricSample struct {
 	Timestamp     time.Time
 	RequestsTotal uint64
+	BlockedTotal  uint64
 }
 
 // scenarioTrafficEstimate 一个站点近 7 天流量统计与规模预估结果。
@@ -57,7 +58,12 @@ func scenarioHourlyP95RPS(samples []scenarioMetricSample, loc *time.Location) (f
 		if dt <= 0 || dt > 3600 {
 			continue
 		}
-		delta := DeltaUint64(cur.RequestsTotal, prev.RequestsTotal)
+		// 只计净业务请求（总请求差分减去被拦截差分，与净流量预估同口径），避免攻击洪峰抬高规模档位。
+		net := float64(DeltaUint64(cur.RequestsTotal, prev.RequestsTotal)) - float64(DeltaUint64(cur.BlockedTotal, prev.BlockedTotal))
+		if net < 0 {
+			net = 0
+		}
+		delta := net
 		p := prev.Timestamp.In(loc)
 		bucketStart := time.Date(p.Year(), p.Month(), p.Day(), p.Hour(), 0, 0, 0, loc)
 		acc := buckets[bucketStart]
@@ -65,7 +71,7 @@ func scenarioHourlyP95RPS(samples []scenarioMetricSample, loc *time.Location) (f
 			acc = &hourAcc{}
 			buckets[bucketStart] = acc
 		}
-		acc.reqs += float64(delta)
+		acc.reqs += delta
 		acc.sec += dt
 	}
 	rates := make([]float64, 0, len(buckets))
@@ -103,7 +109,8 @@ func securityScenarioTrafficEstimates(now time.Time) (map[string]scenarioTraffic
 	fromDate := nowInLoc.AddDate(0, 0, -(scenarioStatsWindowDays - 1)).Format("2006-01-02")
 	winStart, _ := time.ParseInLocation("2006-01-02", fromDate, loc)
 
-	rows, err := db.MetricsDB.Query(`SELECT rule_id, SUM(requests_delta), MIN(local_date) FROM metrics_daily_agg
+	rows, err := db.MetricsDB.Query(`SELECT rule_id, SUM(CASE WHEN COALESCE(requests_delta,0) > COALESCE(blocked_delta,0)
+		THEN requests_delta - COALESCE(blocked_delta,0) ELSE 0 END), MIN(local_date) FROM metrics_daily_agg
 		WHERE local_date >= ? AND rule_id <> '' GROUP BY rule_id`, fromDate)
 	if err != nil {
 		log.Printf("WARN: 场景防护读取近 %d 天站点请求统计失败，标记统计不可用: %v", scenarioStatsWindowDays, err)
@@ -147,7 +154,7 @@ func securityScenarioTrafficEstimates(now time.Time) (map[string]scenarioTraffic
 
 	// 小时 P95 增强：metrics_history 不可读时保留日均结果，不影响整体可用性。
 	cutoffUnix := now.UTC().Add(-time.Duration(scenarioStatsWindowDays) * 24 * time.Hour).Unix()
-	hRows, err := db.MetricsDB.Query(`SELECT rule_id, CAST(strftime('%s', timestamp) AS INTEGER) AS ts_unix, requests_total FROM metrics_history
+	hRows, err := db.MetricsDB.Query(`SELECT rule_id, CAST(strftime('%s', timestamp) AS INTEGER) AS ts_unix, COALESCE(requests_total,0), COALESCE(requests_blocked,0) FROM metrics_history
 		WHERE timestamp >= datetime(?, 'unixepoch') AND rule_id <> '' ORDER BY rule_id ASC, ts_unix ASC`, cutoffUnix)
 	if err != nil {
 		log.Printf("WARN: 场景防护读取分钟级指标快照失败，回退日均速率口径: %v", err)
@@ -158,12 +165,12 @@ func securityScenarioTrafficEstimates(now time.Time) (map[string]scenarioTraffic
 	for hRows.Next() {
 		var ruleID string
 		var tsUnix int64
-		var total uint64
-		if err := hRows.Scan(&ruleID, &tsUnix, &total); err != nil {
+		var total, blocked uint64
+		if err := hRows.Scan(&ruleID, &tsUnix, &total, &blocked); err != nil {
 			log.Printf("WARN: 场景防护扫描分钟级指标快照失败，回退日均速率口径: %v", err)
 			return out, true
 		}
-		byRule[ruleID] = append(byRule[ruleID], scenarioMetricSample{Timestamp: time.Unix(tsUnix, 0).UTC(), RequestsTotal: total})
+		byRule[ruleID] = append(byRule[ruleID], scenarioMetricSample{Timestamp: time.Unix(tsUnix, 0).UTC(), RequestsTotal: total, BlockedTotal: blocked})
 	}
 	if err := hRows.Err(); err != nil {
 		log.Printf("WARN: 场景防护迭代分钟级指标快照失败，回退日均速率口径: %v", err)
