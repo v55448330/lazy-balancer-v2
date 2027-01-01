@@ -685,26 +685,28 @@ var apiDocContracts = map[string]apiDocContract{
 	// OIDC 公开路由契约——status 为登录页按钮显隐探测、login 为
 	// 浏览器 302 跳转、callback 为 IdP 回调重定向,三者均不携带 JWT/API Key;
 	// 漏登记会让 OpenAPI 把它们误标 bearerAuth。
-	"GET /auth/oidc/status":              {security: "public"},
-	"GET /auth/oidc/login":               {security: "public", rawResponse: true, successStatus: http.StatusFound, queryParameters: []apiDocParameter{{"return_to", "string", "登录成功后返回的站内路径；仅允许站内路径"}}},
-	"GET /auth/oidc/callback":            {security: "public", rawResponse: true, successStatus: http.StatusFound},
-	"GET /branding":                      {security: "public"},
-	"POST /cluster/register":             {security: "public"},
-	"GET /cluster/register/:id/status":   {security: "registration"},
-	"POST /cluster/registration/confirm": {security: "cluster"},
-	"GET /cluster/sync/snapshot":         {security: "cluster", emptySuccessStatuses: []int{http.StatusNotModified}, queryParameters: []apiDocParameter{{"since_version", "integer", "客户端已应用的快照版本"}, {"fingerprint", "string", "客户端已应用的快照指纹"}}},
-	"GET /cluster/sync/waf-files":        {security: "cluster"},
-	"POST /cluster/nodes/report":         {security: "cluster"},
-	"POST /cluster/events/report":        {security: "cluster"},
-	"POST /cluster/node-stats/report":    {security: "cluster"},
-	"POST /cluster/service-control":      {security: "public"},
-	"POST /mcp":                          {rawResponse: true, security: "mcp"},
-	"POST /users":                        {successStatus: http.StatusCreated},
-	"POST /auto-backup/run":              {successStatus: http.StatusAccepted},
-	"POST /users/me/api-keys":            {successStatus: http.StatusCreated},
-	"POST /api-keys":                     {successStatus: http.StatusCreated},
-	"POST /rules":                        {successStatus: http.StatusCreated},
-	"POST /rules/:caddy_id/duplicate":    {successStatus: http.StatusCreated},
+	"GET /auth/oidc/status":                    {security: "public"},
+	"GET /auth/oidc/login":                     {security: "public", rawResponse: true, successStatus: http.StatusFound, queryParameters: []apiDocParameter{{"return_to", "string", "登录成功后返回的站内路径；仅允许站内路径"}}},
+	"GET /auth/oidc/callback":                  {security: "public", rawResponse: true, successStatus: http.StatusFound},
+	"GET /branding":                            {security: "public"},
+	"POST /cluster/register":                   {security: "public"},
+	"GET /cluster/register/:id/status":         {security: "registration"},
+	"POST /cluster/registration/confirm":       {security: "cluster"},
+	"GET /cluster/sync/snapshot":               {security: "cluster", emptySuccessStatuses: []int{http.StatusNotModified}, queryParameters: []apiDocParameter{{"since_version", "integer", "客户端已应用的快照版本"}, {"fingerprint", "string", "客户端已应用的快照指纹"}}},
+	"GET /cluster/sync/waf-files":              {security: "cluster"},
+	"POST /cluster/nodes/report":               {security: "cluster"},
+	"POST /cluster/events/report":              {security: "cluster"},
+	"POST /cluster/node-stats/report":          {security: "cluster"},
+	"POST /cluster/service-control":            {security: "public"},
+	"POST /mcp":                                {rawResponse: true, security: "mcp"},
+	"POST /users":                              {successStatus: http.StatusCreated},
+	"POST /auto-backup/run":                    {successStatus: http.StatusAccepted},
+	"POST /settings/cloud-backup/run":          {successStatus: http.StatusAccepted},
+	"POST /security/events/:id/false-positive": {successStatus: http.StatusAccepted},
+	"POST /users/me/api-keys":                  {successStatus: http.StatusCreated},
+	"POST /api-keys":                           {successStatus: http.StatusCreated},
+	"POST /rules":                              {successStatus: http.StatusCreated},
+	"POST /rules/:caddy_id/duplicate":          {successStatus: http.StatusCreated},
 	// 场景应用的可选 ?dry_run=：只算不写的预览开关，漏登记时生成 SDK
 	// 拿不到预览形参。
 	"PUT /security/scenarios/apply": {queryParameters: []apiDocParameter{{"dry_run", "boolean", "true=只返回预览（零写入零重载零审计）；缺省 false=实做"}}},
@@ -804,6 +806,9 @@ func writeOpenAPIParameters(b *strings.Builder, route apiDocRoute, queryParamete
 				route.Path == "/notification/rules/:id" ||
 				route.Path == "/notification/rules/:id/test" ||
 				route.Path == "/security/mcp-sessions/:id/disconnect"
+			if route.Path == "/settings/cloud-backup/:id" {
+				stringID = true
+			}
 			if name == "id" && !stringID {
 				valueType = "integer"
 			}
