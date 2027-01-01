@@ -739,6 +739,9 @@ func validateRuleFeatures(input ruleFeatureInput) error {
 			if upstream.Weight < 1 {
 				return fmt.Errorf("第 %d 条路径规则的第 %d 个上游权重必须为不小于 1 的整数", index+1, upstreamIndex+1)
 			}
+			if upstream.Weight > maxUpstreamWeight {
+				return fmt.Errorf("第 %d 条路径规则的第 %d 个上游权重 %d 超出上限（最大允许 %d）", index+1, upstreamIndex+1, upstream.Weight, maxUpstreamWeight)
+			}
 			if upstream.Protocol != "" && upstream.Protocol != "http" && upstream.Protocol != "https" {
 				return fmt.Errorf("第 %d 条路径规则的第 %d 个上游协议只能是 http 或 https", index+1, upstreamIndex+1)
 			}

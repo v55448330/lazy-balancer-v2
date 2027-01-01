@@ -842,6 +842,10 @@ func upstreamDedupeHost(host string) string {
 	return strings.ToLower(trimmed)
 }
 
+// maxUpstreamWeight 上游权重上限：防止平滑加权轮询 current/total 与 HTTP 权重和 int64 溢出。
+// 主上游、路径规则自定义上游与备份导入共用同一上限。
+const maxUpstreamWeight = 1000000
+
 // validateRuleUpstreams 校验一组实际上游。requireEnabled 用于 Create/Update
 // 与 v1 的表单语义；v2 备份是存量行还原，保留渲染层支持的零上游/零启用
 // 形态，但所有携带行仍逐项经过完全相同的值域、查重与协议校验。
@@ -864,6 +868,9 @@ func validateRuleUpstreams(protocol string, dynamicDNS bool, upstreams []models.
 		// 权重字段无业务意义但同样不得落 0（UI 载荷边界为禁用行送 1）。
 		if u.Weight < 1 {
 			return 0, fmt.Errorf("上游 #%d：权重必须为不小于 1 的整数", i+1)
+		}
+		if u.Weight > maxUpstreamWeight {
+			return 0, fmt.Errorf("上游 #%d：权重 %d 超出上限（最大允许 %d）", i+1, u.Weight, maxUpstreamWeight)
 		}
 		if protocol == "http" {
 			if u.Protocol != "" && u.Protocol != "http" && u.Protocol != "https" {

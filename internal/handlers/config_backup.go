@@ -1677,6 +1677,8 @@ func validateBackupRuleReferences(tables map[string][]map[string]any) error {
 			row["weight"] = int64(1)
 		} else if weight, ok := backupInteger(rawWeight); !ok || weight < 1 {
 			return fmt.Errorf("备份校验失败：upstreams 第 %d 行 weight 必须为不小于 1 的整数", index+1)
+		} else if weight > maxUpstreamWeight {
+			return fmt.Errorf("备份校验失败：upstreams 第 %d 行权重 weight 超出上限 %d（最大允许 %d）", index+1, weight, maxUpstreamWeight)
 		}
 		// TCP 规则的上游回源域名是死值（保存族自该字段引入起即拒绝 TCP 携带、
 		// TCP 渲染零消费），写侧由 normalizeRuleRowsForTransport 按与启动迁移
