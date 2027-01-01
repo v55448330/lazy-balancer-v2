@@ -12,8 +12,8 @@
     <FormNote v-else-if="!configured" block class="mb12"><p>{{ t('app.settings.oidc.unconfiguredNote') }}</p></FormNote>
     <el-alert v-else-if="enabled" type="success" :closable="false" class="mb12"
       :title="t('app.settings.oidc.enabledBanner', { name: displayName || 'OIDC' })" />
-    <!-- 专业版能力门：授权不含 OIDC 时后端对保存/测试一律 403——界面显性提示并禁用
-         这两个入口；删除配置不受限（清除既有配置永远允许）。 -->
+    <!-- 专业版能力门：授权不含 OIDC 时后端对开启保存/测试一律 403——界面显性提示并禁用
+         这两个入口；停用保存与删除配置不受限（关闭既有配置永远允许）。 -->
     <el-alert v-if="!proFeature" type="info" :closable="false" show-icon class="mb12"
       :title="t('app.settings.oidc.proRequiredBanner')" />
 
@@ -126,7 +126,7 @@
       <div class="dialog-footer">
         <el-button size="default" class="footer-aux" :loading="testing" :disabled="isReadOnly || saving || !proFeature" @click="test">{{ t('app.settings.oidc.testBtn') }}</el-button>
         <el-button size="default" v-if="configured" plain type="danger" :disabled="saving || isReadOnly" @click="remove">{{ t('app.settings.oidc.deleteBtn') }}</el-button>
-        <el-button size="default" type="primary" :loading="saving" :disabled="isReadOnly || !proFeature" @click="save">{{ enabled ? t('app.settings.oidc.updateBtn') : t('app.settings.oidc.saveEnableBtn') }}</el-button>
+        <el-button size="default" type="primary" :loading="saving" :disabled="isReadOnly || (!proFeature && form.enabled)" @click="save">{{ enabled ? t('app.settings.oidc.updateBtn') : t('app.settings.oidc.saveEnableBtn') }}</el-button>
       </div>
     </template>
   </el-dialog>

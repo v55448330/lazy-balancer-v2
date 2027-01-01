@@ -114,7 +114,7 @@ type disabledRuleConflict struct {
 	Name          string                 `json:"name,omitempty"`
 	CaddyID       string                 `json:"caddy_id,omitempty"`
 	Reason        string                 `json:"reason"`
-	ReasonNode    *i18n.Node             `json:"reason_node,omitempty"`
+	ReasonNode    *importAPINode         `json:"reason_node,omitempty"`
 	ConflictsWith []ruleConflictOpponent `json:"conflicts_with"`
 	// reasons 是 Reason 的事实形态（逐对冲突原因）：结构体字段恒为中文母本
 	// （审计明细 formatDisabledRuleConflicts 消费），响应经 localized 按请求
@@ -123,12 +123,50 @@ type disabledRuleConflict struct {
 }
 
 type ruleConflictOpponent struct {
-	Name       string     `json:"name,omitempty"`
-	CaddyID    string     `json:"caddy_id,omitempty"`
-	Reason     string     `json:"reason"`
-	ReasonNode *i18n.Node `json:"reason_node,omitempty"`
+	Name       string         `json:"name,omitempty"`
+	CaddyID    string         `json:"caddy_id,omitempty"`
+	Reason     string         `json:"reason"`
+	ReasonNode *importAPINode `json:"reason_node,omitempty"`
 	// reason 是 Reason 的事实形态。
 	reason importWarning
+}
+
+// importAPINode 与 i18n.Node.MarshalJSON 的输出同形（文本参数编为裸字符串、
+// 词条/拼接节点编为对象），同时可对称反序列化（i18n.Node 只实现 MarshalJSON，
+// 响应被 json.Unmarshal 回 importValidateResponse / disabledRuleConflict 时
+// 裸字符串参数会报 cannot unmarshal string into i18n.Node）。
+type importAPINode struct {
+	Key    string `json:"key,omitempty"`
+	Params []any  `json:"params,omitempty"`
+	Parts  []any  `json:"parts,omitempty"`
+	Sep    string `json:"sep,omitempty"`
+}
+
+func importAPINodeFromNode(node i18n.Node) importAPINode {
+	out := importAPINode{Key: node.Key, Sep: node.Sep}
+	for _, p := range node.Params {
+		out.Params = append(out.Params, importAPIParam(p))
+	}
+	for _, p := range node.Parts {
+		out.Parts = append(out.Parts, importAPIParam(p))
+	}
+	return out
+}
+
+func importAPIParam(node i18n.Node) any {
+	if node.Key == "" && node.Parts == nil {
+		return node.Text
+	}
+	return importAPINodeFromNode(node)
+}
+
+func importAPINodesFromWarnings(list importWarnings) []importAPINode {
+	nodes := list.nodes()
+	out := make([]importAPINode, 0, len(nodes))
+	for _, node := range nodes {
+		out = append(out, importAPINodeFromNode(node))
+	}
+	return out
 }
 
 func validateRuleConflictMatrix(candidates []ruleConflictCandidate) []disabledRuleConflict {
@@ -174,7 +212,7 @@ func validateRuleConflictMatrix(candidates []ruleConflictCandidate) []disabledRu
 			continue
 		}
 		reason := importWarn("backup.importConflictTlsAndPlainSamePort", port)
-		reasonNode := reason.node()
+		reasonNode := importAPINodeFromNode(reason.node())
 		for _, plainIndex := range plainIndexes {
 			reasons[plainIndex] = append(reasons[plainIndex], reason)
 			for _, tlsIndex := range tlsIndexes {
@@ -239,7 +277,7 @@ func validateRuleConflictMatrix(candidates []ruleConflictCandidate) []disabledRu
 		}
 		reasons[leftIndex] = append(reasons[leftIndex], reason)
 		reasons[rightIndex] = append(reasons[rightIndex], reason)
-		reasonNode := reason.node()
+		reasonNode := importAPINodeFromNode(reason.node())
 		opponents[leftIndex] = append(opponents[leftIndex], ruleConflictOpponent{Name: right.name, CaddyID: right.caddyID, Reason: reason.render(), ReasonNode: &reasonNode, reason: reason})
 		opponents[rightIndex] = append(opponents[rightIndex], ruleConflictOpponent{Name: left.name, CaddyID: left.caddyID, Reason: reason.render(), ReasonNode: &reasonNode, reason: reason})
 	}
@@ -278,12 +316,12 @@ func validateRuleConflictMatrix(candidates []ruleConflictCandidate) []disabledRu
 	conflicts := make([]disabledRuleConflict, 0, len(reasons))
 	for index, candidate := range candidates {
 		if candidateReasons := reasons[index]; len(candidateReasons) > 0 {
-			var reasonNode *i18n.Node
+			var reasonNode *importAPINode
 			if nodes := candidateReasons.nodes(); len(nodes) == 1 {
-				node := nodes[0]
+				node := importAPINodeFromNode(nodes[0])
 				reasonNode = &node
 			} else if len(nodes) > 1 {
-				joined := i18n.JoinNode("；", nodes...)
+				joined := importAPINodeFromNode(i18n.JoinNode("；", nodes...))
 				reasonNode = &joined
 			}
 			conflicts = append(conflicts, disabledRuleConflict{
@@ -604,7 +642,7 @@ type importValidateResponse struct {
 	ErrorNode         *i18n.Node             `json:"error_node,omitempty"`
 	Summary           map[string]int         `json:"summary,omitempty"`
 	Warnings          []string               `json:"warnings,omitempty"`
-	WarningNodes      []i18n.Node            `json:"warning_nodes,omitempty"`
+	WarningNodes      []importAPINode        `json:"warning_nodes,omitempty"`
 	DisabledConflicts []disabledRuleConflict `json:"disabled_conflicts"`
 	// v2.3.0:备份是否携带规则库数据文件(仅 lbbak 且含 waf 条目)——前端据此
 	// 控制「规则库数据库」分类可选性(纯 JSON 备份无文件,选了会造成记录与
@@ -796,7 +834,7 @@ func (h *Handlers) ValidateConfigImport(c *gin.Context) {
 		for table, rows := range backup.Tables {
 			summary[table] = len(rows)
 		}
-		c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: importValidateResponse{Valid: true, Type: "v2", Summary: summary, Warnings: warningFacts.render(), WarningNodes: warningFacts.nodes(), DisabledConflicts: disabledConflicts, HasWafFiles: hasWaf}})
+		c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: importValidateResponse{Valid: true, Type: "v2", Summary: summary, Warnings: warningFacts.render(), WarningNodes: importAPINodesFromWarnings(warningFacts), DisabledConflicts: disabledConflicts, HasWafFiles: hasWaf}})
 		return
 	}
 	var v1 v1Backup
