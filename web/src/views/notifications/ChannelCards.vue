@@ -680,7 +680,7 @@ watch(() => drawerForm.value.type, (_, oldTyp) => {
   if (bindRegistered && oldTyp === 'qq') {
     void cleanupBindSessionFor(oldTyp, bindScannerID.value, bindBotKey.value)
   }
-  if (oldTyp === 'feishu' && fsPairPhase.value !== 'idle') {
+  if (oldTyp === 'feishu' && (fsPairPhase.value !== 'idle' || fsPairLoading.value)) {
     void cancelFeishuPair()
   }
   bindPhase.value = 'idle'
@@ -839,6 +839,8 @@ const fsPairLeft = ref(0)
 let fsPollTimer: ReturnType<typeof setTimeout> | null = null
 let fsCountTimer: ReturnType<typeof setInterval> | null = null
 let fsGen = 0
+let fsPairGen = 0
+let fsPairAbort: AbortController | null = null
 const fsCountdownText = computed(() => {
   const s = Math.max(0, fsPairLeft.value)
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
@@ -850,15 +852,19 @@ const stopFeishuPairPolling = (): void => {
 }
 const startFeishuPair = async (): Promise<void> => {
   if (fsPairLoading.value) return
+  stopFeishuPairPolling()
+  const gen = ++fsPairGen
+  const controller = new AbortController()
+  fsPairAbort = controller
   fsPairLoading.value = true
-  const gen = fsGen
   try {
     // 编辑态带 channel_id：用库内凭据（不回传请求体密钥）；新建态三键发起。
     const body = editTarget.value
       ? { channel_id: editTarget.value.id }
       : { app_id: drawerForm.value.fsAppId.trim(), app_secret: drawerForm.value.fsAppSecret.trim(), receive_id_type: drawerForm.value.fsReceiverType }
-    const res = await request.post<{ data?: { code?: string; expires_in?: number } }>('/notification/feishu/pair', body)
-    if (gen !== fsGen) return
+    const res = await request.post<{ data?: { code?: string; expires_in?: number } }>('/notification/feishu/pair', body, { signal: controller.signal })
+    // 取消（关框/切类型/卸载）后晚到的产码响应一律丢弃：不写相位、不起轮询。
+    if (gen !== fsPairGen) return
     const code = res.data?.code ?? ''
     if (!code) return
     fsPairCode.value = code
@@ -874,7 +880,12 @@ const startFeishuPair = async (): Promise<void> => {
         if (fsPairPhase.value === 'awaiting') expireFeishuPair()
       }
     }, 1000)
-  } catch (e) { console.error(e) } finally { fsPairLoading.value = false }
+  } catch (e) {
+    if (gen !== fsPairGen) return
+    console.error(e)
+  } finally {
+    if (gen === fsPairGen) { fsPairLoading.value = false; fsPairAbort = null }
+  }
 }
 // 配对码失效：停轮询、收起配对码，进入可重新生成的 expired 态。
 const expireFeishuPair = (): void => {
@@ -913,6 +924,9 @@ const pollFeishuPair = (): void => {
 }
 const cancelFeishuPair = async (): Promise<void> => {
   stopFeishuPairPolling()
+  fsPairGen++
+  if (fsPairAbort) { fsPairAbort.abort(); fsPairAbort = null }
+  fsPairLoading.value = false
   fsPairPhase.value = 'idle'
   fsPairJustConfirmed.value = false
   fsPairCode.value = ''
@@ -920,6 +934,13 @@ const cancelFeishuPair = async (): Promise<void> => {
   fsPairLeft.value = 0
   try { await request.delete('/notification/feishu/pair', { silent: true }) } catch { /* 会话可能已过期：忽略 */ }
 }
+
+onUnmounted(() => {
+  // 产码在途（phase 尚未进 awaiting）离开页面：作废代次、中断请求并取消服务端会话。
+  if (fsPairPhase.value !== 'awaiting' && fsPairLoading.value) void cancelFeishuPair()
+  // QQ 重绑未完成且未在落库时切页/卸载：中止重绑并按基线回滚旧 target 与启用状态。
+  if (rebind.value && !rebindFinalizing) void abortRebind()
+})
 // 配对码复制（复用 utils/copy 单源；成功提示用通用「已复制」词条）。
 const copyFeishuPairCode = async (): Promise<void> => {
   if (await copyText(fsPairCode.value)) {
@@ -1114,7 +1135,7 @@ const resetDrawer = (): void => {
   bindRegistered = false
   bindScannerID.value = ''
   bindBotKey.value = ''
-  if (fsPairPhase.value !== 'idle') void cancelFeishuPair()
+  if (fsPairPhase.value !== 'idle' || fsPairLoading.value) void cancelFeishuPair()
   drawerForm.value = {
     type: 'webhook', name: '', targetValue: '',
     fsAppId: '', fsAppSecret: '', fsReceiverType: 'open_id',

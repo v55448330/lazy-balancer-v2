@@ -29,8 +29,12 @@
           <template v-if="action.site_id && action.site_id > 0"> · {{ siteName(action.site_id) }}</template>
         </span>
         <span v-if="mode === 'result'" class="scenario-apply-status">
-          <StatusTag tone="success" disable-transitions>{{ t('app.security.scenarios.result.success') }}</StatusTag>
-          <StatusTag v-if="!result.reloaded" tone="warning" disable-transitions>{{ t('app.security.scenarios.result.ineffective') }}</StatusTag>
+          <template v-if="result.reloaded && result.applied">
+            <StatusTag tone="success" disable-transitions>{{ t('app.security.scenarios.result.success') }}</StatusTag>
+          </template>
+          <template v-else>
+            <StatusTag v-if="!result.reloaded" tone="warning" disable-transitions>{{ t('app.security.scenarios.result.ineffective') }}</StatusTag>
+          </template>
         </span>
       </div>
     </div>
@@ -50,8 +54,12 @@
             <template v-if="action.site_id && action.site_id > 0"> · {{ siteName(action.site_id) }}</template>
           </span>
           <span v-if="mode === 'result'" class="scenario-apply-status">
-            <StatusTag tone="success" disable-transitions>{{ t('app.security.scenarios.result.success') }}</StatusTag>
-            <StatusTag v-if="!result.reloaded" tone="warning" disable-transitions>{{ t('app.security.scenarios.result.ineffective') }}</StatusTag>
+            <template v-if="result.reloaded && result.applied">
+              <StatusTag tone="success" disable-transitions>{{ t('app.security.scenarios.result.success') }}</StatusTag>
+            </template>
+            <template v-else>
+              <StatusTag v-if="!result.reloaded" tone="warning" disable-transitions>{{ t('app.security.scenarios.result.ineffective') }}</StatusTag>
+            </template>
           </span>
         </div>
       </div>
@@ -83,7 +91,10 @@
             </span>
           </template>
           <span v-if="mode === 'result'" class="scenario-apply-status">
-            <StatusTag tone="info" disable-transitions>{{ t('app.security.scenarios.result.skipped') }}</StatusTag>
+            <template v-if="notice.kind === 'unsupported'">
+              <StatusTag tone="info" disable-transitions>{{ t('app.security.scenarios.result.skipped') }}</StatusTag>
+            </template>
+            <StatusTag v-else-if="notice.code === 'reload_failed'" tone="warning" disable-transitions>{{ t('app.security.scenarios.result.ineffective') }}</StatusTag>
           </span>
         </div>
       </div>
