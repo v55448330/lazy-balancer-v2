@@ -47,6 +47,7 @@ func ResendDelivery(id int64, failedOnly bool) (found, reset bool, err error) {
 		return true, false, nil
 	}
 	retryIDs := ""
+	preserveSentAt := false
 	if failedOnly {
 		var status string
 		err := db.DB.QueryRow(`SELECT status FROM notification_deliveries WHERE id=?`, id).Scan(&status)
@@ -57,6 +58,8 @@ func ResendDelivery(id int64, failedOnly bool) (found, reset bool, err error) {
 			return true, false, err
 		}
 		if status == "partial" {
+			// partial 仅补发失败通道：已成功通道的送达时间保留，重发仍失败也不清空。
+			preserveSentAt = true
 			ids, err := failedDeliveryChannelIDs(id)
 			if err != nil {
 				return true, false, err
@@ -68,9 +71,10 @@ func ResendDelivery(id int64, failedOnly bool) (found, reset bool, err error) {
 		}
 	}
 	res, err := db.DB.Exec(`UPDATE notification_deliveries
-		SET status='pending', attempts=0, error='', error_key=NULL, error_params=NULL, sent_at=NULL, created_at=?, retry_channel_ids=?
+		SET status='pending', attempts=0, error='', error_key=NULL, error_params=NULL,
+		    sent_at=CASE WHEN ? THEN sent_at ELSE NULL END, created_at=?, retry_channel_ids=?
 		WHERE id=? AND status IN ('failed','dead','partial') AND event_type != 'channel.test'`,
-		time.Now().UTC().Format("2006-01-02 15:04:05"), retryIDs, id)
+		preserveSentAt, time.Now().UTC().Format("2006-01-02 15:04:05"), retryIDs, id)
 	if err != nil {
 		return true, false, err
 	}

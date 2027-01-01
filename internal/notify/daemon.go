@@ -164,8 +164,26 @@ func deliverOne(ctx context.Context, id, userID int64, msg Message) {
 		taskLogf(ctx, "delivery", "投递 %d 已发送（user=%d event=%s）", id, userID, msg.EventType)
 		return
 	}
+	// failed_only 重发只发此前失败的通道：重发仍全败但已有通道送达过时，整体仍为
+	// partial（已成功通道不退化、sent_at 保留），不得按本轮子集全败降级 failed。
+	if len(retryIDs) > 0 && deliveryHadSentChannel(id) {
+		reason := "部分通道失败: " + strings.Join(failureMessages(failures), "; ")
+		markDelivery(id, "partial", true, reason)
+		taskLogWarn(ctx, "delivery", "投递 %d 仅重发失败通道仍失败（user=%d event=%s），保持 partial: %s", id, userID, msg.EventType, reason)
+		return
+	}
 	markDeliveryReason(id, "failed", true, allFailedReason(failures))
 	taskLogWarn(ctx, "delivery", "投递 %d 失败（user=%d event=%s）: %s", id, userID, msg.EventType, strings.Join(failureMessages(failures), "; "))
+}
+
+// deliveryHadSentChannel 该投递是否已有送达成功的通道结果（供 failed_only 重发
+// 仍全败时区分「原 partial」与「全失败投递」）。
+func deliveryHadSentChannel(id int64) bool {
+	var exists int
+	if err := db.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM notification_delivery_channels WHERE delivery_id=? AND status='sent')`, id).Scan(&exists); err != nil {
+		return false
+	}
+	return exists != 0
 }
 
 // sendToChannelConcurrency 逐通道发送的有界并发度：单条投递行的通道数通常

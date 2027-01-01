@@ -320,6 +320,16 @@ func DeliverDailyForAll(ctx context.Context, now time.Time) (int, error) {
 			skipped++
 			continue
 		}
+		// 日报接收通道显式空选（'[]'）或选定通道全部停用时直接跳过，不落投递行
+		//（否则派发侧只能标 dead，污染投递记录与成功率）。
+		hasChannel, chErr := dailyDeliveryChannelsAvailable(u)
+		if chErr != nil {
+			taskLogWarn(ctx, "daily", "日报接收通道查询失败（user=%d）: %v", u, chErr)
+			continue
+		}
+		if !hasChannel {
+			continue
+		}
 		if !collected {
 			data, dataErr = dailyDataCollector(ctx, now)
 			collected = true
@@ -338,6 +348,41 @@ func DeliverDailyForAll(ctx context.Context, now time.Time) (int, error) {
 	}
 	taskLogf(ctx, "daily", "日报轮完成：启用用户 %d · 渲染投递 %d · 非本槽跳过 %d（定时=%v）", len(users), rendered, skipped, scheduled)
 	return rendered, nil
+}
+
+// dailyDeliveryChannelsAvailable 判定日报订阅通道选择下是否仍有可投递的启用通道：
+// explicitEmpty（'[]'）=不投递；选定非空集合=至少一个选定通道仍启用；缺省/坏 JSON=
+// 全部启用通道（候选 SQL 已保证有启用通道）。精简夹具缺 notification_subscriptions
+// 表时按缺省语义放行；其它读错误上抛由调用方 fail-closed 跳过。
+func dailyDeliveryChannelsAvailable(userID int64) (bool, error) {
+	sel, err := subscriptionChannelSelectionFor(userID, EvtDailyReport)
+	if err != nil {
+		if strings.Contains(err.Error(), "no such table") {
+			return true, nil
+		}
+		return false, err
+	}
+	if sel.explicitEmpty {
+		return false, nil
+	}
+	if len(sel.ids) == 0 {
+		return true, nil
+	}
+	rows, err := db.DB.Query(`SELECT id FROM notification_channels WHERE user_id=? AND enabled=1`, userID)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return false, err
+		}
+		if sel.ids[id] {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
 }
 
 // dailySlotDue 定时路径判定：该用户 send_time 槽已到期且在宽限窗内，

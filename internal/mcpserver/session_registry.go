@@ -151,16 +151,57 @@ var activeSessionManager = newTerminatingSessionManager()
 // SetNonAdminForbiddenRoutes 同口径）。
 var pushTargetServer atomic.Pointer[server.MCPServer]
 
+// sessionStatusWriter 记录响应状态码的 ResponseWriter 薄包装（转发 Flusher 与
+// Unwrap，保持 SSE 流式冲刷能力不受影响）。
+type sessionStatusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *sessionStatusWriter) WriteHeader(code int) {
+	if w.status == 0 {
+		w.status = code
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *sessionStatusWriter) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *sessionStatusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (w *sessionStatusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 // serveWithSessionRegistry 包住传输层 handler：进站刷 last_seen（携带会话头
-// 的请求），出站捕获 initialize 响应头落会话行。响应头在 handler 返回后仍可
-// 读（WriteHeader 前已定值），捕获不需要包 ResponseWriter。
+// 的请求），出站捕获 initialize 响应头落会话行；非 initialize 的成功响应若会话
+// 行已被 30 分钟空闲清理删除（MCP 层会话仍存活），补登记回 mcp_sessions，避免
+// 旧 ID 继续可用却在管理页不可见、推送不可达的幽灵会话。已终止或返回错误状态
+// （如 404）的会话不补登记。
 func serveWithSessionRegistry(writer http.ResponseWriter, request *http.Request, next http.Handler) {
-	if sessionID := request.Header.Get(mcpSessionIDHeader); sessionID != "" {
+	sessionID := request.Header.Get(mcpSessionIDHeader)
+	if sessionID != "" {
 		touchMCPSessionLastSeen(sessionID)
 	}
-	next.ServeHTTP(writer, request)
-	if sessionID := writer.Header().Get(mcpSessionIDHeader); sessionID != "" {
-		registerMCPSession(sessionID, request)
+	capture := &sessionStatusWriter{ResponseWriter: writer}
+	next.ServeHTTP(capture, request)
+	if sid := writer.Header().Get(mcpSessionIDHeader); sid != "" {
+		registerMCPSession(sid, request)
+		return
+	}
+	status := capture.status
+	if status == 0 {
+		status = http.StatusOK
+	}
+	if sessionID != "" && status < http.StatusBadRequest && !activeSessionManager.isTerminated(sessionID) {
+		ensureMCPSessionRow(sessionID, request)
 	}
 }
 
@@ -180,6 +221,27 @@ func registerMCPSession(sessionID string, request *http.Request) {
 	owner, _ := sessionOwnerFromContext(request.Context())
 	stamp := nowStamp()
 	_, _ = db.DB.Exec(`INSERT OR REPLACE INTO mcp_sessions
+		(session_id, user_id, api_key_id, ip, user_agent, first_seen, last_seen)
+		VALUES (?,?,?,?,?,?,?)`,
+		sessionID, owner.userID, owner.keyID, owner.ip, owner.userAgent, stamp, stamp)
+}
+
+// isTerminated 会话是否已登记强制终止标记。
+func (m *terminatingSessionManager) isTerminated(sessionID string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.terminated[sessionID]
+	return ok
+}
+
+// ensureMCPSessionRow 会话行缺失时补登记（已存在则不动，保留原 first_seen）。
+func ensureMCPSessionRow(sessionID string, request *http.Request) {
+	if db.DB == nil {
+		return
+	}
+	owner, _ := sessionOwnerFromContext(request.Context())
+	stamp := nowStamp()
+	_, _ = db.DB.Exec(`INSERT OR IGNORE INTO mcp_sessions
 		(session_id, user_id, api_key_id, ip, user_agent, first_seen, last_seen)
 		VALUES (?,?,?,?,?,?,?)`,
 		sessionID, owner.userID, owner.keyID, owner.ip, owner.userAgent, stamp, stamp)
