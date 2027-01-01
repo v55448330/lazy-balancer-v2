@@ -90,14 +90,19 @@ func (h *Handlers) GetThreatLib(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "security.builtinThreatListLoadFailed", err))
 		return
 	}
+	autoUpdate := services.ThreatAutoUpdateEnabled()
 	for i := range sources {
 		sources[i].ListID = listIDs[db.ThreatListNameBySource(sources[i].Name)]
+		// 总闸关闭时读侧屏蔽下次更新时间（不写库，重开后原槽位恢复）。
+		if !autoUpdate {
+			sources[i].NextUpdate = ""
+		}
 	}
 	days, hhmm := services.ThreatSchedule()
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
 		"sources":       sources,
 		"total_entries": totalEntries,
-		"auto_update":   services.ThreatAutoUpdateEnabled(),
+		"auto_update":   autoUpdate,
 		"schedule_days": days,
 		"schedule_time": hhmm,
 	}})

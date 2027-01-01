@@ -1563,7 +1563,7 @@ func (h *Handlers) DuplicateSecurityPolicy(c *gin.Context) {
 		return
 	}
 	_ = tx.Rollback()
-	h.createSecurityPolicyInLock(c, securityPolicyDuplicateRequest(&source), true)
+	h.createSecurityPolicyInLock(c, securityPolicyDuplicateRequest(&source), true, source.ID)
 }
 
 // policyDuplicateName 生成副本名「原名（副本）」；源名超长时截断基名保证总长
@@ -1615,7 +1615,7 @@ func securityPolicyDuplicateRequest(p *models.SecurityPolicy) models.CreateSecur
 // createSecurityPolicyInLock 创建写路径的共享实现（持 caddyOpMu 调用）：创建
 // 端点与复制为自建（DuplicateSecurityPolicy）共用同一校验、事务、审计与渲染
 // 推进。withDetail=true 时响应 Data 携带新行详情（形态同 GET 详情）。
-func (h *Handlers) createSecurityPolicyInLock(c *gin.Context, req models.CreateSecurityPolicyRequest, withDetail bool) {
+func (h *Handlers) createSecurityPolicyInLock(c *gin.Context, req models.CreateSecurityPolicyRequest, withDetail bool, duplicateFromID ...int) {
 	if strings.TrimSpace(req.Name) == "" {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.policyNameRequired"))
 		return
@@ -1844,6 +1844,12 @@ func (h *Handlers) createSecurityPolicyInLock(c *gin.Context, req models.CreateS
 		return
 	}
 	id, _ := result.LastInsertId()
+	if len(duplicateFromID) > 0 {
+		if _, err := tx.ExecContext(caddyWriteCtx(c), `UPDATE security_policies SET rule_pack_refs=(SELECT COALESCE(rule_pack_refs,'[]') FROM security_policies WHERE id=?) WHERE id=?`, duplicateFromID[0], id); err != nil {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
+			return
+		}
+	}
 	// 复制端点的响应契约是新策略详情（计划第 4 节）：同事务回读刚插入的行。
 	// 主键回读失败在创建路径不可能发生（Exec 成功后同事务按主键取行），失败
 	// 时回落 {"id"}（行已创建，渲染/提交照常推进）。
@@ -1851,6 +1857,12 @@ func (h *Handlers) createSecurityPolicyInLock(c *gin.Context, req models.CreateS
 	if withDetail {
 		var row models.SecurityPolicy
 		if scanErr := scanSecurityPolicyRow(tx.QueryRowContext(caddyWriteCtx(c), `SELECT `+securityPolicySelectColumns+` FROM security_policies WHERE id=?`, id), &row); scanErr == nil {
+			if len(duplicateFromID) > 0 {
+				if refErr := tx.QueryRowContext(caddyWriteCtx(c), `SELECT COALESCE(rule_pack_refs,'[]') FROM security_policies WHERE id=?`, id).Scan(&row.RulePackRefs); refErr != nil {
+					c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", refErr))
+					return
+				}
+			}
 			data = gin.H{"policy": newSecurityPolicyDetail(&row), "bindings": []string{}}
 		}
 	}
@@ -4303,6 +4315,7 @@ func (h *Handlers) BulkUpdatePolicyBindings(c *gin.Context) {
 	// 审计计数以「实变行数」（INSERT/DELETE affected 汇总）为准，而非请求原始
 	// 长度——重复 bind / 未绑定 unbind 不产生变化即不计入。
 	boundChanged, unboundChanged := 0, 0
+	touchedRules := map[string]bool{}
 	// 逐规则校验存在且 HTTP（单条 bind 端点同口径），并即时执行增删。返回
 	// (userMsg, err)：DB 故障→500，校验失败→400。
 	applyOne := func(ruleCaddyID string, bind bool) (string, error) {
@@ -4345,6 +4358,9 @@ func (h *Handlers) BulkUpdatePolicyBindings(c *gin.Context) {
 				return "", err
 			}
 			boundChanged += int(n)
+			if n > 0 {
+				touchedRules[ruleCaddyID] = true
+			}
 			return "", nil
 		}
 		res, err := tx.ExecContext(caddyWriteCtx(c), "DELETE FROM security_policy_bindings WHERE rule_caddy_id=? AND policy_id=?", ruleCaddyID, policyID)
@@ -4356,6 +4372,9 @@ func (h *Handlers) BulkUpdatePolicyBindings(c *gin.Context) {
 			return "", err
 		}
 		unboundChanged += int(n)
+		if n > 0 {
+			touchedRules[ruleCaddyID] = true
+		}
 		return "", nil
 	}
 	for _, ruleCaddyID := range bindIDs {
@@ -4458,12 +4477,12 @@ func (h *Handlers) BulkUpdatePolicyBindings(c *gin.Context) {
 			return
 		}
 		if conflict != nil {
-			writeResponseHeaderBindingConflict(c, conflict)
-			return
+			skipped = append(skipped, skippedRule{ruleCaddyID, apimsg.Tf("security.responseHeadersPolicyConflict", conflict.RuleCaddyID, conflict.ExistingPolicyID, conflict.ExistingPolicyName)})
+			continue
 		}
 		if hstsTLSConflict {
-			writeResponseHeaderHSTSTLSError(c, ruleCaddyID)
-			return
+			skipped = append(skipped, skippedRule{ruleCaddyID, apimsg.Tf("security.responseHeadersHSTSTLSRequired", ruleCaddyID)})
+			continue
 		}
 		msg, rej, err := setRulePoliciesInTx(caddyWriteCtx(c), tx, ruleCaddyID, ids)
 		if err != nil {
@@ -4479,6 +4498,7 @@ func (h *Handlers) BulkUpdatePolicyBindings(c *gin.Context) {
 			continue
 		}
 		orderedChanged++
+		touchedRules[ruleCaddyID] = true
 		appliedOrders = append(appliedOrders, appliedOrder{RuleID: ruleCaddyID, PolicyIDs: ids})
 	}
 	auditDetail := fmt.Sprintf("策略 %d 批量更新绑定：绑定 %d 条、解绑 %d 条、顺序应用 %d 条（不变 %d 条，跳过 %d 条）",
@@ -4494,16 +4514,45 @@ func (h *Handlers) BulkUpdatePolicyBindings(c *gin.Context) {
 		}
 		auditDetail += "；顺序应用：" + strings.Join(segments, "; ")
 	}
+	bulkData := gin.H{
+		"bound": boundChanged, "unbound": unboundChanged,
+		"ordered": orderedChanged, "unchanged": orderedUnchanged,
+		"skipped": skipped, "orders": appliedOrders,
+	}
+	// 进 skipped 的冲突规则若带请求前就存在的存量违规绑定，全量渲染不变量门
+	// 会连坐整批；仅当全局违规全部落在本次未实改规则上时退化提交落库合法项，
+	// 置「已保存未生效」横幅并返回 skipped 明细（本次实改规则违规仍整批回滚）。
+	if len(touchedRules) > 0 {
+		if globalErr := services.ValidateResponseHeaderBindingInvariants(tx, ""); globalErr != nil {
+			untouchedOnly := true
+			for rid := range touchedRules {
+				if services.ValidateResponseHeaderBindingInvariants(tx, rid) != nil {
+					untouchedOnly = false
+					break
+				}
+			}
+			if untouchedOnly {
+				if err := commitTx(tx); err != nil {
+					recovery := h.recoverCommittedViewAfterCommitFailure(tx)
+					h.recordPostCommitRestoreFailure(commitSaveFailedSubject, err, recovery.runtime, recovery.db)
+					joined := errors.Join(err, recovery.err())
+					recordAudit(c, "更新失败", "安全策略", services.FormatAuditDetail(services.AuditTextPart("audit.commitUncertain"), services.AuditRawPart(services.RedactCaddyAdminEndpoint(joined.Error())), services.AuditResultPart("failure")))
+					c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "common.commitResultUncertainWithDetail", services.RedactCaddyAdminEndpoint(joined.Error())))
+					return
+				}
+				h.recordCaddyApplySavedNotLive(globalErr)
+				recordAudit(c, "更新", "安全策略", services.AuditRawDetail(auditDetail))
+				c.JSON(http.StatusOK, apimsg.Envelope(0, "security.savedButCaddyApplyFailed", apimsg.T("security.policyBindingsBulkUpdated"), services.RedactCaddyAdminEndpoint(globalErr.Error())).WithData(bulkData))
+				return
+			}
+		}
+	}
 	h.finishTxApply(c, tx, txApplyFinish{
 		Resource: "安全策略", AuditAction: "更新",
 		AuditDetail: auditDetail,
 		SuccessMsg:  apimsg.T("security.policyBindingsBulkUpdated"),
 		MessageKey:  "security.policyBindingsBulkUpdated",
-		Data: gin.H{
-			"bound": boundChanged, "unbound": unboundChanged,
-			"ordered": orderedChanged, "unchanged": orderedUnchanged,
-			"skipped": skipped, "orders": appliedOrders,
-		},
+		Data:        bulkData,
 	})
 }
 
