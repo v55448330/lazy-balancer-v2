@@ -1076,6 +1076,17 @@ func normalizeScenarioIntent(input models.SecurityScenarioIntent) (models.Securi
 	if err := scenarioCCParamsValidate(intent); err != nil {
 		return intent, err
 	}
+	// scale_mode=off/manual 时规模档位非智能档，保存门把残留的 traffic_autotune_mode 收敛为 off，
+	// 避免关闭/手动规模下仍挂着 auto（巡检侧另有 scale_mode 门兜底）。
+	if sm := scenarioCCScaleMode(intent); sm == "off" || sm == "manual" {
+		if raw, ok := intent.Params[models.SecurityScenarioCC]; ok && scenarioTrafficAutotuneMode(intent) != TrafficAutotuneModeOff {
+			var m map[string]json.RawMessage
+			if json.Unmarshal(raw, &m) == nil {
+				m["traffic_autotune_mode"], _ = json.Marshal(TrafficAutotuneModeOff)
+				intent.Params[models.SecurityScenarioCC], _ = json.Marshal(m)
+			}
+		}
+	}
 	normalizeLegacyCSRFMethods(&intent)
 	// 虚拟补丁需要专业版授权：无授权不得新打开（与规则包写路径同一判定
 	// 单源）。不拦的后果=开关显示「已启用」而模板静默产零策略。只拦「本次
@@ -1981,7 +1992,7 @@ func planScenarioApply(intent models.SecurityScenarioIntent, state *scenarioCurr
 		templatesByKey[models.SecurityScenarioThreatIntel] = list
 	}
 	plan.manualListID = lookupIPListIDByName(db.DefaultManualBlacklistListSeedName)
-	plan.autobanListID = lookupIPListIDByName(db.AutobanPresetListName)
+	plan.autobanListID = lookupSystemIPListIDByName(db.AutobanPresetListName)
 	if list, ok := templatesByKey[models.SecurityScenarioListLinkage]; ok {
 		for i := range list {
 			if list[i].Name == db.SecurityScenarioPolicyNameManualBlacklist {
@@ -2906,6 +2917,47 @@ func lookupIPListIDByName(name string) int64 {
 	return id
 }
 
+// lookupSystemIPListIDByName 按名单名取 system=1 预置行 id（避开同名用户自建列表；不存在返回 0）。
+func lookupSystemIPListIDByName(name string) int64 {
+	if db.DB == nil {
+		return 0
+	}
+	var id int64
+	if err := db.DB.QueryRow(`SELECT id FROM security_ip_lists WHERE name=? AND COALESCE(system,0)=1 ORDER BY id ASC LIMIT 1`, name).Scan(&id); err != nil {
+		return 0
+	}
+	return id
+}
+
+// ensureAutobanSystemListTx 在事务内确保自动封禁 system=1 预置名单存在并返回其 id；
+// 与同名用户自建行（system=0）隔离，不改写用户行内容与归属。
+func ensureAutobanSystemListTx(tx *sql.Tx) (int64, error) {
+	var id int64
+	err := tx.QueryRow(`SELECT id FROM security_ip_lists WHERE name=? AND COALESCE(system,0)=1 ORDER BY id ASC LIMIT 1`, db.AutobanPresetListName).Scan(&id)
+	if err == nil {
+		return id, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("读取自动封禁预置名单: %w", err)
+	}
+	res, err := tx.Exec(`INSERT INTO security_ip_lists (name, description, category, entries, system, created_at, updated_at)
+		SELECT ?, ?, ?, '[]', 1, datetime('now'), datetime('now')
+		WHERE NOT EXISTS (SELECT 1 FROM security_ip_lists WHERE name=? AND system=1)`,
+		db.AutobanPresetListName, autobanPresetListDescription, securityScenarioAutobanListCategory, db.AutobanPresetListName)
+	if err != nil {
+		return 0, fmt.Errorf("补建自动封禁预置名单: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		if id, err = res.LastInsertId(); err == nil && id > 0 {
+			return id, nil
+		}
+	}
+	if err := tx.QueryRow(`SELECT id FROM security_ip_lists WHERE name=? AND COALESCE(system,0)=1 ORDER BY id ASC LIMIT 1`, db.AutobanPresetListName).Scan(&id); err != nil {
+		return 0, fmt.Errorf("读取补建后自动封禁预置名单: %w", err)
+	}
+	return id, nil
+}
+
 // mergeNumericListRefs 把 ids 并入数字 refs JSON（去重保序、忽略 <=0），返回新 JSON 与是否变化。
 func mergeNumericListRefs(raw string, ids ...int64) (string, bool) {
 	var refs []int64
@@ -2955,7 +3007,7 @@ func ensureListsForWritesTx(tx *sql.Tx, writes []*scenarioPlanPolicyWrite, updat
 		}
 	}
 	if *autobanID <= 0 && needAutoban {
-		if id, err := ensureScenarioOwnedList(tx, db.AutobanPresetListName, securityScenarioAutobanListCategory, updatedBy, models.SecurityScenarioAutoban); err == nil {
+		if id, err := ensureAutobanSystemListTx(tx); err == nil {
 			*autobanID = id
 		}
 	}

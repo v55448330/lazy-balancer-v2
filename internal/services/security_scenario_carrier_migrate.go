@@ -51,7 +51,7 @@ func EnsureScenarioPolicyCarriersMigrated(ctx context.Context) error {
 		if errTpl != nil {
 			return fmt.Errorf("生成自动封禁模板失败: %w", errTpl)
 		}
-		refs, _ := mergeNumericListRefs(tpl.IPACLListRefs, lookupIPListIDByName(db.AutobanPresetListName))
+		refs, _ := mergeNumericListRefs(tpl.IPACLListRefs, lookupSystemIPListIDByName(db.AutobanPresetListName))
 		tpl.IPACLListRefs = refs
 		plan.planScenarioPolicyWrites(models.SecurityScenarioAutoban, []models.SecurityPolicy{tpl}, state.rowsByScenario(models.SecurityScenarioAutoban))
 		queueScenarioRowBindings(plan, state, intent, models.SecurityScenarioAutoban)

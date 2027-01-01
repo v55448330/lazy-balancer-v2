@@ -793,6 +793,10 @@ func evaluateTrafficAutotunePatrol(now time.Time) (int, error) {
 
 	switched := 0
 	if storedMode == TrafficAutotuneModeAuto && licensed {
+		// scale_mode=off/manual 时规模档位不交给自动调优，巡检不切档、不告警、不写切档历史。
+		if sm := scenarioCCScaleMode(intent); sm == "off" || sm == "manual" {
+			return 0, saveTrafficAutotuneState(st)
+		}
 		state, err := loadScenarioCurrentState()
 		if err != nil {
 			return 0, err
