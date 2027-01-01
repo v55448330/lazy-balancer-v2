@@ -312,7 +312,7 @@ func (h *Handlers) CloudBackupRestore(c *gin.Context) {
 	if !ok {
 		return
 	}
-	recordAudit(c, "还原", "云备份", services.AuditRawDetail("从云端备份还原："+req.BackupID) /* audit-detail raw */)
+	// 成功「还原」审计由 importConfigBackupCore 在提交成功后写入；提前记会把 409/400 失败误报成已还原。
 	h.importConfigBackupCore(c, plaintext, "cloud-"+req.BackupID+".lbbak", "还原")
 }
 

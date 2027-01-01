@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -25,6 +26,15 @@ import (
 	"lazy-balancer-v2/internal/models"
 	"lazy-balancer-v2/internal/services"
 )
+
+var (
+	cloudBackupResetMu      sync.Mutex
+	cloudBackupLastResetAt  time.Time
+	cloudBackupLastResetKey string
+	cloudBackupLastResetPub string
+)
+
+const cloudBackupResetIdempotencyWindow = 5 * time.Second
 
 // formatLocalRecoveryKey 与 services.FormatRecoveryKey 逐字一致：
 // 32 字节种子 base32 无填充大写，按 4 字符分 13 组、组间连字符。
@@ -115,6 +125,15 @@ func (h *Handlers) CloudBackupRecoveryKeyReset(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(http.StatusInternalServerError, "cloudbackup.recoveryKeyResetFailed"))
 		return
 	}
+	// 串行化整个轮换过程，并对刚完成的重置做同钥幂等：并发重复确认不再二次轮换。
+	cloudBackupResetMu.Lock()
+	defer cloudBackupResetMu.Unlock()
+	if cloudBackupLastResetKey != "" && time.Since(cloudBackupLastResetAt) < cloudBackupResetIdempotencyWindow {
+		if cur, err := os.ReadFile(pubPath); err == nil && strings.TrimSpace(string(cur)) == cloudBackupLastResetPub {
+			c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"recovery_key": cloudBackupLastResetKey}})
+			return
+		}
+	}
 	oldRaw, oldErr := os.ReadFile(pubPath)
 	oldExists := oldErr == nil
 
@@ -150,6 +169,9 @@ func (h *Handlers) CloudBackupRecoveryKeyReset(c *gin.Context) {
 	}
 
 	recoveryKey := formatLocalRecoveryKey(priv)
+	cloudBackupLastResetAt = time.Now()
+	cloudBackupLastResetKey = recoveryKey
+	cloudBackupLastResetPub = pubB64
 	recordAudit(c, "重置", "云备份", services.AuditRawDetail("重置云备份恢复密钥（只显示一次）") /* audit-detail raw */)
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"recovery_key": recoveryKey}})
 }
