@@ -3242,16 +3242,77 @@ func ResetSecurityScenario(key string, updatedBy int64) (*SecurityScenarioApplyR
 		}
 		plan.resetScenarioRows(models.SecurityScenarioWebAttack, templates, state)
 	case key == models.SecurityScenarioCC || scenarioOwnedRowKeys(key)[0] == models.SecurityScenarioCC:
-		// CC 家族：四条规模行按当前意图的合并模板恢复（家族成员贡献并入）。
+		// CC 家族：与 planScenarioApply 同口径按「全局 ∪ 各范围内站点有效开关」求并集，
+		// 并按各规模档写子场景 hosts（无人开启的成员规则剔除）；恢复标准不改开关。
 		effective := scenarioEffectiveEnabled(intent)
-		if key != models.SecurityScenarioCC {
-			effective[key] = true // 恢复该成员的贡献
+		ccUnionEff := map[string]bool{}
+		for k, v := range effective {
+			ccUnionEff[k] = v
 		}
-		templates, err := scenarioCCFamilyMerged(intent, strength, effective)
+		hostsByScale := map[string]map[string][]string{}
+		hasSiteInScale := map[string]bool{}
+		for i := range state.sites {
+			s := &state.sites[i]
+			if scenarioSiteIsTCP(s) || !state.inScope(*s, intent) {
+				continue
+			}
+			se := scenarioSiteEnabledFor(intent, s.CaddyID, effective)
+			if se[models.SecurityScenarioCC] {
+				ccUnionEff[models.SecurityScenarioCC] = true
+			}
+			scale, _, _, errScale := scenarioSiteScale(*s, intent, state.siteEstimate(s.CaddyID))
+			if errScale != nil {
+				return nil, errScale
+			}
+			if hostsByScale[scale] == nil {
+				hostsByScale[scale] = map[string][]string{}
+			}
+			hasSiteInScale[scale] = true
+			if se[models.SecurityScenarioCC] {
+				hostsByScale[scale][models.SecurityScenarioCC] = appendUniqueStrings(hostsByScale[scale][models.SecurityScenarioCC], scenarioSiteDomainList(s)...)
+			}
+			for _, mk := range []string{models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect, models.SecurityScenarioWaitingRoom} {
+				if se[mk] {
+					ccUnionEff[mk] = true
+					hostsByScale[scale][mk] = appendUniqueStrings(hostsByScale[scale][mk], scenarioSiteDomainList(s)...)
+				}
+			}
+		}
+		unionTemplates, err := scenarioCCFamilyMerged(intent, strength, ccUnionEff)
+		if err != nil {
+			return nil, err
+		}
+		templates, err := scenarioApplyCCHostScopes(unionTemplates, hostsByScale, hasSiteInScale)
 		if err != nil {
 			return nil, err
 		}
 		plan.resetScenarioRows(models.SecurityScenarioCC, templates, state)
+	case key == models.SecurityScenarioTrustSources:
+		templates, err := SecurityScenarioPolicyTemplates(key, intent)
+		if err != nil {
+			return nil, err
+		}
+		trustID, err := plan.planTrustList()
+		if err != nil {
+			return nil, err
+		}
+		if trustID != 0 && len(templates) > 0 {
+			raw, err := injectTrustListID(&templates[0], trustID)
+			if err != nil {
+				return nil, err
+			}
+			templates[0].IPWhitelistRefs = string(raw)
+		} else {
+			plan.trustListNeeded = trustID == 0
+		}
+		plan.resetScenarioRows(key, templates, state)
+		if trustID == 0 {
+			for _, w := range plan.policyWrites {
+				if w.scenarioKey == key {
+					w.trustInject = true
+				}
+			}
+		}
 	case key == models.SecurityScenarioHotlink || key == models.SecurityScenarioCSRF:
 		templates, err := SecurityScenarioPolicyTemplates(key, intent)
 		if err != nil {
