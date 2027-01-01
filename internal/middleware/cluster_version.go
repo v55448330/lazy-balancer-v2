@@ -668,7 +668,9 @@ func isSynchronizedWrite(method, path string) bool {
 	// Writes to synced global_config columns.
 	// auto-backup 六设置列与 oidc_config 均在 global_config 触发器 OF
 	// 列表(见上),主端保存必须 bump 供从端收敛。
-	if method == http.MethodPut && (path == "/api/v1/config" || path == "/api/v1/caddy/config" || path == "/api/v1/cluster/settings" || path == "/api/v1/admin-tls" || path == "/api/v1/settings/auto-backup" || path == "/api/v1/settings/oidc") {
+	if method == http.MethodPut && (path == "/api/v1/config" || path == "/api/v1/caddy/config" || path == "/api/v1/cluster/settings" || path == "/api/v1/admin-tls" || path == "/api/v1/settings/auto-backup" || path == "/api/v1/settings/oidc" ||
+		path == "/api/v1/settings/cloud-backup" || path == "/api/v1/license/managed-defense/auto-update" ||
+		path == "/api/v1/license/managed-defense/schedule" || path == "/api/v1/license/cloud-opt-in") {
 		return true
 	}
 	if method == http.MethodDelete && path == "/api/v1/settings/oidc" {
