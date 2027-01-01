@@ -6,10 +6,10 @@ package notify
 // 标题（不会出现空 tooltip）。
 var catalogDescriptions = map[string]string{
 	"auth.login_success":             "登录面板成功时提醒，带来源 IP。",
-	"auth.login_failed":              "账号连续登录失败，或被锁定/禁用时提醒。",
+	"auth.login_failed":              "同一账号且同一来源 IP 在 10 分钟内登录失败满 5 次时只提醒一次；账号已锁定或已禁用时立即提醒。",
 	"auth.password_changed":          "用户修改自己的登录密码时提醒。",
 	"auth.mfa_changed":               "用户开启、关闭或重新绑定 MFA 时提醒。",
-	"auth.mfa_verify_failed":         "同一账号或 IP 在 10 分钟内连续输错 MFA 验证码 5 次时提醒。",
+	"auth.mfa_verify_failed":         "同一账号且同一来源 IP 在 10 分钟内输错 MFA 验证码满 5 次时只提醒一次；账号已锁定或已禁用时立即提醒。",
 	"auth.user_created":              "管理员新建用户时提醒。",
 	"auth.user_deleted":              "管理员删除用户时提醒。",
 	"auth.user_status_changed":       "管理员启用或禁用用户时提醒。",

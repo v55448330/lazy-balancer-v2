@@ -90,10 +90,10 @@ export default {
       // 事件说明多语言（键=事件 ID；后端 catalog_descriptions.go 中文为单源）
       eventDescriptions: {
         'auth.login_success': 'Signs in to the panel successfully, including the source IP.',
-        'auth.login_failed': 'Alerts after repeated failed sign-ins, or when an account is locked or disabled.',
+        'auth.login_failed': 'Alerts once when the same account and source IP fail sign-in 5 times in 10 minutes; immediate alert if locked or disabled.',
         'auth.password_changed': 'Alerts when a user changes their own sign-in password.',
         'auth.mfa_changed': 'Alerts when a user enables, disables, or rebinds MFA.',
-        'auth.mfa_verify_failed': 'Alerts after 5 wrong MFA codes from the same account or IP within 10 minutes.',
+        'auth.mfa_verify_failed': 'Alerts once when the same account and source IP fail MFA verification 5 times in 10 minutes; immediate alert if locked or disabled.',
         'auth.user_created': 'Alerts when an administrator creates a user.',
         'auth.user_deleted': 'Alerts when an administrator deletes a user.',
         'auth.user_status_changed': 'Alerts when an administrator enables or disables a user.',
