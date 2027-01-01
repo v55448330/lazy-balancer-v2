@@ -642,6 +642,12 @@ func (session *configImportSession) abort(importErr error) error {
 	if session.finished {
 		return importErr
 	}
+	// 回滚清理：事务内已下发的 /load 若未走到提交落审计，丢弃其挂起回执键（不写成功重载审计）。
+	defer func() {
+		if session.h != nil && session.h.caddyService != nil {
+			session.h.caddyService.ForgetPendingReloadAudit(session.tx)
+		}
+	}()
 	// 文件面先回退：WAF 落盘发生在事务提交之前，事务回滚后文件必须回到导入
 	// 前状态，否则版本记录与文件分叉。先于下方投影回滚——投影重渲染应按已
 	// 恢复的规则树进行。回退失败必须显性告警+审计，不得静默。

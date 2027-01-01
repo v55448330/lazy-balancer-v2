@@ -481,6 +481,11 @@ func (s *CaddyService) RecordPendingReloadAudit(key any) bool {
 	return true
 }
 
+// ForgetPendingReloadAudit 只移除事务挂起的 /load 回执键、不写审计（回滚/丢弃路径用，幂等）。
+func (s *CaddyService) ForgetPendingReloadAudit(key any) {
+	pendingReloadAudits.Delete(key)
+}
+
 func (s *CaddyService) applyConfigLockedOpt(config map[string]interface{}, force, persistDegradation bool, metas ...ReloadAuditMeta) error {
 	_, err := s.applyConfigWithOptions(config, caddyApplyOptions{
 		force:              force,
