@@ -47,6 +47,7 @@ var (
 type qqTokenManager struct {
 	mu     sync.Mutex
 	tokens map[string]qqTokenEntry // appid → token
+	locks  map[string]*sync.Mutex  // appid → 单 bot 刷新锁（不在 invalidate 时清空，避免锁分裂）
 }
 
 type qqTokenEntry struct {
@@ -78,11 +79,31 @@ func (m *qqTokenManager) ensureCred(ctx context.Context, appid, secret string) (
 	if appid == "" || secret == "" {
 		return "", errors.New("QQ 机器人凭据未配置（请在通知中心扫码绑定自己的机器人）")
 	}
+	// 按 appid 分锁：HTTP 鉴权在全局 m.mu 外执行，不同 bot 互不阻塞，同 bot 并发只刷一次。
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	if m.locks == nil {
+		m.locks = map[string]*sync.Mutex{}
+	}
+	botMu := m.locks[appid]
+	if botMu == nil {
+		botMu = &sync.Mutex{}
+		m.locks[appid] = botMu
+	}
 	if e, ok := m.tokens[appid]; ok && e.token != "" && time.Now().Before(e.expiresAt.Add(-2*time.Minute)) {
+		m.mu.Unlock()
 		return e.token, nil
 	}
+	m.mu.Unlock()
+
+	botMu.Lock()
+	defer botMu.Unlock()
+	m.mu.Lock()
+	if e, ok := m.tokens[appid]; ok && e.token != "" && time.Now().Before(e.expiresAt.Add(-2*time.Minute)) {
+		m.mu.Unlock()
+		return e.token, nil
+	}
+	m.mu.Unlock()
+
 	body, err := json.Marshal(map[string]string{"appId": appid, "clientSecret": secret})
 	if err != nil {
 		return "", err
@@ -116,10 +137,12 @@ func (m *qqTokenManager) ensureCred(ctx context.Context, appid, secret string) (
 	if secs <= 0 {
 		secs = 2 * time.Hour
 	}
+	m.mu.Lock()
 	if m.tokens == nil {
 		m.tokens = map[string]qqTokenEntry{}
 	}
 	m.tokens[appid] = qqTokenEntry{token: tr.Token, expiresAt: time.Now().Add(secs)}
+	m.mu.Unlock()
 	return tr.Token, nil
 }
 

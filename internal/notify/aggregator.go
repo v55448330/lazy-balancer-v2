@@ -343,9 +343,14 @@ var (
 func recordChallengeSummary(reason, ip string, failed bool) {
 	challengeInitWheel.Do(func() { go challengeFlushLoop() })
 	challengeMu.Lock()
-	defer challengeMu.Unlock()
 	now := time.Now()
-	if challengeCurrent == nil || now.Sub(challengeCurrent.start) >= blockedWindow {
+	var settled *Event
+	if challengeCurrent != nil && now.Sub(challengeCurrent.start) >= blockedWindow {
+		// 窗口跨期且 flush 尚未跑：先结算旧窗（达阈值才发）再开新窗，避免旧窗被覆盖丢失。
+		settled = buildChallengeWindowEvent(challengeCurrent)
+		challengeCurrent = nil
+	}
+	if challengeCurrent == nil {
 		// 与拦截聚合同源读三档阈值（配置的 info 档对挑战摘要同样生效）。
 		infoAt, warnAt, criticalAt := BlockedThresholdsAll()
 		challengeCurrent = &challengeWindowState{
@@ -363,6 +368,10 @@ func recordChallengeSummary(reason, ip string, failed bool) {
 	}
 	if ip != "" {
 		w.topIP[ip]++
+	}
+	challengeMu.Unlock()
+	if settled != nil {
+		Publish(*settled)
 	}
 }
 
@@ -387,6 +396,10 @@ func takeChallengeWindowEvent() *Event {
 	w := challengeCurrent
 	challengeCurrent = nil
 	challengeMu.Unlock()
+	return buildChallengeWindowEvent(w)
+}
+
+func buildChallengeWindowEvent(w *challengeWindowState) *Event {
 	if w == nil {
 		return nil
 	}
