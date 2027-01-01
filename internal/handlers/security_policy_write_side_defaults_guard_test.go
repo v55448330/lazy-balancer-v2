@@ -95,11 +95,23 @@ func TestSecurityPolicyWriteSideDefaults_bindGovernedConstants(t *testing.T) {
 			for i, lhs := range n.Lhs {
 				name := selectorName(lhs)
 				want, ok := governedSpecFields[name]
-				if !ok || i >= len(n.Rhs) || !isIntLiteral(n.Rhs[i]) {
+				if !ok || i >= len(n.Rhs) {
 					continue
 				}
-				t.Errorf("%s: %s 赋值整数缺省 %s（应引用 %s）",
-					fset.Position(n.Pos()), name, governedExprText(n.Rhs[i]), want)
+				got := selectorName(n.Rhs[i])
+				if isIntLiteral(n.Rhs[i]) {
+					t.Errorf("%s: %s 赋值整数缺省 %s（应引用 %s）",
+						fset.Position(n.Pos()), name, governedExprText(n.Rhs[i]), want)
+					continue
+				}
+				// 跳过 stage2 分支从父策略 p.XXX 复制的取值，只核对缺省分支绑定的常量名。
+				if strings.HasPrefix(got, "p.") {
+					continue
+				}
+				if got != want {
+					t.Errorf("%s: %s 赋值常量 %s（应精确引用 %s）",
+						fset.Position(n.Pos()), name, governedExprText(n.Rhs[i]), want)
+				}
 			}
 		case *ast.CallExpr:
 			fn, ok := n.Fun.(*ast.Ident)

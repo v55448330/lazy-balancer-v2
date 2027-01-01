@@ -858,18 +858,21 @@ func TestUpdateSecurityPolicy_emptyPolicyTypeTreatedAsOmitted(t *testing.T) {
 	}
 	var detail struct {
 		Data struct {
-			PolicyType string `json:"policy_type"`
+			Policy struct {
+				PolicyType string `json:"policy_type"`
+			} `json:"policy"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &detail); err != nil {
 		t.Fatal(err)
 	}
-	if detail.Data.PolicyType != "" {
-		t.Fatalf("detail policy_type=%q, want \"\"（夹具失效）", detail.Data.PolicyType)
+	policyType := detail.Data.Policy.PolicyType
+	if policyType != "" {
+		t.Fatalf("detail policy_type=%q, want \"\"（存量空类型详情必须回传空串）", policyType)
 	}
 
 	// When：原样回写
-	rec = putJSON(t, router, fmt.Sprintf("/security/policies/%d", id), map[string]any{"policy_type": ""})
+	rec = putJSON(t, router, fmt.Sprintf("/security/policies/%d", id), map[string]any{"policy_type": policyType})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT policy_type=\"\" status=%d body=%s, want 200（空串等价省略）", rec.Code, rec.Body.String())
 	}
