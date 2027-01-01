@@ -4437,6 +4437,16 @@ func (h *Handlers) BulkUpdatePolicyBindings(c *gin.Context) {
 			orderedUnchanged++
 			continue
 		}
+		// 托管策略解绑门（与单规则 PUT / 批量 replace 同源）：orders 全量序列省略
+		// 该规则已绑托管策略属于托管解绑——该规则进 skipped 且不动其现有绑定，
+		// 不随本批其他规则换序一并静默解绑。
+		if scenarioKey, managedID, hit, gateErr := scenarioUnbindTargetTx(caddyWriteCtx(c), tx, []string{ruleCaddyID}, ids); gateErr != nil {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", gateErr))
+			return
+		} else if hit {
+			skipped = append(skipped, skippedRule{ruleCaddyID, fmt.Sprintf("托管策略 #%d（场景 %s）不可通过省略解绑", managedID, scenarioKey)})
+			continue
+		}
 		target, targetErr := loadRuleBindingTarget(caddyWriteCtx(c), tx, ruleCaddyID)
 		if targetErr != nil {
 			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", targetErr))

@@ -1392,6 +1392,16 @@ func restoreRowStatement(table string, row map[string]any, valid map[string]bool
 				}
 			}
 		}
+		// conditions 列在 DB 为 JSON 数组文本：历史导出或内联数组形态已由
+		// validateImportedSecurityCustomRules 解析放行，写入前统一序列化为
+		// JSON 文本，避免驱动 unsupported type []interface{} 500。
+		if table == "security_custom_rules" && column == "conditions" && value != nil {
+			if _, ok := value.(string); !ok {
+				if encoded, eerr := json.Marshal(value); eerr == nil {
+					value = string(encoded)
+				}
+			}
+		}
 		columns = append(columns, `"`+column+`"`)
 		placeholders = append(placeholders, "?")
 		values = append(values, value)
@@ -3825,10 +3835,7 @@ func validateV2BackupSecurityPoliciesWithQuerier(ctx context.Context, tables map
 			if !ok {
 				return fmt.Errorf("安全策略 #%d（%s）：crs_direction 需为字符串，实际类型 %T", index+1, name, raw)
 			}
-			wafResponse := false
-			if v, ok := policy["waf_check_response"].(bool); ok {
-				wafResponse = v
-			}
+			wafResponse := backupBooleanEnabled(policy["waf_check_response"])
 			if err := validateAndNormalizeCRSDirection(&text, wafResponse); err != nil {
 				return fmt.Errorf("安全策略 #%d（%s）：crs_direction：%s", index+1, name, err.Error())
 			}
