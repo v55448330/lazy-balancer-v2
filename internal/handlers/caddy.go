@@ -1872,6 +1872,10 @@ func (h *Handlers) StartCaddy(c *gin.Context) {
 	}
 	h.caddyOpMu.Lock()
 	defer h.caddyOpMu.Unlock()
+	// 排队在 caddyOpMu 期间可能开启导入窗口：放锁后执行前必须复查。
+	if rejectWriteDuringImport(c, "backup.importInProgressControlCaddyService") {
+		return
+	}
 
 	if err := startCaddy(h.cfg.CaddyAdminURL); err != nil {
 		// 失败同样是可用性事实（此前只在成功时发事件——启停通知永远「成功」）。
@@ -1903,6 +1907,9 @@ func (h *Handlers) StopCaddy(c *gin.Context) {
 	}
 	h.caddyOpMu.Lock()
 	defer h.caddyOpMu.Unlock()
+	if rejectWriteDuringImport(c, "backup.importInProgressControlCaddyService") {
+		return
+	}
 
 	if err := stopCaddy(h.cfg.CaddyAdminURL); err != nil {
 		notify.Publish(notify.Event{Type: notify.EvtCaddyLifecycle, Fields: map[string]string{"1": c.GetString("username"), "2": "停止", "3": caddyLifecycleFailureResult(err)}})
@@ -1922,6 +1929,9 @@ func (h *Handlers) RestartCaddy(c *gin.Context) {
 	}
 	h.caddyOpMu.Lock()
 	defer h.caddyOpMu.Unlock()
+	if rejectWriteDuringImport(c, "backup.importInProgressControlCaddyService") {
+		return
+	}
 
 	if err := stopCaddy(h.cfg.CaddyAdminURL); err != nil {
 		notify.Publish(notify.Event{Type: notify.EvtCaddyLifecycle, Fields: map[string]string{"1": c.GetString("username"), "2": "重启", "3": caddyLifecycleFailureResult(err)}})

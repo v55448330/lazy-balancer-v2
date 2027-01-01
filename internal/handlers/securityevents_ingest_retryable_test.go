@@ -15,10 +15,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/services"
 )
 
 // TestSecurityEventsIngestRetryable_realBusyIsRetryable：真实失败机制——
@@ -130,36 +132,14 @@ func TestSecurityEventsIPCHandler_busyReturns503(t *testing.T) {
 	if _, err := locker.ExecContext(ctx, `INSERT INTO ingest_busy_probe_m (id) VALUES (0)`); err != nil {
 		t.Fatalf("locker write: %v", err)
 	}
-	rows, err := db.MetricsDB.Query(`PRAGMA database_list`)
-	if err != nil {
-		t.Fatalf("database_list: %v", err)
+	for range 4 {
+		_, _ = db.MetricsDB.ExecContext(ctx, `PRAGMA busy_timeout = 20`)
 	}
-	var path string
-	for rows.Next() {
-		var seq int
-		var name, file string
-		if err := rows.Scan(&seq, &name, &file); err != nil {
-			t.Fatalf("scan: %v", err)
-		}
-		if name == "main" {
-			path = file
-		}
-	}
-	rows.Close()
-	conn, err := sql.Open("sqlite", path+"?_txlock=immediate&_pragma=busy_timeout(0)")
-	if err != nil {
-		t.Fatalf("open no-wait conn: %v", err)
-	}
-	defer conn.Close()
-	_, busyErr := conn.ExecContext(ctx, `INSERT INTO ingest_busy_probe_m (id) VALUES (1)`)
-	if busyErr == nil {
-		t.Fatal("夹具失效：持锁期间写入必须 SQLITE_BUSY")
-	}
-	code := http.StatusInternalServerError
-	if securityEventsIngestErrorRetryable(busyErr) {
-		code = http.StatusServiceUnavailable
-	}
-	if code != http.StatusServiceUnavailable {
-		t.Fatalf("busy 映射=%d, want 503（写侧 spool 补采契约）, err=%v", code, busyErr)
+	h := &SecurityEventsIPCServer{}
+	body := securityEventsIPCTestLine("tx-busy-503", "198.51.100.78", false, 1786447399) + "\n"
+	rec := httptest.NewRecorder()
+	http.HandlerFunc(h.ingestRouter).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, services.SecurityEventsIPCIngestPath, strings.NewReader(body)))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("真实 HTTP 摄取在持锁 BUSY 下 status=%d body=%s, want 503（写侧 spool 补采契约）", rec.Code, rec.Body.String())
 	}
 }
