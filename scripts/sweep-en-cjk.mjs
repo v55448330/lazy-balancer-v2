@@ -575,7 +575,11 @@ const main = async () => {
       || presetFlow.ipListsTab?.ready !== true
       || presetFlow.defaultsDialog?.opened !== true
     )
-    process.exitCode = totalHanLines === 0 && unmounted === 0 && probeFailures === 0 && !flowFailed ? 0 : 1
+    const templateFailed = report.templateRoundtrip !== null && !report.templateRoundtrip.ok
+    if (templateFailed) {
+      console.error(`模板正文回读探针失败（step=${report.templateRoundtrip.step}）：中文模板正文未按原样落库回读`)
+    }
+    process.exitCode = totalHanLines === 0 && unmounted === 0 && probeFailures === 0 && !flowFailed && !templateFailed ? 0 : 1
   } finally {
     cdp.close()
   }

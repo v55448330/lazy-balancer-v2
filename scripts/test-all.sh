@@ -285,13 +285,14 @@ if [[ "${FAST:-0}" != "0" ]]; then
     exit 0
   fi
 
-  # 嵌套模块的 Go 变更：经本地 replace 引用它的模块（含根模块）升级为整模块测试——
-  # 模块内闭包带不出跨模块依赖方（改地址库模块只测它自己，会漏 caddygeoip）。
+  # 嵌套模块的 Go / go.mod / go.sum 变更：经本地 replace 引用它的模块（含根模块）
+  # 升级为整模块测试——模块内闭包带不出跨模块依赖方（改地址库模块只测它自己，会漏 caddygeoip）。
   # 用「模块=被依赖模块」的索引数组而不是关联数组：本脚本在 bash 3.2 下也要能跑。
   fast_force_full=()
   for module in "${modules[@]}"; do
     [[ "$module" == "." ]] && continue
-    if [[ -n "$(affected_module_changed_files "$module" "${fast_changed[@]}")" ]]; then
+    if [[ -n "$(affected_module_changed_files "$module" "${fast_changed[@]}")" ]] ||
+      affected_module_dependency_changed "$module" "${fast_changed[@]}"; then
       while IFS= read -r dependent; do
         if [[ -n "$dependent" ]]; then fast_force_full+=("$dependent=$module"); fi
       done < <(affected_replace_dependents "$module" "${modules[@]}")
@@ -308,6 +309,13 @@ if [[ "${FAST:-0}" != "0" ]]; then
     done
   }
 
+  # 保留逻辑根路径（macOS 下 TMPDIR 常为 /var/...，物理路径为 /private/var/...），
+  # 避免 cd 相对目录后 PWD 变成 /private/var/... 导致按调用目录归类的包装器失配。
+  fast_logical_root="$(pwd -P)"
+  if [[ "${TMPDIR:-}" == /var/* && "$fast_logical_root" == /private/var/* ]]; then
+    fast_logical_root="/var/${fast_logical_root#/private/var/}"
+  fi
+
   unattributed=""
   fast_scope=""
   ran_any_go=0
@@ -316,20 +324,22 @@ if [[ "${FAST:-0}" != "0" ]]; then
     while IFS= read -r line; do
       if [[ -n "$line" ]]; then module_files+=("$line"); fi
     done < <(affected_module_changed_files "$module" "${fast_changed[@]}")
-    [[ ${#module_files[@]} -eq 0 ]] && continue
-    if affected_module_dependency_changed "$module" "${fast_changed[@]}"; then
+    dep_changed=0
+    if affected_module_dependency_changed "$module" "${fast_changed[@]}"; then dep_changed=1; fi
+    forced_by="$(fast_forced_by "$module")"
+    if [[ ${#module_files[@]} -eq 0 && "$dep_changed" == "0" && -z "$forced_by" ]]; then continue; fi
+    if [[ "$dep_changed" == "1" ]]; then
       # 依赖图位移：整模块全量（--fast 最贵的一档，但正确性优先）。
       step "[fast] go test ./... ($module, go.mod/go.sum changed)"
-      (cd "$module" && go test ./... -count=1 -shuffle="$canonical_shuffle_seed")
+      (cd "$fast_logical_root" && cd "$module" && go test ./... -count=1 -shuffle="$canonical_shuffle_seed")
       fast_scope+=" $module(全量)"
       ran_any_go=1
       continue
     fi
-    forced_by="$(fast_forced_by "$module")"
     if [[ -n "$forced_by" ]]; then
       # 经 replace 依赖的嵌套模块有 Go 变更：闭包只在模块内算，带不出这类跨模块依赖。
       step "[fast] go test ./... ($module, replace → $forced_by changed)"
-      (cd "$module" && go test ./... -count=1 -shuffle="$canonical_shuffle_seed")
+      (cd "$fast_logical_root" && cd "$module" && go test ./... -count=1 -shuffle="$canonical_shuffle_seed")
       fast_scope+=" $module(全量·依赖 $forced_by)"
       ran_any_go=1
       continue

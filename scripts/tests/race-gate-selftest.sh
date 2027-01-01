@@ -18,15 +18,21 @@ cat "$repo_root/scripts/test-all.sh" "$repo_root/scripts/lib/gate-phases.sh" >"$
 
 check_race_gate_wiring() {
   local source="$1"
+  # 只认有效代码：被注释掉的调用仍含原字符串，不能算作接线存在。
+  local active_source="$tmp_root/active-wiring.sh"
+  local active_test_all="$tmp_root/active-test-all.sh"
+  grep -vE '^[[:space:]]*#' "$source" | sed -e 's/[[:space:]]#.*$//' >"$active_source" || true
+  grep -vE '^[[:space:]]*#' "$repo_root/scripts/test-all.sh" | sed -e 's/[[:space:]]#.*$//' >"$active_test_all" || true
   # 门禁脚本必须真的调用这一步（库里有命令、脚本不调用 = 接线断了）。
-  grep -F 'gate_run "go test -race" gate_race' "$repo_root/scripts/test-all.sh" >/dev/null &&
-    grep -F 'go test -race -count=1 -p 4 ./internal/taskengine ./internal/middleware ./internal/notify ./cmd/...' "$source" >/dev/null &&
-    grep -F 'for module in wafiplist caddygeoip; do' "$source" >/dev/null &&
-    grep -F '(cd "$module" && go test -race -count=1 -timeout=10m ./...)' "$source" >/dev/null &&
-    grep -F 'race_listed="$(go test -list "^${prefix}" ./internal/services)"' "$source" >/dev/null &&
-    grep -F 'grep -q "^${prefix}" <<<"$race_listed"' "$source" >/dev/null &&
-    grep -F 'race_run_filter="$(IFS=' "$source" >/dev/null &&
-    grep -F -- '-run "${race_run_filter}" ./internal/services' "$source" >/dev/null
+  grep -F 'gate_run "go test -race" gate_race' "$active_test_all" >/dev/null &&
+    grep -F 'go test -race -count=1 -p 4 ./internal/taskengine ./internal/middleware ./internal/notify ./cmd/...' "$active_source" >/dev/null &&
+    grep -F 'for module in wafiplist caddygeoip; do' "$active_source" >/dev/null &&
+    grep -F '(cd "$module" && go test -race -count=1 -timeout=10m ./...)' "$active_source" >/dev/null &&
+    grep -F 'race_listed="$(go test -list "^${prefix}" ./internal/services)"' "$active_source" >/dev/null &&
+    grep -F 'grep -q "^${prefix}" <<<"$race_listed"' "$active_source" >/dev/null &&
+    grep -F 'race_run_filter="$(IFS=' "$active_source" >/dev/null &&
+    grep -F -- 'go test -race -timeout=10m -count=1 -run "${race_run_filter}" ./internal/services' "$active_source" >/dev/null &&
+    grep -F 'gate_fail "go test -race (services 并发面)"' "$active_source" >/dev/null
 }
 
 if ! check_race_gate_wiring "$source_file"; then
