@@ -11,8 +11,9 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import ts from 'typescript'
 
-import { code, openTags, section } from './_helpers.ts'
+import { code, member, openTags, section } from './_helpers.ts'
 
 const WIZARD = 'src/components/MfaBindingWizard.vue'
 
@@ -22,6 +23,13 @@ test('渲染失败置位并降级：try/catch 收口，不向外抛', () => {
   const renderQr = section(text, 'const renderQr = async', '\n}\n')
   assert.match(renderQr, /qrError\.value = false/, '每轮渲染先复位失败态')
   assert.match(renderQr, /await QRCode\.toCanvas\(/, '前置：确实在渲染二维码')
+  const resetAt = renderQr.indexOf('qrError.value = false')
+  const tickAt = renderQr.indexOf('await nextTick()')
+  const canvasReadAt = renderQr.indexOf('qrCanvas.value')
+  assert.ok(
+    resetAt >= 0 && tickAt > resetAt && canvasReadAt > tickAt,
+    '必须先 qrError=false、再 await nextTick() 等 v-if 画布重挂回 DOM、最后才读 qrCanvas.value（删 nextTick 会同步读到 null 早退留白）',
+  )
   assert.match(renderQr, /try \{[\s\S]*await QRCode\.toCanvas/, '渲染必须包在 try 内（原实现裸 await → unhandled rejection）')
   const catchBlock = section(renderQr, '} catch', '\n  }')
   assert.match(catchBlock, /qrError\.value = true/, '失败必须置位（否则画布留白且无任何提示）')
@@ -60,4 +68,53 @@ test('关闭向导复位失败态（下次打开是全新一轮）', () => {
   // 复位与既有步骤复位同处：harness 只认这一处收尾，分散复位会漏
   assert.match(closed, /step\.value = 0/)
   assert.match(closed, /recoveryCodes\.value = \[\]/)
+})
+
+test('二维码失败降级后同一 tick 立即重试：nextTick 后画布已重挂并绘出新二维码（非空白画布）', async () => {
+  const renderQrSrc = member(code(WIZARD), 'const renderQr = async')
+  const js = ts.transpileModule(`(${renderQrSrc.replace(/^const \w+\s*=\s*/, '')})`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
+  }).outputText
+
+  const props = { uri: 'otpauth://totp/admin?secret=ABC123' }
+  const fakeCanvas = { id: 'remounted-canvas' }
+  const qrCanvas: { value: typeof fakeCanvas | null } = { value: fakeCanvas }
+  let qrErrorValue = false
+  const qrError = {
+    get value() { return qrErrorValue },
+    set value(v: boolean) { qrErrorValue = v },
+  }
+  // 模拟 Vue 刷新队列：qrError 变化后画布 v-if 在下一个微任务节拍重挂/卸载，await nextTick() 后才就绪
+  const nextTick = async () => {
+    await Promise.resolve()
+    qrCanvas.value = qrErrorValue ? null : fakeCanvas
+  }
+  let attempts = 0
+  const drawn: Array<{ target: unknown; uri: string }> = []
+  const QRCode = {
+    toCanvas: async (target: unknown, uri: string) => {
+      attempts += 1
+      drawn.push({ target, uri })
+      if (attempts === 1) throw new Error('canvas 2d context unavailable')
+    },
+  }
+
+  const renderQr = (new Function('props', 'qrError', 'qrCanvas', 'nextTick', 'QRCode', 'console', `return ${js}`) as (
+    ...args: unknown[]
+  ) => () => Promise<void>)(props, qrError, qrCanvas, nextTick, QRCode, { warn: () => {} })
+
+  // 第一次渲染失败 → catch 置 qrError=true → Vue 卸载画布（失败后 DOM 里只有降级横幅、没有 canvas）
+  await renderQr()
+  await nextTick()
+  assert.equal(qrError.value, true, '首次失败必须进入降级态')
+  assert.equal(qrCanvas.value, null, '失败态下画布已卸载')
+
+  // 用户在降级后立即重试（返回扫码步触发 renderQr）：同一同步节拍内发起，不预先手工刷 DOM
+  await renderQr()
+  await nextTick()
+  assert.equal(qrError.value, false, '重试成功必须撤掉失败横幅')
+  assert.equal(attempts, 2, '重试必须真正发起第二次二维码绘制（缺 nextTick 时 qrCanvas 仍为 null 会提前 return）')
+  assert.equal(drawn[1]?.target, fakeCanvas, '第二次绘制必须画在重挂回 DOM 的新画布上')
+  assert.equal(drawn[1]?.uri, props.uri, '第二次绘制必须使用当前 uri')
+  assert.equal(qrCanvas.value, fakeCanvas, '最终 DOM 中必须挂着已绘制的画布而非空白')
 })

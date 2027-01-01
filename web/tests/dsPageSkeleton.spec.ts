@@ -155,6 +155,19 @@ const elementAttr = (node: ElementNode, name: string): string | null => {
   return null
 }
 
+/** el-card 卡头插槽判定：#header / v-slot:header 编译为 prop.type=7（指令）、name='slot'、arg='header'，
+ * 旧式静态 slot="header"（写在 <template> 或直接子元素上）按静态属性识别。 */
+const cardHasHeaderSlot = (card: ElementNode): boolean =>
+  card.children.some(
+    (child) =>
+      isElement(child) &&
+      ((child.tag === 'template' &&
+        child.props.some(
+          (p) => p.type === 7 && p.name === 'slot' && p.arg?.type === 4 && p.arg.content === 'header',
+        )) ||
+        elementAttr(child, 'slot') === 'header'),
+  )
+
 /** 深度优先遍历元素节点（穿透 v-if/v-else/v-for 结构节点）。 */
 const walkElements = (nodes: readonly TemplateChildNode[], visit: (node: ElementNode) => void): void => {
   for (const node of nodes) {
@@ -261,14 +274,32 @@ test('DS-C-1/C-2/C-3/C-5 卡片唯一形态：旧卡头定义归零，SectionCar
   }
   assert.deepEqual(legacy, [], '旧卡头类名与零定义类必须清零（卡头唯一形态 SectionCard）')
 
+  // 合成样本自检（正控 + 反控）：证明卡头插槽谓词非恒假，且不误伤无卡头 el-card 或其它组件的 #header。
+  const syntheticHasHeader = (tpl: string): boolean => {
+    const { ast, errors } = compileTemplate({ source: tpl, filename: 'synthetic-card.vue', id: 'ds-guard-selftest' })
+    assert.deepEqual(errors, [], `合成样本模板编译失败：${tpl}`)
+    assert.ok(ast, '合成样本模板 AST 缺失')
+    let found = false
+    walkElements(ast.children, (node) => {
+      if (node.tag === 'el-card' && cardHasHeaderSlot(node)) found = true
+    })
+    return found
+  }
+  assert.equal(syntheticHasHeader('<el-card class="ds-card"><template #header>rogue</template></el-card>'), true, '正控：#header 插槽必须被识别为自写卡头')
+  assert.equal(syntheticHasHeader('<el-card><template v-slot:header>rogue</template></el-card>'), true, '正控：v-slot:header 插槽必须被识别为自写卡头')
+  assert.equal(syntheticHasHeader('<el-card><template slot="header">rogue</template></el-card>'), true, '正控：<template slot="header"> 必须被识别为自写卡头')
+  assert.equal(syntheticHasHeader('<el-card><div slot="header">rogue</div></el-card>'), true, '正控：子元素 slot="header" 必须被识别为自写卡头')
+  assert.equal(syntheticHasHeader('<el-card class="ds-card"><template #default>body</template></el-card>'), false, '反控：无卡头 el-card 不得误报')
+  assert.equal(syntheticHasHeader('<el-card class="ds-card"><div>body</div></el-card>'), false, '反控：纯默认插槽 el-card 不得误报')
+  assert.equal(syntheticHasHeader('<el-select><template #header>filter</template></el-select>'), false, '反控：el-select 的 #header 不得误判为 el-card 卡头')
+
   // 有卡头的 el-card 只能出现在 SectionCard 内部（组件自身实现）
   const cardHeads: string[] = []
   for (const file of webFiles('src', ['.vue'])) {
     if (file === 'src/components/common/SectionCard.vue') continue
     walkElements(templateAst(file).children, (node) => {
       if (node.tag !== 'el-card') return
-      const hasHeaderSlot = node.children.some((child) => isElement(child) && child.tag === 'template' && elementAttr(child, '#header') !== null)
-      if (hasHeaderSlot) cardHeads.push(file)
+      if (cardHasHeaderSlot(node)) cardHeads.push(file)
     })
   }
   assert.deepEqual([...new Set(cardHeads)], [], '卡片自写卡头已废止（用 SectionCard 的 title/#icon/#actions）')

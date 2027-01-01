@@ -13,6 +13,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import ts from 'typescript'
 
 import { code, member, source } from './_helpers.ts'
 
@@ -38,6 +39,60 @@ test('成功分支仍回读列表（服务端归一化后的状态以列表为�
   // 注释钉：旧注释声称有轮询兜底（规则列表没有轮询）——必须按 raw 视图钉，
   // code() 剥注释后该负断言恒真（假绿）。
   assert.doesNotMatch(source(RULES), /等待下次轮询同步/, '规则列表没有轮询兜底，不得保留该承诺')
+})
+
+test('启停请求目标钉死：启用发往 POST /rules/:id/enable，停用发往 POST /rules/:id/disable（确认文案同向）', async () => {
+  const toggleSrc = member(code(RULES), 'const toggleRule = async (rule: Rule) =>')
+  const nextDeclAt = toggleSrc.indexOf('const nextEnabled = rule.enabled')
+  const confirmAt = toggleSrc.indexOf('await ElMessageBox.confirm(')
+  assert.ok(nextDeclAt > 0 && nextDeclAt < confirmAt, 'nextEnabled 必须在 confirm 前取自目标开关态 rule.enabled')
+  assert.equal(toggleSrc.match(/nextEnabled\s*=[^=]/g)?.length, 1, 'nextEnabled 在 confirm 前后不得被改写漂移')
+  // 分支端点静态映射（code() 已剥注释）
+  assert.match(
+    toggleSrc,
+    /if \((?:rule\.enabled|nextEnabled)\) \{\s*await request\.post<APIResponse>\(`\/rules\/\$\{rule\.caddy_id\}\/enable`\)\s*\} else \{\s*await request\.post<APIResponse>\(`\/rules\/\$\{rule\.caddy_id\}\/disable`\)\s*\}/,
+    '启用分支必须 POST /enable、else 分支必须 POST /disable，不得互换',
+  )
+
+  // 行为钉：真实执行 toggleRule 函数体，拦截 request.post 记录每次请求方法与完整 URL
+  const calls: string[] = []
+  const titles: string[] = []
+  let fetches = 0
+  const deps = {
+    isReadOnly: { value: false },
+    ruleTogglePending: { value: {} as Record<string, boolean> },
+    t: (k: string, params?: { action?: string }) => (params ? `${k}:${params.action ?? ''}` : k),
+    h: (tag: string, children?: unknown) => ({ tag, children }),
+    ElMessageBox: {
+      confirm: async (_body: unknown, title: string) => { titles.push(title); return 'confirm' },
+    },
+    request: {
+      post: async (url: string) => { calls.push(`POST ${url}`); return { data: {} } },
+    },
+    mfaAwareSuccess: () => {},
+    fetchRules: async () => { fetches += 1 },
+  }
+  const js = ts.transpileModule(`(${toggleSrc.replace(/^const \w+\s*=\s*/, '')})`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
+  }).outputText
+  const names = Object.keys(deps)
+  const toggleRule = (new Function(...names, `return ${js}`) as (...vals: unknown[]) => (rule: { caddy_id: string; name: string; enabled: boolean }) => Promise<void>)(
+    ...names.map((n) => deps[n as keyof typeof deps]),
+  )
+
+  // 开关 v-model 先行翻转：进入 toggleRule 时 rule.enabled 即目标状态（true = 要启用）
+  await toggleRule({ caddy_id: 'c-enable-1', name: '站点甲', enabled: true })
+  assert.deepEqual(calls, ['POST /rules/c-enable-1/enable'], '启用操作只能请求该规则的 /enable 端点')
+  assert.ok(titles[0]?.includes('common.app.rules.common.enable'), '启用确认框动作文案必须与 /enable 请求一致')
+  assert.equal(fetches, 1, '成功后回读列表')
+
+  calls.length = 0
+  titles.length = 0
+  await toggleRule({ caddy_id: 'c-disable-2', name: '站点乙', enabled: false })
+  assert.deepEqual(calls, ['POST /rules/c-disable-2/disable'], '停用操作只能请求该规则的 /disable 端点')
+  assert.ok(titles[0]?.includes('common.app.rules.common.disable'), '停用确认框动作文案必须与 /disable 请求一致')
+  assert.equal(fetches, 2)
+  assert.deepEqual(deps.ruleTogglePending.value, { 'c-enable-1': false, 'c-disable-2': false }, 'finally 必须释放在途占位（复位为 false）')
 })
 
 test('在途门与只读门仍在（双击不叠双请求）', () => {
