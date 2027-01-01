@@ -4,16 +4,17 @@
       <DialogHeader :icon="List" :title="t('app.security.scenarios.runtime.queueTitle')" tone="primary" />
     </template>
     <div class="runtime-stat-row">
-      <div class="runtime-stat"><span class="runtime-stat-label">{{ t('app.security.scenarios.runtime.queueWaiting') }}</span><span class="runtime-stat-value">{{ stats.waiting }}</span></div>
-      <div class="runtime-stat"><span class="runtime-stat-label">{{ t('app.security.scenarios.runtime.queueAdmitted') }}</span><span class="runtime-stat-value">{{ stats.admitted }}</span></div>
-      <div class="runtime-stat"><span class="runtime-stat-label">{{ t('app.security.scenarios.runtime.queueRejected') }}</span><span class="runtime-stat-value">{{ stats.rejected }}</span></div>
+      <div class="runtime-stat"><span class="runtime-stat-label">{{ t('app.security.scenarios.runtime.queueWaiting') }}</span><span class="runtime-stat-value">{{ liveLoaded ? stats.waiting : '—' }}</span></div>
+      <div class="runtime-stat"><span class="runtime-stat-label">{{ t('app.security.scenarios.runtime.queueAdmitted') }}</span><span class="runtime-stat-value">{{ statsLoaded ? stats.admitted : '—' }}</span></div>
+      <div class="runtime-stat"><span class="runtime-stat-label">{{ t('app.security.scenarios.runtime.queueRejected') }}</span><span class="runtime-stat-value">{{ statsLoaded ? stats.rejected : '—' }}</span></div>
       <FormNote :text="t('app.security.scenarios.runtime.processTotalNote')" />
     </div>
     <div class="runtime-toolbar">
       <el-input v-model="query" size="small" clearable :placeholder="t('app.security.scenarios.runtime.searchIpOrSite')" :aria-label="t('app.security.scenarios.runtime.searchIpOrSite')" class="runtime-search" />
       <el-button size="small" :loading="loading" @click="load">{{ t('app.security.scenarios.runtime.refresh') }}</el-button>
     </div>
-    <el-table class="ds-table" :data="pagedItems" max-height="360" :empty-text="t('app.security.scenarios.runtime.queueEmpty')">
+    <el-alert v-if="loadFailed" type="error" show-icon :closable="false" class="runtime-error-banner" :title="t(liveLoaded || statsLoaded ? 'app.security.scenarios.runtime.refreshFailedStale' : 'app.security.scenarios.runtime.loadFailedRetry')" />
+    <el-table class="ds-table" :data="pagedItems" max-height="360" :empty-text="loadFailed && !liveLoaded ? t('app.security.scenarios.runtime.loadFailedRetry') : t('app.security.scenarios.runtime.queueEmpty')">
       <el-table-column :label="t('app.security.scenarios.card.colSite')" min-width="200" show-overflow-tooltip>
         <template #default="{ row }">{{ siteLabel(row.rule_id) }}</template>
       </el-table-column>
@@ -58,6 +59,9 @@ const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
 const { t } = useI18n()
 
 const loading = ref(false)
+const loadFailed = ref(false)
+const liveLoaded = ref(false)
+const statsLoaded = ref(false)
 const query = ref('')
 const items = ref<QueueLiveItem[]>([])
 const stats = ref({ waiting: 0, admitted: 0, rejected: 0 })
@@ -67,6 +71,7 @@ const currentPage = ref(1)
 const pageSize = ref(20)
 let timer: ReturnType<typeof setInterval> | null = null
 
+// DS-LV-5：live 与 stats 各自独立保留上次成功值；任一失败显示错误条，不把失败写成 0 或空队列。
 const load = async (): Promise<void> => {
   loading.value = true
   try {
@@ -75,21 +80,26 @@ const load = async (): Promise<void> => {
       request.get<APIResponse<{ queue_admitted_total?: number; queue_rejected_total?: number }>>('/security/human/stats', { silent: true }).catch(() => null),
     ])
     const live = liveRes?.data
-    const q = live?.queue
-    const rawItems = Array.isArray(q?.items) ? q.items : []
-    nowMs.value = Number(live?.now_ms) || Date.now()
-    items.value = rawItems.map((it) => ({
-      position: Number(it.position) || 0,
-      entered_at_ms: Number(it.entered_at_ms) || 0,
-      client_ip: String(it.client_ip || ''),
-      rule_id: String(it.rule_id || ''),
-    }))
-    stats.value = {
-      waiting: Number(q?.waiting ?? rawItems.length) || 0,
-      admitted: Number(statsRes?.data?.queue_admitted_total) || 0,
-      rejected: Number(statsRes?.data?.queue_rejected_total) || 0,
+    if (live) {
+      const q = live.queue
+      const rawItems = Array.isArray(q?.items) ? q.items : []
+      nowMs.value = Number(live.now_ms) || Date.now()
+      items.value = rawItems.map((it) => ({
+        position: Number(it.position) || 0,
+        entered_at_ms: Number(it.entered_at_ms) || 0,
+        client_ip: String(it.client_ip || ''),
+        rule_id: String(it.rule_id || ''),
+      }))
+      stats.value.waiting = Number(q?.waiting ?? rawItems.length) || 0
+      liveLoaded.value = true
     }
-    if (Object.keys(siteMap.value).length === 0) {
+    if (statsRes?.data) {
+      stats.value.admitted = Number(statsRes.data.queue_admitted_total) || 0
+      stats.value.rejected = Number(statsRes.data.queue_rejected_total) || 0
+      statsLoaded.value = true
+    }
+    loadFailed.value = !live || !statsRes?.data
+    if (liveLoaded.value && Object.keys(siteMap.value).length === 0) {
       const scRes = await request.get<APIResponse<{ sites?: Array<{ caddy_id: string; name?: string; domain?: string }> }>>('/security/scenarios', { silent: true }).catch(() => null)
       const map: Record<string, string> = {}
       for (const s of scRes?.data?.sites ?? []) map[s.caddy_id] = s.domain || s.name || s.caddy_id
@@ -145,5 +155,6 @@ onUnmounted(stopTimer)
 .runtime-stat-label { font-size: var(--fs-note); color: var(--text-secondary); }
 .runtime-stat-value { font-size: var(--fs-title, 16px); font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .runtime-toolbar { display: flex; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-8); }
+.runtime-error-banner { margin-bottom: var(--sp-8, 8px); }
 .runtime-search { width: var(--form-control-w-mid); }
 </style>
