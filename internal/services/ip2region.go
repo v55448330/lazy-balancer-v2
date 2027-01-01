@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"lazy-balancer-v2/geoipnames"
 	"lazy-balancer-v2/internal/db"
@@ -103,6 +104,15 @@ func SetIP2RegionV6Enabled(enabled bool) error {
 		Logf("error", "ip2region: failed to store v6_enabled %v: %v", enabled, err)
 		return err
 	}
+	// v6 开关决定同步引用与下发包是否声明/携带 v6 库：开关落库即失效引用与
+	// 数据包缓存（含按需端点合并窗口内的序列化响应体），避免继续下发旧 v6 分量。
+	invalidateWafFileRefCache()
+	wafFileMu.Lock()
+	wafFileBundleCache.key = ""
+	wafFileBundleCache.bundle = nil
+	wafFileBundleCache.response = nil
+	wafFileBundleCache.responseValidatedAt = time.Time{}
+	wafFileMu.Unlock()
 	// 开关落库后重建面板内存查询器：此前只有启动与库更新会重建，运行中打开开关后
 	// 引擎侧（Caddy apply）立即生效、面板侧 LookupRegion 对 IPv6 仍返回空，直到重启
 	// 。重建失败不改变保存结果（配置已持久化，留痕）。
@@ -628,7 +638,7 @@ func Lookup(ip string) string {
 // database is loaded, the IP cannot be resolved, or the search fails. Search
 // runs under the same serialization lock as Lookup; display formatting is the
 // caller's concern.
-func LookupRegion(ip string) string {
+func LookupRegion(ip string) (region string) {
 	ip2regionMu.RLock()
 	searcher := ip2regionSearcher
 	ip2regionMu.RUnlock()
@@ -636,12 +646,18 @@ func LookupRegion(ip string) string {
 		return ""
 	}
 	ip2regionSearchMu.Lock()
-	region, err := searcher.Search(ip)
-	ip2regionSearchMu.Unlock()
+	defer func() {
+		ip2regionSearchMu.Unlock()
+		if r := recover(); r != nil {
+			Logf("error", "ip2region: Search panicked on %s: %v", ip, r)
+			region = ""
+		}
+	}()
+	r, err := searcher.Search(ip)
 	if err != nil {
 		return ""
 	}
-	return region
+	return r
 }
 
 // parseCountryCode extracts the alpha-2 country code stored in the fifth
@@ -794,6 +810,23 @@ func checkIP2RegionXDBStructure(path string) error {
 	if uint64(startPtr) < segmentRegionMin || endPtr < startPtr ||
 		uint64(endPtr)+uint64(segmentSize) > uint64(fi.Size()) {
 		return fmt.Errorf("xdb 头段索引指针越界（start=%d end=%d size=%d，截断/损坏）", startPtr, endPtr, fi.Size())
+	}
+	// 全量校验 65536 个向量桶：非探针桶指针越界/倒挂同样会让绑定库 Search 越界 panic。
+	vec := make([]byte, ip2RegionXDBVectorIndexSize)
+	if _, err := f.ReadAt(vec, ip2RegionXDBHeaderSize); err != nil {
+		return fmt.Errorf("read xdb vector index: %w", err)
+	}
+	fileSize := uint64(fi.Size())
+	for i := range 256 * 256 {
+		sPtr := binary.LittleEndian.Uint32(vec[i*8:])
+		ePtr := binary.LittleEndian.Uint32(vec[i*8+4:])
+		if sPtr == 0 && ePtr == 0 {
+			continue
+		}
+		if sPtr == 0 || ePtr == 0 || ePtr < sPtr ||
+			uint64(sPtr) < segmentRegionMin || uint64(ePtr) > fileSize {
+			return fmt.Errorf("xdb 搜索失败风险：向量桶 %d 指针越界/倒挂（sPtr=%d ePtr=%d size=%d）", i, sPtr, ePtr, fileSize)
+		}
 	}
 	return nil
 }

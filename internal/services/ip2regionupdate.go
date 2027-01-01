@@ -475,7 +475,9 @@ func (m *IP2RegionUpdateManager) runWithContext(runCtx context.Context, trigger 
 			return
 		}
 		if runCtx.Err() != nil {
-			m.rollbackAfterCancel()
+			if m.rollbackAfterCancel(tag, trigger, installErr, !errors.Is(installErr, errIP2RegionReload)) {
+				return
+			}
 			m.cancel(installErr, trigger, runCtx)
 			return
 		}
@@ -487,7 +489,9 @@ func (m *IP2RegionUpdateManager) runWithContext(runCtx context.Context, trigger 
 	// 安装返回与重载之间的取消观察点：取消必须按「未重载即未生效」回滚，
 	// 不得让磁盘/版本行停在新库而任务显示已取消（Caddy 仍按旧库执行）。
 	if runCtx.Err() != nil {
-		m.rollbackAfterCancel()
+		if m.rollbackAfterCancel(tag, trigger, runCtx.Err(), !errors.Is(installErr, errIP2RegionReload)) {
+			return
+		}
 		m.cancel(runCtx.Err(), trigger, runCtx)
 		return
 	}
@@ -711,20 +715,34 @@ func (m *IP2RegionUpdateManager) syncInstalledVersionToState() {
 }
 
 // rollbackAfterCancel 取消归因收尾：若本次运行的安装段已落盘但尚未重载，
-// 按「未重载即未生效」回滚到同代基线（xdb 文件 + 版本行/sidecar；无本运行
-// 基线时回落到 dist 并写保守标识 bundled）——与 CRS 的
-// observeCancelAfterSwap 同构，避免「已取消但库其实换了、Caddy 仍按旧库」
-// 的三方分叉。安装未提交（下载期取消）时为零操作，保留既有磁盘状态。
-func (m *IP2RegionUpdateManager) rollbackAfterCancel() {
+// 回滚到同代基线（xdb 文件 + 版本行/sidecar；无本运行基线时回落到 dist 并写
+// 保守标识 bundled）。只有回滚真正还原基线（restored=true 且 err=nil）才返回
+// false 让调用方落干净 cancelled；回滚无基线或失败时若 live 仍是本次已验证新工件，
+// 按 fail-open 落实际生效版本 success 并触发 Caddy 重载追平（避免 DB 已是新 tag
+// 导致下轮「已是最新」短路、Caddy 永留旧库），否则回写 prevVersion/bundled 并记
+// failed 触发退避重投。返回 true 表示终态已落定，调用方不得再落 cancelled。
+// 安装未提交（下载期取消）时为零操作并返回 false。
+func (m *IP2RegionUpdateManager) rollbackAfterCancel(tag, trigger string, cause error, memSwitched bool) bool {
 	if !m.installCommitted {
-		return
+		return false
 	}
 	m.installCommitted = false
-	// rollbackXDB 在同一 wafFileMu 临界区内完成文件还原 + 版本行/sidecar
-	// 回写（restored→prevVersion，dist 回退→bundled 哨兵）。
-	if _, _, err := m.rollbackXDB(); err != nil {
-		Logf("error", "ip2region update: 取消后回滚 xdb 失败（下次成功更新自愈）: %v", err)
+	restored, _, rbErr := m.rollbackXDB()
+	if rbErr == nil && restored {
+		return false
 	}
+	if rbErr != nil {
+		Logf("error", "ip2region update: 取消后回滚 xdb 失败: %v", rbErr)
+	}
+	if m.failOpenPreconditionHolds() {
+		m.successAfterReloadFailOpen(tag, cause, rbErr, memSwitched)
+		return true
+	}
+	Logf("error", "ip2region update: 取消后未恢复基线且 live 非已验证新工件，回写更新前版本并记 failed")
+	m.restorePreviousVersionRow()
+	m.fail(fmt.Errorf("取消后回滚未恢复更新前基线: %w", cause))
+	m.advanceSlotIfAuto(trigger)
+	return true
 }
 
 // cancel 记录取消终态：保留既有工件/快照，不增加连续失败计数。

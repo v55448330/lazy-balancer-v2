@@ -419,7 +419,7 @@ func wafRefStatSignature() (string, error) {
 	h := sha256.New()
 	// 路径本身入签名：不同数据目录下同名/同尺寸/同 mtime 的树不得互相命中
 	// （测试会切换 crsLiveDir，生产也可能迁移数据卷）。
-	fmt.Fprintf(h, "root\x00%s\x00%s\x00%s\n", crsLiveDir, ip2regionLivePath, wafDir)
+	fmt.Fprintf(h, "root\x00%s\x00%s\x00%s\x00v6on=%t\x00%s\n", crsLiveDir, ip2regionLivePath, wafDir, IsIP2RegionV6Enabled(), ip2regionV6LivePath)
 	record := func(p string, info os.FileInfo) {
 		// 模式并入签名：权限变化（如 chmod 导致读失败）本身不改变 size/mtime，
 		// 但会让「全量构建」从成功变为显式错误——不能因此命中旧引用。
@@ -582,22 +582,24 @@ func buildWafFileRefFullLockedChecked() (*models.ClusterWafFilesRef, error) {
 		return nil, fmt.Errorf("hash IP2Region database: %w", err)
 	}
 	ref.IP2RegionTag = ip2regionTag
-	// IPv6 库（可选组件）：存在才入 ref——缺失=主端未装/未启用，从端保留
-	// 本地（与「缺席不表达删除」边界一致）；读失败显式上抛（不发布偏斜引用）。
-	if _, statErr := os.Stat(ip2regionV6LivePath); statErr == nil {
-		if sum, err := sha256File(ip2regionV6LivePath); err == nil && sum != "" {
-			ref.IP2RegionV6Sha = sum
-			seen = true
-		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return nil, fmt.Errorf("hash IP2Region v6 database: %w", err)
+	// IPv6 库（可选组件）：已启用且存在才入 ref——缺失或未启用=主端未装/未启用，
+	// 从端保留本地（与「缺席不表达删除」边界一致）；读失败显式上抛（不发布偏斜引用）。
+	if IsIP2RegionV6Enabled() {
+		if _, statErr := os.Stat(ip2regionV6LivePath); statErr == nil {
+			if sum, err := sha256File(ip2regionV6LivePath); err == nil && sum != "" {
+				ref.IP2RegionV6Sha = sum
+				seen = true
+			} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+				return nil, fmt.Errorf("hash IP2Region v6 database: %w", err)
+			}
+			if v6Tag, _, labelErr := readIP2RegionV6VersionLabel(); labelErr != nil {
+				return nil, labelErr
+			} else if v6Tag != "" {
+				ref.IP2RegionV6Tag = v6Tag
+			}
+		} else if !errors.Is(statErr, os.ErrNotExist) {
+			return nil, fmt.Errorf("stat IP2Region v6 database: %w", statErr)
 		}
-		if v6Tag, _, labelErr := readIP2RegionV6VersionLabel(); labelErr != nil {
-			return nil, labelErr
-		} else if v6Tag != "" {
-			ref.IP2RegionV6Tag = v6Tag
-		}
-	} else if !errors.Is(statErr, os.ErrNotExist) {
-		return nil, fmt.Errorf("stat IP2Region v6 database: %w", statErr)
 	}
 	threatFast, err := scanThreatFastFilesChecked()
 	if err != nil {

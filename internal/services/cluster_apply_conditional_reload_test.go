@@ -524,6 +524,8 @@ func TestSyncService_applySnapshot_convergesIP2RegionWhenOnlyFlagRowChanges(t *t
 	if got := fixture.loadCount(); got != 1 {
 		t.Fatalf("前置：两次 apply 后 /load=%d, want 1", got)
 	}
+	// 本地预置此前开启时已落盘的 v6 库文件（v6 开关关闭时同步引用省略 v6 不删除本地文件）
+	writeTestXDBV6(t, v6Live, defaultV6TestSegments())
 	if IP2RegionSourceStale() {
 		t.Fatalf("前置：文件收敛后在役 searcher 不应过期（来源 %+v）", ip2regionApplied.Load())
 	}
