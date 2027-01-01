@@ -228,6 +228,8 @@ func scanAPIKeys(rows *sql.Rows) ([]models.APIKeyWithUserResponse, error) {
 		if updatedAt.Valid {
 			key.UpdatedAt = updatedAt.Time
 		}
+		// 合并列恒等于两协议轴 AND（防御历史漂移行读侧不一致）。
+		key.ReadOnly = key.APIReadOnly && key.MCPReadOnly
 		if whitelistJSON != "" {
 			// 单行白名单损坏只降级该行（空数组=不限制来源），不再让整张
 			// 列表 500——坏值来自带外写入/历史版本，用户仍需能看见并删除它。
@@ -617,9 +619,17 @@ func updateAPIKeyStatus(c *gin.Context, currentUserOnly bool) {
 			return
 		}
 	}
-	// legacy read_only 同步：两协议只读均提交时合并列=AND（MCP 可见性口径）
-	if req.APIReadOnly != nil && req.MCPReadOnly != nil {
-		merged := *req.APIReadOnly && *req.MCPReadOnly
+	// legacy read_only 同步：任一轴或合并列提交时，按生效后的两轴 AND 回写合并列。
+	if req.ReadOnly != nil || req.APIReadOnly != nil || req.MCPReadOnly != nil {
+		apiROEff := beforeAPIReadOnly == 1
+		if req.APIReadOnly != nil {
+			apiROEff = *req.APIReadOnly
+		}
+		mcpROEff := beforeMCPReadOnly == 1
+		if req.MCPReadOnly != nil {
+			mcpROEff = *req.MCPReadOnly
+		}
+		merged := apiROEff && mcpROEff
 		req.ReadOnly = &merged
 	}
 	setClauses := make([]string, 0, 8)

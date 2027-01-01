@@ -428,7 +428,7 @@ var backupBooleanTableColumns = map[string][]string{
 	"lb_rules":              {"dynamic_dns", "enable_dns_server", "enable_active_health_check", "tcp_proxy_protocol", "custom_routes_enabled", "enable_tls", "tls_http_redirect", "enable_compress", "enabled", "log_enabled", "ntlm_compatible", "upstream_force_http1", "forward_auth_enabled"},
 	"upstreams":             {"dynamic_dns", "enabled"},
 	"users":                 {"is_enabled", "mfa_enabled", "is_setup_admin"},
-	"api_keys":              {"is_enabled", "mcp_enabled", "read_only"},
+	"api_keys":              {"is_enabled", "mcp_enabled", "read_only", "api_enabled", "api_read_only", "mcp_read_only"},
 	"ca_providers":          {"enabled"},
 	"certificate_configs":   {"enabled"},
 	"security_policies":     {"ip_acl_enabled", "ip_whitelist_enabled", "enabled", "waf_check_response", "log_request_body", "trust_detection", "geoip_crawler_exempt", "cc_detect_enabled", "cc_session_anomaly", "response_headers_hsts_enabled", "response_headers_hsts_include_subdomains"},
@@ -562,6 +562,7 @@ var backupTableNullDefaults = map[string]map[string]any{
 	},
 	"api_keys": {
 		"is_enabled": int64(1), "mcp_enabled": int64(0), "read_only": int64(0),
+		"api_enabled": int64(1), "api_read_only": int64(0), "mcp_read_only": int64(0),
 		"mcp_ip_whitelist": "", "created_at": "1970-01-01 00:00:00",
 	},
 	"ca_providers": {
@@ -1346,6 +1347,26 @@ func validateV2BackupMCPIPWhitelist(rows []map[string]any) error {
 // 带语句缓存的驱动，确定性文本同样是缓存命中的前提）。ok=false 表示该行没有
 // 任何可落库列（跳过）。
 func restoreRowStatement(table string, row map[string]any, valid map[string]bool) (string, []any, bool) {
+	if table == "api_keys" {
+		// 旧备份缺 api_read_only/mcp_read_only 或显式 NULL：继承同行 read_only；
+		// 显式布尔值不覆盖。api_enabled 缺键/NULL 回退启用（同 DDL 默认 1）。
+		legacyRO := backupBooleanEnabled(row["read_only"])
+		if valid["api_read_only"] {
+			if v, ok := row["api_read_only"]; !ok || v == nil {
+				row["api_read_only"] = legacyRO
+			}
+		}
+		if valid["mcp_read_only"] {
+			if v, ok := row["mcp_read_only"]; !ok || v == nil {
+				row["mcp_read_only"] = legacyRO
+			}
+		}
+		if valid["api_enabled"] {
+			if v, ok := row["api_enabled"]; !ok || v == nil {
+				row["api_enabled"] = true
+			}
+		}
+	}
 	columnNames := make([]string, 0, len(row))
 	for column := range row {
 		if valid[column] {
