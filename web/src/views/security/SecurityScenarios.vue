@@ -363,7 +363,7 @@ const cardSummaryModelOf = (key: string): ScenarioCardSummaryModel => {
   })
 }
 
-import { ccDominantScaleKey } from './scenarios/scenarioSplitCards.ts'
+import { ccDominantScaleKey, ccDominantManualScale } from './scenarios/scenarioSplitCards.ts'
 import type { ScenarioSettingsExtra } from './scenarios/scenarioSplitCards.ts'
 import { scenarioScaleLabel, isGlobalOnlyScenarioKey } from './scenarios/scenarioVocabulary.ts'
 
@@ -375,19 +375,15 @@ const currentScaleMode = (): 'manual' | 'auto' => {
 const currentScaleEffectiveRow = () => {
   const items = stateOf('cc')?.scale_effective ?? []
   const scales = view.value?.scales?.length ? view.value.scales.map((s) => s.key) : ['personal', 'business', 'heavy', 'api']
-  const manualScale = (sitesMostManualScale(view.value?.sites ?? [])) || 'business'
+  const manualScale = ccDominantManualScale(view.value?.sites ?? [])
   const dominant = ccDominantScaleKey(view.value?.sites ?? [], manualScale, currentScaleMode())
   const idx = Math.max(0, scales.indexOf(dominant))
   return items[idx] ?? items[1] ?? null
 }
-const sitesMostManualScale = (sites: ReadonlyArray<{ scale?: string }>): string => {
-  for (const s of sites) if (s.scale) return s.scale
-  return 'business'
-}
 const currentScaleSourceText = (): string => {
   if (currentScaleMode() === 'auto') return t('app.security.scenarios.settings.note.scaleModeAuto')
   const sites = view.value?.sites ?? []
-  const dom = ccDominantScaleKey(sites, sitesMostManualScale(sites), 'manual')
+  const dom = ccDominantScaleKey(sites, ccDominantManualScale(sites), 'manual')
   return scenarioScaleLabel(dom)
 }
 const sharedCcActionLabel = (): string => {
