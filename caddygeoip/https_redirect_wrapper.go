@@ -254,9 +254,10 @@ func (l *httpsRedirectListener) servePlain(pc *peekedConn) {
 		l.respond(pc, plainHTTPOnTLSPortMessage)
 		return
 	}
-	hostOnly := req.Host
-	if h, _, splitErr := net.SplitHostPort(req.Host); splitErr == nil {
-		hostOnly = h
+	hostOnly, hasPort, ok := validRedirectAuthority(req.Host)
+	if !ok {
+		l.respond(pc, plainHTTPOnTLSPortMessage)
+		return
 	}
 	if _, ok := l.allowed[normalizeRedirectHost(hostOnly)]; !ok {
 		l.respond(pc, plainHTTPOnTLSPortMessage)
@@ -271,10 +272,48 @@ func (l *httpsRedirectListener) servePlain(pc *peekedConn) {
 	// Location 目标：客户端 Host 原样保留（含其自带端口）；Host 未带端口
 	// 且 https 端口非 443 时补端口——避免 666 端口规则漏写端口跳到 443。
 	host := req.Host
-	if !strings.Contains(host, ":") && l.cfg.HTTPSPort != 443 {
-		host = net.JoinHostPort(host, strconv.Itoa(l.cfg.HTTPSPort))
+	if !hasPort && l.cfg.HTTPSPort != 443 {
+		host = net.JoinHostPort(hostOnly, strconv.Itoa(l.cfg.HTTPSPort))
 	}
 	l.respondRedirect(pc, "https://"+host+req.RequestURI, l.managedHeadersFor(hostOnly, req.Host))
+}
+
+// validRedirectAuthority 校验请求 Host 可安全拼入 Location 的 authority：
+// 拒绝 userinfo（@，如 shop.example.test:80@evil.com 会把真实目标主机变成
+// evil.com）、反斜杠、控制/空白字符与非数字端口（或越界端口）；通过时返回
+// 去括号主机名与是否显式携带端口。
+func validRedirectAuthority(authority string) (host string, hasPort bool, ok bool) {
+	if authority == "" || strings.ContainsAny(authority, "@\\/?#") {
+		return "", false, false
+	}
+	for i := 0; i < len(authority); i++ {
+		if authority[i] <= 0x20 || authority[i] == 0x7f {
+			return "", false, false
+		}
+	}
+	if h, p, err := net.SplitHostPort(authority); err == nil {
+		if p == "" || len(p) > 5 {
+			return "", false, false
+		}
+		for i := 0; i < len(p); i++ {
+			if p[i] < '0' || p[i] > '9' {
+				return "", false, false
+			}
+		}
+		if n, _ := strconv.Atoi(p); n < 1 || n > 65535 {
+			return "", false, false
+		}
+		return h, true, true
+	}
+	if strings.Contains(authority, ":") {
+		// 仅放行不带端口的方括号 IPv6 字面量，其余含冒号形态一律拒绝。
+		if strings.HasPrefix(authority, "[") && strings.HasSuffix(authority, "]") &&
+			net.ParseIP(authority[1:len(authority)-1]) != nil {
+			return authority[1 : len(authority)-1], false, true
+		}
+		return "", false, false
+	}
+	return authority, false, true
 }
 
 // managedHeadersFor 返回该域名绑定的受管响应安全头（按头名排序保证应答字节

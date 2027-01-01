@@ -2652,6 +2652,10 @@ var (
 	// auditSpoolIdleSeal 是 active 静默封存窗口：低失败量下让补采端及时看到
 	// sealed 文件，而不是等到 8MiB/进程退出。
 	auditSpoolIdleSeal = 2 * time.Second
+	// auditSpoolMaxActiveAge 是 active 自首次写入起的最长封存间隔：主路径间歇
+	// 抖动（批间隔小于静默窗口、累计字节远低于 8MiB）下，早期失败批次仍按有界
+	// 周期轮换为 sealed 供根服务补采，不在 active 无限滞留。
+	auditSpoolMaxActiveAge = 500 * time.Millisecond
 )
 
 // errAuditSpoolFull 表示 spool 已达字节/条目上限：调用方把余下行交文件兜底。
@@ -2723,6 +2727,9 @@ type auditSpool struct {
 	// 根服务只消费 sealed，不清零丢弃即孤儿（见 resetWriterLocked）。
 	pendingSeal []string
 	lastWrite   time.Time
+	// activeSince 当前 active 文件首次写入时间（空 active 为零值）：配合
+	// auditSpoolMaxActiveAge 限制持续间歇写入下的最长封存延迟。
+	activeSince time.Time
 	closed      bool
 	// sealLog 封存失败告警节流（首次立即，其后每分钟一条并携带被抑制数）：
 	// 持续封存失败时每批重试不得逐批刷 ERROR 日志洪泛（与 L4 rotateLocked
@@ -2804,6 +2811,7 @@ func (s *auditSpool) openActiveLocked() error {
 		s.activePath = path
 		s.bw = bufio.NewWriterSize(fd, 32*1024)
 		s.activeBytes = 0
+		s.activeSince = time.Time{}
 		return nil
 	}
 	return fmt.Errorf("security-events spool: exhausted active names in %s", s.dir)
@@ -2859,6 +2867,9 @@ func (s *auditSpool) appendLines(lines [][]byte) (int, error) {
 		s.entriesByFile[s.activePath]++
 		s.activeBytes += size
 		s.lastWrite = time.Now()
+		if s.activeSince.IsZero() {
+			s.activeSince = s.lastWrite
+		}
 		if s.activeBytes >= s.rotateBytes {
 			if err := s.rotateLocked(); err != nil {
 				return persisted, err
@@ -2896,6 +2907,7 @@ func (s *auditSpool) noteActiveRenameLocked(oldPath, newPath string) {
 // 孤儿清理只管 pid 已退出的遗留）——保留路径入待封存清单，下一批写入前
 // 重试（sealPendingLocked），close 收尾兜底封存。
 func (s *auditSpool) resetWriterLocked() {
+	s.activeSince = time.Time{}
 	s.bw = nil
 	if s.active != nil {
 		_ = s.active.Close()
@@ -3031,16 +3043,18 @@ func (s *auditSpool) rotateLocked() error {
 	return s.openActiveLocked()
 }
 
-// sealIfIdle 把静默超过 idle 的 active 封存为 sealed：失败量很小时 active
-// 可能长期达不到 rotateBytes，而根服务只消费 sealed——不按时间封存会让兜底
-// 条目一直滞留在 active 直到进程重启。静默窗口避免与正在追加的写竞争。
+// sealIfIdle 把静默超过 idle、或存活已达 auditSpoolMaxActiveAge 的 active
+// 封存为 sealed：失败量很小时 active 可能长期达不到 rotateBytes，而根服务
+// 只消费 sealed——不按时间封存会让兜底条目一直滞留到进程重启；只按静默窗口
+// 又会被「间隔恒小于静默窗口的间歇失败」无限推迟（有界周期兜底）。rename
+// 原子切换并与追加互斥，下一批追加惰性打开新 active，不丢不重。
 func (s *auditSpool) sealIfIdle(now time.Time, idle time.Duration) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed || s.active == nil || s.activePath == "" || s.lastWrite.IsZero() {
 		return nil
 	}
-	if now.Sub(s.lastWrite) < idle {
+	if now.Sub(s.lastWrite) < idle && now.Sub(s.activeSince) < auditSpoolMaxActiveAge {
 		return nil
 	}
 	if err := s.flushLocked(); err != nil {
@@ -3057,6 +3071,7 @@ func (s *auditSpool) sealIfIdle(now time.Time, idle time.Duration) error {
 	}
 	s.noteActiveRenameLocked(oldPath, newPath)
 	s.activePath = ""
+	s.activeSince = time.Time{}
 	s.bw = nil
 	if s.active != nil {
 		if err := s.active.Close(); err != nil {

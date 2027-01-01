@@ -2900,6 +2900,16 @@ func (t *securityEventsTailer) securityEventsProcessPass(ctx context.Context, f 
 						// 注释）；批回滚/提交失败时随批内变量一并丢弃，不提前发布。
 						batchMutatedRows = true
 						batchMessagesDropped += uint64(rec.messagesDropped)
+						// 改判为拦截同样是本次真实拦截：首轮 logged/challenged
+						// 未入拦截聚合，这里在批提交成功后补计一次。行 rank 严格
+						// 提升且经 DB currentAction 门保证每行至多改判为 blocked
+						// 一次，重放/同级重复不会重复计数。
+						if rec.Action == "blocked" {
+							ruleName, clientIP, uri := rule.name, rec.ClientIP, rec.URI
+							notifyAfterCommit = append(notifyAfterCommit, func() {
+								notifyRecordBlockedEvent(ruleName, clientIP, uri)
+							})
+						}
 						// 本批已缓冲的自动封禁条目同步改判（不追加第二条——
 						// 一请求只喂一次，否则阈值放大依旧）。
 						if idx, ok := autobanIndex[dedupeKey]; ok {
@@ -2987,8 +2997,8 @@ func (t *securityEventsTailer) securityEventsProcessPass(ctx context.Context, f 
 					// notifyAfterCommit）：
 					//   - blocked=拦截事件 → 拦截聚合；
 					//   - challenged × cc_ 前缀=WAF 侧 evalCC 触发事件 → CC 触发
-					//     （级联抑制/逐 IP 去抖在 notify 包内收敛）。改判升级的
-					//   行不在此路径（dedupe 改判分支），拦截聚合口径=首次落库。
+					//     （级联抑制/逐 IP 去抖在 notify 包内收敛）。改判升级为
+					//   blocked 的行在上方 dedupe 改判分支补入拦截聚合（每行至多一次）。
 					switch rec.Action {
 					case "blocked":
 						ruleName, clientIP, uri := rule.name, rec.ClientIP, rec.URI
