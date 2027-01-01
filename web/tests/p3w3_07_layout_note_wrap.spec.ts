@@ -39,12 +39,13 @@ function runLayoutGate(noteHeight: number, noteWidth = 560): Promise<GateResult>
   </body></html>`, { url: 'http://127.0.0.1:1/', pretendToBeVisual: true, runScripts: 'outside-only' })
 
   const w = dom.window
+  const wTyped = w as unknown as { HTMLElement: { prototype: HTMLElement }; eval: (code: string) => unknown }
   const origGetComputedStyle = w.getComputedStyle.bind(w)
   w.getComputedStyle = ((el: Element, pseudo?: string | null) => {
     if (pseudo === '::before') return { height: '32px' } as CSSStyleDeclaration
     const base = origGetComputedStyle(el)
     return new Proxy(base, {
-      get(target, prop: keyof CSSStyleDeclaration | string) {
+      get(target, prop: string | symbol): unknown {
         if (prop === 'paddingLeft' || prop === 'paddingRight') return '10px'
         if (prop === 'paddingTop' || prop === 'paddingBottom') return '0px'
         if (prop === 'lineHeight') return '16px'
@@ -56,8 +57,8 @@ function runLayoutGate(noteHeight: number, noteWidth = 560): Promise<GateResult>
       },
     })
   }) as typeof w.getComputedStyle
-  Object.defineProperty(w.HTMLElement.prototype, 'innerText', { get() { return this.textContent || '' }, configurable: true })
-  w.HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+  Object.defineProperty(wTyped.HTMLElement.prototype, 'innerText', { get() { return this.textContent || '' }, configurable: true })
+  wTyped.HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
     if (this.classList.contains('ds-card')) {
       return { left: 0, top: 0, right: 640, bottom: 120, width: 640, height: 120 } as DOMRect
     }
@@ -97,7 +98,7 @@ function runLayoutGate(noteHeight: number, noteWidth = 560): Promise<GateResult>
         return
       }
       if (expr.includes('cardNotes') && expr.includes('misaligned')) {
-        const val: unknown = w.eval(expr)
+        const val: unknown = wTyped.eval(expr)
         reply({ result: { type: 'object', value: JSON.parse(JSON.stringify(val)) } })
         return
       }
