@@ -125,7 +125,7 @@ const main = async () => {
     await cdp.send('Page.navigate', { url })
     for (let i = 0; i < 40; i++) {
       await sleep(150)
-      if (await evaluate('document.readyState').catch(() => 'loading')) break
+      if ((await evaluate('document.readyState').catch(() => 'loading')) === 'complete') break
     }
     await sleep(SETTLE_MS)
   }
