@@ -7,10 +7,14 @@ package handlers
 // 该口径约定，本钉子要求事务收尾家族同口径且文案单源。
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"lazy-balancer-v2/internal/i18n"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -83,16 +87,43 @@ func TestCommitFailureWordingHasSingleSource(t *testing.T) {
 			t.Fatalf("read %s: %v", file, err)
 		}
 		source := string(raw)
+		// AST 只统计代码标识符（注释不产生 ast.Ident，字符串字面量也不算代码引用）。
+		fset := token.NewFileSet()
+		parsed, err := parser.ParseFile(fset, file, raw, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", file, err)
+		}
+		identUses := 0
+		ast.Inspect(parsed, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok && id.Name == "commitUncertainLabel" {
+				identUses++
+			}
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				if s, err := strconv.Unquote(lit.Value); err == nil {
+					for _, bad := range []string{"提交事务失败", "提交复制事务失败", "提交 Caddy 配置失败"} {
+						if s == bad {
+							t.Errorf("%s 代码字符串字面量仍存在 %q（提交错误结果不可判定，须用 commitUncertainLabel）", file, bad)
+						}
+					}
+				}
+			}
+			return true
+		})
+		// 非代码字面量拼接绕过 AST 字面量等值判定的旧文案仍按源码兜底拦截。
 		for _, forbidden := range []string{`"提交事务失败"`, `"提交复制事务失败"`, `"提交 Caddy 配置失败"`} {
 			if strings.Contains(source, forbidden) {
 				t.Errorf("%s 仍存在 %s（提交错误结果不可判定，须用 commitUncertainLabel）", file, forbidden)
 			}
 		}
 		// 审计侧文案已键化（方案 C 第 2/3 步）：审计用 audit.commitUncertain
-		// 词条，其母本必须与本常量逐字相等（下方断言），因此本文件只需在响应
-		// 面继续引用常量（>=1）；两处文案由词条相等性钉住，不再各写一份。
-		if got := strings.Count(source, "commitUncertainLabel"); got < wantUses {
-			t.Errorf("%s 使用 commitUncertainLabel %d 处, want >=%d（响应面必须引用单源常量）", file, got, wantUses)
+		// 词条，其母本必须与本常量逐字相等（下方断言）。caddy.go 响应面已词条化，
+		// 代码引用常量数必须 ==0（回退到常量或字符串中嵌入均拦截），其余文件 >=1。
+		if wantUses == 0 {
+			if identUses != 0 {
+				t.Errorf("%s 代码面引用 commitUncertainLabel 标识符 %d 处, want 0（不得回退到常量）", file, identUses)
+			}
+		} else if identUses < wantUses {
+			t.Errorf("%s 代码面引用 commitUncertainLabel %d 处, want >=%d（响应面必须引用单源常量）", file, identUses, wantUses)
 		}
 	}
 	// 审计词条母本与响应常量逐字相等（单源跨栈约束）

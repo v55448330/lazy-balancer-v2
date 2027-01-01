@@ -4,8 +4,12 @@ package services
 // C2 渲染侧发射的模块 ID / handler 字段与 A2 模块注册的字面量必须逐字一致。
 // 模块目录缺席（并行实现未落地）时跳过；落地后任一侧改名即在此失败。
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -47,6 +51,106 @@ func l4secRendererSource(t *testing.T) string {
 		sb.WriteByte('\n')
 	}
 	return sb.String()
+}
+
+// l4secStructJSONTags 解析模块源码并收集指定结构体上的全部 json tag 键（去 omitempty）。
+func l4secStructJSONTags(t *testing.T, structNames []string) map[string]map[string]bool {
+	t.Helper()
+	out := map[string]map[string]bool{}
+	for _, name := range structNames {
+		out[name] = map[string]bool{}
+	}
+	entries, err := os.ReadDir(l4SecModuleDir)
+	if err != nil {
+		t.Fatalf("read module dir: %v", err)
+	}
+	fset := token.NewFileSet()
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
+			continue
+		}
+		parsed, err := parser.ParseFile(fset, filepath.Join(l4SecModuleDir, entry.Name()), nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", entry.Name(), err)
+		}
+		for _, decl := range parsed.Decls {
+			gd, ok := decl.(*ast.GenDecl)
+			if !ok {
+				continue
+			}
+			for _, spec := range gd.Specs {
+				ts, ok := spec.(*ast.TypeSpec)
+				if !ok {
+					continue
+				}
+				if _, want := out[ts.Name.Name]; !want {
+					continue
+				}
+				st, ok := ts.Type.(*ast.StructType)
+				if !ok {
+					continue
+				}
+				for _, field := range st.Fields.List {
+					if field.Tag == nil {
+						continue
+					}
+					tagVal, err := strconv.Unquote(field.Tag.Value)
+					if err != nil {
+						continue
+					}
+					for _, part := range strings.Split(tagVal, " ") {
+						if !strings.HasPrefix(part, "json:") {
+							continue
+						}
+						rawTag, err := strconv.Unquote(strings.TrimPrefix(part, "json:"))
+						if err != nil {
+							continue
+						}
+						key := strings.Split(rawTag, ",")[0]
+						if key != "" && key != "-" {
+							out[ts.Name.Name][key] = true
+						}
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+// l4secRendererEmittedKeys 收集渲染侧 map 字面量键与 map[...]= 赋值写入的键（AST 精确键集合）。
+func l4secRendererEmittedKeys(t *testing.T) map[string]bool {
+	t.Helper()
+	keys := map[string]bool{}
+	fset := token.NewFileSet()
+	for _, name := range []string{"l4_security_render.go", "l4_tcp_notice.go"} {
+		parsed, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		ast.Inspect(parsed, func(n ast.Node) bool {
+			switch node := n.(type) {
+			case *ast.KeyValueExpr:
+				if lit, ok := node.Key.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+					if k, err := strconv.Unquote(lit.Value); err == nil {
+						keys[k] = true
+					}
+				}
+			case *ast.AssignStmt:
+				for _, lhs := range node.Lhs {
+					if idx, ok := lhs.(*ast.IndexExpr); ok {
+						if lit, ok := idx.Index.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+							if k, err := strconv.Unquote(lit.Value); err == nil {
+								keys[k] = true
+							}
+						}
+					}
+				}
+			}
+			return true
+		})
+	}
+	return keys
 }
 
 func TestL4SecContract_moduleRegistrationsMatchRender(t *testing.T) {
@@ -104,6 +208,49 @@ func TestL4SecContract_moduleRegistrationsMatchRender(t *testing.T) {
 	} {
 		if !strings.Contains(normalized, emission) {
 			t.Errorf("渲染侧源码缺载荷键发射 %s（渲染侧↔模块侧字段契约断裂）", emission)
+		}
+	}
+
+	// 模块侧四个配置结构体的 json tag 键集合双向严格差集（多键/少键/改名均红）。
+	wantTags := map[string]map[string]bool{
+		"L4SecHandler": {
+			"rule_caddy_id": true, "reason": true, "policy_id": true, "mode": true,
+			"xdb_path": true, "xdb_v6_path": true, "block_notice": true,
+		},
+		"L4GeoIPMatcher": {
+			"countries": true, "mode": true, "xdb_path": true, "xdb_v6_path": true,
+		},
+		"L4PPHandler":     {"allow": true},
+		"L4IPFileMatcher": {"file": true},
+	}
+	names := make([]string, 0, len(wantTags))
+	for name := range wantTags {
+		names = append(names, name)
+	}
+	gotTags := l4secStructJSONTags(t, names)
+	for _, name := range names {
+		want, got := wantTags[name], gotTags[name]
+		for k := range want {
+			if !got[k] {
+				t.Errorf("%s 缺 json 契约键 %q", name, k)
+			}
+		}
+		for k := range got {
+			if !want[k] {
+				t.Errorf("%s 多出未登记 json 键 %q（契约键改名/漂移）", name, k)
+			}
+		}
+	}
+
+	// 渲染侧实际发射的载荷键集合必须完整覆盖模块侧 handler/matcher 消费键（漏发/改名即红）。
+	emitted := l4secRendererEmittedKeys(t)
+	for k := range map[string]bool{
+		"rule_caddy_id": true, "reason": true, "policy_id": true, "mode": true,
+		"xdb_path": true, "xdb_v6_path": true, "block_notice": true,
+		"countries": true, "allow": true, "file": true,
+	} {
+		if !emitted[k] {
+			t.Errorf("渲染侧 AST 未找到载荷键发射 %q（渲染侧↔模块侧字段契约断裂）", k)
 		}
 	}
 }
