@@ -1468,7 +1468,9 @@ export default {
        "banSourceAuto": "Automatic",
        "banSourceManual": "Manual",
        "colExpire": "Expires at",
-       "banPermanent": "Permanent"
+       "banPermanent": "Permanent",
+       "loadFailedRetry": "Load failed. Click Refresh to retry",
+       "refreshFailedStale": "Refresh failed; showing the last successfully loaded data. Click Refresh to retry"
      }
    },
    "policies": {

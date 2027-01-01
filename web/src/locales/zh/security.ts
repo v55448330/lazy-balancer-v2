@@ -1468,7 +1468,9 @@ export default {
        "banSourceAuto": "自动封禁",
        "banSourceManual": "手动封禁",
        "colExpire": "到期时间",
-       "banPermanent": "永久"
+       "banPermanent": "永久",
+       "loadFailedRetry": "加载失败，请点击刷新重试",
+       "refreshFailedStale": "刷新失败，当前展示上次成功加载的数据，请点击刷新重试"
      }
    },
    "policies": {

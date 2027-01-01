@@ -35,13 +35,13 @@
         <el-select
           :model-value="section.single ? (section.selection.value[0] ?? null) : section.selection.value"
           :multiple="!section.single"
-          :clearable="section.single"
+          :clearable="section.single && !singleSlotManagedOccupied(section)"
           :disabled="saving || section.tcpLocked === true"
           :placeholder="section.single ? t('common.app.views.secBinding.singlePolicyPlaceholder') : t('common.app.views.secBinding.multiPolicyPlaceholder')"
           style="width: 100%"
           @update:model-value="section.single ? (section.selection.value = $event == null ? [] : [Number($event)]) : (section.selection.value = $event)"
         >
-          <el-option v-for="policy in section.options" :key="policy.id" :value="policy.id" :label="defaultPresetRowLabel(policy, 'name', t)" :disabled="section.tcpLocked === true || isManagedLocked(policy)">
+          <el-option v-for="policy in section.options" :key="policy.id" :value="policy.id" :label="defaultPresetRowLabel(policy, 'name', t)" :disabled="section.tcpLocked === true || isManagedLocked(policy)" v-bind="singleSlotOptionLock(section, policy)">
             <span>{{ defaultPresetRowLabel(policy, 'name', t) }}</span>
             <!-- 托管策略（DS-SN-11）：带「场景」标记、一律禁选——已绑定的取消不了，未绑定的选不了。 -->
             <el-tooltip v-if="policy.scenario_key" :content="scenarioLabel(policy.scenario_key)" placement="top" :show-after="200">
@@ -302,6 +302,17 @@ const boundMixedPolicies = computed(() => {
   const boundIds = new Set((props.bindings[props.rule.caddy_id] || []).map((b) => b.policy_id))
   return props.policies.filter((p) => boundIds.has(p.id) && inferPolicyType(p) === 'mixed')
 })
+
+// 单选槽（阶段 2 / 响应头）已被已绑定的托管策略占用时禁清、禁改选自建策略：
+// 否则替换或清空托管项会在全量替换提交时撞上后端托管解绑门而必败（DS-SN-11）。
+// v-bind 放在 :disabled 之后合并覆盖 disabled，托管选项自身的禁选不受影响。
+const singleSlotManagedOccupied = (section: StageSection): boolean => {
+  if (!section.single || section.tcpLocked === true) return false
+  const selectedId = section.selection.value[0]
+  return selectedId != null && props.policies.some((p) => p.id === selectedId && isManagedLocked(p))
+}
+const singleSlotOptionLock = (section: StageSection, policy: BindingEditorPolicy): { disabled?: boolean } =>
+  singleSlotManagedOccupied(section) && !isManagedLocked(policy) ? { disabled: true } : {}
 
 const ruleModeTotal = computed(() => bindStage0.value.length + bindStage1.value.length + Math.min(1, bindStage2.value.length) + bindStage3.value.length + bindResponseHeaders.value.length)
 
