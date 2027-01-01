@@ -67,8 +67,15 @@ type RuleChannel struct {
 // 不再允许发送；测试通过后用户可再选。返回保序子集；显式空数组语义由调用方
 // 保留（'[]' 不经过此处）。
 func sanitizeRuleChannelIDs(database interface{ QueryRow(string, ...any) *sql.Row }, userID int64, ids []int64) []int64 {
+	out, _ := sanitizeRuleChannelIDsE(database, userID, ids)
+	return out
+}
+
+// sanitizeRuleChannelIDsE 区分通道不存在/不可用（sql.ErrNoRows 或状态不满足，剔除）
+// 与真实存储故障（其余 err 上抛，由调用方回 500 并回滚，不得误报 400 通道不可用）。
+func sanitizeRuleChannelIDsE(database interface{ QueryRow(string, ...any) *sql.Row }, userID int64, ids []int64) ([]int64, error) {
 	if len(ids) == 0 {
-		return ids
+		return ids, nil
 	}
 	out := make([]int64, 0, len(ids))
 	for _, id := range ids {
@@ -77,7 +84,13 @@ func sanitizeRuleChannelIDs(database interface{ QueryRow(string, ...any) *sql.Ro
 		err := database.QueryRow(`SELECT type, COALESCE(target,''), COALESCE(enabled,1),
 			COALESCE(last_test_at,''), COALESCE(last_test_ok,0)
 			FROM notification_channels WHERE id=? AND user_id=?`, id, userID).Scan(&typ, &target, &enabled, &lastTestAt, &testOK)
-		if err != nil || enabled == 0 {
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			return nil, err
+		}
+		if enabled == 0 {
 			continue
 		}
 		if lastTestAt != "" && testOK == 0 {
@@ -85,7 +98,7 @@ func sanitizeRuleChannelIDs(database interface{ QueryRow(string, ...any) *sql.Ro
 		}
 		out = append(out, id)
 	}
-	return out
+	return out, nil
 }
 
 // ruleChannelsForIDs 按显式通道选择过滤启用通道（保 allChannels 顺序）。
@@ -470,7 +483,12 @@ func (h *Handlers) UpdateNotificationRule(c *gin.Context) {
 		if req.ChannelIDs != nil {
 			ids := *req.ChannelIDs
 			if len(ids) > 0 {
-				ids = sanitizeRuleChannelIDs(db.DB, uid, ids)
+				var cleanErr error
+				ids, cleanErr = sanitizeRuleChannelIDsE(db.DB, uid, ids)
+				if cleanErr != nil {
+					c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.dailyTargetChannelSaveFailed", cleanErr))
+					return
+				}
 				if len(ids) == 0 {
 					c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.selectedChannelsAllUnavailable"))
 					return
@@ -678,7 +696,12 @@ func (h *Handlers) UpdateNotificationRule(c *gin.Context) {
 				// 清洗后为空=400（不得静默落 "[]" 变成显式不投递）。
 				ids := *req.ChannelIDs
 				if len(ids) > 0 {
-					ids = sanitizeRuleChannelIDs(tx, uid, ids)
+					var cleanErr error
+					ids, cleanErr = sanitizeRuleChannelIDsE(tx, uid, ids)
+					if cleanErr != nil {
+						c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.rulesQueryFailed", cleanErr))
+						return
+					}
 					if len(ids) == 0 {
 						c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "notify.selectedChannelsAllUnavailable"))
 						return
@@ -847,6 +870,16 @@ func (h *Handlers) TestNotificationDaily(c *gin.Context) {
 		if errors.Is(err, notify.ErrAccountDisabled) {
 			// 停用账号：原因以稳定键回执（与规则测试同口径），不把原因塞进参数。
 			c.JSON(http.StatusBadGateway, apimsg.Envelope(502, notify.ReasonKeyAccountDisabled))
+			return
+		}
+		// 存储读失败或日报配置读取/解析失败（后者 DeliverDailyForUser 未包装哨兵，仅错误路径复核）：
+		// 统一回 500 稳定键且不传原文参数，原始错误只进运行日志。
+		if errors.Is(err, notify.ErrNotifyStoreRead) {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelListQueryFailed", err))
+			return
+		}
+		if _, cfgErr := notify.GetDailyConfig(uid); cfgErr != nil {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.channelListQueryFailed", err))
 			return
 		}
 		c.JSON(http.StatusBadGateway, apimsg.Envelope(502, "notify.dailyReportSendFailed", apimsg.ErrMsg(err)))

@@ -6,6 +6,9 @@ package handlers
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -228,21 +231,52 @@ func (h *Handlers) GetDailyTargets(c *gin.Context) {
 
 	targets := make([]target, 0, len(userIDs))
 	for i, id := range userIDs {
+		// 日报订阅 channel_ids 三态与 deliverOne 同口径：缺行/空串/坏 JSON=全部启用通道；
+		// 显式 '[]'=不投递（不列入目标）；非空子集=只列选定且启用的通道。
+		var idsRaw string
+		subErr := db.DB.QueryRow(`SELECT COALESCE(channel_ids,'') FROM notification_subscriptions
+			WHERE user_id=? AND event_type=?`, id, notify.EvtDailyReport).Scan(&idsRaw)
+		if subErr != nil && !errors.Is(subErr, sql.ErrNoRows) {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.dailyTargetsQueryFailed", subErr))
+			return
+		}
+		var selected map[int64]bool
+		explicitEmpty := false
+		if idsRaw != "" {
+			var ids []int64
+			if json.Unmarshal([]byte(idsRaw), &ids) == nil {
+				if len(ids) == 0 {
+					explicitEmpty = true
+				} else {
+					selected = make(map[int64]bool, len(ids))
+					for _, cid := range ids {
+						selected[cid] = true
+					}
+				}
+			}
+		}
+		if explicitEmpty {
+			continue
+		}
 		t := target{Username: usernames[i], Channels: []struct {
 			Type string `json:"type"`
 			Name string `json:"name"`
 		}{}}
-		chRows, err := db.DB.Query(`SELECT type, name FROM notification_channels
+		chRows, err := db.DB.Query(`SELECT id, type, name FROM notification_channels
 			WHERE user_id=? AND enabled=1 ORDER BY id`, id)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "notify.dailyTargetsQueryFailed", err))
 			return
 		}
 		for chRows.Next() {
+			var cid int64
 			var ct, cn string
-			if err := chRows.Scan(&ct, &cn); err != nil {
+			if err := chRows.Scan(&cid, &ct, &cn); err != nil {
 				// 跳过坏行但计数披露（data.partial），不静默吞掉目标通道。
 				skipped++
+				continue
+			}
+			if selected != nil && !selected[cid] {
 				continue
 			}
 			t.Channels = append(t.Channels, struct {
@@ -256,6 +290,9 @@ func (h *Handlers) GetDailyTargets(c *gin.Context) {
 			return
 		}
 		chRows.Close()
+		if len(t.Channels) == 0 {
+			continue
+		}
 		targets = append(targets, t)
 	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"targets": targets, "skipped": skipped, "partial": skipped > 0}})
