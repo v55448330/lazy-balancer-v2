@@ -263,6 +263,17 @@ func upsertCrawlerIPListChangedInner(engineID string, entries []string) (bool, e
 // 调用带快照形态会在 DB 尚未补种完的中间态各写一次全量快照，把只含已落库
 // 引擎的合法 JSON 暴露给插件（iprange 引擎在快照缺项时判 Transient）。
 func upsertCrawlerIPListChangedInnerNoSnapshot(engineID string, entries []string) (changed bool, snapshotNeeded bool, err error) {
+	return upsertCrawlerIPListNoSnapshotWith(db.DB, engineID, entries)
+}
+
+// crawlerIPListDBWriter 是 *sql.DB / *sql.Tx 的最小读写面，供名单 DB 行写入
+// 在普通直写与 RunUpdate 复核开关的事务内复用同一实现。
+type crawlerIPListDBWriter interface {
+	Exec(query string, args ...any) (sql.Result, error)
+	QueryRow(query string, args ...any) *sql.Row
+}
+
+func upsertCrawlerIPListNoSnapshotWith(w crawlerIPListDBWriter, engineID string, entries []string) (changed bool, snapshotNeeded bool, err error) {
 	if len(entries) == 0 {
 		return false, false, errors.New("空 IP 段列表（解析无产出）")
 	}
@@ -276,7 +287,7 @@ func upsertCrawlerIPListChangedInnerNoSnapshot(engineID string, entries []string
 	}
 	name := CrawlerIPListName(engineID)
 	var existing string
-	scanErr := db.DB.QueryRow(`SELECT COALESCE(entries,'') FROM security_ip_lists WHERE name=? AND system=1`, name).Scan(&existing)
+	scanErr := w.QueryRow(`SELECT COALESCE(entries,'') FROM security_ip_lists WHERE name=? AND system=1`, name).Scan(&existing)
 	if scanErr != nil && !errors.Is(scanErr, sql.ErrNoRows) {
 		return false, false, scanErr
 	}
@@ -295,10 +306,10 @@ func upsertCrawlerIPListChangedInnerNoSnapshot(engineID string, entries []string
 		exists = 1
 	}
 	if exists == 0 {
-		_, err = db.DB.Exec(`INSERT INTO security_ip_lists (name, description, category, entries, system, created_at, updated_at)
+		_, err = w.Exec(`INSERT INTO security_ip_lists (name, description, category, entries, system, created_at, updated_at)
 			VALUES (?, ?, '搜索引擎爬虫', ?, 1, datetime('now'), datetime('now'))`, name, crawlerDisplayName(engineID), string(encoded))
 	} else {
-		_, err = db.DB.Exec(`UPDATE security_ip_lists SET entries=?, updated_at=datetime('now') WHERE name=? AND system=1`, string(encoded), name)
+		_, err = w.Exec(`UPDATE security_ip_lists SET entries=?, updated_at=datetime('now') WHERE name=? AND system=1`, string(encoded), name)
 	}
 	if err != nil {
 		return false, false, err

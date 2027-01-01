@@ -417,6 +417,10 @@ func (m *CrawlerUpdateManager) RunUpdate(ctx context.Context, rc taskengine.RunC
 			return err
 		}
 		if err := markCrawlerSourceRunning(src.Name, rc.Trigger, runStarted); err != nil {
+			if errors.Is(err, errCrawlerSourceDisabled) {
+				TaskLogf("crawlerbot-update", "checking", "源 %s 自动更新已关闭，跳过本轮更新", src.Name)
+				continue
+			}
 			if firstErr == nil {
 				firstErr = fmt.Errorf("源 %s 标记运行失败: %w", src.Name, err)
 			}
@@ -512,7 +516,12 @@ func (m *CrawlerUpdateManager) RunUpdate(ctx context.Context, rc taskengine.RunC
 			TaskLogfWarn("crawlerbot-update", "cancelled", "源 %s 更新已手动取消（结果未写库，保留上次快照）", src.Name)
 			return gerr
 		}
-		changed, err := upsertCrawlerIPListChangedInner(src.Name, entries)
+		changed, err := upsertCrawlerIPListIfEnabled(src.Name, entries)
+		if errors.Is(err, errCrawlerSourceDisabled) {
+			// 抓取/解析期间用户关闭了本源自动更新：不写名单、不写快照、不改关闭态终态。
+			TaskLogf("crawlerbot-update", "checking", "源 %s 在抓取期间已关闭自动更新，丢弃本次抓取结果（保留上次快照与关闭态）", src.Name)
+			continue
+		}
 		if err != nil {
 			// 部分提交收敛：DB 已更新而快照写失败时 upsert 返回
 			// changed=true + err——DB 与投影/插件快照已分叉，仍须计入收敛面，
@@ -539,6 +548,11 @@ func (m *CrawlerUpdateManager) RunUpdate(ctx context.Context, rc taskengine.RunC
 			changedCount++
 		}
 		if merr := markCrawlerSourceSuccess(src.Name, rc.Trigger, len(entries)); merr != nil {
+			if errors.Is(merr, errCrawlerSourceDisabled) {
+				// 名单落库后、成功终态前源被关闭：成功终态写已被 update_enabled=1 门拦截，保持关闭态。
+				TaskLogf("crawlerbot-update", "checking", "源 %s 在写成功态前已关闭自动更新，保持关闭态", src.Name)
+				continue
+			}
 			if errors.Is(merr, errScheduleSlotNotAdvanced) {
 				// 源行已 success、名单已写；只是排程槽未推进。不得补写 failed
 				// 源态（与事实相反）——本轮按失败返回让引擎退避重投同一槽。
@@ -654,12 +668,56 @@ func convergeIPListProjectionAfterMutation(task string) {
 	}
 }
 
+// errCrawlerSourceDisabled 源 update_enabled=0（或行已不存在）导致条件写未命中：
+// 调用方据此跳过在途结果，不得计失败或补写 failed 覆盖关闭态。
+var errCrawlerSourceDisabled = errors.New("爬虫源自动更新已关闭")
+
 // markCrawlerSourceRunning 源开始态：任务开始时刻统一以 UTC 写 started_at/
 // last_checked，前端按配置时区展示，避免墙钟被二次 +8h。
+// WHERE 带 update_enabled=1：源在到期选中后被关闭时不再抓取/改写运行态。
 func markCrawlerSourceRunning(name, trigger, started string) error {
-	_, err := db.DB.Exec(`UPDATE security_crawler_sources SET update_status='running', message='', trigger=?, started_at=?, last_checked=?, updated_at=datetime('now') WHERE name=?`,
+	res, err := db.DB.Exec(`UPDATE security_crawler_sources SET update_status='running', message='', trigger=?, started_at=?, last_checked=?, updated_at=datetime('now') WHERE name=? AND update_enabled=1`,
 		trigger, started, started, name)
-	return err
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return errCrawlerSourceDisabled
+	}
+	return nil
+}
+
+// upsertCrawlerIPListIfEnabled 在单个写事务内先以条件 UPDATE 复核源
+// update_enabled=1（同时取得 SQLite 写锁，关闭写须等本事务提交），再在同一事务
+// 内落名单 DB 行，提交后才重建运行快照。源在抓取途中被关闭时不写名单、不写快照，
+// 消除「复核开关」与「名单 upsert」之间的 TOCTOU；Prime/启动补种直写路径不经过本门。
+func upsertCrawlerIPListIfEnabled(engineID string, entries []string) (changed bool, err error) {
+	tx, err := db.DB.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.Exec(`UPDATE security_crawler_sources SET update_enabled=update_enabled WHERE name=? AND update_enabled=1`, engineID)
+	if err != nil {
+		return false, err
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return false, errCrawlerSourceDisabled
+	}
+	changed, snapshotNeeded, err := upsertCrawlerIPListNoSnapshotWith(tx, engineID, entries)
+	if err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	if !snapshotNeeded {
+		return changed, nil
+	}
+	if err := writeCrawlerIPListSnapshot(engineID, entries); err != nil {
+		return changed, err
+	}
+	return changed, nil
 }
 
 // crawlerSlotAdvanceSQL 爬虫源族失败落的推进门：仅 auto 触发且现存槽空/过期
@@ -707,11 +765,14 @@ func crawlerSlotAdvanceAssign(trigger string) (string, []any) {
 func markCrawlerSourceSuccess(name, trigger string, entryCount int) error {
 	slotSQL, slotArgs, slotErr := crawlerSlotSuccessAssign(trigger)
 	args := append(append([]any{entryCount, time.Now().UTC().Format("2006.01.02")}, slotArgs...), name)
-	_, err := db.DB.Exec(`UPDATE security_crawler_sources SET entry_count=?, version=?, update_status='success', message='', consecutive_failures=0, `+slotSQL+`, finished_at=datetime('now') WHERE name=?`,
+	res, err := db.DB.Exec(`UPDATE security_crawler_sources SET entry_count=?, version=?, update_status='success', message='', consecutive_failures=0, `+slotSQL+`, finished_at=datetime('now') WHERE name=? AND update_enabled=1`,
 		args...)
 	if err != nil {
 		Logf("error", "crawlerbot-update: 源 %s 写成功态失败: %v", name, err)
 		return err
+	}
+	if n, rerr := res.RowsAffected(); rerr == nil && n == 0 {
+		return errCrawlerSourceDisabled
 	}
 	// 状态列已落库但排程槽未推进（排程不可读）：按错误上抛，让调用方把本轮
 	// 记为失败（引擎退避重投 1s/5s/30s；连续 4 轮仍未推进由引擎停调）——源
@@ -741,7 +802,7 @@ func markCrawlerSourceSkipped(name, message string) error {
 // markCrawlerSourceTerminal 非排程推进类终态写：只落 status/message/finished_at
 // （失败计数与排程槽由 failed/success 专属写路径维护）。
 func markCrawlerSourceTerminal(name, status, message string) error {
-	_, err := db.DB.Exec(`UPDATE security_crawler_sources SET update_status=?, message=?, finished_at=datetime('now') WHERE name=?`, status, message, name)
+	_, err := db.DB.Exec(`UPDATE security_crawler_sources SET update_status=?, message=?, finished_at=datetime('now') WHERE name=? AND update_enabled=1`, status, message, name)
 	if err != nil {
 		Logf("error", "crawlerbot-update: 源 %s 写 %s 终态失败: %v", name, status, err)
 	}
@@ -756,7 +817,7 @@ func markCrawlerSourceTerminal(name, status, message string) error {
 func markCrawlerSourceFailed(name, trigger, message string) error {
 	slotSQL, slotArgs := crawlerSlotAdvanceAssign(trigger)
 	args := append(append([]any{message}, slotArgs...), name)
-	_, err := db.DB.Exec(`UPDATE security_crawler_sources SET update_status='failed', message=?, consecutive_failures=consecutive_failures+1, `+slotSQL+`, finished_at=datetime('now') WHERE name=?`, args...)
+	_, err := db.DB.Exec(`UPDATE security_crawler_sources SET update_status='failed', message=?, consecutive_failures=consecutive_failures+1, `+slotSQL+`, finished_at=datetime('now') WHERE name=? AND update_enabled=1`, args...)
 	if err != nil {
 		Logf("error", "crawlerbot-update: 源 %s 写失败态失败: %v", name, err)
 	}
