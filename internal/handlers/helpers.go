@@ -84,6 +84,7 @@ type CertificateInfo struct {
 	NotBefore       string `json:"not_before"`
 	NotAfter        string `json:"not_after"`
 	DaysUntilExpiry int    `json:"days_until_expiry"`
+	Expired         bool   `json:"expired"`
 	Warning         string `json:"warning,omitempty"`
 	// 原 Error 字段在本包零赋值点（恒空契约噪音），已删除
 	// ——解析失败走 4xx message，前端自备错误通道。
@@ -136,7 +137,9 @@ func parseTLSCertificate(certPEM, keyPEM string) (*CertificateInfo, error) {
 	// 与规则证书卡 formatDate 口径对齐。
 	info.NotBefore = x509Cert.NotBefore.In(services.CurrentLocation()).Format("2006-01-02")
 	info.NotAfter = x509Cert.NotAfter.In(services.CurrentLocation()).Format("2006-01-02")
-	info.DaysUntilExpiry = services.CertDaysRemaining(x509Cert.NotAfter, time.Now())
+	now := time.Now()
+	info.DaysUntilExpiry = services.CertDaysRemaining(x509Cert.NotAfter, now)
+	info.Expired = services.CertificateExpiryStatus(x509Cert.NotAfter, now, 0) == "expired"
 
 	// Check if certificate is expired - warning only
 	if time.Now().After(x509Cert.NotAfter) {

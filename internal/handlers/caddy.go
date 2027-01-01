@@ -596,9 +596,13 @@ func validateUpdateConfigRequest(req *models.UpdateConfigRequest) error {
 		return errors.New("cert_expiry_days 必须在 1-365 之间")
 	}
 
-	if req.DefaultCAProviderID != nil {
-		if err := services.ValidateDefaultCAProvider(*req.DefaultCAProviderID); err != nil {
-			return err
+	if req.DefaultCAProviderID != nil && *req.DefaultCAProviderID != 0 {
+		enabled, err := db.IsCAProviderEnabled(*req.DefaultCAProviderID)
+		if err != nil {
+			return &defaultCAProviderReadError{cause: err}
+		}
+		if !enabled {
+			return newConfigValidationError("rule.caProviderNotFoundOrDisabled")
 		}
 	}
 
@@ -849,6 +853,15 @@ func writeConfigValidationFailure(c *gin.Context, err error, auditFailure bool) 
 // 在此留痕；预览端点（AuditPolicySkip）必须传 false，否则会给不落库的查询
 // 产生虚假留痕。4xx 不审计是既定政策。
 func writeUpdateConfigValidationFailure(c *gin.Context, err error, auditFailure bool) {
+	var caReadErr *defaultCAProviderReadError
+	if errors.As(err, &caReadErr) {
+		cause := caReadErr.cause
+		if cause == nil {
+			cause = caReadErr
+		}
+		writeInternalErrorKey(c, http.StatusInternalServerError, "common.databaseError", cause)
+		return
+	}
 	var readErr *trustedProxyReadError
 	if errors.As(err, &readErr) {
 		cause := readErr.Unwrap()
@@ -869,6 +882,15 @@ func writeUpdateConfigValidationFailure(c *gin.Context, err error, auditFailure 
 	}
 	c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
 }
+
+// defaultCAProviderReadError 标记默认 CA 提供商表查询失败（非载荷非法），
+// Error() 只给固定中文摘要，底层 SQL/驱动原因仅供日志，响应映射 500 通用键。
+type defaultCAProviderReadError struct {
+	cause error
+}
+
+func (e *defaultCAProviderReadError) Error() string { return "查询默认 CA 提供商失败" }
+func (e *defaultCAProviderReadError) Unwrap() error { return e.cause }
 
 func (h *Handlers) UpdateConfig(c *gin.Context) {
 	// global_config 全量替换的写者：导入窗口内提交会被导入静默覆盖，事务开启
