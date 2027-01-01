@@ -477,6 +477,15 @@ func runMaintenanceRetentionRound(ctx context.Context, runtimeLogFile string) er
 				result.Deliveries, result.Channels, result.BindSessions)
 			return nil
 		}},
+		{"MCP 工具统计保留", func() error {
+			deleted, err := mcpToolStatsRetentionCleanup(ctx)
+			if err != nil {
+				TaskLogfWarnContext(ctx, maintenanceRetentionTaskID, "mcp-tool-stats", "MCP 工具统计保留清理未完成：已删除 %d 行，错误：%v", deleted, err)
+				return err
+			}
+			TaskLogfContext(ctx, maintenanceRetentionTaskID, "mcp-tool-stats", "MCP 工具统计保留清理完成：删除 %d 行（保留近 30 天日键统计）", deleted)
+			return nil
+		}},
 	}
 	var failed []string
 	for _, st := range steps {
@@ -493,6 +502,37 @@ func runMaintenanceRetentionRound(ctx context.Context, runtimeLogFile string) er
 		return fmt.Errorf("保留期清理部分失败（%d/%d 步）：%s", len(failed), len(steps), strings.Join(failed, "；"))
 	}
 	return nil
+}
+
+// mcpToolStatsRetentionCleanup 按配置时区日历日键清理 30 天前的 mcp_tool_stats
+// 本地运行态计数（读取方只读今日、昨日日报与近 7 天趋势；已删除 Key 的旧行
+// 无外键级联，同按日期一并清理）。主键 (date, tool, key_id) 前缀即 date，
+// 分批 LIMIT 删除走主键索引；失败/取消返回已删行数与错误，不谎报完成。
+func mcpToolStatsRetentionCleanup(ctx context.Context) (int, error) {
+	if db.DB == nil {
+		return 0, fmt.Errorf("主库未初始化（MCP 工具统计清理未执行）")
+	}
+	cutoff := time.Now().In(CurrentLocation()).AddDate(0, 0, -30).Format("2006-01-02")
+	const batch = 500
+	total := 0
+	for {
+		res, err := db.DB.ExecContext(ctx, `DELETE FROM mcp_tool_stats WHERE rowid IN (
+			SELECT rowid FROM mcp_tool_stats WHERE date < ? ORDER BY date LIMIT ?)`, cutoff, batch)
+		if err != nil {
+			return total, err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return total, fmt.Errorf("读取 MCP 工具统计删除行数失败: %w", err)
+		}
+		total += int(n)
+		if err := ctx.Err(); err != nil {
+			return total, err
+		}
+		if int(n) < batch {
+			return total, nil
+		}
+	}
 }
 
 // runCertScanRound 证书扫描与对账两步合一的单轮执行体。
