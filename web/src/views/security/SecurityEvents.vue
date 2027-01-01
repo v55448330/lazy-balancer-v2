@@ -449,8 +449,14 @@
             </div>
             <el-button size="small" :loading="autobanBansLoading" @click="fetchAutobanBans">{{ t('app.security.events.banRefresh') }}</el-button>
           </div>
+          <el-alert v-if="autobanBansError" type="error" :closable="false" show-icon class="autoban-bans-error">
+            <template #title>
+              <span>{{ t('app.security.events.bansLoadFailed') }}</span>
+              <el-button size="small" link type="primary" @click="fetchAutobanBans">{{ t('common.app.views.audit.retryNow') }}</el-button>
+            </template>
+          </el-alert>
           <el-table class="ds-table" v-loading="autobanBansLoading" :data="autobanBansPaged" size="small" :height="480">
-            <template #empty><EmptyState :description="t('app.security.events.bansEmpty')" :image-size="60" /></template>
+            <template #empty><EmptyState :description="autobanBansError ? (autobanBans.length ? t('app.security.events.bansLoadFailed') : t('app.security.events.bansLoadFailedEmpty')) : t('app.security.events.bansEmpty')" :image-size="60" /></template>
             <el-table-column :label="t('app.security.overview.autoban.colIdentity')" min-width="240">
               <template #default="{ row }"><IPLocationAction :ip="row.value" :location="row.ip_location || ''" @changed="onBanIpChanged" /></template>
             </el-table-column>
@@ -964,6 +970,7 @@ const banConsoleVisible = ref(false)
 const banConsoleTab = ref<'bans' | 'recid'>('bans')
 const autobanBans = ref<AutobanBanEntry[]>([])
 const autobanBansLoading = ref(false)
+const autobanBansError = ref(false)
 const banQuery = ref('')
 const banPage = ref(1)
 const banPageSize = ref(20)
@@ -985,7 +992,11 @@ const fetchAutobanBans = async (): Promise<void> => {
   try {
     const res = await request.get<APIResponse<{ entries?: AutobanBanEntry[] }>>(`/security/ip-lists/${listId}`, { params: { with_location: 1 }, silent: true })
     autobanBans.value = res.data?.entries ?? []
-  } catch { /* 静默：错误态由全局拦截器/重试按钮承载 */ }
+    autobanBansError.value = false
+  } catch {
+    // 名单拉取失败（silent 请求无全局 toast）：保留上次成功行，弹框内显性展示错误条与重试入口。
+    autobanBansError.value = true
+  }
   finally { autobanBansLoading.value = false }
 }
 const openBanConsole = (tab: 'bans' | 'recid'): void => {
@@ -1493,6 +1504,7 @@ const refreshPage = (): void => {
 /* 封禁与累犯合并弹框：搜索框/底部行 + evidence 双分数。 */
 .ban-query-input { width: 240px; }
 /* 底栏只有 TablePager 一个子元素：计数说明走 #notes、分页器占行尾（DS-TB-7 分页行说明位）。 */
+.autoban-bans-error { margin-bottom: var(--sp-12); }
 .ban-console-bottom { margin-top: 12px; }
 .recid-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
 .recid-filters { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }

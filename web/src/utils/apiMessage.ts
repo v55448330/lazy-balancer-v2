@@ -13,6 +13,7 @@
 // 一句错话安全。tests/apiMessagesParity.spec.ts 与 Go 侧共享夹具钉住两侧逐字相同。
 
 import { API_MESSAGE_EN, API_MESSAGE_ZH } from '../i18n/apiMessages.ts'
+import { PARAM_TOKEN_LABELS } from '../locales/paramTokenLabels.ts'
 
 /** zh-CN 取中文母本，en 取英文译文（与 i18n 的 Locale 同值域）。 */
 export type ApiMessageLocale = 'zh-CN' | 'en'
@@ -103,16 +104,6 @@ export const apiMessageText = (envelope: unknown, locale: ApiMessageLocale): str
     localized.push(labels.join(locale === 'en' ? ', ' : '、'))
   }
   return formatApiMessage(template, localized)
-}
-
-// PARAM_TOKEN_LABELS 按词条键登记的「参数枚举令牌 → 各语言字段名」映射：
-// 后端只下发语言无关的稳定字段键（不传中文展示文案），界面展示词由前端词条负责。
-const PARAM_TOKEN_LABELS: Readonly<Record<string, Readonly<Record<string, { readonly 'zh-CN': string; readonly en: string }>>>> = {
-  'user.oidcManagedFieldsReadOnly': {
-    username: { 'zh-CN': '用户名', en: 'username' },
-    display_name: { 'zh-CN': '显示名', en: 'display name' },
-    password: { 'zh-CN': '密码', en: 'password' },
-  },
 }
 
 // ---------------------------------------------------------------------------

@@ -339,6 +339,8 @@ export default {
     "banRemoveOk": "确认解封",
     "banRemovedToast": "已解除 {ip} 的封禁",
     "bansEmpty": "当前无封禁条目",
+    "bansLoadFailed": "封禁名单加载失败，请点击重试",
+    "bansLoadFailedEmpty": "封禁名单加载失败，列表为空不代表没有封禁条目",
     "cancel": "取消",
     "save": "保存",
     "saveConfigTitle": "保存配置",

@@ -339,6 +339,8 @@ export default {
     "banRemoveOk": "Confirm unban",
     "banRemovedToast": "Removed the ban on {ip}",
     "bansEmpty": "No active ban entries",
+    "bansLoadFailed": "Failed to load ban entries. Click retry to try again.",
+    "bansLoadFailedEmpty": "Failed to load ban entries. An empty list here does not mean there are no bans.",
     "cancel": "Cancel",
     "save": "Save",
     "saveConfigTitle": "Save configuration",
