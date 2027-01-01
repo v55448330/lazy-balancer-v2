@@ -888,28 +888,80 @@ export const scenarioChangeLines = (intent: SecurityScenarioIntent, baseline: Se
     ...Object.keys(baseline.mode_overrides ?? {}),
     ...Object.keys(intent.level_overrides ?? {}),
     ...Object.keys(baseline.level_overrides ?? {}),
+    ...Object.keys(intent.customize_allowed ?? {}),
+    ...Object.keys(baseline.customize_allowed ?? {}),
+    ...Object.keys(intent.strength_overrides ?? {}),
+    ...Object.keys(baseline.strength_overrides ?? {}),
     ...Object.keys(intent.params ?? {}),
     ...Object.keys(baseline.params ?? {}),
   ])
+  const inheritText = scenarioWord(`${NS}.settings.change.inherit`, '跟随全局')
+  const modeLabel = scenarioWord(`${NS}.page.modeLabel`, 'mode')
+  const strengthLabel = scenarioWord(`${NS}.settings.change.strength`, '强度')
+  const levelLabel = scenarioWord(`${NS}.settings.change.level`, '强度档')
+
   for (const key of keys) {
     const parts: string[] = []
     const enabledNow = intent.enabled?.[key]
     const enabledBase = baseline.enabled?.[key]
-    if (enabledNow !== undefined && enabledNow !== enabledBase) {
-      parts.push(scenarioWord(`app.security.scenarios.settings.change.enabled.${enabledNow ? 'on' : 'off'}`, enabledNow ? 'on' : 'off'))
+    if (enabledNow !== enabledBase) {
+      parts.push(enabledNow !== undefined
+        ? scenarioWord(`app.security.scenarios.settings.change.enabled.${enabledNow ? 'on' : 'off'}`, enabledNow ? 'on' : 'off')
+        : `${scenarioWord(`${NS}.settings.change.toggle`, '开关')} ${inheritText}`)
     }
     const modeNow = intent.mode_overrides?.[key]
     const modeBase = baseline.mode_overrides?.[key]
-    if (modeNow !== undefined && modeNow !== modeBase) {
-      parts.push(`${scenarioWord(`${NS}.page.modeLabel`, 'mode')} ${scenarioModeLabel(modeNow)}`)
+    if (modeNow !== modeBase) {
+      parts.push(modeNow !== undefined ? `${modeLabel} ${scenarioModeLabel(modeNow)}` : `${modeLabel} ${inheritText}`)
     }
     const levelNow = intent.level_overrides?.[key]
     const levelBase = baseline.level_overrides?.[key]
-    if (levelNow !== undefined && levelNow !== levelBase) parts.push(strengthLevelLabel(levelNow))
-    if (JSON.stringify(intent.params?.[key] ?? null) !== JSON.stringify(baseline.params?.[key] ?? null)) {
+    if (levelNow !== levelBase) {
+      parts.push(levelNow !== undefined ? strengthLevelLabel(levelNow) : `${levelLabel} ${inheritText}`)
+    }
+    const strengthNow = intent.strength_overrides?.[key]
+    const strengthBase = baseline.strength_overrides?.[key]
+    if (strengthNow !== strengthBase) parts.push(`${strengthLabel} ${strengthNow ?? inheritText}`)
+    const customizeNow = intent.customize_allowed?.[key]
+    const customizeBase = baseline.customize_allowed?.[key]
+    if (customizeNow !== customizeBase) {
+      parts.push(`${scenarioWord(`${NS}.settings.change.customize`, '允许自定义')} ${
+        customizeNow === undefined ? inheritText : scenarioWord(`${NS}.common.${customizeNow ? 'on' : 'off'}`, customizeNow ? '开' : '关')
+      }`)
+    }
+    if (!sameRecordJson(intent.params?.[key], baseline.params?.[key])) {
       parts.push(scenarioWord(`${NS}.settings.change.params`, 'params'))
     }
     if (parts.length > 0) lines.push(`${scenarioNameLabel(key)}：${parts.join('、')}`)
+  }
+
+  if (intent.strength !== baseline.strength) {
+    lines.push(`${strengthLabel}：${strengthLevelLabel(baseline.strength)} → ${strengthLevelLabel(intent.strength)}`)
+  }
+  if (intent.mode !== baseline.mode) {
+    lines.push(`${modeLabel}：${scenarioModeLabel(baseline.mode)} → ${scenarioModeLabel(intent.mode)}`)
+  }
+  if (!sameRecordJson(intent.scope, baseline.scope)) {
+    const scopeText = (s: SecurityScenarioIntent['scope'] | undefined): string => {
+      if (!s) return inheritText
+      const excluded = (s.excluded ?? []).join(', ')
+      const baseLabel = s.all === false
+        ? scenarioWord(`${NS}.settings.change.customSites`, '部分站点')
+        : scenarioWord(`${NS}.settings.change.allSites`, '全部站点')
+      return `${baseLabel}${excluded ? ` · ${excluded}` : ''}`
+    }
+    const scopeLabel = scenarioWord(`${NS}.settings.change.scope`, '站点范围')
+    lines.push(`${scopeLabel}：${scopeText(baseline.scope)} → ${scopeText(intent.scope)}`)
+  }
+  const siteKeys = new Set([...Object.keys(intent.sites ?? {}), ...Object.keys(baseline.sites ?? {})])
+  const sitesLabel = scenarioWord(`${NS}.page.sitesScope`, '站点与规模')
+  for (const site of siteKeys) {
+    const nowSite = intent.sites?.[site]
+    const baseSite = baseline.sites?.[site]
+    if (sameRecordJson(nowSite, baseSite)) continue
+    const siteText = (s: SecurityScenarioIntent['sites'][string] | undefined): string =>
+      s === undefined ? inheritText : (s.scale ? scenarioScaleLabel(s.scale) : '') || JSON.stringify(s)
+    lines.push(`${sitesLabel} ${site}：${siteText(baseSite)} → ${siteText(nowSite)}`)
   }
   return lines
 }

@@ -1163,7 +1163,15 @@ export default {
     },
     "change": {
      "enabled": { "on": "Enable", "off": "Disable" },
-     "params": "parameters"
+     "params": "parameters",
+     "inherit": "follow global",
+     "toggle": "Toggle",
+     "strength": "Strength",
+     "level": "Level",
+     "customize": "Allow customization",
+     "scope": "Site scope",
+     "allSites": "All sites",
+     "customSites": "Selected sites"
     },
      "cspMode": { "off": "Off", "report-only": "Report only", "enforce": "Enforce" },
      "xfoSameOrigin": "Same origin",

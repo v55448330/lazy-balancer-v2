@@ -17,7 +17,7 @@ export default {
         cloudHint: 'Review the cloud privacy notice first; the cloud agent does not connect before confirmation.',
         crowdLabel: 'Threat data sharing',
         crowdHint: 'Review the shared fields and withdrawal terms first; no observation is reported before confirmation.',
-        privacyNote: 'Saving these choices only opens the corresponding privacy confirmations; it does not enable either service. Neither service enables the other.',
+        privacyNote: 'Saving these choices only opens the corresponding privacy confirmations; it does not enable either service. Threat data sharing depends on cloud service: enable cloud service first or together with it, and data sharing cannot run or report observations while cloud service is off.',
         dismiss: 'Not now',
         confirm: 'Continue setup',
         saved: 'Next-step choices saved',

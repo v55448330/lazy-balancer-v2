@@ -1163,7 +1163,15 @@ export default {
     },
     "change": {
      "enabled": { "on": "启用", "off": "停用" },
-     "params": "参数调整"
+     "params": "参数调整",
+     "inherit": "跟随全局",
+     "toggle": "开关",
+     "strength": "强度",
+     "level": "强度档",
+     "customize": "允许自定义",
+     "scope": "站点范围",
+     "allSites": "全部站点",
+     "customSites": "部分站点"
     },
      "cspMode": { "off": "关闭", "report-only": "仅报告", "enforce": "强制拦截" },
      "xfoSameOrigin": "仅同源",
