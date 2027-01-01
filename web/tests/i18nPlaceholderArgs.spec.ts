@@ -238,7 +238,8 @@ const parseObjectKeys = (objText: string): Set<string> | null => {
     if (shorthand) { keys.add(shorthand[1]); continue }
     return null
   }
-  return keys.size > 0 ? keys : null
+  // 空对象字面量 {} 是合法空键集合（不是「无法静态解析」），否则 t(key, {}) 会被当成无实参跳过。
+  return keys
 }
 
 // ---- 全仓扫描 --------------------------------------------------------------

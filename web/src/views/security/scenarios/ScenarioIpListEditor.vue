@@ -7,6 +7,7 @@
       <input ref="importInput" type="file" accept=".csv,.txt" class="scenario-ip-list-file" @change="onImportFile" />
       <el-button size="small" :disabled="entries.length === 0" @click="exportEntries">{{ t('app.security.scenarios.settings.trust.export') }}</el-button>
     </div>
+    <FormNote v-if="loadError" :text="t('app.security.blockPages.table.loadFailed')" />
 
     <div v-if="importPreviewVisible" class="scenario-import-preview" data-test="import-preview-panel">
       <FormNote :text="t('app.security.scenarios.settings.listEditor.importPreviewNote')" />
@@ -69,17 +70,26 @@ const entries = ref<ListEntry[]>([])
 const newEntry = ref('')
 const saving = ref(false)
 const importInput = ref<HTMLInputElement | null>(null)
+const loadError = ref(false)
+let reqSeq = 0
 
 const reload = async (): Promise<void> => {
-  if (props.listId <= 0) {
+  const targetId = props.listId
+  const mySeq = ++reqSeq
+  if (targetId <= 0) {
     entries.value = []
+    loadError.value = false
     return
   }
   try {
-    const res = await request.get<APIResponse<{ entries?: ListEntry[] }>>(`/security/ip-lists/${props.listId}`, { silent: true })
+    const res = await request.get<APIResponse<{ entries?: ListEntry[] }>>(`/security/ip-lists/${targetId}`, { silent: true })
+    if (mySeq !== reqSeq || targetId !== props.listId) return
     entries.value = res.data?.entries ?? []
+    loadError.value = false
   } catch {
-    entries.value = []
+    if (mySeq !== reqSeq || targetId !== props.listId) return
+    // 回拉失败保留已显示条目，仅提示失败状态；下次成功回拉自动清除。
+    loadError.value = true
   }
 }
 

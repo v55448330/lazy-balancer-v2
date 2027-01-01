@@ -126,6 +126,7 @@
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { crsRuleMsgDisplay } from '@/utils/crsRuleMsg'
+import { eventActionFull } from '@/utils/eventAction'
 import { Aim } from '@element-plus/icons-vue'
 import { request } from '@/utils/api'
 import { toast } from '@/utils/feedback'
@@ -271,7 +272,7 @@ const policyRows = computed(() => {
     responseHeaders: p.response_headers ?? [],
     rows: 'rules' in p
       ? p.rules.map((x) => ({ stage: x.stage, name: x.is_custom ? t('app.security.policies.test.customRule', { name: x.name }) : hitLabel(x.name), message: '', disruptive: x.disruptive, status: x.status, conditions: x.conditions ?? [] }))
-      : p.events.map((e) => ({ stage: stageOfEvent(e), name: (e.rule_msg ? crsRuleMsgDisplay(e.rule_msg) : '') || e.rule_name || e.rule_id, message: e.action, disruptive: false, status: 0, conditions: [] as ConditionRow[] })),
+      : p.events.map((e) => ({ stage: stageOfEvent(e), name: (e.rule_msg ? crsRuleMsgDisplay(e.rule_msg) : '') || e.rule_name || e.rule_id, message: eventActionFull(e.action), disruptive: false, status: 0, conditions: [] as ConditionRow[] })),
   }))
 })
 
