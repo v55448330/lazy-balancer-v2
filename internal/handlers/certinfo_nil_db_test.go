@@ -38,4 +38,8 @@ func TestGetRulesCertInfo_returns500WhenDatabaseUnavailable(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), "批量读取规则证书配置失败") {
 		t.Fatalf("body=%s, want 固定失败文案", rec.Body.String())
 	}
+	resp := decodeEnvelope(t, rec)
+	if resp.MessageKey != "cert.batchRuleCertConfigQueryFailed" {
+		t.Fatalf("message_key=%q, want cert.batchRuleCertConfigQueryFailed", resp.MessageKey)
+	}
 }

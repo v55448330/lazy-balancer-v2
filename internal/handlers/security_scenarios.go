@@ -324,7 +324,7 @@ func (h *Handlers) respondScenarioResult(c *gin.Context, result *services.Securi
 	for _, notice := range result.Notices {
 		if notice.Code == services.ScenarioNoticeReloadFailed {
 			h.recordCaddyApplyResult(errors.New(notice.Detail))
-			c.JSON(http.StatusOK, apimsg.Envelope(http.StatusOK, "security.savedButCaddyReloadFailed").WithData(result))
+			c.JSON(http.StatusOK, apimsg.Envelope(http.StatusOK, "security.savedButCaddyReloadFailed", services.RedactCaddyAdminEndpoint(notice.Detail)).WithData(result))
 			return
 		}
 	}
