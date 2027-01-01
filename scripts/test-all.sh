@@ -221,7 +221,7 @@ for module in "${modules[@]}"; do
       echo "gofmt parity: 根模块未派生任何 Go 包目录（git ls-files '*.go' 为空？）" >&2
       exit 1
     fi
-  elif ! printf '%s\n' "${gofmt_targets[@]}" | grep -qxF "$module"; then
+  elif ! grep -qxF "$module" <<< "$(printf '%s\n' "${gofmt_targets[@]}")"; then
     echo "gofmt parity: 模块 $module 未进入 gofmt 目录清单（该模块没有任何 .go 文件？）" >&2
     exit 1
   fi
