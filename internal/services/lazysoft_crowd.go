@@ -385,7 +385,8 @@ func runCrowdTelemetryReport(ctx context.Context) error {
 	subMaxID := subObs[len(subObs)-1].id
 	items, _ := groupCrowdObservations(subObs)
 	if len(items) == 0 {
-		if _, err := db.DB.Exec(`UPDATE lazysoft_crowd_state SET watermark=? WHERE id=1`, subMaxID); err != nil {
+		// 单调推进：关→开重设水位基线后，在途旧轮收尾不得把水位写退到基线之前。
+		if _, err := db.DB.Exec(`UPDATE lazysoft_crowd_state SET watermark=MAX(COALESCE(watermark,0),?) WHERE id=1`, subMaxID); err != nil {
 			return err
 		}
 		TaskLogf(CloudAgentTaskID, "crowd-report", "没有可上报的新增拦截观测")
@@ -409,7 +410,7 @@ func runCrowdTelemetryReport(ctx context.Context) error {
 	if db.DB == nil {
 		return errors.New("数据库未初始化")
 	}
-	if _, err := db.DB.Exec(`UPDATE lazysoft_crowd_state SET watermark=?, last_report_at=?, last_accepted=?, last_skipped=?, region=COALESCE(NULLIF(?,''), region) WHERE id=1`,
+	if _, err := db.DB.Exec(`UPDATE lazysoft_crowd_state SET watermark=MAX(COALESCE(watermark,0),?), last_report_at=?, last_accepted=?, last_skipped=?, region=COALESCE(NULLIF(?,''), region) WHERE id=1`,
 		subMaxID, time.Now().UTC().Format(crsTimeLayout), sent.accepted, sent.skipped, sent.region); err != nil {
 		return err
 	}

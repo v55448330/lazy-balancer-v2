@@ -1431,6 +1431,57 @@ func (s *CaddyService) getUpstreamHealthDetailedUncached() (map[string]map[strin
 
 	if httpApp, ok := apps["http"].(map[string]interface{}); ok {
 		if servers, ok := httpApp["servers"].(map[string]interface{}); ok {
+			// 同一 dial 被不同 health_checks 配置的多个 handler 引用时，Caddy 按 upstream
+			// 地址输出的健康 gauge 被各 handler 覆盖写入，不代表单条规则的探测结论；
+			// 此类共享 dial 不借用该 gauge（回落 Unknown）。健康检查配置一致的同 dial
+			// 或独立 dial 仍按 gauge 正常展示。
+			dialHealthConfigs := make(map[string]map[string]struct{})
+			for _, serverVal := range servers {
+				server, ok := serverVal.(map[string]interface{})
+				if !ok {
+					continue
+				}
+				routes, ok := server["routes"].([]interface{})
+				if !ok {
+					continue
+				}
+				for _, route := range routes {
+					routeMap, ok := route.(map[string]interface{})
+					if !ok {
+						continue
+					}
+					handleGroups, ok := routeMap["handle"].([]interface{})
+					if !ok {
+						continue
+					}
+					for _, handleGroup := range handleGroups {
+						handle, ok := handleGroup.(map[string]interface{})
+						if !ok || handle["handler"] != "reverse_proxy" {
+							continue
+						}
+						upstreams, ok := handle["upstreams"].([]interface{})
+						if !ok {
+							continue
+						}
+						fpBytes, _ := json.Marshal(handle["health_checks"])
+						fp := string(fpBytes)
+						for _, upstream := range upstreams {
+							up, ok := upstream.(map[string]interface{})
+							if !ok {
+								continue
+							}
+							dial, ok := up["dial"].(string)
+							if !ok || dial == "" {
+								continue
+							}
+							if dialHealthConfigs[dial] == nil {
+								dialHealthConfigs[dial] = make(map[string]struct{})
+							}
+							dialHealthConfigs[dial][fp] = struct{}{}
+						}
+					}
+				}
+			}
 			for serverName, serverVal := range servers {
 				server, ok := serverVal.(map[string]interface{})
 				if !ok {
@@ -1475,7 +1526,11 @@ func (s *CaddyService) getUpstreamHealthDetailedUncached() (map[string]map[strin
 									continue
 								}
 
-								healthStatus[serverName][dial] = upstreamDetailFor(dial, upstreamMetrics, upstreamHealth, false)
+								healthForDial := upstreamHealth
+								if len(dialHealthConfigs[dial]) > 1 {
+									healthForDial = nil
+								}
+								healthStatus[serverName][dial] = upstreamDetailFor(dial, upstreamMetrics, healthForDial, false)
 							}
 						}
 
