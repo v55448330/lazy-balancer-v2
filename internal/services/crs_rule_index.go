@@ -252,48 +252,96 @@ var (
 	crsDirectiveStartPattern = regexp.MustCompile(`^(?:SecRule|SecAction|SecMarker|Include|SecComponentSignature)\b`)
 )
 
-// extractCRSRuleMsg 取指令块中 msg 动作的引号内容。引号形态三种：单引号
-// msg:'...'、双引号 msg:"..."、以及双引号动作串内的转义形态 msg:\"...\"。
-// 终止符与开引号同形（转义开 → 转义闭，裸开 → 裸闭）：msg:'can\'t' 中 \' 是
-// 内容，而 msg:\"...\" 的闭引号恰是 \". 返回还原转义、去首尾空白的文本。
+// extractCRSRuleMsg 只取指令块最后一个引号字面量（动作串）里的 msg 动作值。
+// 引号形态三种：单引号 msg:'...'、双引号 msg:"..."、以及双引号动作串内的
+// 转义形态 msg:\"...\"。终止符与开引号同形（转义开 → 转义闭，裸开 → 裸闭）：
+// msg:'can\'t' 中 \' 是内容，而 msg:\"...\" 的闭引号恰是 \". 返回还原转义、
+// 去首尾空白的文本；动作串无 msg 时返回空串，不回退取匹配操作数。
 func extractCRSRuleMsg(chunk string) string {
-	loc := strings.Index(chunk, "msg:")
-	if loc < 0 {
-		return ""
-	}
-	rest := chunk[loc+len("msg:"):]
-	i := 0
-	for i < len(rest) && (rest[i] == ' ' || rest[i] == '\t') {
-		i++
-	}
-	escapedOpen := false
-	if i < len(rest) && rest[i] == '\\' {
-		escapedOpen = true
-		i++
-	}
-	if i >= len(rest) || (rest[i] != '\'' && rest[i] != '"') {
-		return ""
-	}
-	quote := rest[i]
-	i++
-	var content strings.Builder
-	for i < len(rest) {
-		ch := rest[i]
-		if ch == '\\' && i+1 < len(rest) {
-			if rest[i+1] == quote && escapedOpen {
+	literal, _ := lastCRSQuotedLiteral(chunk)
+	for pos := 0; pos < len(literal); {
+		// 跳过 token 分隔逗号、空白与续行反斜杠
+		for pos < len(literal) {
+			c := literal[pos]
+			if c != ',' && c != ' ' && c != '\t' && c != '\r' && c != '\n' && c != '\\' {
 				break
 			}
-			content.WriteByte(rest[i+1])
-			i += 2
-			continue
+			pos++
 		}
-		if ch == quote {
+		if pos >= len(literal) {
 			break
 		}
-		content.WriteByte(ch)
-		i++
+		if strings.HasPrefix(literal[pos:], "msg:") {
+			val := literal[pos+len("msg:"):]
+			i := 0
+			for i < len(val) && (val[i] == ' ' || val[i] == '\t') {
+				i++
+			}
+			escapedOpen := false
+			if i+1 < len(val) && val[i] == '\\' && val[i+1] == '"' {
+				escapedOpen = true
+				i++
+			}
+			if i < len(val) && (val[i] == '\'' || val[i] == '"') {
+				quote := val[i]
+				i++
+				var content strings.Builder
+				for i < len(val) {
+					ch := val[i]
+					if ch == '\\' && i+1 < len(val) {
+						if rest1 := val[i+1]; rest1 == quote && escapedOpen {
+							break
+						}
+						content.WriteByte(val[i+1])
+						i += 2
+						continue
+					}
+					if ch == quote {
+						break
+					}
+					content.WriteByte(ch)
+					i++
+				}
+				return strings.TrimSpace(content.String())
+			}
+		}
+		// 非 msg token（或值非引号）：推进到下一个顶层逗号，跳过引号值内的逗号
+		var quote byte
+		escapedQuote := false
+		for pos < len(literal) {
+			ch := literal[pos]
+			if quote != 0 {
+				if ch == '\\' && pos+1 < len(literal) {
+					if escapedQuote && literal[pos+1] == quote {
+						quote = 0
+						escapedQuote = false
+						pos += 2
+						continue
+					}
+					pos += 2
+					continue
+				}
+				if ch == quote && !escapedQuote {
+					quote = 0
+				}
+				pos++
+				continue
+			}
+			if ch == ',' {
+				pos++
+				break
+			}
+			if ch == '\'' || ch == '"' {
+				quote = ch
+			} else if ch == '\\' && pos+1 < len(literal) && literal[pos+1] == '"' {
+				quote = '"'
+				escapedQuote = true
+				pos++
+			}
+			pos++
+		}
 	}
-	return strings.TrimSpace(content.String())
+	return ""
 }
 
 // crsRuleIDSearchSpace 从指令块文本中取出「id: 可出现的区段」：指令的最后一个
