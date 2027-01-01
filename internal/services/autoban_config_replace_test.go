@@ -60,11 +60,9 @@ func TestAutobanConfigReplaceEffectNote_mapsEffectsToUserText(t *testing.T) {
 		{"仅阈值变更重算达标", base, withThreshold50, []string{"封禁阈值", "重算统计达标标记"}, false, nil},
 		{"停用执行禁用收尾", base, disabled, []string{"已停用", "禁用收尾"}, false, nil},
 		{"启用联动调度", disabled, base, []string{"已启用", "调度已按新配置开启"}, false, nil},
-		// 已停用状态下（old 亦禁用）任何保存/导入都没有「禁用」动作可收尾：
-		// 禁用收尾只属于 enabled→disabled 的真实翻转；停用期改阈值只重算达标
-		// 标记，响应不得宣称「已执行禁用收尾」（此前 !new.Enabled 判据把
-		// 停用期的任意保存都当禁用处理）。
-		{"已停用仅改阈值不宣称禁用收尾", disabled, disabledWithThreshold50, []string{"封禁阈值", "重算统计达标标记"}, false, []string{"禁用收尾", "已停用"}},
+		// 已停用状态下（old 亦禁用）保存同样清理到期条目并清桶，只陈述清空终态，
+		// 不宣称已被清桶抹掉的重算结果或真实启停翻转的禁用收尾。
+		{"已停用仅改阈值不宣称禁用收尾", disabled, disabledWithThreshold50, []string{"清空"}, false, []string{"重算统计达标标记", "禁用收尾", "已停用"}},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {

@@ -616,13 +616,23 @@ func SetAutobanConfig(cfg AutobanConfig) error {
 		return errors.New("数据库未初始化")
 	}
 	beforeAutobanConfigWrite()
-	if _, err := database.Exec(`UPDATE global_config SET autoban_enabled=?, autoban_threshold=?, autoban_window_minutes=?, autoban_duration=?, autoban_scope=?, autoban_dry_run=?, autoban_escalation=?, autoban_counting_mode=?, autoban_suspicion_multiplier=?, autoban_confirm_floor_ratio=? WHERE id=1`,
+	tx, err := database.Begin()
+	if err != nil {
+		autobanConfigReplaceMu.Unlock()
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`UPDATE global_config SET autoban_enabled=?, autoban_threshold=?, autoban_window_minutes=?, autoban_duration=?, autoban_scope=?, autoban_dry_run=?, autoban_escalation=?, autoban_counting_mode=?, autoban_suspicion_multiplier=?, autoban_confirm_floor_ratio=? WHERE id=1`,
 		en, cfg.Threshold, cfg.WindowMinutes, cfg.Duration, cfg.Scope, dry, cfg.Escalation,
 		cfg.CountingMode, cfg.SuspicionMultiplier, cfg.ConfirmFloorRatio); err != nil {
 		autobanConfigReplaceMu.Unlock()
 		return err
 	}
-	if _, err := database.Exec(`UPDATE security_policies SET enabled=? WHERE COALESCE(scenario_key,'')=?`, en, models.SecurityScenarioAutoban); err != nil {
+	if _, err := tx.Exec(`UPDATE security_policies SET enabled=? WHERE COALESCE(scenario_key,'')=?`, en, models.SecurityScenarioAutoban); err != nil {
+		autobanConfigReplaceMu.Unlock()
+		return err
+	}
+	if err := tx.Commit(); err != nil {
 		autobanConfigReplaceMu.Unlock()
 		return err
 	}
@@ -858,7 +868,7 @@ func reconcileAutobanRuntimeLocked(old, new AutobanConfig) func() {
 	effect := autobanConfigReplaceEffectsOf(old, new)
 	if effect.resetCounters {
 		ResetAutobanCounters()
-	} else if effect.recomputeReached {
+	} else if effect.recomputeReached && !effect.disableFlush {
 		autobanRecomputeReached(new)
 	}
 	var deferred func()
@@ -930,7 +940,7 @@ func AutobanConfigReplaceEffectNotice(old, new AutobanConfig) (i18n.Node, bool) 
 		}
 		// 清桶词条以「，」起头，直接接在变更列举之后（拼接符为空）。
 		parts = append(parts, i18n.JoinNode("", i18n.JoinNode(sep, changed...), say("security.autoBanStatsCountersCleared")))
-	} else if effect.recomputeReached {
+	} else if effect.recomputeReached && !effect.disableFlush {
 		parts = append(parts, say("security.autoBanThresholdChangedReachedRecomputed", text(old.Threshold), text(new.Threshold)))
 	}
 	if effect.disableFlushTransition {
