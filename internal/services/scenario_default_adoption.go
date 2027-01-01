@@ -34,6 +34,10 @@ func yieldDefaultMatchesScenario(ownerKey, name string) bool {
 	case models.SecurityScenarioAutoban:
 		// 自动封禁策略行承接时，历史预置默认「自动封禁联动」行让位解绑（行本身保留不删不改字段）。
 		return name == db.SecurityScenarioPolicyNameAutobanLinkage || seedSK == models.SecurityScenarioAutoban
+	case models.SecurityScenarioResponseHeaders:
+		// 历史预置「基础响应安全头」种子归属 dataLeak，但 response_headers 单选槽由
+		// responseHeaders 场景承接（scenario_key='' 存量默认行按名称归位让位）。
+		return name == db.SecurityScenarioPolicyNameDataLeakHeaders
 	default:
 		return seedSK == ownerKey
 	}

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"strings"
 
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
@@ -58,6 +59,52 @@ const securityScenarioIntentVersionCurrent = 3
 
 func stampScenarioIntentVersionCurrent(intent *models.SecurityScenarioIntent) {
 	intent.IntentVersion = securityScenarioIntentVersionCurrent
+}
+
+// ValidateImportedSecurityScenarioState 校验备份 security_scenario_state.state 的
+// JSON 对象形态与意图取值（与保存侧同源 normalizeScenarioIntent，并补全各集合场景键
+// 白名单与 adminProtect 允许地址参数门）。返回规范化意图供导入合并本地面板守卫。
+func ValidateImportedSecurityScenarioState(raw string) (models.SecurityScenarioIntent, error) {
+	trimmed := strings.TrimSpace(raw)
+	var intent models.SecurityScenarioIntent
+	if !strings.HasPrefix(trimmed, "{") || json.Unmarshal([]byte(trimmed), &intent) != nil {
+		return models.SecurityScenarioIntent{}, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{"security_scenario_state"}}
+	}
+	catalogKeys := map[string]bool{}
+	for _, key := range SecurityScenarioCatalogKeys() {
+		catalogKeys[key] = true
+	}
+	var keys []string
+	for k := range intent.Enabled {
+		keys = append(keys, k)
+	}
+	for k := range intent.CustomizeAllowed {
+		keys = append(keys, k)
+	}
+	for k := range intent.Params {
+		keys = append(keys, k)
+	}
+	for k := range intent.ModeOverrides {
+		keys = append(keys, k)
+	}
+	for k := range intent.LevelOverrides {
+		keys = append(keys, k)
+	}
+	for _, key := range keys {
+		if !catalogKeys[key] {
+			return models.SecurityScenarioIntent{}, &ValidationError{Key: "security.scenarioKeyUnknown", Args: []any{key}}
+		}
+	}
+	normalized, err := normalizeScenarioIntent(intent)
+	if err != nil {
+		return models.SecurityScenarioIntent{}, err
+	}
+	if rawParams, ok := normalized.Params[models.SecurityScenarioAdminProtect]; ok && len(rawParams) > 0 {
+		if _, err := scenarioAdminProtectTemplates(normalized); err != nil {
+			return models.SecurityScenarioIntent{}, err
+		}
+	}
+	return normalized, nil
 }
 
 // mergeCCAndErrorRateLimitIntent 把旧版 CC 卡与异常行为限制卡（errorRateLimit）的意图归并为单张

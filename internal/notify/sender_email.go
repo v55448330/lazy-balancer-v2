@@ -227,6 +227,10 @@ func sendSMTPMail(ctx context.Context, host, port, user, pass, from, to, subject
 			if err := c.StartTLS(tlsConfigFor(host, insecure)); err != nil {
 				return fmt.Errorf("SMTP STARTTLS 升级失败: %w", err)
 			}
+		} else {
+			// 开启 TLS 但服务端未宣告 STARTTLS 必须 fail-closed：降级明文会把
+			// AUTH 口令与邮件正文暴露给中间人（含 AUTH 被剥离的形态）。
+			return errors.New("SMTP 服务端未宣告 STARTTLS，拒绝在明文通道认证或投递")
 		}
 	}
 	if user != "" {

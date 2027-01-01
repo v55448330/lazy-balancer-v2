@@ -448,7 +448,8 @@ func (h *Handlers) MFAActivate(c *gin.Context) {
 	if mfaVerifyRateLimitedRejection(c, userID) {
 		return
 	}
-	if ok, verr := services.MFAVerifyPending(userID, req.Code, time.Now()); !ok {
+	verifiedSecret, verr := services.MFAVerifyPendingSecret(userID, req.Code, time.Now())
+	if verifiedSecret == "" {
 		if errors.Is(verr, services.ErrMFANoPendingSecret) {
 			// 业务态哨兵（未 setup/pending 被并发覆盖）→ 400 业务文案，
 			// 与 verify 四入口的 ErrMFANotEnabled→400 同口径——不得折叠成 500。
@@ -487,7 +488,7 @@ func (h *Handlers) MFAActivate(c *gin.Context) {
 	}
 	services.MFAClearVerifyAttempts(userID)
 	services.MFAClearPendingFailures(userID)
-	codes, err := services.MFAActivate(userID)
+	codes, err := services.MFAActivate(userID, verifiedSecret)
 	if err != nil {
 		if errors.Is(err, services.ErrMFANoPendingSecret) || errors.Is(err, services.ErrMFASecretChanged) {
 			recordAudit(c, "认证拒绝", "用户认证", services.FormatAuditDetail(services.AuditTextPart("audit.mfaActivate"), services.AuditRawPart(err.Error()), services.AuditResultPart("failure")))

@@ -415,26 +415,39 @@ func MFAVerifyTOTPCode(userID int, code string, now time.Time) (bool, error) {
 // 与 MFAVerifyCode/MFAVerifyTOTPCode 同容错——入口
 // TrimSpace（粘贴带空格验证码此前恒败）。
 func MFAVerifyPending(userID int, code string, now time.Time) (bool, error) {
+	secret, err := MFAVerifyPendingSecret(userID, code, now)
+	return secret != "", err
+}
+
+// MFAVerifyPendingSecret 校验 pending 验证码并返回本次实际验过的那把 pending
+// 密钥（供激活 CAS 精确绑定——调用方不得再读当前 pending 激活，否则并发 setup
+// 覆盖窗口会把未验码的新密钥转正）。码不匹配返回 ("", nil)。
+func MFAVerifyPendingSecret(userID int, code string, now time.Time) (string, error) {
 	var pending string
 	if err := db.DB.QueryRow("SELECT COALESCE(mfa_pending_secret,'') FROM users WHERE id=?", userID).Scan(&pending); err != nil {
-		return false, err
+		return "", err
 	}
 	if pending == "" {
-		return false, ErrMFANoPendingSecret
+		return "", ErrMFANoPendingSecret
 	}
 	code = strings.TrimSpace(code)
-	_, ok := mfaValidateTOTP(pending, code, now)
-	return ok, nil
+	if _, ok := mfaValidateTOTP(pending, code, now); !ok {
+		return "", nil
+	}
+	return pending, nil
 }
 
 // MFAActivate 绑定完成：pending → 正式 secret + 生成恢复码。
-// 返回明文恢复码（仅此一次）。
-func MFAActivate(userID int) ([]string, error) {
+// 返回明文恢复码（仅此一次）。expectedSecret 非空时只转正该已验密钥（CAS
+// 条件即它本身），不传时维持读取当前 pending 的历史行为。
+func MFAActivate(userID int, expectedSecret ...string) ([]string, error) {
 	mfaMu.Lock()
 	defer mfaMu.Unlock()
 
 	var pending string
-	if err := db.DB.QueryRow("SELECT COALESCE(mfa_pending_secret,'') FROM users WHERE id=?", userID).Scan(&pending); err != nil {
+	if len(expectedSecret) > 0 {
+		pending = expectedSecret[0]
+	} else if err := db.DB.QueryRow("SELECT COALESCE(mfa_pending_secret,'') FROM users WHERE id=?", userID).Scan(&pending); err != nil {
 		return nil, err
 	}
 	if pending == "" {

@@ -2354,6 +2354,12 @@ func validateV2BackupRows(ctx context.Context, database *sql.DB, backup configBa
 			return err
 		}
 	}
+	// security_scenario_state 行级门：state 必须是合法场景意图 JSON 对象且键/模式/参数过保存侧同源校验。
+	for _, row := range backup.Tables["security_scenario_state"] {
+		if _, err := services.ValidateImportedSecurityScenarioState(backupString(row["state"])); err != nil {
+			return err
+		}
+	}
 	// 布尔列类型门须在 normalizeBackupBooleanNulls 之后（NULL 已归一
 	// 为 0/1 数值，不会被误判）、逐行校验之前（字符串布尔先行 400，不再进入下游
 	// backupBooleanEnabled 读取链）。
@@ -6648,6 +6654,59 @@ func configImportBeginBusy() bool {
 	return false
 }
 
+// preserveLocalPanelGuardIntentTx 在导入事务内把本地 adminProtect 面板守卫字段合并回待写入的
+// security_scenario_state 行（须在 DELETE 之前读取本地行；调用方已保证 rows 已过参数校验）。
+func preserveLocalPanelGuardIntentTx(ctx context.Context, tx *sql.Tx, rows []map[string]any) error {
+	local := models.DefaultSecurityScenarioIntent()
+	var localRaw string
+	err := tx.QueryRowContext(ctx, `SELECT COALESCE(state,'') FROM security_scenario_state WHERE id=1`).Scan(&localRaw)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if err == nil {
+		var parsed models.SecurityScenarioIntent
+		if json.Unmarshal([]byte(localRaw), &parsed) == nil {
+			local = parsed.Normalized()
+		}
+	}
+	for _, row := range rows {
+		remote, vErr := services.ValidateImportedSecurityScenarioState(backupString(row["state"]))
+		if vErr != nil {
+			return vErr
+		}
+		remote.Enabled[models.SecurityScenarioAdminProtect] = local.Enabled[models.SecurityScenarioAdminProtect]
+		if v, ok := local.ModeOverrides[models.SecurityScenarioAdminProtect]; ok {
+			remote.ModeOverrides[models.SecurityScenarioAdminProtect] = v
+		} else {
+			delete(remote.ModeOverrides, models.SecurityScenarioAdminProtect)
+		}
+		var localParams, remoteParams map[string]json.RawMessage
+		_ = json.Unmarshal(local.Params[models.SecurityScenarioAdminProtect], &localParams)
+		_ = json.Unmarshal(remote.Params[models.SecurityScenarioAdminProtect], &remoteParams)
+		if remoteParams == nil {
+			remoteParams = map[string]json.RawMessage{}
+		}
+		for _, field := range []string{"allowed_addresses", "panel_tls_enabled"} {
+			if v, ok := localParams[field]; ok {
+				remoteParams[field] = v
+			} else {
+				delete(remoteParams, field)
+			}
+		}
+		encodedParams, mErr := json.Marshal(remoteParams)
+		if mErr != nil {
+			return mErr
+		}
+		remote.Params[models.SecurityScenarioAdminProtect] = encodedParams
+		encodedState, mErr := json.Marshal(remote)
+		if mErr != nil {
+			return mErr
+		}
+		row["state"] = string(encodedState)
+	}
+	return nil
+}
+
 // importConfigBackupCore 携带导入全量逻辑,HTTP 导入端点与自动备份还原端点
 // (autobackup.go)共用。128MB 压缩上限由 HTTP 调用方 limitConfigImportBody
 // 与自动备份还原读取侧共同把守。内存
@@ -6700,6 +6759,11 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 		// 校验链内的基础设施读失败（受信代理 / 整数列门 / 安全策略 live 回退）
 		// 统一 500 + 固定文案；其余仍按 400「备份校验失败」点名。
 		if writeImportChainReadFailure(c, chainErr) {
+			return
+		}
+		var keyedErr *services.ValidationError
+		if errors.As(chainErr, &keyedErr) && keyedErr.Key != "" {
+			failImportValidation(c, action, keyedErr.Key, keyedErr.Args...)
 			return
 		}
 		failImportValidation(c, action, importFailureDetailKey, chainErr.Error())
@@ -7002,6 +7066,14 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 			// 响应词条带动作词（导入/还原）：同族出口全部以动作开头，
 			// 此前「快照本地会话版本失败，已回滚」缺前缀，按文案检索审计/日志会漏。
 			err = failImportTx(c, session, action, "快照本地会话版本失败", err, http.StatusInternalServerError, importActionKeyed(action, "backup.importFailedSessionVersionSnapshotRolledBack", "backup.restoreFailedSessionVersionSnapshotRolledBack"))
+			return
+		}
+	}
+	// security_scenario_state 替换前保留本机面板守卫（adminProtect 开关/档位与允许地址），
+	// 防源机白名单把当前操作者锁死；其余场景意图照常导入。
+	if scenarioRows, carried := backup.Tables["security_scenario_state"]; carried && len(scenarioRows) > 0 {
+		if err := preserveLocalPanelGuardIntentTx(ctx, tx, scenarioRows); err != nil {
+			err = failImportTx(c, session, action, "保留本机面板守卫意图失败", err, http.StatusInternalServerError, importActionKeyed(action, "backup.importFailedRolledBack", "backup.restoreFailedRolledBack"))
 			return
 		}
 	}

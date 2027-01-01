@@ -1090,8 +1090,8 @@ func SetupRouter(h *handlers.Handlers, cfg *config.Config) *gin.Engine {
 				admin.GET("/settings/cloud-backup", h.CloudBackupSettings)
 				admin.PUT("/settings/cloud-backup", h.UpdateCloudBackupSettings)
 				admin.POST("/settings/cloud-backup/run", h.RunCloudBackupNow)
-				admin.GET("/settings/cloud-backup/recovery-key", h.CloudBackupRecoveryKey)
-				admin.POST("/settings/cloud-backup/recovery-key/reset", h.CloudBackupRecoveryKeyReset)
+				admin.GET("/settings/cloud-backup/recovery-key", noStoreResponse(), h.CloudBackupRecoveryKey)
+				admin.POST("/settings/cloud-backup/recovery-key/reset", noStoreResponse(), h.CloudBackupRecoveryKeyReset)
 				admin.POST("/settings/cloud-backup/restore/preview", h.CloudBackupRestorePreview)
 				admin.POST("/settings/cloud-backup/restore", h.CloudBackupRestore)
 				admin.POST("/settings/cloud-backup/download", h.CloudBackupDownload)
@@ -1795,8 +1795,9 @@ func instrumentRESTAPICall(c *gin.Context, keyName string) {
 // 新增敏感 GET 必须登记于此（download 曾只在 step-up 侧在列，只读
 // Key 侧漏网）。
 var sensitiveExportGetRoutes = map[string]bool{
-	"/api/v1/config/export":            true,
-	"/api/v1/auto-backup/:id/download": true,
+	"/api/v1/config/export":                      true,
+	"/api/v1/auto-backup/:id/download":           true,
+	"/api/v1/settings/cloud-backup/recovery-key": true,
 }
 
 // writeMethods 写方法集合（收敛：auditMiddleware/

@@ -218,6 +218,11 @@ func (h *Handlers) ApplySecurityScenarios(c *gin.Context) {
 		return v
 	}
 	adminTLSBefore := readAdminTLS()
+	if !dryRun && req.Intent.Enabled[models.SecurityScenarioAdminProtect] {
+		if !h.checkScenarioAdminTLSProbe(c, req.Intent) {
+			return
+		}
+	}
 	result, err := services.ApplySecurityScenarios(req.Intent, dryRun, contextUserID(c))
 	if err != nil {
 		var keyed *services.ValidationError
@@ -247,6 +252,43 @@ func (h *Handlers) ApplySecurityScenarios(c *gin.Context) {
 		// 面板强制 HTTPS 开关随管理后台保护场景开关变更：进程级设置需重启监听后生效。
 		restartProcess()
 	}
+}
+
+// checkScenarioAdminTLSProbe 场景开启面板 HTTPS 前复用 /admin-tls 开启侧校验与证书探针，
+// 避免坏证书落库并触发进程重启后进入监听崩溃循环。
+func (h *Handlers) checkScenarioAdminTLSProbe(c *gin.Context, intent models.SecurityScenarioIntent) bool {
+	cfg, err := services.LoadAdminTLSConfigE()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "system.adminTlsLoadFailedSaveAborted", apimsg.ErrMsg(err)))
+		return false
+	}
+	wantTLS := cfg.Enabled
+	if raw, ok := intent.Params[models.SecurityScenarioAdminProtect]; ok && len(raw) > 0 {
+		var p struct {
+			PanelTLSEnabled *bool `json:"panel_tls_enabled"`
+		}
+		if json.Unmarshal(raw, &p) == nil && p.PanelTLSEnabled != nil {
+			wantTLS = *p.PanelTLSEnabled
+		}
+	}
+	if !wantTLS {
+		return true
+	}
+	probe := services.AdminTLSConfig{Enabled: true, Mode: cfg.Mode, Cert: cfg.Cert, Key: cfg.Key}
+	if err := validateAdminTLSConfigValues(probe); err != nil {
+		var valErr *configValidationError
+		if errors.As(err, &valErr) {
+			respondAdminTLSInputError(c, err)
+		} else {
+			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "system.adminTlsCertificateUnusable", apimsg.ErrMsg(err)))
+		}
+		return false
+	}
+	if _, err := probe.ResolveCertificate(h.cfg.DataDir); err != nil {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "system.adminTlsCertificateUnusable", apimsg.ErrMsg(err)))
+		return false
+	}
+	return true
 }
 
 // ResetSecurityScenario 该场景托管策略恢复标准（回当前意图的模板值、清掉

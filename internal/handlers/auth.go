@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -79,6 +80,19 @@ const (
 	loginLockMaxAttempts = 5
 	loginLockCooldown    = 10 * time.Minute
 )
+
+// loginLockStripes 登录锁定临界区分条带锁（固定 256 槽，无账户 key map 驻留）：
+// 把「读锁定态 → bcrypt 验密 → 失败计数/置锁或成功清零签发」串行在同一账户
+// 临界区内——并发错误密码至多阈值个进入 401 预算，在途正确密码无法越过已形成的锁。
+var loginLockStripes [256]sync.Mutex
+
+func loginLockMutexFor(username string) *sync.Mutex {
+	h := uint32(2166136261)
+	for i := 0; i < len(username); i++ {
+		h = (h ^ uint32(username[i])) * 16777619
+	}
+	return &loginLockStripes[h%uint32(len(loginLockStripes))]
+}
 
 // loginLockoutEnabled 读「登录失败锁定」开关（与 services.MFALockoutEnabled
 // 同一配置项；handler 侧就近封装避免跨包零散查询）。
@@ -201,6 +215,9 @@ func (h *Handlers) Login(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "common.malformedRequest"))
 		return
 	}
+	loginMu := loginLockMutexFor(req.Username)
+	loginMu.Lock()
+	defer loginMu.Unlock()
 
 	// 用户行列清单来自 db.UserRowColumns 单源（含 mfa_enabled/is_setup_admin
 	// ——登录响应与其余用户读取端点同口径）；password_hash/login_locked_until
@@ -228,6 +245,13 @@ func (h *Handlers) Login(c *gin.Context) {
 	// 登录失败锁定（约定：受「登录失败锁定」开关控制）。锁定期间仍跑一次
 	// 真实 bcrypt 再 429——等时占位，与「用户名或密码错误」路径同耗时，不泄露
 	// 锁定账户的密码正误（防枚举）。
+	var freshLockedUntil sql.NullString
+	if err := db.DB.QueryRow("SELECT login_locked_until FROM users WHERE id=?", user.ID).Scan(&freshLockedUntil); err != nil {
+		services.RecordAuditLog(req.Username, "登录失败", "用户认证", services.FormatAuditDetail(services.AuditResultPart("internal_error")) /* audit-detail raw */, c.ClientIP())
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "common.databaseError"))
+		return
+	}
+	loginLockedUntil = freshLockedUntil
 	locked, lockErr := loginLockedNow(loginLockedUntil)
 	if lockErr != nil {
 		// 开关读取失败 fail-closed——不进入认证流程。

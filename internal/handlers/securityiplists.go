@@ -1721,17 +1721,18 @@ func (h *Handlers) BatchAddIPsToList(c *gin.Context) {
 				skippedCount++
 				continue
 			}
-			entries[foundIdx] = models.IPListEntry{Value: value, Remark: newEntryRemark, CreatedAt: nowStr}
-			activeCount++
-			addedCount++
-			changedValues = append(changedValues, value)
-			continue
 		}
+		// 覆盖已到期条目与全新追加同为净增生效，统一先过上限门再累加 activeCount。
 		if activeCount+1 > ipListMaxEntries {
 			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.ipListActiveEntryLimitReached", ipListMaxEntries))
 			return
 		}
-		entries = append(entries, models.IPListEntry{Value: value, Remark: newEntryRemark, CreatedAt: nowStr})
+		if foundIdx >= 0 {
+			entries[foundIdx] = models.IPListEntry{Value: value, Remark: newEntryRemark, CreatedAt: nowStr}
+		} else {
+			entries = append(entries, models.IPListEntry{Value: value, Remark: newEntryRemark, CreatedAt: nowStr})
+		}
+		activeCount++
 		addedCount++
 		changedValues = append(changedValues, value)
 	}

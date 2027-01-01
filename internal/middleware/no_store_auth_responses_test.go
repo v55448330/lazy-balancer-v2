@@ -111,6 +111,8 @@ func TestAuthenticationResponsesAreNotStored(t *testing.T) {
 		// 被浏览器回退缓存/中间反代留存。
 		{name: "cluster register", method: http.MethodPost, path: "/api/v1/cluster/register", body: `{}`},
 		{name: "cluster sync snapshot", method: http.MethodGet, path: "/api/v1/cluster/sync/snapshot", withToken: true},
+		{name: "cloud backup recovery key", method: http.MethodGet, path: "/api/v1/settings/cloud-backup/recovery-key", withToken: true},
+		{name: "cloud backup recovery key reset", method: http.MethodPost, path: "/api/v1/settings/cloud-backup/recovery-key/reset", body: `{}`, withToken: true},
 		{name: "logout", method: http.MethodPost, path: "/api/v1/auth/logout", withToken: true, wantStatus: []int{http.StatusOK}},
 	}
 	for _, tc := range cases {
