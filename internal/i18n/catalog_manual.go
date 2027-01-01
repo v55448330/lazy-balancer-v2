@@ -486,6 +486,7 @@ func init() {
 	Register("cloudbackup.recoveryKeyRequired", "请先生成并妥善保存恢复密钥，再启动云备份")
 	Register("cloudbackup.recoveryKeyUnavailable", "无法获取恢复密钥：%s")
 	Register("cloudbackup.restoreInvalidKey", "恢复密钥不正确，或这份备份已被改写")
+	Register("cloudbackup.restoreTicketRequired", "恢复票缺失或已失效，请重新输入恢复密钥或获取新的恢复票")
 	Register("cloudbackup.backupUnavailable", "无法从云端取回这份备份：%s")
 	Register("cloudbackup.settingsInvalid", "云备份设置不合法：频率、备份时间、日期、保留份数或备份范围有误")
 	Register("cloudbackup.notFound", "云端没有这份备份，或它已被删除")

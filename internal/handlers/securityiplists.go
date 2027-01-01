@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"lazy-balancer-v2/internal/services"
 	"net/http"
+	"net/netip"
 	"slices"
 	"sort"
 	"strconv"
@@ -1773,6 +1774,20 @@ func (h *Handlers) BatchAddIPsToList(c *gin.Context) {
 	h.finishTxApply(c, tx, finish)
 }
 
+// sameIPListEntryValue 判等 IP 名单条目：地址按 netip 规范化（忽略 IPv6 十六进制
+// 大小写与压缩写法差异）比较，非 IP/CIDR 形态回退原字符串精确比较。
+func sameIPListEntryValue(a, b string) bool {
+	if a == b {
+		return true
+	}
+	pa, errA := netip.ParseAddr(a)
+	pb, errB := netip.ParseAddr(b)
+	if errA != nil || errB != nil {
+		return false
+	}
+	return pa.Unmap() == pb.Unmap()
+}
+
 // RemoveIPFromList POST /security/ip-lists/:id/remove-ip 从地址列表移除单条 IP
 // （弹框重构配套端点，约定：加入/移除统一走地址列表，内置威胁
 // 名单只读）。与追加幂等对称：值不在名单时 200 {removed:false}（重复移除
@@ -1838,9 +1853,9 @@ func (h *Handlers) RemoveIPFromList(c *gin.Context) {
 	kept := make([]models.IPListEntry, 0, len(entries))
 	removed := false
 	for _, entry := range entries {
-		// 按 value 移除**所有**精确同值条目（旧实现!removed 门只删
+		// 按 value 移除**所有**同值条目（旧实现!removed 门只删
 		// 第一条，重复行残留需多次操作；前端已有重复行入口，端点侧收敛）。
-		if entry.Value == req.Value {
+		if sameIPListEntryValue(entry.Value, req.Value) {
 			removed = true
 			continue
 		}

@@ -266,9 +266,13 @@ func (h *Handlers) fetchCloudBackup(c *gin.Context, req cloudBackupRestoreReques
 	defer cancel()
 	plaintext, err := services.FetchCloudBackupPlaintext(ctx, req.BackupID, req.Ticket, req.RecoveryKey)
 	if err != nil {
+		var cloudErr *services.LazySoftCloudError
 		switch {
 		case errors.Is(err, services.ErrCloudBackupIntegrity):
 			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "cloudbackup.restoreInvalidKey"))
+		case errors.As(err, &cloudErr) && (cloudErr.Status == http.StatusForbidden || cloudErr.Code == "restore_ticket_invalid"):
+			// 云端 403 / restore_ticket_invalid 是恢复票或凭据前置条件缺失，不是云端取回故障。
+			c.JSON(http.StatusForbidden, apimsg.Envelope(403, "cloudbackup.restoreTicketRequired"))
 		case services.IsCloudUnreachableError(err):
 			c.JSON(http.StatusBadGateway, apimsg.Envelope(502, "license.cloudUnreachable"))
 		default:

@@ -1156,6 +1156,7 @@
   "cloudbackup.recoveryKeyShownOnce": "The recovery key is shown only when it is generated",
   "cloudbackup.recoveryKeyUnavailable": "Cannot obtain the recovery key: %s",
   "cloudbackup.restoreInvalidKey": "The recovery key is wrong or this backup has been altered",
+  "cloudbackup.restoreTicketRequired": "Restore ticket is missing or invalid. Re-enter the recovery key or obtain a fresh restore ticket.",
   "cloudbackup.settingsInvalid": "The cloud backup settings are invalid: frequency, time, day, copies to keep or backup scope is wrong",
   "cloudbackup.triggerAlreadyRunning": "A cloud backup is already running",
   "cloudbackup.triggerFailed": "Triggering the cloud backup failed",

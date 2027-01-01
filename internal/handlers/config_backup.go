@@ -5308,6 +5308,90 @@ func validateV2BackupAutoBackupConfig(config map[string]any) error {
 	return nil
 }
 
+// validateV2BackupCloudBackupConfig 云备份计划字段导入门（与 services.validateCloudBackupPlan
+// 保存侧口径一致）：未提供/null 跳过（PATCH 语义），提供时必须是严格整数/合法频率枚举/
+// HH:MM/非空字符串数组；day 按备份与 live 合并后的频率定界（weekly 1–7、其余 1–28），
+// keep 限云端保留域 1–90。非法时返回带稳定 message_key 的 ValidationError（导入 400、预览 invalid）。
+func validateV2BackupCloudBackupConfig(config map[string]any) error {
+	if config == nil {
+		return nil
+	}
+	invalid := func() error { return &services.ValidationError{Key: "cloudbackup.settingsInvalid"} }
+	strictInt := func(raw any) (int, bool) {
+		switch v := raw.(type) {
+		case float64:
+			if v != math.Trunc(v) || v < math.MinInt || v > math.MaxInt {
+				return 0, false
+			}
+			return int(v), true
+		case int:
+			return v, true
+		case int64:
+			return int(v), true
+		}
+		return 0, false
+	}
+	freq, freqProvided := "", false
+	if raw, exists := config["cloud_backup_frequency"]; exists && raw != nil {
+		s, ok := raw.(string)
+		if !ok || (s != "daily" && s != "weekly" && s != "monthly") {
+			return invalid()
+		}
+		freq, freqProvided = s, true
+	}
+	if raw, exists := config["cloud_backup_day"]; exists && raw != nil {
+		day, ok := strictInt(raw)
+		if !ok {
+			return invalid()
+		}
+		effFreq := freq
+		if !freqProvided {
+			effFreq = db.DefaultAutoBackupFrequency
+			if db.DB != nil {
+				var liveFreq string
+				if err := db.DB.QueryRow(`SELECT COALESCE(cloud_backup_frequency,?) FROM global_config WHERE id=1`, db.DefaultAutoBackupFrequency).Scan(&liveFreq); err != nil {
+					return importInfraReadFailure(fmt.Errorf("读取现有云备份频率以校验导入后视图: %w", err))
+				}
+				if liveFreq != "" {
+					effFreq = liveFreq
+				}
+			}
+		}
+		if day < 1 || day > autoBackupDayHigh(effFreq) {
+			return invalid()
+		}
+	}
+	if raw, exists := config["cloud_backup_time"]; exists && raw != nil {
+		s, ok := raw.(string)
+		if !ok || !services.ValidScheduleHHMM(s) {
+			return invalid()
+		}
+	}
+	if raw, exists := config["cloud_backup_keep"]; exists && raw != nil {
+		keep, ok := strictInt(raw)
+		if !ok || keep < 1 || keep > 90 {
+			return invalid()
+		}
+	}
+	if raw, exists := config["cloud_backup_sections"]; exists && raw != nil {
+		sections, err := parseBackupAutoBackupSections(raw)
+		if err != nil || len(sections) == 0 {
+			return invalid()
+		}
+		for _, s := range sections {
+			if strings.TrimSpace(s) == "" {
+				return invalid()
+			}
+		}
+		normalized, err := json.Marshal(sections)
+		if err != nil {
+			return invalid()
+		}
+		config["cloud_backup_sections"] = string(normalized)
+	}
+	return nil
+}
+
 // parseBackupAutoBackupSections 解析 auto_backup_sections 存储形态（TEXT
 // JSON 数组；容忍备份被手工加工成 JSON 数组的形态）。
 func parseBackupAutoBackupSections(raw any) ([]string, error) {

@@ -560,5 +560,9 @@ func (ch *importValidationChain) validateRuntimeSettings() error {
 }
 
 func (ch *importValidationChain) validateAutoBackupConfig() error {
-	return validateV2BackupAutoBackupConfig(ch.backup.Config)
+	if err := validateV2BackupAutoBackupConfig(ch.backup.Config); err != nil {
+		return err
+	}
+	// 云备份计划字段复用既有「自动备份设置门」位置，不新增 importValidationSteps 门序项。
+	return validateV2BackupCloudBackupConfig(ch.backup.Config)
 }

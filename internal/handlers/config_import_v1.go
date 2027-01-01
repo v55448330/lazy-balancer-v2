@@ -820,6 +820,12 @@ func (h *Handlers) ValidateConfigImport(c *gin.Context) {
 			apimsg.T("backup.importV1CertificatesImportedAsManual"),
 			apimsg.T("backup.importV1NginxSpecificConfigIgnored"),
 		}
+		// V1 备份不携带策略绑定：导入会清空现有绑定（与 ImportV1Config 事务内
+		// DELETE FROM security_policy_bindings 同源），预览须在既有绑定 >0 时预警。
+		var existingBindings int
+		if err := db.DB.QueryRow("SELECT COUNT(*) FROM security_policy_bindings").Scan(&existingBindings); err == nil && existingBindings > 0 {
+			warnings = append(warnings, importWarn("backup.importV1PolicyBindingsCleared", existingBindings).render())
+		}
 		warnings = append(warnings, allWarnings.render()...)
 		c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: importValidateResponse{
 			Valid: true,
