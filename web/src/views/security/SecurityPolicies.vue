@@ -374,7 +374,7 @@
             <DialogSectionHeader :title="`${t('app.security.policies.waf.thresholdLabel')} / ${t('app.security.policies.waf.crsGroupsLabel')}`" />
             <el-form-item :label="t('app.security.policies.waf.thresholdLabel')">
               <el-select v-model="form.anomaly_threshold" :disabled="crsFieldsOff || isReadOnly" style="width: var(--form-control-w-short)">
-                <el-option v-if="[1, 3].includes(form.anomaly_threshold)" :value="1" :label="t('app.security.policies.waf.thStrict', { n: 1 })" disabled />
+                <el-option v-if="form.anomaly_threshold === 1" :value="1" :label="t('app.security.policies.waf.thStrict', { n: 1 })" disabled />
                 <el-option v-if="form.anomaly_threshold === 3" :value="3" :label="t('app.security.policies.waf.thStrict', { n: 3 })" disabled />
                 <el-option :value="5" :label="t('app.security.policies.waf.thStandard', { n: 5 })" />
                 <el-option :value="10" :label="t('app.security.policies.waf.thLoose', { n: 10 })" />
