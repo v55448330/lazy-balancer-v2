@@ -49,11 +49,11 @@ export const overlayDetectionGrade = (base: AnomalySeverity, action: string): An
  * 响应，事件 id 为 human_*）；退役前的 429 存量行仍带引擎评分，走 anomalySeverity
  * 分档，不落本回退（本回退只处理 anomaly_score=0 的历史行）。
  */
-export const GEOIP_PRECHECK_RULE_BASE = 800000
+const GEOIP_PRECHECK_RULE_BASE = 800000
 export const GEOIP_CRAWLER_EXEMPT_BASE = 810000
 export const GEOIP_CRAWLER_SPOOF_BASE = 850000
 /** 每策略爬虫豁免槽位数（与后端 geoipCrawlerEngineSlots 同值，首槽 16 个 ID pid=0）。 */
-export const GEOIP_CRAWLER_ENGINE_SLOTS = 16
+const GEOIP_CRAWLER_ENGINE_SLOTS = 16
 /** 预检段右开界（CRS 保留段起点）。 */
 export const GEOIP_PRECHECK_LIMIT = 900000
 

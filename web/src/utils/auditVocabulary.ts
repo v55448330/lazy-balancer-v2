@@ -170,6 +170,7 @@ export const AUDIT_RESOURCE_KEYS: Record<string, string> = {
   'API密钥': 'apiKey',
   'CA提供商': 'caProvider',
   'CRS规则库': 'crsRuleset',
+  '规则与情报库更新': 'securityLibraryUpdate',
   'Caddy服务': 'caddyService',
   'Caddy配置': 'caddyConfig',
   'DNS配置': 'dnsConfig',

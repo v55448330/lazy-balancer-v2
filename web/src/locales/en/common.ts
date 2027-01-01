@@ -226,6 +226,7 @@ export default {
     mcpSession: 'MCP session',
     caProvider: 'CA provider',
     crsRuleset: 'CRS ruleset',
+    securityLibraryUpdate: 'Rule and intelligence library update',
     caddyService: 'Caddy service',
     caddyConfig: 'Caddy config',
     dnsConfig: 'DNS config',

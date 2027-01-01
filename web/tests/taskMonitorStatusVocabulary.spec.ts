@@ -44,7 +44,7 @@ test('服务端 TaskStatus 枚举收敛三态（无 queued/disabled 扩展值）
     ['TaskStatusFailed', 'TaskStatusIdle', 'TaskStatusRunning'],
     'TaskStatus 枚举只允许 running/idle/failed 三态',
   )
-  assert.match(svc, /case "issued", "downloaded", "disabled":/)
+  assert.match(svc, /case "issued", "disabled":/)
   assert.match(svc, /ti\.Status = TaskStatusRunning/)
 })
 
