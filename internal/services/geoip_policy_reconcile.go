@@ -20,22 +20,34 @@ type StaleGeoIPEntry struct {
 	Policies []string
 }
 
+// geoPolicyRef 一条启用地域策略的引用行；按行收集而非以 name 为 map 键，
+// 避免同名策略后一行覆盖前一行导致漏报。
+type geoPolicyRef struct {
+	name    string
+	entries []string
+}
+
 // reconcileGeoIPEntriesWithCities 纯函数对账：refs = 策略名 → 其 geoip_countries
 // 条目；known = 当前库的国家与省份集；cities = 省 → 城市集。条目按保存校验同一
 // 口径裁剪空白、去重；「海外」是解析失败的兜底哨兵，恒视为存在。返回按条目名
 // 升序，便于日志稳定。
 func reconcileGeoIPEntriesWithCities(refs map[string][]string, known map[string]bool, cities map[string]map[string]bool) []StaleGeoIPEntry {
+	list := make([]geoPolicyRef, 0, len(refs))
+	for name, entries := range refs {
+		list = append(list, geoPolicyRef{name: name, entries: entries})
+	}
+	return reconcileGeoIPRefsWithCities(list, known, cities)
+}
+
+// reconcileGeoIPRefsWithCities 按策略行对账，相同失效条目合并并汇总全部来源策略名。
+func reconcileGeoIPRefsWithCities(refs []geoPolicyRef, known map[string]bool, cities map[string]map[string]bool) []StaleGeoIPEntry {
 	if len(refs) == 0 {
 		return nil
 	}
-	type acc struct {
-		entry  string
-		policy string
-	}
 	// entry → 策略名集合（去重）。
 	byEntry := map[string]map[string]bool{}
-	for policy, entries := range refs {
-		for _, raw := range entries {
+	for _, ref := range refs {
+		for _, raw := range ref.entries {
 			entry := strings.TrimSpace(raw)
 			if entry == "" || entry == "海外" {
 				continue
@@ -46,7 +58,7 @@ func reconcileGeoIPEntriesWithCities(refs map[string][]string, known map[string]
 			if byEntry[entry] == nil {
 				byEntry[entry] = map[string]bool{}
 			}
-			byEntry[entry][policy] = true
+			byEntry[entry][ref.name] = true
 		}
 	}
 	if len(byEntry) == 0 {
@@ -80,9 +92,9 @@ func reconcileGeoIPEntries(refs map[string][]string, known map[string]bool) []St
 	return reconcileGeoIPEntriesWithCities(refs, known, map[string]map[string]bool{})
 }
 
-// geoIPRefsFromPolicies 读出启用了地域控制的策略及其条目：策略名 → geoip_countries。
+// geoIPRefsFromPolicies 逐行读出启用了地域控制的策略及其条目（不按策略名去重或覆盖）。
 // 只读、容错——单条策略的条目解析失败按「无条目」跳过（对账不得让更新失败）。
-func geoIPRefsFromPolicies() map[string][]string {
+func geoIPRefsFromPolicies() []geoPolicyRef {
 	if db.DB == nil {
 		return nil
 	}
@@ -91,7 +103,7 @@ func geoIPRefsFromPolicies() map[string][]string {
 		return nil
 	}
 	defer rows.Close()
-	refs := map[string][]string{}
+	var refs []geoPolicyRef
 	for rows.Next() {
 		var name, mode, raw string
 		if err := rows.Scan(&name, &mode, &raw); err != nil {
@@ -105,7 +117,7 @@ func geoIPRefsFromPolicies() map[string][]string {
 			continue
 		}
 		if len(entries) > 0 {
-			refs[name] = entries
+			refs = append(refs, geoPolicyRef{name: name, entries: entries})
 		}
 	}
 	return refs
@@ -146,7 +158,7 @@ func reconcileGeoAfterIP2RegionUpdate() {
 // 保持零噪音。
 func LogStaleGeoIPEntriesAfterUpdate(tree *IP2RegionRegionTree) {
 	known, cities := knownGeoSetsFromTree(tree)
-	stale := reconcileGeoIPEntriesWithCities(geoIPRefsFromPolicies(), known, cities)
+	stale := reconcileGeoIPRefsWithCities(geoIPRefsFromPolicies(), known, cities)
 	if len(stale) == 0 {
 		return
 	}
@@ -164,5 +176,5 @@ func StaleGeoReferences(tree *IP2RegionRegionTree) []StaleGeoIPEntry {
 		return out
 	}
 	known, cities := knownGeoSetsFromTree(tree)
-	return append(out, reconcileGeoIPEntriesWithCities(geoIPRefsFromPolicies(), known, cities)...)
+	return append(out, reconcileGeoIPRefsWithCities(geoIPRefsFromPolicies(), known, cities)...)
 }
