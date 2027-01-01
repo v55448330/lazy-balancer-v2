@@ -895,10 +895,10 @@ export const scenarioChangeLines = (intent: SecurityScenarioIntent, baseline: Se
     ...Object.keys(intent.params ?? {}),
     ...Object.keys(baseline.params ?? {}),
   ])
-  const inheritText = scenarioWord(`${NS}.settings.change.inherit`, '跟随全局')
+  const inheritText = scenarioWord(`${NS}.settings.change.inherit`, 'follow global')
   const modeLabel = scenarioWord(`${NS}.page.modeLabel`, 'mode')
-  const strengthLabel = scenarioWord(`${NS}.settings.change.strength`, '强度')
-  const levelLabel = scenarioWord(`${NS}.settings.change.level`, '强度档')
+  const strengthLabel = scenarioWord(`${NS}.settings.change.strength`, 'strength')
+  const levelLabel = scenarioWord(`${NS}.settings.change.level`, 'level')
 
   for (const key of keys) {
     const parts: string[] = []
@@ -907,7 +907,7 @@ export const scenarioChangeLines = (intent: SecurityScenarioIntent, baseline: Se
     if (enabledNow !== enabledBase) {
       parts.push(enabledNow !== undefined
         ? scenarioWord(`app.security.scenarios.settings.change.enabled.${enabledNow ? 'on' : 'off'}`, enabledNow ? 'on' : 'off')
-        : `${scenarioWord(`${NS}.settings.change.toggle`, '开关')} ${inheritText}`)
+        : `${scenarioWord(`${NS}.settings.change.toggle`, 'toggle')} ${inheritText}`)
     }
     const modeNow = intent.mode_overrides?.[key]
     const modeBase = baseline.mode_overrides?.[key]
@@ -925,8 +925,8 @@ export const scenarioChangeLines = (intent: SecurityScenarioIntent, baseline: Se
     const customizeNow = intent.customize_allowed?.[key]
     const customizeBase = baseline.customize_allowed?.[key]
     if (customizeNow !== customizeBase) {
-      parts.push(`${scenarioWord(`${NS}.settings.change.customize`, '允许自定义')} ${
-        customizeNow === undefined ? inheritText : scenarioWord(`${NS}.common.${customizeNow ? 'on' : 'off'}`, customizeNow ? '开' : '关')
+      parts.push(`${scenarioWord(`${NS}.settings.change.customize`, 'allow customization')} ${
+        customizeNow === undefined ? inheritText : scenarioWord(`${NS}.common.${customizeNow ? 'on' : 'off'}`, customizeNow ? 'on' : 'off')
       }`)
     }
     if (!sameRecordJson(intent.params?.[key], baseline.params?.[key])) {
@@ -946,15 +946,15 @@ export const scenarioChangeLines = (intent: SecurityScenarioIntent, baseline: Se
       if (!s) return inheritText
       const excluded = (s.excluded ?? []).join(', ')
       const baseLabel = s.all === false
-        ? scenarioWord(`${NS}.settings.change.customSites`, '部分站点')
-        : scenarioWord(`${NS}.settings.change.allSites`, '全部站点')
+        ? scenarioWord(`${NS}.settings.change.customSites`, 'selected sites')
+        : scenarioWord(`${NS}.settings.change.allSites`, 'all sites')
       return `${baseLabel}${excluded ? ` · ${excluded}` : ''}`
     }
-    const scopeLabel = scenarioWord(`${NS}.settings.change.scope`, '站点范围')
+    const scopeLabel = scenarioWord(`${NS}.settings.change.scope`, 'scope')
     lines.push(`${scopeLabel}：${scopeText(baseline.scope)} → ${scopeText(intent.scope)}`)
   }
   const siteKeys = new Set([...Object.keys(intent.sites ?? {}), ...Object.keys(baseline.sites ?? {})])
-  const sitesLabel = scenarioWord(`${NS}.page.sitesScope`, '站点与规模')
+  const sitesLabel = scenarioWord(`${NS}.page.sitesScope`, 'sites')
   for (const site of siteKeys) {
     const nowSite = intent.sites?.[site]
     const baseSite = baseline.sites?.[site]
