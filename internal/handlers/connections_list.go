@@ -35,6 +35,10 @@ const connectionsListTTL = 1500 * time.Millisecond
 const connectionsListMaxRows = 500
 const connectionsReqWindow = time.Hour
 const connectionsActiveWindow = time.Minute
+
+// connectionsFetchClockSkew lb_reqmon 在请求完成时写 Ts：拉取前采样的 now 之后、
+// 拉取/解码期间刚完成的请求 Ts 会略大于 now，须容忍这段完成偏移不得丢弃。
+const connectionsFetchClockSkew = 5 * time.Second
 const connectionsClosingWindow = 10 * time.Minute
 
 // upstreamResolveTimeout 上游域名解析的共享总预算：DNS 挂起不得阻塞连接刷新
@@ -164,7 +168,7 @@ func fetchReqMonSnapshot(adminURL string, now time.Time) ([]requestEntry, bool, 
 	out := make([]requestEntry, 0, len(snap.Entries))
 	for _, e := range snap.Entries {
 		age := now.Sub(time.UnixMilli(e.Ts))
-		if age < 0 || age > connectionsReqWindow {
+		if age < -connectionsFetchClockSkew || age > connectionsReqWindow {
 			continue // 插件为环形覆盖（50k 上限），超窗不展示
 		}
 		category := "closed"

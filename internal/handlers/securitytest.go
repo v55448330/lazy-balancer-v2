@@ -5,7 +5,6 @@ package handlers
 //（按所选策略的配置对示例请求做判定，不编译规则引擎）。
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -379,7 +378,7 @@ func (h *Handlers) TestSecurityReal(c *gin.Context) {
 		siteTestWriteError(c, err)
 		return
 	}
-	events := pollSiteTestEvents(in.rule.CaddyID, lastID, in.sourceIP, httpRes)
+	events := pollSiteTestEventsMatching(in.rule.CaddyID, lastID, in.sourceIP, httpRes, in.sample.Method, in.sample.URI)
 	selectedPolicies := make(map[int]*models.SecurityPolicy, len(in.policyIDs))
 	responsePolicyIDs := make(map[int]bool)
 	for _, id := range in.policyIDs {
@@ -464,8 +463,22 @@ func (h *Handlers) TestSecurityReal(c *gin.Context) {
 
 // pollSiteTestEvents 回查真实请求的安全事件：只认来源为填写地址或本机地址
 // （X-Forwarded-For 被忽略时来源是节点自身）的事件，避免把窗口内其他流量记进来。
-// 被拦截 / 没拿到响应 / 拦截类状态码时事件可能晚到，等满 5 秒；其余最多等 1.5 秒。
 func pollSiteTestEvents(ruleCaddyID string, lastID int64, sourceIP string, res services.SiteRealTestHTTP) []services.SiteTestEventDesc {
+	return pollSiteTestEventsMatching(ruleCaddyID, lastID, sourceIP, res, "", "")
+}
+
+type siteTestEventRow struct {
+	desc        services.SiteTestEventDesc
+	uri, method string
+}
+
+// pollSiteTestEventsMatching 回查本次真实请求的安全事件。
+//   - 归属：来源须为填写地址或本机地址；method/uri 非空时（handler 路径）还要求与本次
+//     请求的方法与路径匹配（事件未记录 uri 时回退来源归属），排除同窗口其它本机请求事件。
+//   - 收敛：首批非中断事件不立即定终态——中断/改判常分批晚落库。一旦出现 blocked 立即
+//     返回；非中断事件须连续静默 250ms 无变化才返回；上限仍为被拦截/异常 5s、其余 1.5s。
+//     每轮从 lastID 重查以覆盖同一事务原地改判 action 的形态。
+func pollSiteTestEventsMatching(ruleCaddyID string, lastID int64, sourceIP string, res services.SiteRealTestHTTP, method, uri string) []services.SiteTestEventDesc {
 	if db.MetricsDB == nil {
 		return nil
 	}
@@ -474,7 +487,9 @@ func pollSiteTestEvents(ruleCaddyID string, lastID int64, sourceIP string, res s
 		for _, a := range addrs {
 			if n, ok := a.(*net.IPNet); ok {
 				self[n.IP.String()] = true
-				self[n.IP.To4().String()] = true
+				if v4 := n.IP.To4(); v4 != nil {
+					self[v4.String()] = true
+				}
 			}
 		}
 	}
@@ -489,28 +504,83 @@ func pollSiteTestEvents(ruleCaddyID string, lastID int64, sourceIP string, res s
 		}
 		return false
 	}
+	wantURI := strings.TrimSpace(uri)
+	if wantURI != "" && !strings.HasPrefix(wantURI, "/") {
+		wantURI = "/" + wantURI
+	}
+	wantMethod := strings.ToUpper(strings.TrimSpace(method))
+	matches := func(row siteTestEventRow) bool {
+		if !own(row.desc) {
+			return false
+		}
+		if wantURI != "" && row.uri != "" {
+			ePath, _, _ := strings.Cut(row.uri, "?")
+			wPath, _, _ := strings.Cut(wantURI, "?")
+			if row.uri != wantURI && ePath != wPath {
+				return false
+			}
+		}
+		if wantMethod != "" && row.method != "" && !strings.EqualFold(row.method, wantMethod) {
+			return false
+		}
+		return true
+	}
+	lookup := func() []services.SiteTestEventDesc {
+		rows, err := db.MetricsDB.Query(`SELECT COALESCE(policy_id,0), COALESCE(policy_name,''), COALESCE(rule_triggered,''), COALESCE(rule_msg,''), COALESCE(rule_name,''), COALESCE(action,''), COALESCE(event_type,''), COALESCE(client_ip,''), COALESCE(uri,''), COALESCE(method,'') FROM security_events WHERE id>? AND rule_caddy_id=? ORDER BY id`, lastID, ruleCaddyID)
+		if err != nil {
+			return nil
+		}
+		defer rows.Close()
+		var found []services.SiteTestEventDesc
+		for rows.Next() {
+			var r siteTestEventRow
+			if err := rows.Scan(&r.desc.PolicyID, &r.desc.PolicyName, &r.desc.RuleID, &r.desc.RuleMsg, &r.desc.RuleName, &r.desc.Action, &r.desc.EventType, &r.desc.ClientIP, &r.uri, &r.method); err != nil {
+				return found
+			}
+			if matches(r) {
+				found = append(found, r.desc)
+			}
+		}
+		return found
+	}
+	sameBatch := func(a, b []services.SiteTestEventDesc) bool {
+		if len(a) != len(b) {
+			return false
+		}
+		for i := range a {
+			if a[i].PolicyID != b[i].PolicyID || a[i].Action != b[i].Action || a[i].RuleID != b[i].RuleID {
+				return false
+			}
+		}
+		return true
+	}
+	hasBlocked := func(list []services.SiteTestEventDesc) bool {
+		for _, e := range list {
+			if e.Action == services.SecurityEventActionBlocked {
+				return true
+			}
+		}
+		return false
+	}
 	wait := 1500 * time.Millisecond
 	if siteRealTestInterruptedStatus(res.StatusCode) || (res.Error != "" && res.StatusCode == 0) {
 		wait = 5 * time.Second
 	}
+	const quietWindow = 250 * time.Millisecond
 	deadline := time.Now().Add(wait)
+	var found []services.SiteTestEventDesc
+	lastChange := time.Now()
 	for {
-		events, _, err := services.LookupSiteTestEvents(context.Background(), db.MetricsDB, ruleCaddyID, lastID)
-		if err == nil {
-			var found []services.SiteTestEventDesc
-			for _, e := range events {
-				if own(e) {
-					found = append(found, e)
-				}
-			}
-			if len(found) > 0 {
-				return found
-			}
+		next := lookup()
+		now := time.Now()
+		if !sameBatch(found, next) {
+			found = next
+			lastChange = now
 		}
-		if time.Now().After(deadline) {
-			return nil
+		if hasBlocked(found) || (len(found) > 0 && now.Sub(lastChange) >= quietWindow) || now.After(deadline) {
+			return found
 		}
-		time.Sleep(500 * time.Millisecond)
+		time.Sleep(100 * time.Millisecond)
 	}
 }
 
