@@ -10,9 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/netip"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -235,7 +233,7 @@ func (h *Handlers) GetAutobanRecidivism(c *gin.Context) {
 		hidePermanent = false
 	}
 	ipFilter := strings.TrimSpace(c.Query("ip"))
-	records, total, err := listAutobanRecidivismPage(hidePermanent, ipFilter, page, pageSize)
+	records, total, err := services.ListAutobanRecidivism(hidePermanent, ipFilter, page, pageSize)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "security.autoBanRepeatOffenderReadFailed", err))
 		return
@@ -244,176 +242,6 @@ func (h *Handlers) GetAutobanRecidivism(c *gin.Context) {
 		records[i].IPLocation = enrichIPLocation(records[i].Identity)
 	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"records": records, "total": total, "page": page, "page_size": pageSize}})
-}
-
-// listAutobanRecidivismPage 累犯筛选分页（与 services 分页口径一致）+ 批量行富化：
-// IPv6 身份不再逐身份 LIKE 扫窗口，而是一次批量前缀查询后在内存按 /64 身份归并。
-func listAutobanRecidivismPage(hidePermanent bool, ipFilter string, page, pageSize int) ([]services.AutobanRecidivismRecord, int, error) {
-	d := db.GetDB()
-	if d == nil {
-		return nil, 0, errors.New("database unavailable")
-	}
-	where := " WHERE 1=1"
-	var args []any
-	if hidePermanent {
-		where += " AND escalated_duration <> 'permanent'"
-	}
-	if ipFilter != "" {
-		where += " AND identity LIKE ? ESCAPE '\\'"
-		args = append(args, "%"+escapeLikePattern(ipFilter)+"%")
-	}
-	var total int
-	if err := d.QueryRow(`SELECT COUNT(*) FROM autoban_recidivism`+where, args...).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-	rows, err := d.Query(`SELECT identity, offense_count, last_ban_at, escalated_duration
-		FROM autoban_recidivism`+where+` ORDER BY offense_count DESC, identity LIMIT ? OFFSET ?`,
-		append(args, pageSize, (page-1)*pageSize)...)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer rows.Close()
-	out := make([]services.AutobanRecidivismRecord, 0)
-	for rows.Next() {
-		var r services.AutobanRecidivismRecord
-		if err := rows.Scan(&r.Identity, &r.OffenseCount, &r.LastBanAt, &r.EscalatedDuration); err != nil {
-			return nil, 0, err
-		}
-		out = append(out, r)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, 0, err
-	}
-	enrichAutobanRecidivismPageRows(out)
-	return out, total, nil
-}
-
-func enrichAutobanRecidivismPageRows(records []services.AutobanRecidivismRecord) {
-	if len(records) == 0 {
-		return
-	}
-	byIdentity := make(map[string]int, len(records))
-	for i := range records {
-		records[i].BanStatus = "none"
-		byIdentity[records[i].Identity] = i
-	}
-	if entries, _, err := services.AutobanListEntries(); err == nil {
-		for _, e := range services.AutobanActiveEntries(entries) {
-			idx, ok := byIdentity[services.AutobanEntryIdentity(e.Value)]
-			if !ok {
-				continue
-			}
-			if e.ExpiresAt == "" {
-				records[idx].BanStatus = "permanent"
-				records[idx].BanExpiresAt = ""
-			} else {
-				records[idx].BanStatus = "timed"
-				records[idx].BanExpiresAt = e.ExpiresAt
-			}
-		}
-	}
-	metrics := db.MetricsDB
-	if metrics == nil {
-		return
-	}
-	now := time.Now().UTC()
-	windowStart := now.Add(-24 * time.Hour).Format("2006-01-02 15:04:05")
-	nowText := now.Format("2006-01-02 15:04:05")
-	var v4Args []any
-	var v4Placeholders []string
-	var v6Args []any
-	var v6Conds []string
-	type v6PrefixTarget struct {
-		p0, p1 string // 两种文本前缀（不含 %，小写）
-		idx    int
-	}
-	var v6Targets []v6PrefixTarget
-	for identity, idx := range byIdentity {
-		if strings.Contains(identity, ":") {
-			p0, p1 := autobanRecidivismIPv6Prefixes(identity)
-			v6Targets = append(v6Targets, v6PrefixTarget{p0: p0, p1: p1, idx: idx})
-			v6Conds = append(v6Conds, "(client_ip LIKE ? OR client_ip LIKE ?)")
-			v6Args = append(v6Args, p0+"%", p1+"%")
-			continue
-		}
-		v4Placeholders = append(v4Placeholders, "?")
-		v4Args = append(v4Args, identity)
-	}
-	if len(v4Placeholders) > 0 {
-		rows, err := metrics.Query(`SELECT client_ip, COUNT(*), MAX(event_time) FROM security_events
-			WHERE event_time >= ? AND event_time <= ? AND client_ip IN (`+strings.Join(v4Placeholders, ",")+`)
-			GROUP BY client_ip`, append([]any{windowStart, nowText}, v4Args...)...)
-		if err == nil {
-			for rows.Next() {
-				var ip, last string
-				var hits int
-				if rows.Scan(&ip, &hits, &last) == nil {
-					if idx, ok := byIdentity[ip]; ok {
-						records[idx].Hits24h = hits
-						records[idx].LastEventAt = recidivismEventTimeText(last)
-					}
-				}
-			}
-			rows.Close()
-		}
-	}
-	if len(v6Conds) > 0 {
-		rows, err := metrics.Query(`SELECT client_ip, event_time FROM security_events
-			WHERE event_time >= ? AND event_time <= ? AND (`+strings.Join(v6Conds, " OR ")+`)`,
-			append([]any{windowStart, nowText}, v6Args...)...)
-		if err == nil {
-			hits := make([]int, len(records))
-			lasts := make([]string, len(records))
-			for rows.Next() {
-				var ip, ts string
-				if rows.Scan(&ip, &ts) != nil {
-					continue
-				}
-				lowerIP := strings.ToLower(ip)
-				for _, t := range v6Targets {
-					if strings.HasPrefix(lowerIP, t.p0) || strings.HasPrefix(lowerIP, t.p1) {
-						hits[t.idx]++
-						if ts > lasts[t.idx] {
-							lasts[t.idx] = ts
-						}
-						break
-					}
-				}
-			}
-			rows.Close()
-			for _, t := range v6Targets {
-				if hits[t.idx] > 0 {
-					records[t.idx].Hits24h = hits[t.idx]
-					records[t.idx].LastEventAt = recidivismEventTimeText(lasts[t.idx])
-				}
-			}
-		}
-	}
-}
-
-// autobanRecidivismIPv6Prefixes 与 autobanIPv6IdentityPatterns 同口径的两种 /64
-// 文本前缀（去尾部 %，用于参数绑定与 Go 侧精确前缀复核）：
-// 压缩网络串前缀（含尾部 ::）+ 前四 hextet 展开前缀（含尾部 :），均含 hextet
-// 分隔冒号，不会跨进相邻 /64 段。
-func autobanRecidivismIPv6Prefixes(identity string) (string, string) {
-	addr, err := netip.ParseAddr(identity)
-	if err != nil || !addr.Is6() || addr.Is4In6() {
-		return strings.ToLower(identity), strings.ToLower(identity)
-	}
-	prefix, err := addr.Prefix(64)
-	if err != nil {
-		return strings.ToLower(identity), strings.ToLower(identity)
-	}
-	b := prefix.Addr().As16()
-	hextet := func(i int) uint16 { return uint16(b[i])<<8 | uint16(b[i+1]) }
-	return strings.ToLower(prefix.Addr().String()), fmt.Sprintf("%x:%x:%x:%x", hextet(0), hextet(2), hextet(4), hextet(6))
-}
-
-func recidivismEventTimeText(value string) string {
-	if ts, err := time.Parse(time.RFC3339, value); err == nil {
-		return ts.UTC().Format("2006-01-02 15:04:05")
-	}
-	return value
 }
 
 // DeleteAutobanRecidivism DELETE /security/autoban/recidivism/:identity：

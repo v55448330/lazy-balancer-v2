@@ -3602,18 +3602,52 @@ func enrichAutobanRecidivismRows(records []AutobanRecidivismRecord) {
 	// LIMIT），忙 IPv6 站点打开累犯弹框即秒级全窗口扫描。两种文本形态覆盖
 	// /64 全集（见 autobanIPv6IdentityPatterns）；均为前缀模式、参数绑定，
 	// 可由 idx_security_events_ip_time 做范围扫描。
+	type v6Target struct {
+		p0, p1 string
+		idx    int
+	}
+	targets := make([]v6Target, 0, len(v6Identities))
+	conds := make([]string, 0, len(v6Identities))
+	v6Args := make([]any, 0, len(v6Identities)*2)
 	for _, identity := range v6Identities {
 		patterns := autobanIPv6IdentityPatterns(identity)
-		var hits int
-		var last string
-		if err := metrics.QueryRow(`SELECT COUNT(*), COALESCE(MAX(event_time),'') FROM security_events
-			WHERE event_time >= ? AND event_time <= ? AND (client_ip LIKE ? OR client_ip LIKE ?)`,
-			windowStart, nowText, patterns[0], patterns[1]).Scan(&hits, &last); err != nil || hits == 0 {
-			continue
+		p0 := strings.TrimSuffix(patterns[0], "%")
+		p1 := strings.TrimSuffix(patterns[1], "%")
+		targets = append(targets, v6Target{p0: p0, p1: p1, idx: byIdentity[identity]})
+		conds = append(conds, "(client_ip LIKE ? OR client_ip LIKE ?)")
+		v6Args = append(v6Args, patterns[0], patterns[1])
+	}
+	if len(conds) > 0 {
+		rows, err := metrics.Query(`SELECT client_ip, event_time FROM security_events
+			WHERE event_time >= ? AND event_time <= ? AND (`+strings.Join(conds, " OR ")+`)`,
+			append([]any{windowStart, nowText}, v6Args...)...)
+		if err == nil {
+			hits := make([]int, len(records))
+			lasts := make([]string, len(records))
+			for rows.Next() {
+				var ip, ts string
+				if rows.Scan(&ip, &ts) != nil {
+					continue
+				}
+				lowerIP := strings.ToLower(ip)
+				for _, t := range targets {
+					if strings.HasPrefix(lowerIP, t.p0) || strings.HasPrefix(lowerIP, t.p1) {
+						hits[t.idx]++
+						if ts > lasts[t.idx] {
+							lasts[t.idx] = ts
+						}
+						break
+					}
+				}
+			}
+			rows.Close()
+			for _, t := range targets {
+				if hits[t.idx] > 0 {
+					records[t.idx].Hits24h = hits[t.idx]
+					records[t.idx].LastEventAt = autobanRecidivismEventTime(lasts[t.idx])
+				}
+			}
 		}
-		idx := byIdentity[identity]
-		records[idx].Hits24h = hits
-		records[idx].LastEventAt = autobanRecidivismEventTime(last)
 	}
 }
 
