@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"time"
@@ -53,14 +54,23 @@ func (h *Handlers) GetHumanVerifyStats(c *gin.Context) {
 	resp, err := humanAdminClient.Get(h.cfg.CaddyAdminURL + "/lb/human/stats")
 	if err != nil {
 		// 降级容错（旧二进制/端点缺失/超时返回全零不报错）但必须留痕：
-		// 与 metrics 采集失败口径一致，底层错误只进日志，响应面固定零值。
-		services.Logf("warn", "人机验证统计拉取失败（返回全零）: %v", err)
+		// 按状态转换去重（首报 warn、恢复 info），响应面固定零值。
+		services.LogConfigReadFailure("human-verify-stats", fmt.Errorf("人机验证统计拉取失败（返回全零）: %w", err))
 	} else {
 		defer resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
-			services.Logf("warn", "人机验证统计端点返回 %d（返回全零）", resp.StatusCode)
-		} else if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out); err != nil {
-			services.Logf("warn", "人机验证统计响应解析失败（返回全零）: %v", err)
+			services.LogConfigReadFailure("human-verify-stats", fmt.Errorf("人机验证统计端点返回 %d（返回全零）", resp.StatusCode))
+		} else {
+			var tmp stats
+			if derr := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&tmp); derr != nil {
+				services.LogConfigReadFailure("human-verify-stats", fmt.Errorf("人机验证统计响应解析失败（返回全零）: %w", derr))
+			} else {
+				if tmp.CCTriggers == nil {
+					tmp.CCTriggers = map[string]int64{}
+				}
+				out = tmp
+				services.LogConfigReadRecovered("human-verify-stats")
+			}
 		}
 	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: out})
