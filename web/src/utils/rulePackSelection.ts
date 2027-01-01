@@ -65,15 +65,19 @@ export const rulePackPathsFromSelection = (pack: RulePackInfo, selection: RulePa
   return paths
 }
 
-/** 级联叶子路径 → 契约选择（含仅检测与排除）。 */
+/** 级联值 → 契约选择（含仅检测与排除）。兼容级联 emitPath 的 [组, 规则] 路径数组与扁平 group/ruleId 字符串。 */
 export const rulePackSelectionFromPaths = (
   pack: RulePackInfo,
-  paths: string[],
+  paths: ReadonlyArray<string | readonly string[]>,
   zh: boolean,
   detectionOnly: boolean,
   exclusions: RuleExclusion[],
 ): RulePackSelection => {
-  const picked = new Set(paths)
+  const picked = new Set<string>()
+  for (const entry of paths) {
+    if (typeof entry === 'string') picked.add(entry)
+    else if (entry.length >= 2) picked.add(leafPath(String(entry[0]), String(entry[entry.length - 1])))
+  }
   const selectedGroups: string[] = []
   const selectedRules: string[] = []
   let pickedCount = 0

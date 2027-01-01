@@ -3665,7 +3665,7 @@ const rulePackCanaryCount = (pack: RulePackInfo): number => (pack.rules ?? []).f
 /** 每包是否启用（启用 = 出现在策略的规则包选择里）。 */
 const rulePackEnabled = reactive<Record<string, boolean>>({})
 /** 级联值：叶子路径 [分组, 规则号]；不选 = 包内全部。 */
-const rulePackPaths = reactive<Record<string, string[]>>({})
+const rulePackPaths = reactive<Record<string, string[][]>>({})
 const rulePackDetectionOnly = reactive<Record<string, boolean>>({})
 const rulePackExclusions = reactive<Record<string, CrsExcludedRow[]>>({})
 /** 打开编辑器时的基线：保存时据此判断规则包选择是否变化。 */
@@ -3688,9 +3688,9 @@ const zhLocale = computed(() => locale.value.startsWith('zh'))
 const rulePackName = (pack: RulePackInfo): string => rulePackDisplayName(pack, zhLocale.value)
 const rulePackRuleName = (meta: RulePackInfo['rules'][number]): string => rulePackRuleDisplayName(meta, zhLocale.value)
 const rulePackOptions = (pack: RulePackInfo): RulePackGroupNode[] => rulePackCascaderOptions(pack, zhLocale.value)
-const rulePackPathsFromSelection = (pack: RulePackInfo, selection: RulePackSelection): string[] =>
-  rulePackPathsFromSelectionUtil(pack, selection, zhLocale.value)
-const rulePackSelectionFromPaths = (pack: RulePackInfo, paths: string[]): RulePackSelection =>
+const rulePackPathsFromSelection = (pack: RulePackInfo, selection: RulePackSelection): string[][] =>
+  rulePackPathsFromSelectionUtil(pack, selection, zhLocale.value).map((path) => path.split('/'))
+const rulePackSelectionFromPaths = (pack: RulePackInfo, paths: ReadonlyArray<string | string[]>): RulePackSelection =>
   rulePackSelectionFromPathsUtil(pack, paths, zhLocale.value, rulePackDetectionOnly[pack.pack_id] === true, (rulePackExclusions[pack.pack_id] ?? []).map(editorRowToRuleExclusion))
 
 const editorRulePackSelections = (): RulePackSelection[] => enabledRulePacks.value.map((pack) => rulePackSelectionFromPaths(pack, rulePackPaths[pack.pack_id] ?? []))

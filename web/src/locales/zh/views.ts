@@ -864,7 +864,9 @@ export default {
       'ph': '按规则 ID 或标题查询',
       'btn': '查询规则',
       'empty': '没有匹配的规则',
-      'resultTitle': '匹配的规则'
+      'resultTitle': '匹配的规则',
+      'loadFailed': '规则索引加载失败，请检查网络后重试',
+      'retry': '重试'
     },
     'stale': {
       'title': '有已配置的引用不在当前库中',
@@ -1031,6 +1033,8 @@ export default {
       'v4Source': 'IPv4 数据源',
       'v6DisabledHint': '未启用（开启后 IPv6 客户端与 IPv4 同语义解析，关闭时按“海外”处理）',
       'v6Source': 'IPv6 数据源',
+      'v6EnabledSwitchAria': 'IPv6 解析开关',
+      'v6ToggleConfirm': '切换 IPv6 解析开关会改变 IPv6 地域归属解析与拦截匹配口径（关闭时 IPv6 访问按海外地域处理）。确认切换？',
       'v6ToggleResult': 'IPv6 地理库已{state}',
       'v6ReloadFailed': 'IPv6 地理库开关已保存，但重载 Caddy 配置失败（待下次成功重载生效）',
     },
@@ -1136,6 +1140,7 @@ export default {
       'ruleIdPlaceholder': '规则 ID，回车查看',
       'ruleIdLookup': '查看',
       'ruleIdNotFound': '规则 {id} 不在当前规则库里',
+      'ruleIdLookupFailed': '规则索引加载失败，无法确认规则是否存在，请点击查看重试',
       'ruleIdSection': '规则 {id} 原文',
       'previewEmpty': '(空文件)',
       'previewTitle': '规则文件预览',

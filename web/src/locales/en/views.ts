@@ -865,7 +865,9 @@ export default {
       'ph': 'Rule ID or title',
       'btn': 'Find rule',
       'empty': 'No matching rules',
-      'resultTitle': 'Matching rules'
+      'resultTitle': 'Matching rules',
+      'loadFailed': 'Failed to load the rule index. Check your connection and retry.',
+      'retry': 'Retry'
     },
     'stale': {
       'title': 'Some configured references are no longer in the current libraries',
@@ -1032,6 +1034,8 @@ export default {
       'v4Source': 'IPv4 data source',
       'v6DisabledHint': 'Not enabled (when enabled, IPv6 clients resolve with the same semantics as IPv4; when disabled they are treated as "Overseas")',
       'v6Source': 'IPv6 data source',
+      'v6EnabledSwitchAria': 'IPv6 resolution switch',
+      'v6ToggleConfirm': 'Switching IPv6 resolution changes IPv6 geolocation matching and blocking rules (disabled IPv6 clients are treated as overseas). Continue?',
       'v6ToggleResult': 'IPv6 geo library {state}',
       'v6ReloadFailed': 'IPv6 geo library switch saved, but reloading the Caddy configuration failed (it takes effect on the next successful reload)',
     },
@@ -1137,6 +1141,7 @@ export default {
       'ruleIdPlaceholder': 'Rule ID, Enter to view',
       'ruleIdLookup': 'View',
       'ruleIdNotFound': 'Rule {id} is not in the current ruleset',
+      'ruleIdLookupFailed': 'Failed to load the rule index, so rule existence cannot be checked. Click View to retry',
       'ruleIdSection': 'Rule {id} source',
       'previewEmpty': '(empty file)',
       'previewTitle': 'Rule file preview',

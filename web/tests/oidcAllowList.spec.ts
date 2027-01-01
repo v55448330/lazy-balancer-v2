@@ -33,7 +33,8 @@ test('邮箱域：去重保序、去空、空串/纯分隔符得到空数组', (
 
 test('用户组：组名内部空格必须保留（不得按空白切碎）', () => {
   assert.deepEqual(parseGroupAllowList('Platform Ops, SRE Team'), ['Platform Ops', 'SRE Team'])
-  assert.deepEqual(parseGroupAllowList('Platform Ops；数据平台组\n安全组'), ['Platform Ops', '数据平台组', '安全组'])
+  assert.deepEqual(parseGroupAllowList('Platform Ops; 数据平台组\n安全组'), ['Platform Ops', '数据平台组', '安全组'])
+  assert.deepEqual(parseGroupAllowList('Platform Ops；数据平台组\n安全组'), ['Platform Ops；数据平台组', '安全组'])
   // 组名中的多个空格只做首尾 trim，内部原样保留
   assert.deepEqual(parseGroupAllowList('  A  B  '), ['A  B'])
 })
@@ -46,7 +47,8 @@ test('用户组：顿号不是分隔符（组名可含顿号，只按逗号/分�
 test('用户组：去重保序、空串/纯分隔符得到空数组', () => {
   assert.deepEqual(parseGroupAllowList('ops,ops,dev'), ['ops', 'dev'])
   assert.deepEqual(parseGroupAllowList(''), [])
-  assert.deepEqual(parseGroupAllowList(' , ; ， '), [])
+  assert.deepEqual(parseGroupAllowList(' , ; \n '), [])
+  assert.deepEqual(parseGroupAllowList('研发部，外包'), ['研发部，外包'])
 })
 
 test('文本↔数组往返幂等（组名含空格同样无损）', () => {

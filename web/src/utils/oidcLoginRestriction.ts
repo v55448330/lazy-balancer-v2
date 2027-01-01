@@ -11,7 +11,7 @@
 // 400，但保存门会先跑一次 discovery 探测，超限 / 互斥输入不该先花那几秒。
 
 import { tSafe as t } from '../i18n/tSafe.ts'
-import { OIDC_ALLOW_LIST_ENTRY_MAX_CHARS, OIDC_ALLOW_LIST_MAX_ENTRIES, formatAllowList } from './oidcAllowList.ts'
+import { OIDC_ALLOW_LIST_ENTRY_MAX_CHARS, OIDC_ALLOW_LIST_MAX_ENTRIES, formatAllowList, parseGroupAllowList } from './oidcAllowList.ts'
 
 /** 六个名单字段的表单键（camelCase）；后端键见 OIDC_RESTRICTION_KEYS。 */
 export const OIDC_RESTRICTION_FIELDS = [
@@ -52,24 +52,11 @@ type OidcListResult = { ok: true; value: string[] } | { ok: false; error: string
 type OidcRestrictionResult = { ok: true; value: OidcLoginRestriction } | { ok: false; error: string }
 
 // 邮箱与域：条目本身不含空白，空白与中英文逗号/分号/顿号一律当分隔符。
-// 组：组名可含内部空格与顿号，只按逗号/分号/换行切分（与 oidcAllowList 同口径）。
+// 组：解析单源 oidcAllowList.parseGroupAllowList（全角逗号/分号属字面组名，不切分）。
 const EMAIL_SEPARATORS = /[\s,;，、；]+/
-const GROUP_SEPARATORS = /[,;，；\r\n]+/
 const DOMAIN_RE = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/
 // 与后端 deniedGroupHasSeparator 同口径：逗号 / 分号 / 任意空白。
 const DENIED_GROUP_SEPARATOR_RE = /[,;\s]/
-
-const splitEntries = (raw: string, separators: RegExp): string[] => {
-  const seen = new Set<string>()
-  const result: string[] = []
-  for (const item of raw.split(separators)) {
-    const trimmed = item.trim()
-    if (!trimmed || seen.has(trimmed)) continue
-    seen.add(trimmed)
-    result.push(trimmed)
-  }
-  return result
-}
 
 /** 预算：条目数与单条字符数（与后端同口径；超限返回可直接展示的文案）。 */
 const budgetError = (label: string, values: readonly string[]): string | null => {
@@ -122,7 +109,7 @@ const normalizeEmails = (raw: string): OidcListResult => {
 
 /** 拒绝组名单：额外拒绝含分隔符的条目（含分隔符的拒绝组在运行时永不命中 = 放行）。 */
 const normalizeDeniedGroups = (raw: string): OidcListResult => {
-  const out = splitEntries(raw, GROUP_SEPARATORS)
+  const out = parseGroupAllowList(raw)
   for (const group of out) {
     if (DENIED_GROUP_SEPARATOR_RE.test(group)) {
       return { ok: false, error: t('common.app.oidcLoginRestriction.deniedGroupSeparator', { entry: group }) }
@@ -154,7 +141,7 @@ export const typeOidcLoginRestriction = (input: OidcRestrictionInput): OidcRestr
   if (!deniedEmailDomains.ok) return deniedEmailDomains
   const deniedEmails = normalizeEmails(input.deniedEmails)
   if (!deniedEmails.ok) return deniedEmails
-  const allowedGroups = splitEntries(input.allowedGroups, GROUP_SEPARATORS)
+  const allowedGroups = parseGroupAllowList(input.allowedGroups)
   const deniedGroups = normalizeDeniedGroups(input.deniedGroups)
   if (!deniedGroups.ok) return deniedGroups
   const value: OidcLoginRestriction = {

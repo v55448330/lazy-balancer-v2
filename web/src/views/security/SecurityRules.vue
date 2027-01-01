@@ -73,6 +73,10 @@
         </div>
       </div>
       <div v-show="activeTab === 'rules'" class="rules-tab-content">
+          <div v-if="toolbarLookupError" class="rule-lookup-results" data-testid="rule-lookup-error">
+            <FormNote hint-layout="below" tone="error" :text="t('common.app.views.secRules.ruleLookup.loadFailed')" />
+            <el-button size="small" @click="runToolbarRuleLookup">{{ t('common.app.views.secRules.ruleLookup.retry') }}</el-button>
+          </div>
           <div v-if="toolbarLookupDone" class="rule-lookup-results" data-testid="rule-lookup-results">
             <div class="rule-lookup-results-head">
               <span class="rule-lookup-results-title">{{ t('common.app.views.secRules.ruleLookup.resultTitle') }}</span>
@@ -285,6 +289,7 @@
         <el-button size="small" type="primary" plain @click="ruleLookup">{{ t('common.app.views.secRules.ruleDialog.ruleIdLookup') }}</el-button>
       </div>
       <FormNote v-if="ruleLookupState === 'notfound'" hint-layout="below" tone="warning" :text="t('common.app.views.secRules.ruleDialog.ruleIdNotFound', { id: ruleIdQuery.trim() })" />
+      <FormNote v-if="ruleLookupState === 'error'" hint-layout="below" tone="error" :text="t('common.app.views.secRules.ruleDialog.ruleIdLookupFailed')" />
       <DialogSectionHeader :title="lookedUpRule ? t('common.app.views.secRules.ruleDialog.ruleIdSection', { id: lookedUpRule.id }) : t('common.app.views.secRules.ruleDialog.previewContentSection')" />
       <FormNote v-if="lookedUpRule" hint-layout="below" :text="`${crsRuleMsgDisplay(lookedUpRule.msg)} · ${lookedUpRule.file}`" />
       <div v-if="lookedUpRule" class="dialog-panel dialog-panel--flush"><SyntaxHighlight :content="lookedUpRule.raw" language="apacheconf" /></div>
@@ -1336,12 +1341,13 @@ const ip2regionSourceRows = computed<RuleLibSourceRow[]>(() => [
     autoUpdate: ip2regionInfo.value.v6_enabled,
     autoUpdateDisabled: isReadOnly.value || isSlaveNode.value || savingIP2RegionV6.value,
     autoUpdateLoading: savingIP2RegionV6.value,
+    autoUpdateAria: t('common.app.views.secRules.lib.v6EnabledSwitchAria'),
     source: 'v6',
   },
 ])
-const toggleIP2RegionSourceAutoUpdate = (row: RuleLibSourceRow, value: boolean): void => {
-  if (row.source === 'v4') void toggleLibAutoUpdate(ipLibraryLibRow.value, value)
-  else void toggleIP2RegionV6(value)
+const toggleIP2RegionSourceAutoUpdate = async (row: RuleLibSourceRow, value: boolean): Promise<void> => {
+  if (row.source === 'v4') await toggleLibAutoUpdate(ipLibraryLibRow.value, value)
+  else await toggleIP2RegionV6(value)
 }
 
 const ip2regionSourceVersion = (v: string) => {
@@ -1362,6 +1368,11 @@ const ip2regionSourceLabel = (status: string) => {
 const toggleIP2RegionV6 = async (val: boolean | string | number) => {
   if (writeBlocked()) return
   if (ip2regionInfo.value.v6_enabled === val) return
+  try {
+    await ElMessageBox.confirm(t('common.app.views.secRules.lib.v6ToggleConfirm'), t('common.app.views.secRules.lib.v6EnabledSwitchAria'), {
+      type: 'warning', confirmButtonText: t('common.app.views.secRules.common.confirm'), cancelButtonText: t('common.app.views.secRules.common.cancel'),
+    })
+  } catch { return }
   savingIP2RegionV6.value = true
   try {
     // 拦截器已解包：res 即响应信封（message/messageKey 在信封层，res.data 是载荷）——
@@ -2259,9 +2270,9 @@ const fetchUsers = async () => {
 let ruleContentSeq = 0
 /** 按规则 ID 查看原文：输入 ID 回车 → 取索引（已带 raw）显示该条；清空回到文件视图。 */
 const ruleIdQuery = ref('')
-const ruleLookupState = ref<'' | 'notfound'>('')
+const ruleLookupState = ref<'' | 'notfound' | 'error'>('')
 const lookedUpRule = ref<CrsRuleLookupEntry | null>(null)
-const { byId: crsIndexById, options: crsIndexOptions, ensureForDialog: ensureCrsIndex } = useCrsRuleIndex()
+const { byId: crsIndexById, options: crsIndexOptions, ensureForDialog: ensureCrsIndex, loaded: crsIndexLoaded } = useCrsRuleIndex()
 
 interface RuleLookupOption { id: string; label: string; fullLabel: string; file: string }
 /** 工具栏规则查找：精确 ID 排最前，再按 ID 或标题（含未截断 fullLabel）子串匹配，最多 limit 条。 */
@@ -2279,6 +2290,7 @@ const filterRuleLookupOptions = (options: readonly RuleLookupOption[], query: st
 const toolbarRuleQuery = ref('')
 const toolbarRuleSearching = ref(false)
 const toolbarLookupDone = ref(false)
+const toolbarLookupError = ref(false)
 const toolbarLookupResults = ref<RuleLookupOption[]>([])
 const toolbarRuleDialogVisible = ref(false)
 const toolbarSelectedRule = ref<{ id: string; title: string; file: string; raw: string } | null>(null)
@@ -2288,12 +2300,20 @@ const runToolbarRuleLookup = async (): Promise<void> => {
   const q = toolbarRuleQuery.value.trim()
   if (!q) {
     toolbarLookupDone.value = false
+    toolbarLookupError.value = false
     toolbarLookupResults.value = []
     return
   }
   toolbarRuleSearching.value = true
   try {
     await ensureCrsIndex(toolbarRuleIndexSession)
+    if (!crsIndexLoaded.value) {
+      toolbarLookupError.value = true
+      toolbarLookupDone.value = false
+      toolbarLookupResults.value = []
+      return
+    }
+    toolbarLookupError.value = false
     toolbarLookupResults.value = filterRuleLookupOptions(crsIndexOptions.value, q, 20)
     toolbarLookupDone.value = true
   } finally {
@@ -2314,6 +2334,11 @@ const ruleLookup = async (): Promise<void> => {
     return
   }
   await ensureCrsIndex(issueCrsIndexSession())
+  if (!crsIndexLoaded.value) {
+    ruleLookupState.value = 'error'
+    lookedUpRule.value = null
+    return
+  }
   const entry = crsIndexById.value.get(id)
   if (!entry) {
     ruleLookupState.value = 'notfound'

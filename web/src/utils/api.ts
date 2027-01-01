@@ -179,15 +179,14 @@ function errorEnvelopeCode(responseData: unknown): number | undefined {
   return typeof code === 'number' ? code : undefined
 }
 
-// Blob 下载（配置导出、MCP 手册）失败时，错误响应体是 Blob 而非 JSON，
-// 需读出文本后解析后端 message，否则只能展示 axios 的英文兜底文案。
-async function blobErrorMessage(responseData: unknown): Promise<string | undefined> {
+// Blob 下载（配置导出、备份下载）失败时，错误响应体是 Blob 而非 JSON；
+// 读出文本解析成完整错误信封（code / message / message_key），使 428 分类、
+// message_key 英文词条渲染与 messageKey 透传与普通 JSON 请求走同一条路径。
+async function blobErrorEnvelope(responseData: unknown): Promise<Record<string, unknown> | undefined> {
   if (!(responseData instanceof Blob) || responseData.size === 0) return undefined
   try {
     const parsed: unknown = JSON.parse(await responseData.text())
-    if (typeof parsed === 'object' && parsed !== null && 'message' in parsed && typeof (parsed as { message: unknown }).message === 'string') {
-      return (parsed as { message: string }).message
-    }
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) return parsed as Record<string, unknown>
   } catch {
     return undefined
   }
@@ -305,7 +304,12 @@ service.interceptors.response.use(
     }
     if (axios.isCancel(error)) return Promise.reject(error)
     const status = error.response?.status
-    const backendMsg = errorEnvelopeMessage(error.response?.data) ?? (await blobErrorMessage(error.response?.data))
+    // Blob 错误体先原地归一成解析后的 JSON 信封，下游分类、词条渲染与透传与普通 JSON 完全同形。
+    if (error.response) {
+      const parsedBlob = await blobErrorEnvelope(error.response.data)
+      if (parsedBlob) error.response.data = parsedBlob
+    }
+    const backendMsg = errorEnvelopeMessage(error.response?.data)
     // 提示文字：前端按 message_key 渲染 → 后端 message（信封或 Blob）→ 网络层兜底。
     const localizedMsg = apiMessageText(error.response?.data, apiLocale())
     // 网络层失败（断网/DNS/CORS）没有任何响应体，502/504 网关错误返回的是 HTML
