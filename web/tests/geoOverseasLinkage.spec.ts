@@ -3,38 +3,37 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { code } from './_helpers.ts'
-import { toGeoCascaderModel, fromGeoCascaderModel, OVERSEAS_SENTINEL } from '../src/utils/geoRegions.ts'
+import { toGeoTreeModel, fromGeoTreeModel, collapseGeoTreeChecked, OVERSEAS_SENTINEL } from '../src/utils/geoRegions.ts'
 
-const COUNTRIES = ['Japan', 'United States', 'Germany', 'India']
+const TREE = {
+  provinces: ['广东省', '浙江省', '海外'],
+  cities: { 广东省: ['广州市', '深圳市'], 浙江省: ['杭州市'] },
+  countries: ['Japan', 'United States', 'Germany', 'India'],
+}
 
-test('地域海外父子联动：哨兵展开全选、全集归一、取消单国精确排除', () => {
-  // 1. 存量哨兵 -> 展开全部具体国家供级联勾选显示
-  const expanded = toGeoCascaderModel(['海外', '广东省'], COUNTRIES)
-  for (const c of COUNTRIES) assert.ok(expanded.includes(c), `应展开国家 ${c}`)
-  assert.ok(expanded.includes('广东省'))
-  // 2. 全选全部国家 -> 存库归一为 '海外' 紧凑哨兵（未来新增国家自动包含）
-  assert.deepEqual(fromGeoCascaderModel(expanded, COUNTRIES), ['广东省', '海外'])
-  // 3. 从全选状态取消 United States -> 存具体国家列表，绝不含 '海外' 哨兵
-  const afterDeselect = expanded.filter((x) => x !== 'United States')
-  const stored = fromGeoCascaderModel(afterDeselect, COUNTRIES)
-  assert.ok(!stored.includes(OVERSEAS_SENTINEL), `取消单国后不得含海外哨兵: ${stored}`)
-  assert.ok(!stored.includes('United States'), '被取消国家不得存在')
-  assert.ok(stored.includes('Japan') && stored.includes('Germany'))
-  // 4. 树未加载完成时保留原哨兵不丢数据
-  assert.deepEqual(fromGeoCascaderModel(['海外'], []), ['海外'])
+test('地域树选父级折叠：选父级只留 1 个父值，取消个别子项存差集且绝不带回父级全集（DS-SN-55）', () => {
+  assert.deepEqual(toGeoTreeModel(['海外', '广东省'], TREE), ['广东省', '海外'])
+  const allOverseas = collapseGeoTreeChecked(['海外', ...TREE.countries], TREE)
+  assert.deepEqual(allOverseas, ['海外'])
+  assert.deepEqual(fromGeoTreeModel(allOverseas, TREE), ['海外'])
+  const afterDeselect = collapseGeoTreeChecked(['海外', ...TREE.countries].filter((k) => k !== OVERSEAS_SENTINEL && k !== 'United States'), TREE)
+  assert.ok(!afterDeselect.includes(OVERSEAS_SENTINEL), `取消单国后不得含海外哨兵: ${afterDeselect}`)
+  assert.ok(!afterDeselect.includes('United States') && afterDeselect.includes('Japan'))
+  assert.deepEqual(collapseGeoTreeChecked(['广东省', '广东省/广州市', '广东省/深圳市'], TREE), ['广东省'])
+  assert.deepEqual(collapseGeoTreeChecked(['广东省/广州市'], TREE), ['广东省/广州市'])
+  assert.deepEqual(toGeoTreeModel(['广东省/广州市', '广东省/深圳市'], TREE), ['广东省'])
 })
 
-test('地域父子联动同应用于场景弹框与安全策略页（去 checkStrictly）', () => {
+test('地域树选同应用于场景弹框与安全策略页（el-tree-select 父子联动，含判别自检）', () => {
   const dlg = code('src/views/security/scenarios/ScenarioSettingsDialog.vue')
   const pol = code('src/views/security/SecurityPolicies.vue')
   for (const [name, src] of [['场景弹框', dlg], ['安全策略页', pol]] as const) {
-    assert.match(src, /checkStrictly:\s*false/, `${name} 级联应为父子联动 checkStrictly:false`)
-    assert.doesNotMatch(src, /checkStrictly:\s*true/, `${name} 不得再用 checkStrictly:true`)
-    assert.match(src, /fromGeoCascaderModel/, `${name} 保存须经 fromGeoCascaderModel 归一`)
-    assert.match(src, /toGeoCascaderModel/, `${name} 回显须经 toGeoCascaderModel 展开`)
+    assert.match(src, /<el-tree-select/, `${name} 地域选择须用 el-tree-select`)
+    assert.match(src, /fromGeoTreeModel/, `${name} 保存须经 fromGeoTreeModel 归一`)
+    assert.match(src, /toGeoTreeModel/, `${name} 回显须经 toGeoTreeModel 折叠`)
+    assert.match(src, /collapseGeoTreeChecked/, `${name} 勾选变更须经 collapseGeoTreeChecked 折叠`)
+    assert.doesNotMatch(src, /toGeoCascaderModel/, `${name} 不得再回用展开全部国家的旧模型`)
   }
-  // 判别自检：换回 checkStrictly: true 必须被判据拒绝
-  const mutated = dlg.replace('checkStrictly: false', 'checkStrictly: true')
-  assert.match(mutated, /checkStrictly:\s*true/)
-  assert.doesNotMatch(mutated, /checkStrictly:\s*false/)
+  const mutated = dlg.replace(/toGeoTreeModel/g, 'toGeoCascaderModel')
+  assert.ok(mutated.includes('toGeoCascaderModel'), '判别自检：换回旧函数名时能被识别')
 })

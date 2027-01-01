@@ -1,5 +1,5 @@
 <template>
-  <el-dialog :model-value="visible" class="dlg-form scenario-settings-dialog" width="min(880px, 94vw)" :close-on-click-modal="false" @update:model-value="emit('update:visible', $event)">
+  <el-dialog :model-value="visible" :class="['dlg-form scenario-settings-dialog', has('regions') && !has('entries') ? 'scenario-dialog-region' : '']" width="fit-content" :close-on-click-modal="false" @update:model-value="emit('update:visible', $event)">
     <template #header>
       <DialogHeader :icon="Setting" :title="t('app.security.scenarios.settings.dialogTitle', { name: name })" tone="primary" />
     </template>
@@ -308,7 +308,21 @@
           <FormNote :text="t('app.security.scenarios.settings.note.geo_mode')" />
         </el-form-item>
         <el-form-item v-if="has('regions')" :label="t('app.security.scenarios.settings.label.regions')">
-          <el-cascader v-model="draft.regions" :options="regionOptions" :props="{ multiple: true, checkStrictly: false, emitPath: false }" filterable clearable collapse-tags :max-collapse-tags="2" :placeholder="t('app.security.policies.geo.regionPlaceholder')" style="width: var(--form-control-w-mid)" />
+          <el-tree-select
+            v-model="draft.regions"
+            :data="regionOptions"
+            :props="{ label: 'label', children: 'children' }"
+            node-key="value"
+            multiple
+            show-checkbox
+            filterable
+            clearable
+            collapse-tags
+            :max-collapse-tags="2"
+            :placeholder="t('app.security.policies.geo.regionPlaceholder')"
+            style="width: var(--form-control-w-mid)"
+            @check="onGeoTreeCheck"
+          />
           <FormNote :text="t('app.security.scenarios.settings.note.regions_cascader')" />
           <FormNote v-if="regionsLoadFailed" block scope="field" tone="error">
             <p>{{ t('app.security.policies.geo.loadFailed') }} <el-button size="small" link type="primary" @click="loadRegions">{{ t('app.security.scenarios.common.retry') }}</el-button></p>
@@ -366,55 +380,46 @@
         <PanelTlsSettings v-if="entry.key === 'adminProtect'" ref="panelTlsRef" :scene-enabled="sceneEnabled" />
       </div>
 
-      <!-- 分路径限流条目表：说明挂分区标题下，表内控件 100% 填格零横滚，工具条在表尾。 -->
+      <!-- 分路径限流卡片式编辑（DS-SN-55）：每条一张紧凑卡片，不再在窄列表格里堆叠多选 tag。 -->
       <div v-if="has('entries')" class="scenario-form-section">
         <DialogSectionHeader :title="t('app.security.scenarios.settings.label.entries')" />
         <FormNote block scope="section" :text="t('app.security.scenarios.settings.note.entries')" />
-        <el-table class="ds-table scenario-entries-table" :data="draft.entries" stripe>
-          <el-table-column :label="t('app.security.scenarios.settings.entry.prefix')" min-width="156">
-            <template #default="{ row }">
-              <el-select v-model="row.path_prefixes" multiple filterable allow-create default-first-option size="small" :placeholder="t('app.security.scenarios.settings.ph.prefix')" class="scenario-entry-tags" />
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('app.security.scenarios.settings.entry.methods')" width="100">
-            <template #default="{ row }">
-              <el-select v-model="row.methods" multiple size="small" :placeholder="t('app.security.scenarios.settings.ph.methods')" class="scenario-entry-tags">
-                <el-option v-for="method in SCENARIO_HTTP_METHODS" :key="method" :value="method" :label="method" />
-              </el-select>
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('app.security.scenarios.settings.entry.window')" width="104">
-            <template #default="{ row }">
-              <el-input-number v-model="row.window_sec" :min="1" :max="86400" :value-on-clear="1" controls-position="right" size="small" class="scenario-entry-number" />
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('app.security.scenarios.settings.entry.count')" width="104">
-            <template #default="{ row }">
-              <el-input-number v-model="row.max_requests" :min="1" :max="100000" :value-on-clear="1" controls-position="right" size="small" class="scenario-entry-number" />
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('app.security.scenarios.settings.entry.codes')" width="120">
-            <template #default="{ row }">
-              <el-select v-model="row.status_codes" multiple filterable allow-create default-first-option size="small" :placeholder="t('app.security.scenarios.settings.ph.codes')" class="scenario-entry-tags">
-                <el-option v-for="codeOption in SCENARIO_STATUS_CODE_OPTIONS" :key="codeOption" :value="codeOption" :label="String(codeOption)" />
-              </el-select>
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('app.security.scenarios.settings.entry.action')" width="104">
-            <template #default="{ row }">
-              <el-select v-model="row.action" size="small" class="scenario-entry-action">
-                <el-option v-for="action in SCENARIO_ACTIONS" :key="action" :value="action" :label="actionLabel(action)" />
-              </el-select>
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('app.security.scenarios.settings.entry.colActions')" width="84">
-            <template #default="{ $index }">
-              <div class="row-actions">
-                <el-button size="small" link type="danger" @click="removeEntry($index)">{{ t('app.security.scenarios.settings.entry.remove') }}</el-button>
+        <div class="scenario-rate-cards">
+          <div v-for="(row, index) in draft.entries" :key="index" class="scenario-rate-card" data-test="rate-limit-card">
+            <div class="scenario-rate-card-head">
+              <span class="scenario-rate-card-title">{{ t('app.security.scenarios.settings.entry.ruleTitle', { n: index + 1 }) }}</span>
+              <el-button size="small" link type="danger" @click="removeEntry(index)">{{ t('app.security.scenarios.settings.entry.remove') }}</el-button>
+            </div>
+            <div class="scenario-rate-card-body">
+              <el-form-item :label="t('app.security.scenarios.settings.entry.prefix')">
+                <el-select v-model="row.path_prefixes" multiple filterable allow-create default-first-option collapse-tags collapse-tags-tooltip :max-collapse-tags="3" :placeholder="t('app.security.scenarios.settings.ph.prefix')" style="width: var(--form-control-w-long)" />
+              </el-form-item>
+              <el-form-item :label="t('app.security.scenarios.settings.entry.methods')">
+                <el-checkbox-group v-model="row.methods" class="scenario-rate-methods">
+                  <el-checkbox-button v-for="method in SCENARIO_HTTP_METHODS" :key="method" :value="method" size="small">{{ method }}</el-checkbox-button>
+                </el-checkbox-group>
+              </el-form-item>
+              <div class="scenario-rate-grid">
+                <el-form-item :label="t('app.security.scenarios.settings.entry.window')">
+                  <el-input-number v-model="row.window_sec" :min="1" :max="86400" :value-on-clear="1" controls-position="right" style="width: var(--form-control-w-short)" />
+                </el-form-item>
+                <el-form-item :label="t('app.security.scenarios.settings.entry.count')">
+                  <el-input-number v-model="row.max_requests" :min="1" :max="100000" :value-on-clear="1" controls-position="right" style="width: var(--form-control-w-short)" />
+                </el-form-item>
+                <el-form-item :label="t('app.security.scenarios.settings.entry.codes')">
+                  <el-select v-model="row.status_codes" multiple filterable allow-create collapse-tags collapse-tags-tooltip :max-collapse-tags="1" :placeholder="t('app.security.scenarios.settings.ph.codes')" style="width: var(--form-control-w-short)">
+                    <el-option v-for="codeOption in SCENARIO_STATUS_CODE_OPTIONS" :key="codeOption" :value="codeOption" :label="String(codeOption)" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item :label="t('app.security.scenarios.settings.entry.action')">
+                  <el-select v-model="row.action" style="width: var(--form-control-w-short)">
+                    <el-option v-for="action in SCENARIO_ACTIONS" :key="action" :value="action" :label="actionLabel(action)" />
+                  </el-select>
+                </el-form-item>
               </div>
-            </template>
-          </el-table-column>
-        </el-table>
+            </div>
+          </div>
+        </div>
         <div class="scenario-entry-toolbar">
           <el-button size="small" type="primary" plain :disabled="draft.entries.length >= SCENARIO_ENTRY_LIMIT" @click="addEntry">{{ t('app.security.scenarios.settings.entry.add') }}</el-button>
           <StatusTag tone="info" disable-transitions>{{ draft.entries.length }}/{{ SCENARIO_ENTRY_LIMIT }}</StatusTag>
@@ -530,7 +535,7 @@ import { stateTone } from '@/utils/statusTone'
 import DialogSectionHeader from '@/components/DialogSectionHeader.vue'
 import PanelTlsSettings from '@/components/security/PanelTlsSettings.vue'
 import ScenarioIpListEditor from './ScenarioIpListEditor.vue'
-import { buildGeoRegionOptions, toGeoCascaderModel, fromGeoCascaderModel, OVERSEAS_SENTINEL } from '@/utils/geoRegions.ts'
+import { buildGeoRegionOptions, toGeoTreeModel, fromGeoTreeModel, collapseGeoTreeChecked } from '@/utils/geoRegions.ts'
 import type { GeoRegionTree } from '@/utils/geoRegions.ts'
 import { request } from '@/utils/api'
 import { CDN_PRESETS } from '@/utils/caddyDefaults'
@@ -766,6 +771,11 @@ const measurableLabels = computed(() => {
     if (txt && !txt.startsWith('app.security')) out.push(txt)
   }
   if (has('regions')) out.push(t('app.security.scenarios.settings.label.geo_mode'))
+  if (has('entries')) {
+    for (const k of ['prefix', 'methods', 'window', 'count', 'codes', 'action']) {
+      out.push(t(`app.security.scenarios.settings.entry.${k}`))
+    }
+  }
   if (has('tp_headers')) out.push(t('app.security.scenarios.settings.label.tp_preset'))
   if (props.entry.key === 'cc') {
     for (const k of [...CC_CARD_OVERRIDE_KEYS, 'cc_rps_limit', 'cc_window_sec', 'cc_4xx_ratio', 'cc_4xx_count', 'cc_min_requests', 'cc_session_anomaly', 'cc_ua_threshold']) {
@@ -778,6 +788,10 @@ const measurableLabels = computed(() => {
   return out
 })
 const stableLabelFormStyle = computed(() => (stableLabelWidthPx.value > 0 ? { '--scenario-stable-label-w': `${stableLabelWidthPx.value}px` } : {}))
+const onGeoTreeCheck = (_node: unknown, info?: { checkedKeys?: string[] }): void => {
+  const keys = info?.checkedKeys
+  if (Array.isArray(keys)) draft.regions = collapseGeoTreeChecked(keys, regionTree.value)
+}
 const remeasureStableLabels = (): void => {
   void nextTick(() => {
     const box = labelMeasureRef.value
@@ -1152,7 +1166,7 @@ const loadRegions = async (): Promise<void> => {
   try {
     const res = await request.get<APIResponse<GeoRegionTree>>('/security/ip2region/regions', { silent: true })
     regionTree.value = res.data ?? { provinces: [], cities: {} }
-    if (draft.regions.includes(OVERSEAS_SENTINEL)) draft.regions = toGeoCascaderModel(draft.regions, regionTree.value.countries ?? [])
+    draft.regions = toGeoTreeModel(draft.regions, regionTree.value)
   } catch {
     regionsLoadFailed.value = true
   }
@@ -1275,7 +1289,7 @@ watch(
     draft.cc_session_anomaly = typeof params.cc_session_anomaly === 'boolean' ? params.cc_session_anomaly : true
     draft.ttl_minutes = asNumber(params.ttl_minutes, defaultValue('ttl_minutes'))
     const rawRegions = Array.isArray(params.regions) ? asStringList(params.regions) : asStringList(cur.regions ?? props.entry.default_params?.regions)
-    draft.regions = toGeoCascaderModel(rawRegions, regionTree.value.countries ?? [])
+    draft.regions = toGeoTreeModel(rawRegions, regionTree.value)
     draft.block_status_code = asNumber(params.block_status_code, 0)
     draft.trust_detection = params.trust_detection === true
     draft.waf_check_response = params.waf_check_response === true
@@ -1355,7 +1369,7 @@ watch(
 const addEntry = (): void => {
   draft.entries.push({ path_prefixes: [], methods: [], window_sec: 600, max_requests: 60, status_codes: [], action: 'reject' })
   void nextTick(() => {
-    const rows = settingsScrollRef.value?.querySelectorAll('.scenario-entries-table .el-table__body tr')
+    const rows = settingsScrollRef.value?.querySelectorAll('.scenario-rate-card')
     const last = rows && rows.length > 0 ? (rows[rows.length - 1] as HTMLElement) : null
     last?.scrollIntoView({ block: 'nearest' })
     ;(last?.querySelector('input') as HTMLInputElement | null)?.focus()
@@ -1428,6 +1442,21 @@ const confirmSettings = async (): Promise<void> => {
     toast.warning(t('app.security.scenarios.settings.note.geoAllowEmptyRegions'))
     return
   }
+  if (has('entries')) {
+    const badPrefix = draft.entries.some((row) => {
+      const list = row.path_prefixes.map((item) => item.trim()).filter((item) => item !== '')
+      return list.length < 1 || list.length > 8 || list.some((item) => !item.startsWith('/'))
+    })
+    if (badPrefix) {
+      toast.warning(t('app.security.scenarios.settings.note.entriesPrefixInvalid'))
+      return
+    }
+    const badCodes = draft.entries.some((row) => row.status_codes.some((code) => !(Number.isInteger(Number(code)) && Number(code) >= 400 && Number(code) <= 499)))
+    if (badCodes) {
+      toast.warning(t('app.security.scenarios.settings.note.entriesCodesInvalid'))
+      return
+    }
+  }
   if (has('exempt_paths')) {
     const cleaned = draft.exempt_paths.map((item) => item.trim()).filter((item) => item !== '')
     if (cleaned.length > 8) {
@@ -1457,11 +1486,11 @@ const confirmSettings = async (): Promise<void> => {
     else if (key === 'human_verify_type') params.human_verify_type = draft.human_verify_type
     else if (key === 'entries') {
       params.entries = draft.entries.map((row) => ({
-        path_prefixes: row.path_prefixes.map((item) => item.trim()).filter((item) => item.startsWith('/')).slice(0, SCENARIO_PREFIX_LIMIT),
+        path_prefixes: row.path_prefixes.map((item) => item.trim()).filter((item) => item !== '').slice(0, SCENARIO_PREFIX_LIMIT),
         methods: [...row.methods],
         window_sec: row.window_sec,
         max_requests: row.max_requests,
-        status_codes: row.status_codes.map((code) => Number(code)).filter((code) => Number.isInteger(code) && code >= 400 && code <= 499),
+        status_codes: row.status_codes.map((code) => Number(code)),
         action: row.action,
       }))
     } else if (key === 'login_paths') params.login_paths = draft.login_paths.map((item) => item.trim()).filter((item) => item.startsWith('/'))
@@ -1469,7 +1498,7 @@ const confirmSettings = async (): Promise<void> => {
       params.exempt_paths = draft.exempt_paths.map((item) => item.trim()).filter((item) => item !== '')
     }
     else if (key === 'regions') {
-      params.regions = fromGeoCascaderModel(draft.regions, regionTree.value.countries ?? [])
+      params.regions = fromGeoTreeModel(draft.regions, regionTree.value)
       params.mode = draft.geo_mode
       delete params.geo_mode
     }
@@ -1565,7 +1594,10 @@ const confirmSettings = async (): Promise<void> => {
 </script>
 
 <style scoped>
-.scenario-settings-scroll { max-height: 72vh; overflow-y: auto; overflow-x: hidden; padding-right: 16px; box-sizing: border-box; }
+.scenario-settings-dialog { max-width: min(880px, 94vw); }
+.scenario-settings-dialog.scenario-dialog-region { max-width: min(640px, 94vw); }
+.scenario-settings-scroll { max-height: 72vh; overflow-y: auto; overflow-x: hidden; padding-right: 16px; box-sizing: border-box; width: min(780px, 82vw); }
+.scenario-dialog-region .scenario-settings-scroll { width: min(540px, 80vw); }
 .traffic-autotune-panel { margin: var(--sp-4) 0 var(--sp-6); padding: var(--sp-8) var(--sp-12); border: 1px solid var(--border-subtle); background: var(--el-bg-color); }
 .autotune-head { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
 .autotune-title { font-size: var(--fs-body); color: var(--text-primary); }
@@ -1611,13 +1643,19 @@ const confirmSettings = async (): Promise<void> => {
 .scenario-cat-grid :deep(.form-note-block) { margin: 0; }
 .scenario-scale-preview { display: flex; flex-direction: column; gap: var(--sp-4); width: 100%; }
 .scenario-scale-preview-row { font-size: var(--fs-note); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.scenario-entry-tags { width: 100%; max-width: 100%; }
-.scenario-entry-action { width: 100%; max-width: 100%; }
-.scenario-entry-number { width: 100%; max-width: 100%; }
-.scenario-entries-table { width: 100%; }
-.scenario-entries-table :deep(.el-input-number),
-.scenario-entries-table :deep(.el-select) { width: 100% !important; max-width: 100%; }
-.scenario-entry-toolbar { display: flex; align-items: center; gap: var(--sp-8); margin-top: var(--sp-8); }
+.scenario-rate-cards { display: flex; flex-direction: column; gap: var(--sp-12); }
+.scenario-rate-card { border: 1px solid var(--el-border-color-lighter); background: var(--el-bg-color); }
+.scenario-rate-card-head { display: flex; align-items: center; justify-content: space-between; padding: var(--sp-8) var(--sp-12); border-bottom: 1px solid var(--el-border-color-lighter); background: var(--el-fill-color-lighter); }
+.scenario-rate-card-title { font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); }
+.scenario-rate-card-body { padding: var(--sp-12) var(--sp-12) 0; }
+.scenario-rate-methods { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
+.scenario-rate-methods :deep(.el-checkbox-button) { margin: 0; }
+.scenario-rate-methods :deep(.el-checkbox-button__inner) { border-radius: 0 !important; border: 1px solid var(--el-border-color) !important; box-shadow: none !important; }
+.scenario-rate-methods :deep(.el-checkbox-button.is-checked .el-checkbox-button__inner) { border-color: var(--el-color-primary) !important; background: var(--el-color-primary-light-9); color: var(--el-color-primary); }
+.scenario-rate-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-16); }
+.scenario-rate-grid :deep(.el-input-number),
+.scenario-rate-grid :deep(.el-select) { max-width: 100%; }
+.scenario-entry-toolbar { display: flex; align-items: center; gap: var(--sp-8); margin-top: var(--sp-12); }
 .scenario-entry-toolbar .el-button { margin-left: 0; }
 </style>
 

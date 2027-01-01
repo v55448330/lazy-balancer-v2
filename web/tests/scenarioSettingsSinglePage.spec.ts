@@ -76,13 +76,13 @@ const assertLevelParamsSavedViaLevelKeys = (src: string): void => {
   }
 }
 
-const assertRegionsCascader = (src: string): void => {
+const assertRegionsTreeSelect = (src: string): void => {
   const item = section(src, ':label="t(\'app.security.scenarios.settings.label.regions\')"', '<el-form-item v-if="has(\'crawler_exempt\')"')
-  if (!item.includes('<el-cascader') || item.includes('allow-create') || item.includes('<el-select')) {
-    throw new Error('regions must use el-cascader without allow-create')
+  if (!item.includes('<el-tree-select') || item.includes('allow-create') || item.includes('<el-cascader')) {
+    throw new Error('regions must use el-tree-select without allow-create')
   }
-  if (!item.includes('emitPath: false') || !item.includes('multiple: true') || !item.includes('checkStrictly: false')) {
-    throw new Error('regions cascader must emit flat string values with multiple + checkStrictly')
+  if (!item.includes('node-key="value"') || !item.includes('multiple') || item.includes('checkStrictly: true')) {
+    throw new Error('regions tree-select must use node-key=value with multiple and parent-child linkage')
   }
   if (!src.includes('buildGeoRegionOptions(regionTree.value') || !src.includes("'/security/ip2region/regions'")) {
     throw new Error('regionOptions must come from buildGeoRegionOptions on ip2region/regions payload')
@@ -177,11 +177,11 @@ test('4 max_active/capacity 真实绑 levelDraft 渲染，confirmSettings 先删
   )
 })
 
-test('5 地域 regions 改策略页同款 el-cascader + buildGeoRegionOptions，不再 allow-create（含判别自检）', () => {
+test('5 地域 regions 改树选 el-tree-select + buildGeoRegionOptions，父级折叠不 allow-create（DS-SN-55，含判别自检）', () => {
   const dialog = code(DIALOG)
-  assertRegionsCascader(dialog)
-  assert.throws(() => assertRegionsCascader(dialog.replace('<el-cascader', '<el-select')), /el-cascader/)
-  assert.throws(() => assertRegionsCascader(dialog.replace('filterable clearable', 'filterable allow-create clearable')), /allow-create/)
+  assertRegionsTreeSelect(dialog)
+  assert.throws(() => assertRegionsTreeSelect(dialog.replace('<el-tree-select', '<el-select')), /el-tree-select/)
+  assert.throws(() => assertRegionsTreeSelect(dialog.replace('clearable', 'allow-create clearable')), /allow-create/)
   const geoSrc = code(GEO)
   assert.ok(geoSrc.includes("import { cityEnName } from './cityEnNames.ts'") && geoSrc.includes('hasOwn'))
 })

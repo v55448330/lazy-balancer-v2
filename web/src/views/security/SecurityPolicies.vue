@@ -652,21 +652,22 @@
                 </el-radio-group>
               </el-form-item>
               <el-form-item :label="t('app.security.policies.geo.regionLabel')">
-                <!-- （约定）：区域精确到市——省级联选择；只选省 =
-                     整省生效（存量语义），展开选市 = 省+市联合匹配（省/市 形态）。
-                     v2.3.7 修正：独立「海外」一级叶子取消——「海外国家」父节点
-                     可勾选，勾选 = 全部海外（解析失败/IPv6 兜底哨兵 ∪ 全部
-                     已解析国名）；展开按国家粒度勾选，标签中文、提交英文国名。 -->
-                <el-cascader
+                <!-- 地域树选（DS-SN-55）：父子联动，勾选父省只存省名（后端覆盖省内全部市及未来新增市），
+                     勾选海外地区父节点存「海外」哨兵；取消个别子市或国家时存剩余具体子项列表。 -->
+                <el-tree-select
                   v-model="geoipCountries"
-                  :options="regionCascaderOptions"
-                  :props="{ multiple: true, checkStrictly: false, emitPath: false }"
+                  :data="regionCascaderOptions"
+                  :props="{ label: 'label', children: 'children' }"
+                  node-key="value"
+                  multiple
+                  show-checkbox
                   filterable
                   clearable
                   collapse-tags
                   :max-collapse-tags="2"
                   :placeholder="t('app.security.policies.geo.regionPlaceholder')"
                   style="width: 100%"
+                  @check="onPolicyGeoTreeCheck"
                 />
                 <!-- 区域解析口径挂在「区域选择」下（整宽控件 → 下置整宽块）；加载失败带重试 -->
                 <FormNote :text="t('app.security.policies.geo.regionTip')" />
@@ -1231,8 +1232,7 @@ import TablePager from '@/components/common/TablePager.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { ref, onMounted, onUnmounted, computed, watch, h, reactive } from 'vue'
 import { ipListCategoryLabel } from '@/utils/ipListCategoryLabel'
-import { cityEnName } from '@/utils/cityEnNames'
-import { toGeoCascaderModel, fromGeoCascaderModel, OVERSEAS_SENTINEL } from '@/utils/geoRegions'
+import { buildGeoRegionOptions, toGeoTreeModel, fromGeoTreeModel, collapseGeoTreeChecked } from '@/utils/geoRegions'
 import { useI18n } from 'vue-i18n'
 import { Aim, Plus, Lock, InfoFilled, Connection, Odometer, Link, Check, ArrowLeft, ArrowRight, ArrowDown, Search, WarningFilled, Document } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
@@ -1367,58 +1367,25 @@ interface RegionTree {
   country_names_cn?: Record<string, string>
 }
 const regionTree = ref<RegionTree>({ provinces: [], cities: {} })
-// 级联选项：各省为父节点（选父 = 整省），省内城市为子节点（省/市 联合匹配）；
-// 独立「海外」一级叶子不再展示（v2.3.7 修正）——「海外国家」为分组父节点且
-// 可勾选（checkStrictly）：勾选父节点提交「海外」= 全部海外语义（解析失败/
-// IPv6 兜底哨兵 ∪ 全部已解析国名，与发射端 geoipLocOperator 的海外条目展开
-// 语义一致）；子节点按国家粒度选择，提交英文国名（匹配键形态不变，标签用
-// 中文）。选择值仍为扁平字符串数组，下游（geoip_countries 提交/回显）零改动。
-const regionCascaderOptions = computed(() => {
-  type RegionNode = { value: string; label: string; children?: Array<{ value: string; label: string }> }
-  const options: Array<RegionNode> = []
-  for (const prov of regionTree.value.provinces) {
-    // 「海外」哨兵不再作独立一级叶子——提交值由「海外国家」父节点承载
-    if (prov === '海外') continue
-    const cities = regionTree.value.cities[prov] || []
-    // en:省级名词条映射(value 保持 zh 供后端匹配);市级无 en 数据源,回落原名
-    // 裸键兜底:IP 库采样可能引入词条未覆盖的区域名(如广州/武汉这类库内置市级
-    // 条目混入省列),t() 返回裸键时回落原名,任何数据变化都不出现 app.security.*
-    let provLabel = prov
-    if (locale.value === 'en') {
-      const mapped = t(`app.security.policies.geo.provinces.${prov}`)
-      if (!mapped.includes('app.security.policies')) provLabel = mapped
-    }
-    if (cities.length === 0) {
-      options.push({ value: prov, label: provLabel })
-      continue
-    }
-    options.push({
-      value: prov,
-      label: provLabel,
-      children: cities.map((city) => ({ value: `${prov}/${city}`, label: locale.value === 'en' ? cityEnName(city) : city })),
-    })
+// 地域树选项（DS-SN-55）：统一复用 buildGeoRegionOptions（父 value 中文省名 / 海外哨兵，子 value 省/市 或英文国名）。
+// el-tree-select 父子联动：勾选父级只显示 1 个父级 tag、提交父级值（后端原生覆盖全部下级），取消个别子项存剩余子项列表。
+const regionCascaderOptions = computed(() =>
+  buildGeoRegionOptions(
+    {
+      provinces: regionTree.value.provinces,
+      cities: regionTree.value.cities,
+      countries: regionTree.value.countries || [],
+      country_names_cn: regionTree.value.country_names_cn || {},
+    },
+    { locale: locale.value, t },
+  ),
+)
+const onPolicyGeoTreeCheck = (_node: unknown, info?: { checkedKeys?: string[] }): void => {
+  const keys = info?.checkedKeys
+  if (Array.isArray(keys)) {
+    geoipCountries.value = collapseGeoTreeChecked(keys, { provinces: regionTree.value.provinces, cities: regionTree.value.cities, countries: regionTree.value.countries || [] })
   }
-  const overseas = regionTree.value.countries || []
-  if (regionTree.value.provinces.length > 0 || overseas.length > 0) {
-    const zhNames = regionTree.value.country_names_cn || {}
-    options.push({
-      value: '海外',
-      label: t('app.security.policies.geo.overseasGroup'),
-      children:
-        overseas.length > 0
-          ? // X5：按展示标签（中文简称，未命中回退英文）排序——
-            // 后端 Countries 为英文字典序，中文标签直显时乱序；提交值不变。
-            overseas
-              .map((country) => ({
-                value: country,
-                label: locale.value === 'en' ? country : zhNames[country] || country,
-              }))
-              .sort((a, b) => a.label.localeCompare(b.label, 'zh-Hans-CN'))
-          : undefined,
-    })
-  }
-  return options
-})
+}
 
 const authStore = useAuthStore()
 const isReadOnly = computed(() => authStore.readOnlyReason !== null)
@@ -3380,7 +3347,7 @@ const previewModel = computed<RuleStageModel>(() => {
     has_ip_control: typeAllowsStage(1) && ((form.value.ip_acl_enabled && aclMergedCount.value > 0) || ipBlacklistSelf.value.length > 0),
     has_geoip: typeAllowsStage(1) && form.value.geoip_enabled && geoipCountries.value.length > 0,
     has_custom_rules: typeAllowsStage(3) && selectedCustomRules.value.length > 0,
-    geoip_countries: JSON.stringify(typeAllowsStage(1) ? fromGeoCascaderModel(geoipCountries.value, regionTree.value.countries || []) : []),
+    geoip_countries: JSON.stringify(typeAllowsStage(1) ? fromGeoTreeModel(geoipCountries.value, { provinces: regionTree.value.provinces, cities: regionTree.value.cities, countries: regionTree.value.countries || [] }) : []),
     custom_rules_count: typeAllowsStage(3) ? selectedCustomRules.value.length : 0,
     ip_acl_mode: form.value.ip_acl_mode,
     ip_acl_list: JSON.stringify(ipACLList.value),
@@ -3606,7 +3573,7 @@ async function openDialog(row?: PolicySummary) {
     // 三态开关读真实持久化值（旧数据缺字段回退名单非空派生）
     ipWhitelistEnabled.value = typeof d.ip_whitelist_enabled === 'boolean' ? d.ip_whitelist_enabled : ipWhitelist.value.length > 0
     ipBlacklistSelf.value = parseIPList(d.ip_blacklist)
-    geoipCountries.value = toGeoCascaderModel(parseIPList(d.geoip_countries), regionTree.value.countries || [])
+    geoipCountries.value = toGeoTreeModel(parseIPList(d.geoip_countries), { provinces: regionTree.value.provinces, cities: regionTree.value.cities, countries: regionTree.value.countries || [] })
     form.value.geoip_enabled = (d.geoip_mode ?? 'off') !== 'off' && geoipCountries.value.length > 0
       crsRuleGroups.value = normalizeCrsGroups(parseIPList(d.crs_rule_groups))
       initRulePackEditor(d.rule_pack_refs ?? [])
@@ -4375,7 +4342,7 @@ const fetchRegions = async () => {
       countries: res.data?.countries || [],
       country_names_cn: res.data?.country_names_cn || {},
     }
-    if (geoipCountries.value.includes(OVERSEAS_SENTINEL)) geoipCountries.value = toGeoCascaderModel(geoipCountries.value, regionTree.value.countries || [])
+    geoipCountries.value = toGeoTreeModel(geoipCountries.value, { provinces: regionTree.value.provinces, cities: regionTree.value.cities, countries: regionTree.value.countries || [] })
     regionsError.value = false
   } catch {
     regionsError.value = true

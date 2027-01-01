@@ -997,7 +997,9 @@ export default {
       "csrfMethodsNoPost": "POST is not selected, so regular form submissions will not be protected by CSRF validation.",
       "methods": "Requests with these methods are validated.",
       "trigger_action": "Challenge: slider or JS check; Queue: auto-retry after countdown; Reject: block immediately.",
-      "entries": "Each entry = path prefixes + methods + window + count + action; the window is in seconds; up to 50 entries, prefixes start with /.",
+      "entries": "Each entry = path prefixes (1-8 starting with /) + methods (empty = all) + window seconds & count + action; empty status codes count all statuses. Up to 50 entries.",
+      "entriesPrefixInvalid": "Each rate limit rule requires 1-8 path prefixes starting with /",
+      "entriesCodesInvalid": "Status codes must be integers between 400 and 499",
       "login_paths": "Empty = protect /login; up to 8 prefixes.",
       "status_codes": "4xx status codes to monitor (400–499, select at least 1; recommended sets vary by level).",
       "window_sec": "Statistics window in seconds.",
@@ -1226,17 +1228,18 @@ export default {
       "note": "Fixed list: force-referenced while the scenario is on and cannot be deleted; additions, removals and imports here take effect immediately."
       ,"importDone": "Imported {count} entries; effective immediately"
      },
-     "entry": {
-      "prefix": "Path prefixes",
-      "methods": "Methods",
-      "window": "Window",
-      "count": "Count",
-      "codes": "Status codes",
-      "action": "Action",
-      "colActions": "Actions",
-      "add": "Add entry",
-      "remove": "Remove"
-     },
+      "entry": {
+       "prefix": "Path prefixes",
+       "methods": "Methods",
+       "window": "Window",
+       "count": "Count",
+       "codes": "Status codes",
+       "action": "Action",
+       "colActions": "Actions",
+       "add": "Add entry",
+       "remove": "Remove",
+       "ruleTitle": "Rate limit rule {n}"
+      },
      "ph": {
       "attackTypes": "None = all types",
       "extensions": "e.g. .jpg, press Enter",
@@ -1255,9 +1258,8 @@ export default {
        "blacklist": "Blacklist",
        "blockResponsePage": "Block response & block page"
      },
-     "listEditor": {
-       "note": "Shared fixed list (saved immediately): edits and imports here take effect immediately and are not reverted by dialog Cancel. Imported valid entries are committed atomically in one batch (all-or-nothing).",
-       "batchFailed": "Batch import was rolled back entirely; check address formats and retry.",
+      "listEditor": {
+        "batchFailed": "Batch import was rolled back entirely; check address formats and retry.",
        "importPreviewTitle": "Confirm import",
        "importPreviewNote": "Review the CSV parsing summary below. Entries are written in one atomic batch only after confirmation and take effect immediately.",
        "importStatAdd": "To add",

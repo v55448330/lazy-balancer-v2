@@ -1,6 +1,5 @@
 <template>
   <div class="scenario-ip-list-editor">
-    <FormNote :text="t('app.security.scenarios.settings.listEditor.note')" />
     <div class="scenario-ip-list-toolbar">
       <el-input v-model="newEntry" class="scenario-ip-list-input" clearable :placeholder="t('app.security.scenarios.settings.trust.entryPh')" :aria-label="t('app.security.scenarios.settings.trust.entryPh')" @keyup.enter="addEntry" />
       <el-button size="small" :loading="saving" :disabled="listId <= 0" @click="addEntry">{{ t('app.security.scenarios.settings.trust.add') }}</el-button>

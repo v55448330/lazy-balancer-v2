@@ -65,41 +65,62 @@ export const buildGeoRegionOptions = (
 }
 
 
-/** 协议海外哨兵值（后端兼容展开为全部海外国家 + 未识别哨兵）。 */
+/** 协议海外哨兵值（后端 geoipLocOperator 原生展开为全部海外国家 + 未识别哨兵）。 */
 export const OVERSEAS_SENTINEL = OVERSEAS_PROTOCOL_VALUE
 
-/**
- * 存储地域值 -> 父子联动级联 v-model：含 '海外' 哨兵时展开为全部具体海外国家，
- * 使用户在级联面板看到全部海外子节点被勾选（与后端「全部海外」生效语义一致）。
- */
-export const toGeoCascaderModel = (saved: readonly string[] | undefined | null, countries: readonly string[]): string[] => {
-  const list = (saved ?? []).map((x) => String(x).trim()).filter(Boolean)
-  const totalCountries = countries.filter(Boolean)
-  if (!list.includes(OVERSEAS_PROTOCOL_VALUE)) {
-    return Array.from(new Set(list))
+// 父级折叠核心：集合里含 '海外' 或某省父值（树已全选该父节点）时只保留父级值并剔除其下级项；
+// 父级不在集合中（用户取消了部分子项使父级变为半选）时保留集合里的具体子项，绝不重新带回父级全集。
+const foldGeoSelection = (values: Iterable<string>, tree: GeoRegionTree): string[] => {
+  const present = new Set(Array.from(values).map((x) => String(x).trim()).filter(Boolean))
+  const out: string[] = []
+  const emitted = new Set<string>()
+  const pushOrdered = (v: string): void => { if (!emitted.has(v)) { emitted.add(v); out.push(v) } }
+  const overseasSelected = present.has(OVERSEAS_PROTOCOL_VALUE)
+  const provinceFolded = new Set<string>()
+  for (const prov of tree.provinces ?? []) {
+    if (prov === OVERSEAS_PROTOCOL_VALUE) continue
+    const cities = (tree.cities ?? {})[prov] ?? []
+    const cityKeys = cities.map((c) => `${prov}/${c}`)
+    if (present.has(prov) || (cityKeys.length > 0 && cityKeys.every((k) => present.has(k)))) {
+      provinceFolded.add(prov)
+    }
   }
-  const nonSentinel = list.filter((x) => x !== OVERSEAS_PROTOCOL_VALUE)
-  if (totalCountries.length === 0) return Array.from(new Set(list))
-  return Array.from(new Set([...nonSentinel, ...totalCountries]))
+
+  // 遍历顺序：先按 tree.provinces / countries 顺序输出折叠父级或保留子项，再兜底未在树中的值
+  for (const prov of tree.provinces ?? []) {
+    if (prov === OVERSEAS_PROTOCOL_VALUE) continue
+    if (provinceFolded.has(prov)) pushOrdered(prov)
+  }
+  if (overseasSelected) pushOrdered(OVERSEAS_PROTOCOL_VALUE)
+
+  for (const v of present) {
+    if (v === OVERSEAS_PROTOCOL_VALUE) continue
+    if (provinceFolded.has(v)) continue
+    // 已被折叠父省覆盖的城市子项剔除
+    const slash = v.indexOf('/')
+    if (slash > 0 && provinceFolded.has(v.slice(0, slash))) continue
+    // 已折叠为海外哨兵的具体国家子项剔除
+    if (overseasSelected && (tree.countries ?? []).includes(v)) continue
+    pushOrdered(v)
+  }
+  return out
 }
 
-/**
- * 父子联动级联 v-model -> 存储地域值：选中全部海外国家时归一为紧凑哨兵 '海外'
- * （未来地址库新增国家自动覆盖）；只选部分国家（如取消某一国）时存具体国家列表，
- * 确保被取消的国家不会被 '海外' 哨兵重新带回拦截集。
- */
-export const fromGeoCascaderModel = (model: readonly string[] | undefined | null, countries: readonly string[]): string[] => {
+/** 存储地域值 -> el-tree-select v-model（父级折叠显示，不展开成几百个子项 tag）。 */
+export const toGeoTreeModel = (saved: readonly string[] | undefined | null, tree: GeoRegionTree): string[] =>
+  foldGeoSelection((saved ?? []).map((x) => String(x)), tree)
+
+/** el-tree-select 用户勾选后取树 getCheckedKeys 全量勾选键 -> 折叠为父级或保留差集子项。 */
+export const collapseGeoTreeChecked = (checkedKeys: readonly string[], tree: GeoRegionTree): string[] =>
+  foldGeoSelection(checkedKeys, tree)
+
+/** el-tree-select v-model -> 后端存储地域值（'海外' 哨兵与省名原样写入，后端原生覆盖全部下级与未来新增）。 */
+export const fromGeoTreeModel = (model: readonly string[] | undefined | null, tree: GeoRegionTree): string[] => {
   const list = (model ?? []).map((x) => String(x).trim()).filter(Boolean)
-  const countrySet = new Set(countries.filter(Boolean))
-  const domestic = list.filter((x) => x !== OVERSEAS_PROTOCOL_VALUE && !countrySet.has(x))
-  const selectedCountries = list.filter((x) => countrySet.has(x))
-  const overseasOut: string[] = []
-  if (countrySet.size > 0 && new Set(selectedCountries).size >= countrySet.size) {
-    overseasOut.push(OVERSEAS_PROTOCOL_VALUE)
-  } else {
-    // 若树尚未加载但用户模型里仍只有哨兵，保留哨兵不丢语义。
-    if (selectedCountries.length === 0 && list.includes(OVERSEAS_PROTOCOL_VALUE)) overseasOut.push(OVERSEAS_PROTOCOL_VALUE)
-    else overseasOut.push(...selectedCountries)
+  const cleaned = Array.from(new Set(list))
+  if (cleaned.includes(OVERSEAS_SENTINEL)) {
+    // 显式含 '海外' 父级时剔除冗余具体国名（父级已覆盖）
+    return foldGeoSelection(cleaned, tree)
   }
-  return Array.from(new Set([...domestic, ...overseasOut]))
+  return cleaned
 }

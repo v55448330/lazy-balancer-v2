@@ -997,7 +997,9 @@ export default {
       "csrfMethodsNoPost": "当前未勾选 POST 方法，常规表单提交将不受 CSRF 校验保护。",
       "methods": "勾选需要校验来源的请求方法。",
       "trigger_action": "人机验证：浏览器滑块或 JS 验证；排队等待：倒计时后自动重试；拒绝：直接拦截。",
-      "entries": "每条 = 路径前缀 + 方法 + 窗口 + 次数 + 动作；窗口单位为秒；最多 50 条，前缀以 / 开头。",
+      "entries": "每条 = 路径前缀（1-8 个以 / 开头）+ 方法（不选为全部）+ 窗口秒数与次数 + 动作；触发状态码留空统计全部状态码，最多 50 条。",
+      "entriesPrefixInvalid": "每条限流规则需填写 1-8 个以 / 开头的路径前缀",
+      "entriesCodesInvalid": "触发状态码仅支持 400-499 的整数",
       "login_paths": "留空保护 /login；最多 8 个前缀。",
       "status_codes": "监控的 4xx 状态码（400–499，至少选择 1 个；各档推荐状态码集合不同）。",
       "window_sec": "统计窗口时长（秒）。",
@@ -1226,17 +1228,18 @@ export default {
       "note": "固定名单：场景启用即强制引用、不可删除；这里的增删与导入立即生效，无需点确定。"
       ,"importDone": "已导入 {count} 条，立即生效"
      },
-     "entry": {
-      "prefix": "路径前缀",
-      "methods": "方法",
-      "window": "窗口",
-      "count": "次数",
-      "codes": "状态码",
-      "action": "动作",
-      "colActions": "操作",
-      "add": "添加条目",
-      "remove": "删除"
-     },
+      "entry": {
+       "prefix": "路径前缀",
+       "methods": "方法",
+       "window": "窗口",
+       "count": "次数",
+       "codes": "状态码",
+       "action": "动作",
+       "colActions": "操作",
+       "add": "添加条目",
+       "remove": "删除",
+       "ruleTitle": "限流规则 {n}"
+      },
      "ph": {
       "attackTypes": "不选 = 全部类型",
       "extensions": "如 .jpg，回车添加",
@@ -1255,9 +1258,8 @@ export default {
        "blacklist": "黑名单",
        "blockResponsePage": "拦截响应与拦截页"
      },
-     "listEditor": {
-       "note": "共享固定名单（独立实时生效）：此处的增删与导入会立即保存生效，不随弹框确定或取消而撤销。导入的合法条目一次性原子提交，失败整批回滚。",
-       "batchFailed": "批量导入未生效，整批已回滚，请检查地址格式后重试",
+      "listEditor": {
+        "batchFailed": "批量导入未生效，整批已回滚，请检查地址格式后重试",
        "importPreviewTitle": "导入预览确认",
        "importPreviewNote": "以下为本次 CSV 解析统计，确认后才一次性原子写入名单；名单立即生效，不随外层弹框取消撤回。",
        "importStatAdd": "将新增",

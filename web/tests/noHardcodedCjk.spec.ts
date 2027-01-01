@@ -81,11 +81,6 @@ const SYMBOL_EXEMPTIONS: ReadonlyArray<{ file: string; symbol: string; reason: s
     reason: '后端退化 200 的 zh message 兜底标记（message_key 缺失时才用，分类语义同 mfaErrors 白名单；不是渲染文案）',
   },
   {
-    file: 'src/views/security/SecurityPolicies.vue',
-    symbol: 'regionCascaderOptions',
-    reason: '地域级联的提交值（value 用库值/中文地名与后端匹配，label 全部走词条）',
-  },
-  {
     file: 'src/utils/geoRegions.ts',
     symbol: 'OVERSEAS_PROTOCOL_VALUE',
     reason: '后端 GeoIP regions 协议哨兵值（勾选海外父节点提交的协议值，与策略页 regionCascaderOptions 同源），非界面文案',

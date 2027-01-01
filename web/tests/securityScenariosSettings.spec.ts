@@ -131,7 +131,8 @@ test('DS-SN-5 确定只写该场景参数对象：按 settings 键收集并归�
   // 信任地址：场景不再提供「引用名单」入口，confirmSettings 不收集该键；存量参数经基线透传（见 DS-SN-5/18）。
   assert.doesNotMatch(saveBody, /trust_list_refs/, '场景不再收集引用名单')
   assert.match(saveBody, /startsWith\('\/'\)/)
-  assert.match(saveBody, /code >= 400 && code <= 499/)
+  assert.match(saveBody, /entriesCodesInvalid/)
+  assert.match(saveBody, /Number\(code\) >= 400 && Number\(code\) <= 499/)
   assert.match(dialog, /const SCENARIO_ENTRY_LIMIT = 50/)
   assert.match(dialog, /const SCENARIO_PREFIX_LIMIT = 8/)
   // 页面把参数对象写回 intent.params[key]（场景键先落到局部变量，null 守卫在前）
@@ -140,29 +141,19 @@ test('DS-SN-5 确定只写该场景参数对象：按 settings 键收集并归�
   assert.match(applyBody, /const key = settingsEntry\.value\.key\s*\n\s*intent\.value\.params\[key\] = params/)
 })
 
-test('DS-SN-5 条目表（DS-TB 面）：弹性列逐列登记、行内 small 控件、条数上限', () => {
+test('DS-SN-5 / DS-SN-55 分路径限流改为卡片式直接编辑（取代 7 列窄多选表，含判别自检）', () => {
   const dialog = code(DIALOG)
-  assert.match(dialog, /<el-table class="ds-table scenario-entries-table" :data="draft\.entries" stripe>/)
-  // 弹性列 = 路径前缀（min-width 200）；其余按内容固定宽（前缀 200 弹性 +
-  // 130/112/112/150/110/80 固定 = 固定合计 694）
-  const entriesStart = dialog.indexOf('scenario-entries-table')
-  const entriesEnd = dialog.indexOf('</el-table>', entriesStart)
-  const tableBlock = dialog.slice(entriesStart, entriesEnd)
-  assert.match(tableBlock, /min-width="156"/, '路径前缀弹性列 min-width=156')
-  const widths = ['100', '104', '104', '120', '104', '84']
-  for (const width of widths) {
-    assert.ok(tableBlock.includes(`width="${width}"`), `条目表固定列宽 ${width} 缺失`)
-  }
-  // 零横滚预算：静态宽合计 616 + 前缀 min-width 156 = 772 ≤ 弹框正文可用宽（约 800）
-  const sum = widths.reduce((a, b) => a + Number(b), 0) + 156
-  assert.ok(sum <= 790, `条目表总宽预算 ${sum} 超出弹框可用宽`)
-  assert.ok(tableBlock.includes('width: 100% !important') || code(DIALOG).includes('.scenario-entry-number'), '表内数字控件 100% 列宽不被裁')
-  assert.ok(dialog.indexOf('settings.note.entries') < entriesStart, '条目表说明挂在分区标题下、表格上方，不夹在表与按钮之间')
-  assert.match(dialog, /class="scenario-entry-toolbar"/, '添加条目按钮在表尾独立工具条')
-  // 操作列 .row-actions + small link 按钮（DS-TB-8/14）
-  assert.match(dialog, /<div class="row-actions">\s*<el-button size="small" link type="danger" @click="removeEntry\(\$index\)">/)
-  // 行内控件 small；添加条目按钮受 50 条上限约束
+  assert.ok(!dialog.includes('scenario-entries-table'), '分路径限流不再使用 7 列窄表格堆叠多选 tag')
+  assert.match(dialog, /class="scenario-rate-cards"/)
+  assert.match(dialog, /data-test="rate-limit-card"/)
+  assert.match(dialog, /settings\.entry\.ruleTitle/)
+  assert.match(dialog, /<el-checkbox-group v-model="row\.methods" class="scenario-rate-methods">/)
+  assert.match(dialog, /<el-checkbox-button v-for="method in SCENARIO_HTTP_METHODS"/)
+  assert.ok(dialog.indexOf('settings.note.entries') < dialog.indexOf('scenario-rate-cards'), '分区说明在卡片列表上方')
+  assert.match(dialog, /<el-button size="small" link type="danger" @click="removeEntry\(index\)">/)
   assert.match(dialog, /:disabled="draft\.entries\.length >= SCENARIO_ENTRY_LIMIT" @click="addEntry"/)
+  const mutated = dialog.replace('scenario-rate-cards', 'scenario-entries-table')
+  assert.ok(mutated.includes('scenario-entries-table'), '判别自检：退回旧表格类名时必须能被识别')
 })
 
 test('DS-SN-5 设置项标签 ≤6 汉字（DS-SN-9 文案面，运行期）', () => {

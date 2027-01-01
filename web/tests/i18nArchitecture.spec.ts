@@ -94,7 +94,7 @@ const collectTemplateHan = (): string[] => {
 }
 
 // 当前存量（2026-11-25 基线）。修掉存量后把数字调低；调高即新增违规。
-const BASELINE_ZH_COMPARISON = 27
+const BASELINE_ZH_COMPARISON = 26
 const BASELINE_ZH_SUBSTRING = 12
 const BASELINE_TEMPLATE_HAN = 8
 

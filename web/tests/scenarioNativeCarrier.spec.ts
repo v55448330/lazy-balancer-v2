@@ -96,16 +96,16 @@ test('CSRF 设置弹框：防护范围 strictness 草稿/保存/量宽器齐套�
   assert.doesNotMatch(mutated, /params\.strictness = draft\.strictness/)
 })
 
-test('固定名单编辑器：CSV 导入走 /ips/batch 一次原子提交，实时生效说明在工具栏上方（含判别自检）', () => {
+test('固定名单编辑器：CSV 导入走 /ips/batch 一次原子提交，无多余实时生效说明块（DS-SN-55，含判别自检）', () => {
   const editor = code(IP_EDITOR)
   assert.match(editor, /request\.post<APIResponse<\{ added\?: number; skipped\?: number \}>>\(`\/security\/ip-lists\/\$\{props\.listId\}\/ips\/batch`/)
   assert.doesNotMatch(editor, /for \(const entry of outcome\.newEntries\)/, '不得再循环单条 POST 造成半批导入')
-  const notePos = editor.indexOf('settings.listEditor.note')
-  const toolbarPos = editor.indexOf('scenario-ip-list-toolbar')
-  assert.ok(notePos > 0 && notePos < toolbarPos, '实时生效说明位于工具栏上方')
+  assert.ok(!editor.includes('settings.listEditor.note'), '固定名单编辑器不再渲染多余且贴控件的 listEditor.note 说明')
 
   const mutated = editor.replace('/ips/batch', '/ips')
   assert.doesNotMatch(mutated, /\/ips\/batch/)
+  const mutatedNote = editor.replace('<div class="scenario-ip-list-editor">', '<div class="scenario-ip-list-editor"><FormNote :text="t(\'app.security.scenarios.settings.listEditor.note\')" />')
+  assert.ok(mutatedNote.includes('settings.listEditor.note'), '判别自检：加回该说明键时检查能识别')
 })
 
 test('CRS scope=host 排除：前端解析保留 host 与 hosts 不降级为 all，策略序列化与编辑器透传不洗（含判别自检）', () => {
