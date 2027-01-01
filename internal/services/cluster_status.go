@@ -635,6 +635,14 @@ func (s *ClusterService) NodeIdentity(ctx context.Context, nodeID int) (name, la
 // 写语句带 SQL 级主节点条件：handler 角色门与写之间无共享锁，降级窗口内
 // 命中 0 行按 ErrNotMasterNode 上报（与 ReportNode 同族）。
 func (s *ClusterService) RecordNodeDailyStats(ctx context.Context, nodeID int, stats notify.ClusterNodeStats) (name, label string, err error) {
+	// 旧键迁移也是写操作：任何写库前先做主节点角色守卫，降级态整体拒写。
+	isMaster, err := RoleOf(ctx, s.db)
+	if err != nil {
+		return "", "", fmt.Errorf("读取节点角色: %w", err)
+	}
+	if !isMaster {
+		return "", "", ErrNotMasterNode
+	}
 	name, label, err = s.NodeIdentity(ctx, nodeID)
 	if err != nil {
 		return "", "", err
@@ -643,17 +651,22 @@ func (s *ClusterService) RecordNodeDailyStats(ctx context.Context, nodeID int, s
 	if err != nil {
 		return "", "", fmt.Errorf("编码节点统计: %w", err)
 	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", "", fmt.Errorf("开启节点统计事务: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
 	if name != "" && name != label {
 		// 旧键迁移：UPDATE OR IGNORE 在目标行已存在时不覆盖；随后无论迁移
 		// 是否命中都删除旧键行，避免同名节点继续共享一行的归属歧义。
-		if _, err := s.db.ExecContext(ctx, `UPDATE OR IGNORE cluster_node_daily_stats SET node=? WHERE date=? AND node=?`, label, stats.Date, name); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE OR IGNORE cluster_node_daily_stats SET node=? WHERE date=? AND node=?`, label, stats.Date, name); err != nil {
 			return "", "", fmt.Errorf("迁移节点统计旧键: %w", err)
 		}
-		if _, err := s.db.ExecContext(ctx, `DELETE FROM cluster_node_daily_stats WHERE date=? AND node=?`, stats.Date, name); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM cluster_node_daily_stats WHERE date=? AND node=?`, stats.Date, name); err != nil {
 			return "", "", fmt.Errorf("清理节点统计旧键: %w", err)
 		}
 	}
-	result, err := s.db.ExecContext(ctx, `INSERT INTO cluster_node_daily_stats (date,node,stats_json,updated_at)
+	result, err := tx.ExecContext(ctx, `INSERT INTO cluster_node_daily_stats (date,node,stats_json,updated_at)
 		SELECT ?,?,?,datetime('now') WHERE `+masterRoleConditionSQL+`
 		ON CONFLICT(date,node) DO UPDATE SET stats_json=excluded.stats_json, updated_at=excluded.updated_at`,
 		stats.Date, label, string(raw))
@@ -665,10 +678,14 @@ func (s *ClusterService) RecordNodeDailyStats(ctx context.Context, nodeID int, s
 		return "", "", fmt.Errorf("读取节点统计写入结果: %w", err)
 	}
 	if rows != 1 {
+		// tx 未提交前用 s.db 复核角色会另开连接，只读查询无写锁冲突。
 		return "", "", s.masterScopeMissError(ctx, errors.New("节点统计写入未命中"))
 	}
 	// 保留窗口裁剪（每次上报顺带清理，幂等；窗口外日期已被日期校验拒绝）。
-	_, _ = s.db.ExecContext(ctx, `DELETE FROM cluster_node_daily_stats WHERE date < date('now',?)`, "-"+strconv.Itoa(clusterNodeStatsRetentionDays)+" days")
+	_, _ = tx.ExecContext(ctx, `DELETE FROM cluster_node_daily_stats WHERE date < date('now',?)`, "-"+strconv.Itoa(clusterNodeStatsRetentionDays)+" days")
+	if err := tx.Commit(); err != nil {
+		return "", "", fmt.Errorf("提交节点统计事务: %w", err)
+	}
 	return name, label, nil
 }
 
