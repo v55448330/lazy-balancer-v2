@@ -436,8 +436,27 @@ func oidcManagedWriteGate(c *gin.Context, userID int, fields oidcManagedWriteFie
 	if !oidcUser {
 		return false
 	}
-	c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "user.oidcManagedFieldsReadOnly", oidcManagedWriteFieldsText(fields)))
+	resp := apimsg.Envelope(400, "user.oidcManagedFieldsReadOnly", oidcManagedWriteFieldsText(fields))
+	// message_params 只传语言无关的稳定字段枚举键（逗号分隔多字段），由前端
+	// apiMessageText 按词条参数映射渲染为各语言字段名；中文母本 message 仍用词条字段名。
+	resp.MessageParams = []string{oidcManagedWriteFieldsParam(fields)}
+	c.JSON(http.StatusBadRequest, resp)
 	return true
+}
+
+// oidcManagedWriteFieldsParam 本次实际改动字段的稳定枚举键清单（顺序与中文清单一致）。
+func oidcManagedWriteFieldsParam(fields oidcManagedWriteFields) string {
+	keys := make([]string, 0, 3)
+	if fields.UsernameChanged {
+		keys = append(keys, "username")
+	}
+	if fields.DisplayNameChanged {
+		keys = append(keys, "display_name")
+	}
+	if fields.PasswordChanged {
+		keys = append(keys, "password")
+	}
+	return strings.Join(keys, ",")
 }
 
 // oidcManagedWriteFieldsText 按本次实际改动的属性拼出插入模板的字段清单（单源）：

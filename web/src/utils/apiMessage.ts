@@ -85,7 +85,34 @@ export const apiMessageText = (envelope: unknown, locale: ApiMessageLocale): str
     return templateVerbs(template).length === 0 ? template : null
   }
   if (!Array.isArray(params) || !params.every((param) => typeof param === 'string')) return null
-  return formatApiMessage(template, params as string[])
+  const tokenMap = Object.prototype.hasOwnProperty.call(PARAM_TOKEN_LABELS, key)
+    ? PARAM_TOKEN_LABELS[key]
+    : undefined
+  if (!tokenMap) return formatApiMessage(template, params as string[])
+  // 参数值为逗号分隔的稳定枚举键（如 username,display_name）：逐键查当前语言的字段名，
+  // 连接符随语言取（en 逗号空格、zh 顿号）。任一令牌未登记则放弃渲染（返回 null 回落），
+  // 不把未识别的代码键原样塞进界面句子。
+  const localized: string[] = []
+  for (const param of params as string[]) {
+    const labels: string[] = []
+    for (const token of param.split(',')) {
+      const label = Object.prototype.hasOwnProperty.call(tokenMap, token) ? tokenMap[token] : undefined
+      if (label === undefined) return null
+      labels.push(locale === 'en' ? label.en : label['zh-CN'])
+    }
+    localized.push(labels.join(locale === 'en' ? ', ' : '、'))
+  }
+  return formatApiMessage(template, localized)
+}
+
+// PARAM_TOKEN_LABELS 按词条键登记的「参数枚举令牌 → 各语言字段名」映射：
+// 后端只下发语言无关的稳定字段键（不传中文展示文案），界面展示词由前端词条负责。
+const PARAM_TOKEN_LABELS: Readonly<Record<string, Readonly<Record<string, { readonly 'zh-CN': string; readonly en: string }>>>> = {
+  'user.oidcManagedFieldsReadOnly': {
+    username: { 'zh-CN': '用户名', en: 'username' },
+    display_name: { 'zh-CN': '显示名', en: 'display name' },
+    password: { 'zh-CN': '密码', en: 'password' },
+  },
 }
 
 // ---------------------------------------------------------------------------
