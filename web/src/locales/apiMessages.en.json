@@ -1371,6 +1371,7 @@
   "notify.deliveryRetryFilterLookupExhausted": "Failed to query the resend channel filter: %s (%s consecutive failures)",
   "notify.deliveryRetryFilterLookupFailed": "Failed to query the resend channel filter: %s",
   "notify.deliveryRuleNoChannels": "No receiving channel selected for this rule (not delivered)",
+  "notify.deliverySubscriptionDisabled": "Subscription disabled; delivery paused",
   "notify.deliverySubscriptionLookupExhausted": "Failed to query subscriptions: %s (%s consecutive failures)",
   "notify.deliverySubscriptionLookupFailed": "Failed to query subscriptions: %s",
   "notify.deliveryTrendQueryFailed": "Failed to load the delivery trend",

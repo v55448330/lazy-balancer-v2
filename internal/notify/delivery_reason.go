@@ -16,6 +16,7 @@ const (
 	// ReasonKeyAccountDisabled 导出给规则「测试」回执：停用账号的回执与投递行落库
 	// 用同一条词条。
 	ReasonKeyAccountDisabled            = "notify.deliveryAccountDisabled"
+	reasonKeySubscriptionDisabled       = "notify.deliverySubscriptionDisabled"
 	reasonKeyRuleNoChannels             = "notify.deliveryRuleNoChannels"
 	reasonKeyRetryChannelsUnavailable   = "notify.deliveryRetryChannelsUnavailable"
 	reasonKeyNoEnabledChannels          = "notify.deliveryNoEnabledChannels"

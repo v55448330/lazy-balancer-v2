@@ -44,6 +44,7 @@ func init() {
 	// error_params / error），前端按键用界面语言渲染。键描述是哪条原因、不含措辞；
 	// 母本与键化前的文案逐字相同（用户看到的文字不变）。
 	Register("notify.deliveryAccountDisabled", "账号已停用，暂停投递")
+	Register("notify.deliverySubscriptionDisabled", "订阅已停用，暂停投递")
 	Register("notify.deliveryRuleNoChannels", "规则未选择接收通道（不投递）")
 	Register("notify.deliveryRetryChannelsUnavailable", "重发通道均不可用（已删除或停用）")
 	Register("notify.deliveryNoEnabledChannels", "无启用的通知通道")

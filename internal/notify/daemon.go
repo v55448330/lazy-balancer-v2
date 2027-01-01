@@ -120,6 +120,21 @@ func deliverOne(ctx context.Context, id, userID int64, msg Message) {
 		markDeliveryReadFailure(id, lookupFailureSubscription, err)
 		return
 	}
+	if sel.subDisabled {
+		// 规则「测试」发送（is_test=1）允许测已停用规则，仅拦真实订阅投递。
+		var isTest int
+		if err := db.DB.QueryRow(`SELECT COALESCE(is_test,0) FROM notification_deliveries WHERE id=?`, id).Scan(&isTest); err != nil {
+			taskLogWarn(ctx, "delivery", "notify 投递测试标记查询失败（delivery=%d）: %v", id, err)
+			markDeliveryReadFailure(id, lookupFailureSubscription, err)
+			return
+		}
+		if isTest == 0 {
+			clearDeliveryRetryChannels(id)
+			markDeliveryReason(id, "dead", true, keyedDeliveryReason(reasonKeySubscriptionDisabled))
+			taskLogf(ctx, "delivery", "投递 %d 终止：订阅已停用（user=%d event=%s）", id, userID, msg.EventType)
+			return
+		}
+	}
 	if sel.explicitEmpty {
 		clearDeliveryRetryChannels(id)
 		markDeliveryReason(id, "dead", true, keyedDeliveryReason(reasonKeyRuleNoChannels))
@@ -576,10 +591,13 @@ func subscriptionChannelSelectionsFor(eventType string, userIDs []int64) (map[in
 
 // channelSelection 订阅的通道选择三态：explicitEmpty=显式 '[]'（不投递）；
 // ids 非空=仅选定通道；两者皆否=全部启用通道（默认订阅语义）。
+// subDisabled=显式订阅行 enabled=0（独立于 explicitEmpty，供 deliverOne 发送前拦截存量队列；
+// EnqueueTestDelivery 不检查本字段，允许测试已停用规则）。
 type channelSelection struct {
 	ids           map[int64]bool
 	templates     map[int64]string
 	explicitEmpty bool
+	subDisabled   bool
 }
 
 // applyChannelTemplateAliases 把 channel_templates 的原始键值对按数值归一进
@@ -620,14 +638,16 @@ func applyChannelTemplateAliases(templates map[int64]string, raw map[string]stri
 func subscriptionChannelSelectionFor(userID int64, eventType string) (channelSelection, error) {
 	out := channelSelection{ids: map[int64]bool{}, templates: map[int64]string{}}
 	var idsRaw, tplRaw string
-	err := db.DB.QueryRow(`SELECT COALESCE(channel_ids,''), COALESCE(channel_templates,'') FROM notification_subscriptions
-		WHERE user_id=? AND event_type=?`, userID, eventType).Scan(&idsRaw, &tplRaw)
+	var enabled int
+	err := db.DB.QueryRow(`SELECT COALESCE(channel_ids,''), COALESCE(channel_templates,''), COALESCE(enabled,1) FROM notification_subscriptions
+		WHERE user_id=? AND event_type=?`, userID, eventType).Scan(&idsRaw, &tplRaw, &enabled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, nil
 	}
 	if err != nil {
 		return out, err
 	}
+	out.subDisabled = enabled == 0
 	if idsRaw != "" {
 		var ids []int64
 		if json.Unmarshal([]byte(idsRaw), &ids) == nil {
