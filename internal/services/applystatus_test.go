@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 func resetBackgroundApplyFailures(t *testing.T) {
@@ -109,5 +110,46 @@ func TestBackgroundApplyFailureSnapshot_ordersByUTCBasisAcrossTimezoneChange(t *
 	failure := BackgroundApplyFailureSnapshot()
 	if failure == nil || failure.Source != string(BackgroundApplyCRS) {
 		t.Fatalf("横幅选源=%+v, want CRS（按 UTC 时间基准比较）", failure)
+	}
+}
+
+// 快照选源必须按时间新旧而非来源名字典序：时间最新的记录字典序更大时，
+// 若时间比较失效退化为字典序最小 tie-break，就会错选旧的 AAA。
+func TestBackgroundApplyFailureSnapshot_TimeOrderingPinned(t *testing.T) {
+	resetBackgroundApplyFailures(t)
+	base := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+
+	// 非零 at 时间基准：正反两种写入顺序都须选中较新的 ZZZ。
+	for _, order := range [][]BackgroundApplyFailure{
+		{
+			{Source: "AAA", Message: "old", At: "2026-03-01 12:00:00", at: base},
+			{Source: "ZZZ", Message: "new", At: "2026-03-01 12:10:00", at: base.Add(10 * time.Minute)},
+		},
+		{
+			{Source: "ZZZ", Message: "new", At: "2026-03-01 12:10:00", at: base.Add(10 * time.Minute)},
+			{Source: "AAA", Message: "old", At: "2026-03-01 12:00:00", at: base},
+		},
+	} {
+		resetBackgroundApplyFailures(t)
+		for _, f := range order {
+			setBackgroundApplyFailure(f.Source, f)
+		}
+		for attempt := range 20 {
+			got := BackgroundApplyFailureSnapshot()
+			if got == nil || got.Source != "ZZZ" || got.Message != "new" {
+				t.Fatalf("第 %d 次应选中时间最新的 ZZZ/new, got %+v", attempt+1, got)
+			}
+		}
+	}
+
+	// at 未落时回退解析 At 墙串：同样须按时间选中字典序更大的 ZZZ。
+	resetBackgroundApplyFailures(t)
+	setBackgroundApplyFailure("AAA", BackgroundApplyFailure{Source: "AAA", Message: "old-wall", At: "2026-03-01 12:00:00"})
+	setBackgroundApplyFailure("ZZZ", BackgroundApplyFailure{Source: "ZZZ", Message: "new-wall", At: "2026-03-01 12:10:00"})
+	for attempt := range 20 {
+		got := BackgroundApplyFailureSnapshot()
+		if got == nil || got.Source != "ZZZ" || got.Message != "new-wall" {
+			t.Fatalf("墙串回退第 %d 次应选中时间最新的 ZZZ/new-wall, got %+v", attempt+1, got)
+		}
 	}
 }
