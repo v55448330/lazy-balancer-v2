@@ -49,7 +49,7 @@ func TestImportConfigBackup_ProAutoUpdateSurvivesCloudServicesOff(t *testing.T) 
 		}
 		for _, column := range []string{"lazysoft_rule_packs_auto_update", "lazysoft_ip_feed_auto_update"} {
 			var enabled int
-			if err := db.DB.QueryRow(`SELECT COALESCE(`+column+`,0) FROM global_config WHERE id=1`).Scan(&enabled); err != nil {
+			if err := db.DB.QueryRow(`SELECT COALESCE(` + column + `,0) FROM global_config WHERE id=1`).Scan(&enabled); err != nil {
 				t.Fatal(err)
 			}
 			if enabled != 1 {
@@ -91,7 +91,7 @@ func TestImportConfigBackup_ProAutoUpdateSurvivesCloudServicesOff(t *testing.T) 
 		}
 		for _, column := range []string{"lazysoft_rule_packs_auto_update", "lazysoft_ip_feed_auto_update"} {
 			var enabled int
-			if err := db.DB.QueryRow(`SELECT COALESCE(`+column+`,0) FROM global_config WHERE id=1`).Scan(&enabled); err != nil {
+			if err := db.DB.QueryRow(`SELECT COALESCE(` + column + `,0) FROM global_config WHERE id=1`).Scan(&enabled); err != nil {
 				t.Fatal(err)
 			}
 			if enabled != 0 {

@@ -77,7 +77,7 @@ func TestClusterSnapshotCache_buildLockDoesNotBlockFieldReaders(t *testing.T) {
 		cache.mu.Lock()
 		_ = cache.initialized
 		_ = cache.version
-		cache.switches = cache.switches
+		_ = cache.switches
 		cache.mu.Unlock()
 		close(readDone)
 	}()
