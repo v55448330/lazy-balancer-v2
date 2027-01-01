@@ -13,7 +13,7 @@ import (
 // 非阻塞触发后台节流刷新，接口本身恒快速 200 返回当前缓存。
 func (h *Handlers) GetCRSI18nZh(c *gin.Context) {
 	ver := services.CachedCRSI18nVersion()
-	services.MaybeRefreshCRSI18nZhAsync(ver)
+	services.MaybeRefreshCRSI18nZhAsync("")
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
 		"crs_version": ver,
 		"messages":    services.CachedCRSI18nZh(),

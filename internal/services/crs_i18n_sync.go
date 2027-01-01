@@ -215,9 +215,21 @@ func MaybeRefreshCRSI18nZhAsync(crsVersion string) {
 		if !cloudServicesUsable() {
 			return
 		}
+		ver := crsVersion
+		if strings.TrimSpace(ver) == "" {
+			if db.DB == nil {
+				return
+			}
+			installed, err := readCurrentCRSVersion()
+			if err != nil {
+				Logf("debug", "CRS 中文标题刷新读取已安装版本失败: %v", err)
+				return
+			}
+			ver = installed
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		defer cancel()
-		if _, err := FetchAndCacheCRSI18nZh(ctx, base, crsVersion); err != nil {
+		if _, err := FetchAndCacheCRSI18nZh(ctx, base, ver); err != nil {
 			Logf("debug", "CRS 中文标题远程快照拉取跳过（保留本地缓存/内置表）: %v", err)
 		}
 	}()
