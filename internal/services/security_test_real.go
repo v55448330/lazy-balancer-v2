@@ -16,6 +16,8 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -123,13 +125,15 @@ func SendSiteRealTest(domain string, listenPort int, useTLS bool, req CustomRule
 		}
 		httpReq.Header.Set(h.Name, h.Value)
 	}
+	// curl 供用户在本机之外直接复制执行：必须显式带实际监听端口，否则打到默认 80/443 端口。
+	curlURL := fmt.Sprintf("%s://%s%s", scheme, net.JoinHostPort(host, strconv.Itoa(listenPort)), uri)
 	start := time.Now()
 	resp, err := client.Do(httpReq)
 	out.DurationMs = time.Since(start).Milliseconds()
 	if err != nil {
 		// 被安全链中断（连接重置 / 超时）也落在这里：如实报告，事件由调用方回查
 		out.Error = err.Error()
-		return out, buildSiteTestCurl(method, url, req, sourceIP), nil
+		return out, buildSiteTestCurl(method, curlURL, httpReq.Header, req.Body), nil
 	}
 	defer resp.Body.Close()
 	out.StatusCode = resp.StatusCode
@@ -147,7 +151,7 @@ func SendSiteRealTest(domain string, listenPort int, useTLS bool, req CustomRule
 			out.BodyPreview = string(preview)
 		}
 	}
-	return out, buildSiteTestCurl(method, url, req, sourceIP), nil
+	return out, buildSiteTestCurl(method, curlURL, httpReq.Header, req.Body), nil
 }
 
 // siteTestHeaderDropped 真实请求里由面板接管、不允许用户自带的头：Host / 来源相关
@@ -161,17 +165,22 @@ func siteTestHeaderDropped(name string) bool {
 }
 
 // buildSiteTestCurl 等价的 curl 命令（与实际发出的请求同方法 / 地址 / 头 / 体）。
-func buildSiteTestCurl(method, url string, req CustomRuleSampleRequest, sourceIP string) string {
+// 直接取实际请求头（含默认与覆盖后的 X-Forwarded-Proto、X-Forwarded-For），避免 curl 漏头或重复。
+func buildSiteTestCurl(method, curlURL string, header http.Header, body string) string {
 	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
-	parts := []string{"curl", "-i", "-X", quote(method), quote(url), "-H", quote("X-Forwarded-For: " + strings.TrimSpace(sourceIP))}
-	for _, h := range req.Headers {
-		if siteTestHeaderDropped(h.Name) {
-			continue
-		}
-		parts = append(parts, "-H", quote(h.Name+": "+h.Value))
+	parts := []string{"curl", "-i", "-X", quote(method), quote(curlURL)}
+	keys := make([]string, 0, len(header))
+	for k := range header {
+		keys = append(keys, k)
 	}
-	if req.Body != "" {
-		parts = append(parts, "--data-raw", quote(req.Body))
+	sort.Strings(keys)
+	for _, k := range keys {
+		for _, v := range header[k] {
+			parts = append(parts, "-H", quote(k+": "+v))
+		}
+	}
+	if body != "" {
+		parts = append(parts, "--data-raw", quote(body))
 	}
 	return strings.Join(parts, " ")
 }

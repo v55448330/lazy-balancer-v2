@@ -17,7 +17,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"lazy-balancer-v2/internal/config"
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/services"
 )
 
 // TestListSecurityEvents_hugePageDoesNot500 验证超大 page 参数被 clamp，
@@ -115,15 +117,39 @@ func TestBindRuleToPolicy_rejectsMissingRule(t *testing.T) {
 	}
 }
 
-// TestBindRuleToPolicy_concurrentRuleDeleteLeavesNoDanglingBinding 验证存在性
-// 检查与写入同事务：绑定与规则删除并发时，任何交错都不会留下
-// 悬挂绑定（check 通过后、INSERT 前规则被删的窗口已关闭）。绑定/删除两端
-// 各自使用事务，_txlock=immediate 使写事务在 BEGIN 处串行，断言确定无竞争。
+// TestBindRuleToPolicy_concurrentRuleDeleteLeavesNoDanglingBinding 并发驱动真实
+// BindRuleToPolicy 绑定路由与 DeleteRule 删除路由：存在性检查与写入、绑定清理与
+// 规则删除各自在同一写事务内提交，任何交错都不会留下悬挂绑定。
 func TestBindRuleToPolicy_concurrentRuleDeleteLeavesNoDanglingBinding(t *testing.T) {
 	setupSecurityPolicyTestDB(t)
-	router := newSecurityRouter(t)
+	fakeCaddy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`{"apps":{"http":{"servers":{}}}}`))
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	t.Cleanup(fakeCaddy.Close)
+	h := &Handlers{
+		cfg:            &config.Config{CaddyAdminURL: fakeCaddy.URL},
+		caddyService:   services.NewCaddyService(fakeCaddy.URL),
+		clusterService: services.NewClusterService(db.DB, ""),
+	}
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.POST("/security/policies", h.CreateSecurityPolicy)
+	router.POST("/security/policies/:id/bind", h.BindRuleToPolicy)
+	router.DELETE("/rules/:caddy_id", h.DeleteRule)
+
 	policyID := createTestPolicy(t, router, map[string]any{"name": "并发策略", "mode": "blocking", "enabled": true})
-	caddyID := "lb_race"
+	bindPath := "/security/policies/" + strconv.Itoa(policyID) + "/bind"
+	type routeResult struct {
+		side string
+		code int
+		body string
+	}
 	danglingCount := func() int {
 		var n int
 		err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings b LEFT JOIN lb_rules r ON b.rule_caddy_id = r.caddy_id WHERE r.caddy_id IS NULL`).Scan(&n)
@@ -132,58 +158,59 @@ func TestBindRuleToPolicy_concurrentRuleDeleteLeavesNoDanglingBinding(t *testing
 		}
 		return n
 	}
-	for i := 0; i < 15; i++ {
-		if _, err := db.DB.Exec("INSERT INTO lb_rules (caddy_id, name, protocol, listen_port, enabled) VALUES (?, 'race-rule', 'http', 8080, 1)", caddyID); err != nil {
+
+	for i := range 15 {
+		caddyID := fmt.Sprintf("lb_race_%d", i)
+		if _, err := db.DB.Exec("INSERT INTO lb_rules (caddy_id, name, domain, protocol, listen_port, enabled, tls_source) VALUES (?, 'race-rule', ?, 'http', ?, 1, 'manual')",
+			caddyID, fmt.Sprintf("race%d.example.test", i), 18000+i); err != nil {
 			t.Fatalf("round %d: seed rule: %v", i, err)
 		}
-		var wg sync.WaitGroup
-		// 子 goroutine 不得调用 t.Fatalf（只允许 t.Errorf）——错误经 channel
-		// 回传主 goroutine 再判定。
-		bindErrs := make(chan error, 1)
-		wg.Add(2)
+		if _, err := db.DB.Exec("INSERT INTO upstreams (rule_id, host, port, weight, enabled, protocol) VALUES (?, '127.0.0.1', 9000, 1, 1, 'http')", caddyID); err != nil {
+			t.Fatalf("round %d: seed upstream: %v", i, err)
+		}
+		rulePath := "/rules/" + caddyID
+		rawBind, err := json.Marshal(map[string]any{"rule_caddy_id": caddyID})
+		if err != nil {
+			t.Fatalf("round %d: marshal bind body: %v", i, err)
+		}
+
+		// 两端 goroutine 经同步屏障同时发起真实路由请求，结果经 channel 回主 goroutine 判定
+		start := make(chan struct{})
+		var ready sync.WaitGroup
+		ready.Add(2)
+		results := make(chan routeResult, 2)
 		go func() {
-			defer wg.Done()
-			// 绑定请求：存在性校验 + DELETE + INSERT 在同一事务内
-			raw, err := json.Marshal(map[string]any{"rule_caddy_id": caddyID})
-			if err != nil {
-				bindErrs <- fmt.Errorf("round %d: marshal bind body: %w", i, err)
-				return
-			}
+			ready.Done()
+			<-start
 			recorder := httptest.NewRecorder()
-			request := httptest.NewRequest(http.MethodPost, "/security/policies/"+strconv.Itoa(policyID)+"/bind", bytes.NewReader(raw))
+			request := httptest.NewRequest(http.MethodPost, bindPath, bytes.NewReader(rawBind))
 			request.Header.Set("Content-Type", "application/json")
 			router.ServeHTTP(recorder, request)
-			// 竞争下两态均合法：规则尚在→200 绑定成功；已被删→400 拒绝。
-			if recorder.Code != http.StatusOK && recorder.Code != http.StatusBadRequest {
-				bindErrs <- fmt.Errorf("round %d: bind status=%d body=%s", i, recorder.Code, recorder.Body.String())
-			}
+			results <- routeResult{side: "bind", code: recorder.Code, body: recorder.Body.String()}
 		}()
 		go func() {
-			defer wg.Done()
-			// 模拟 DeleteRule 的原子清理：绑定与规则同事务删除
-			tx, err := db.DB.Begin()
-			if err != nil {
-				t.Errorf("round %d: begin delete tx: %v", i, err)
-				return
-			}
-			defer tx.Rollback()
-			if _, err := tx.Exec("DELETE FROM security_policy_bindings WHERE rule_caddy_id=?", caddyID); err != nil {
-				t.Errorf("round %d: delete bindings: %v", i, err)
-				return
-			}
-			if _, err := tx.Exec("DELETE FROM lb_rules WHERE caddy_id=?", caddyID); err != nil {
-				t.Errorf("round %d: delete rule: %v", i, err)
-				return
-			}
-			if err := tx.Commit(); err != nil {
-				t.Errorf("round %d: commit delete tx: %v", i, err)
-			}
+			ready.Done()
+			<-start
+			recorder := httptest.NewRecorder()
+			router.ServeHTTP(recorder, httptest.NewRequest(http.MethodDelete, rulePath, nil))
+			results <- routeResult{side: "delete", code: recorder.Code, body: recorder.Body.String()}
 		}()
-		wg.Wait()
-		select {
-		case err := <-bindErrs:
-			t.Errorf("%v", err)
-		default:
+		ready.Wait()
+		close(start)
+		first, second := <-results, <-results
+
+		for _, r := range []routeResult{first, second} {
+			switch r.side {
+			case "bind":
+				// 竞争下两态均合法：规则尚在→200 绑定成功；已被删→400 拒绝
+				if r.code != http.StatusOK && r.code != http.StatusBadRequest {
+					t.Fatalf("round %d: bind status=%d body=%s", i, r.code, r.body)
+				}
+			case "delete":
+				if r.code != http.StatusOK {
+					t.Fatalf("round %d: DeleteRule status=%d body=%s", i, r.code, r.body)
+				}
+			}
 		}
 		if n := danglingCount(); n != 0 {
 			t.Fatalf("round %d: %d dangling binding(s) after concurrent rule delete", i, n)

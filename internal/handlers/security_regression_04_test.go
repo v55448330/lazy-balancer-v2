@@ -1,74 +1,100 @@
 package handlers
 
 import (
-	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/gin-gonic/gin"
 
 	"lazy-balancer-v2/internal/db"
 )
 
-// TestPolicyWriteTx_immediateTxBlocksConcurrentRuleDelete 串行模拟
-// 策略写入事务的引用校验 SELECT 之后、INSERT 之前的交错：并发的规则删除不得
-// 提交。写锁来自 DSN `_txlock=immediate`（事务开始即持写锁），独立
-// busy_timeout=0 连接上的删除会立即 SQLITE_BUSY——校验与写入之间不存在插队
-// 窗口，写入的策略绝不会引用「校验与写入之间」被删的规则（悬空引用）。
+// TestPolicyWriteTx_immediateTxBlocksConcurrentRuleDelete 并发驱动真实策略创建
+// 与自定义规则删除路由：引用校验与写入在同一写事务内完成，写入的启用策略绝不会
+// 引用已被并发删除提交的自定义规则（悬空引用）。
 func TestPolicyWriteTx_immediateTxBlocksConcurrentRuleDelete(t *testing.T) {
 	// Given a custom rule referenced by no policy yet (delete would be legal)
 	setupSecurityPolicyTestDB(t)
-	res, err := db.DB.Exec(`INSERT INTO security_custom_rules (name, conditions, action, score, enabled) VALUES ('竞态规则', '[]', 'block', 5, 1)`)
-	if err != nil {
-		t.Fatalf("seed custom rule: %v", err)
-	}
-	ruleID, err := res.LastInsertId()
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := newFakeCaddyHandlers(t)
+	router := gin.New()
+	router.POST("/security/policies", h.CreateSecurityPolicy)
+	router.DELETE("/security/custom-rules/:id", h.DeleteSecurityCustomRule)
 
-	ctx := context.Background()
-	// 写入侧事务（同 CreateSecurityPolicy 语义）：引用校验 SELECT 即持写锁
-	polTx, err := db.DB.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatalf("begin policy tx: %v", err)
-	}
-	defer polTx.Rollback()
-	var exists int
-	if err := polTx.QueryRowContext(ctx, "SELECT COUNT(*) FROM security_custom_rules WHERE id=?", ruleID).Scan(&exists); err != nil {
-		t.Fatalf("reference check: %v", err)
-	}
-	if exists != 1 {
-		t.Fatalf("rule exists=%d, want 1", exists)
-	}
+	for i := range 15 {
+		res, err := db.DB.Exec(`INSERT INTO security_custom_rules (name, conditions, action, score, enabled) VALUES ('竞态规则', '[]', 'block', 5, 1)`)
+		if err != nil {
+			t.Fatalf("seed custom rule: %v", err)
+		}
+		ruleID, err := res.LastInsertId()
+		if err != nil {
+			t.Fatal(err)
+		}
+		rulePath := "/security/custom-rules/" + strconv.FormatInt(ruleID, 10)
+		policyBody := fmt.Sprintf(`{"name":"竞态写入策略-%d","mode":"blocking","enabled":true,"custom_rules":%q}`, i, fmt.Sprintf("[%d]", ruleID))
 
-	// Then 并发删除立即被写锁拒绝（不能提交在校验与 INSERT 之间）
-	concurrent := openNoBusyWaitDB(t)
-	if _, err := concurrent.ExecContext(ctx, "DELETE FROM security_custom_rules WHERE id=?", ruleID); err == nil {
-		t.Fatal("并发删除已在校验与写入之间完成（必须被写锁拒绝）")
-	} else if !strings.Contains(strings.ToLower(err.Error()), "locked") {
-		t.Fatalf("并发删除错误=%v, want database is locked（写锁屏障）", err)
-	}
+		start := make(chan struct{})
+		var ready sync.WaitGroup
+		ready.Add(2)
+		results := make(chan string, 2)
+		go func() {
+			ready.Done()
+			<-start
+			recorder := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/security/policies", strings.NewReader(policyBody))
+			req.Header.Set("Content-Type", "application/json")
+			router.ServeHTTP(recorder, req)
+			results <- fmt.Sprintf("create:%d", recorder.Code)
+		}()
+		go func() {
+			ready.Done()
+			<-start
+			recorder := httptest.NewRecorder()
+			router.ServeHTTP(recorder, httptest.NewRequest(http.MethodDelete, rulePath, nil))
+			results <- fmt.Sprintf("delete:%d", recorder.Code)
+		}()
+		ready.Wait()
+		close(start)
+		first, second := <-results, <-results
 
-	// 写入侧完成 INSERT + Commit（提交时规则必然仍在，无悬空引用）
-	if _, err := polTx.ExecContext(ctx, "INSERT INTO security_policies (name, custom_rules, enabled) VALUES ('竞态写入策略', ?, 1)", fmt.Sprintf("[%d]", ruleID)); err != nil {
-		t.Fatalf("insert policy: %v", err)
-	}
-	if err := polTx.Commit(); err != nil {
-		t.Fatalf("commit policy tx: %v", err)
-	}
-
-	// 屏障解除后同一删除必须成功——证明上面失败源自写锁而非其他错误
-	if _, err := concurrent.ExecContext(ctx, "DELETE FROM security_custom_rules WHERE id=?", ruleID); err != nil {
-		t.Fatalf("并发删除 after policy commit: %v", err)
-	}
-
-	// And the enabled policy references a rule that existed at write time —
-	// the delete could only commit after the write, never between check and write
-	var enabledPolicies int
-	if err := db.DB.QueryRow("SELECT COUNT(*) FROM security_policies WHERE enabled=1 AND custom_rules LIKE ?", fmt.Sprintf("%%[%d]%%", ruleID)).Scan(&enabledPolicies); err != nil {
-		t.Fatal(err)
-	}
-	if enabledPolicies != 1 {
-		t.Fatalf("enabled policies referencing rule=%d, want 1", enabledPolicies)
+		for _, r := range []string{first, second} {
+			if r != "create:200" && r != "create:400" && r != "delete:200" && r != "delete:409" {
+				t.Fatalf("round %d: unexpected route result %s", i, r)
+			}
+		}
+		// 启用策略引用该规则时规则行必须存在（不得出现悬空引用）
+		rows, err := db.DB.Query("SELECT custom_rules FROM security_policies WHERE enabled=1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ruleRows := 0
+		if err := db.DB.QueryRow("SELECT COUNT(*) FROM security_custom_rules WHERE id=?", ruleID).Scan(&ruleRows); err != nil {
+			rows.Close()
+			t.Fatal(err)
+		}
+		if ruleRows == 0 {
+			for rows.Next() {
+				var raw string
+				if err := rows.Scan(&raw); err != nil {
+					rows.Close()
+					t.Fatal(err)
+				}
+				var ids []int
+				if json.Unmarshal([]byte(raw), &ids) == nil {
+					for _, rid := range ids {
+						if rid == int(ruleID) {
+							rows.Close()
+							t.Fatalf("round %d: enabled policy references deleted custom rule %d (create=%s delete=%s)", i, ruleID, first, second)
+						}
+					}
+				}
+			}
+		}
+		rows.Close()
 	}
 }

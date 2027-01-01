@@ -5,6 +5,7 @@ package services
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -201,7 +202,7 @@ func TestSendSiteRealTest_sendsRequestAndBuildsCurl(t *testing.T) {
 	if gotHost != "test.site.test" || gotMethod != "GET" || got.Get("X-Forwarded-For") != "203.0.113.9" || got.Get("X-A") != "1" {
 		t.Fatalf("site got host=%q method=%q headers=%v", gotHost, gotMethod, got)
 	}
-	for _, want := range []string{"curl -i -X 'GET' 'http://test.site.test/x'", "-H 'X-Forwarded-For: 203.0.113.9'", "-H 'X-A: 1'", "--data-raw 'a=1'"} {
+	for _, want := range []string{fmt.Sprintf("curl -i -X 'GET' 'http://test.site.test:%d/x'", portNum), "-H 'X-Forwarded-For: 203.0.113.9'", "-H 'X-Forwarded-Proto: http'", "-H 'X-A: 1'", "--data-raw 'a=1'"} {
 		if !strings.Contains(curl, want) {
 			t.Fatalf("curl 应含 %q: %s", want, curl)
 		}
@@ -220,7 +221,7 @@ func TestSendSiteRealTest_tlsAndConnectionFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	res, curl, err := SendSiteRealTest("secure.test", portNum, true, CustomRuleSampleRequest{Method: "GET", URI: "/"}, "203.0.113.9")
-	if err != nil || res.StatusCode != http.StatusTeapot || !strings.HasPrefix(curl, "curl -i -X 'GET' 'https://secure.test/'") {
+	if err != nil || res.StatusCode != http.StatusTeapot || !strings.HasPrefix(curl, fmt.Sprintf("curl -i -X 'GET' 'https://secure.test:%d/'", portNum)) {
 		t.Fatalf("tls: res=%+v curl=%s err=%v", res, curl, err)
 	}
 	// 没人监听的端口：如实报「没拿到响应」，不算调用错误

@@ -5,9 +5,15 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/gin-gonic/gin"
 
 	"lazy-balancer-v2/internal/db"
 )
@@ -51,63 +57,63 @@ func openNoBusyWaitDB(t *testing.T) *sql.DB {
 	return conn
 }
 
-// TestBindDeleteRace_immediateTxBlocksConcurrentDelete 串行模拟交错：绑定事务的
-// 存在性 COUNT 之后、INSERT 之前，并发的策略删除不得提交。写锁来自 DSN
-// `_txlock=immediate`（事务开始即 BEGIN IMMEDIATE），因此独立 busy_timeout=0
-// 连接上的删除会立即 SQLITE_BUSY——不需要固定 sleep 的时间窗。
+// TestBindDeleteRace_immediateTxBlocksConcurrentDelete 并发驱动真实绑定与策略删除
+// 路由：存在性校验与写入在写事务内串行，任何交错都不会留下指向已删策略的悬挂绑定。
 func TestBindDeleteRace_immediateTxBlocksConcurrentDelete(t *testing.T) {
-	// Given a policy and a rule eligible for binding
+	// Given a rule eligible for binding and a fresh policy per round
 	setupSecurityPolicyTestDB(t)
-	router := newSecurityRouter(t)
-	policyID := createTestPolicy(t, router, map[string]any{"name": "竞态策略", "mode": "blocking", "enabled": true})
-	if _, err := db.DB.Exec(`INSERT INTO lb_rules (caddy_id, name, protocol, listen_port) VALUES ('lb_race1', '竞态规则', 'http', 8081)`); err != nil {
-		t.Fatalf("seed rule: %v", err)
-	}
+	h := newFakeCaddyHandlers(t)
+	router := gin.New()
+	router.POST("/security/policies", h.CreateSecurityPolicy)
+	router.POST("/security/policies/:id/bind", h.BindRuleToPolicy)
+	router.DELETE("/security/policies/:id", h.DeleteSecurityPolicy)
 
-	ctx := context.Background()
-	// bind 侧事务：与 BindRuleToPolicy 同形态（BeginTx(nil)，默认隔离）
-	bindTx, err := db.DB.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatalf("begin bind tx: %v", err)
-	}
-	defer bindTx.Rollback()
-	var n int
-	if err := bindTx.QueryRowContext(ctx, "SELECT COUNT(*) FROM lb_rules WHERE caddy_id='lb_race1'").Scan(&n); err != nil || n == 0 {
-		t.Fatalf("rule count in tx: n=%d err=%v", n, err)
-	}
+	for i := range 15 {
+		policyID := createTestPolicy(t, router, map[string]any{"name": fmt.Sprintf("竞态策略-%d", i), "mode": "blocking", "enabled": true})
+		caddyID := fmt.Sprintf("lb_race_%d", i)
+		if _, err := db.DB.Exec(`INSERT INTO lb_rules (caddy_id, name, protocol, listen_port) VALUES (?, '竞态规则', 'http', 8081)`, caddyID); err != nil {
+			t.Fatalf("seed rule: %v", err)
+		}
+		policyPath := "/security/policies/" + strconv.Itoa(policyID)
 
-	// Then the concurrent delete cannot commit between bind's COUNT and INSERT：
-	// 独立连接（busy_timeout=0）上的写立即被拒。
-	concurrent := openNoBusyWaitDB(t)
-	if _, err := concurrent.ExecContext(ctx, "DELETE FROM security_policies WHERE id=?", policyID); err == nil {
-		t.Fatal("并发删除在 bind 事务持锁期间完成（必须在校验与写入之间被写锁拒绝）")
-	} else if !strings.Contains(strings.ToLower(err.Error()), "locked") {
-		t.Fatalf("并发删除错误=%v, want database is locked（写锁屏障）", err)
-	}
+		// 两端 goroutine 经同步屏障同时进入真实路由（绑定 vs 删除策略）
+		start := make(chan struct{})
+		var ready sync.WaitGroup
+		ready.Add(2)
+		results := make(chan string, 2)
+		go func() {
+			ready.Done()
+			<-start
+			recorder := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, policyPath+"/bind", strings.NewReader(fmt.Sprintf(`{"rule_caddy_id":%q}`, caddyID)))
+			req.Header.Set("Content-Type", "application/json")
+			router.ServeHTTP(recorder, req)
+			results <- fmt.Sprintf("bind:%d", recorder.Code)
+		}()
+		go func() {
+			ready.Done()
+			<-start
+			recorder := httptest.NewRecorder()
+			router.ServeHTTP(recorder, httptest.NewRequest(http.MethodDelete, policyPath, nil))
+			results <- fmt.Sprintf("delete:%d", recorder.Code)
+		}()
+		ready.Wait()
+		close(start)
+		first, second := <-results, <-results
 
-	// bind 事务完成绑定 INSERT + Commit
-	if _, err := bindTx.ExecContext(ctx, "INSERT OR IGNORE INTO security_policy_bindings (rule_caddy_id, policy_id) VALUES ('lb_race1', ?)", policyID); err != nil {
-		t.Fatalf("insert binding: %v", err)
-	}
-	if err := bindTx.Commit(); err != nil {
-		t.Fatalf("commit bind tx: %v", err)
-	}
-
-	// 屏障解除后同一删除必须成功——证明上面的失败确实来自写锁而非其他错误
-	if _, err := concurrent.ExecContext(ctx, "DELETE FROM security_policy_bindings WHERE policy_id=?", policyID); err != nil {
-		t.Fatalf("delete bindings after commit: %v", err)
-	}
-	if _, err := concurrent.ExecContext(ctx, "DELETE FROM security_policies WHERE id=?", policyID); err != nil {
-		t.Fatalf("delete policy after bind commit: %v", err)
-	}
-
-	// And no dangling binding survives the interleave
-	var dangling int
-	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings b LEFT JOIN security_policies p ON p.id=b.policy_id WHERE p.id IS NULL`).Scan(&dangling); err != nil {
-		t.Fatalf("count dangling: %v", err)
-	}
-	if dangling != 0 {
-		t.Fatalf("dangling bindings=%d, want 0", dangling)
+		for _, r := range []string{first, second} {
+			if r != "bind:200" && r != "bind:404" && r != "delete:200" {
+				t.Fatalf("round %d: unexpected route result %s", i, r)
+			}
+		}
+		// And no dangling binding survives the interleave
+		var dangling int
+		if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_policy_bindings b LEFT JOIN security_policies p ON p.id=b.policy_id WHERE p.id IS NULL`).Scan(&dangling); err != nil {
+			t.Fatalf("count dangling: %v", err)
+		}
+		if dangling != 0 {
+			t.Fatalf("dangling bindings=%d, want 0", dangling)
+		}
 	}
 }
 

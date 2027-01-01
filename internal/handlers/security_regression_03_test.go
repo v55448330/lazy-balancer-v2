@@ -8,170 +8,165 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/gin-gonic/gin"
 
 	"lazy-balancer-v2/internal/db"
 )
 
 // TestDeleteCustomRuleRace_immediateTxBlocksConcurrentPolicyEnable
-// 串行模拟交错：删除事务的引用检查 SELECT 之后、DELETE 之前，并发的
-// 策略启用（UpdateSecurityPolicy 语义）不得提交。写锁来自 DSN
-// `_txlock=immediate`（事务开始即持写锁），独立 busy_timeout=0 连接上的写会
-// 立即 SQLITE_BUSY——检查与删除之间不存在插队窗口，无需固定 sleep。
+// 并发驱动真实自定义规则删除与策略启用路由：引用检查与删除在写事务内串行，
+// 已启用策略绝不能引用已被删除的自定义规则。
 func TestDeleteCustomRuleRace_immediateTxBlocksConcurrentPolicyEnable(t *testing.T) {
 	// Given a custom rule referenced only by a disabled policy (delete allowed)
 	setupSecurityPolicyTestDB(t)
-	res, err := db.DB.Exec(`INSERT INTO security_custom_rules (name, conditions, action, score, enabled) VALUES ('竞态规则', '[]', 'block', 5, 1)`)
-	if err != nil {
-		t.Fatalf("seed custom rule: %v", err)
-	}
-	ruleID, err := res.LastInsertId()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.DB.Exec(`INSERT INTO security_policies (name, custom_rules, enabled) VALUES ('竞态策略', ?, 0)`, fmt.Sprintf("[%d]", ruleID)); err != nil {
-		t.Fatalf("seed policy: %v", err)
-	}
-	var policyID int
-	if err := db.DB.QueryRow("SELECT id FROM security_policies WHERE name='竞态策略'").Scan(&policyID); err != nil {
-		t.Fatal(err)
-	}
+	h := newFakeCaddyHandlers(t)
+	router := gin.New()
+	router.POST("/security/policies", h.CreateSecurityPolicy)
+	router.PUT("/security/policies/:id", h.UpdateSecurityPolicy)
+	router.DELETE("/security/custom-rules/:id", h.DeleteSecurityCustomRule)
 
-	ctx := context.Background()
-	// delete 侧事务（同 DeleteSecurityCustomRule 语义）：引用检查 SELECT 即持写锁
-	delTx, err := db.DB.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatalf("begin delete tx: %v", err)
-	}
-	defer delTx.Rollback()
-	rows, err := delTx.QueryContext(ctx, `SELECT custom_rules FROM security_policies WHERE enabled=1`)
-	if err != nil {
-		t.Fatalf("reference check: %v", err)
-	}
-	var referenced int
-	for rows.Next() {
-		var raw string
-		if err := rows.Scan(&raw); err != nil {
-			t.Fatalf("scan custom_rules: %v", err)
+	for i := range 15 {
+		res, err := db.DB.Exec(`INSERT INTO security_custom_rules (name, conditions, action, score, enabled) VALUES ('竞态规则', '[]', 'block', 5, 1)`)
+		if err != nil {
+			t.Fatalf("seed custom rule: %v", err)
 		}
-		var ids []int
-		if json.Unmarshal([]byte(raw), &ids) == nil {
+		ruleID, err := res.LastInsertId()
+		if err != nil {
+			t.Fatal(err)
+		}
+		policyID := createTestPolicy(t, router, map[string]any{
+			"name": "竞态策略-" + strconv.Itoa(i), "mode": "blocking", "enabled": false, "custom_rules": fmt.Sprintf("[%d]", ruleID),
+		})
+		rulePath := "/security/custom-rules/" + strconv.FormatInt(ruleID, 10)
+		policyPath := "/security/policies/" + strconv.Itoa(policyID)
+
+		start := make(chan struct{})
+		var ready sync.WaitGroup
+		ready.Add(2)
+		results := make(chan string, 2)
+		go func() {
+			ready.Done()
+			<-start
+			recorder := httptest.NewRecorder()
+			router.ServeHTTP(recorder, httptest.NewRequest(http.MethodDelete, rulePath, nil))
+			results <- fmt.Sprintf("delete:%d", recorder.Code)
+		}()
+		go func() {
+			ready.Done()
+			<-start
+			recorder := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPut, policyPath, strings.NewReader(`{"enabled":true}`))
+			req.Header.Set("Content-Type", "application/json")
+			router.ServeHTTP(recorder, req)
+			results <- fmt.Sprintf("enable:%d", recorder.Code)
+		}()
+		ready.Wait()
+		close(start)
+		first, second := <-results, <-results
+
+		for _, r := range []string{first, second} {
+			if r != "delete:200" && r != "delete:409" && r != "enable:200" && r != "enable:400" {
+				t.Fatalf("round %d: unexpected route result %s", i, r)
+			}
+		}
+		var ruleRows int
+		if err := db.DB.QueryRow("SELECT COUNT(*) FROM security_custom_rules WHERE id=?", ruleID).Scan(&ruleRows); err != nil {
+			t.Fatal(err)
+		}
+		if ruleRows == 0 {
+			var raw string
+			err := db.DB.QueryRow("SELECT COALESCE(custom_rules,'[]') FROM security_policies WHERE id=? AND enabled=1", policyID).Scan(&raw)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				t.Fatal(err)
+			}
+			var ids []int
+			if err == nil {
+				_ = json.Unmarshal([]byte(raw), &ids)
+			}
 			for _, rid := range ids {
 				if rid == int(ruleID) {
-					referenced++
+					t.Fatalf("round %d: enabled policy references deleted custom rule %d (delete=%s enable=%s)", i, ruleID, first, second)
 				}
 			}
 		}
 	}
-	rows.Close()
-	if referenced != 0 {
-		t.Fatalf("referenced=%d, want 0 (policy disabled)", referenced)
-	}
-
-	// Then 并发策略启用立即被写锁拒绝（不能提交在检查与 DELETE 之间）
-	concurrent := openNoBusyWaitDB(t)
-	if _, err := concurrent.ExecContext(ctx, "UPDATE security_policies SET enabled=1 WHERE id=?", policyID); err == nil {
-		t.Fatal("并发策略启用已在检查与删除之间完成（必须被写锁拒绝）")
-	} else if !strings.Contains(strings.ToLower(err.Error()), "locked") {
-		t.Fatalf("并发启用错误=%v, want database is locked（写锁屏障）", err)
-	}
-
-	// delete 侧完成 DELETE + Commit
-	if _, err := delTx.ExecContext(ctx, "DELETE FROM security_custom_rules WHERE id=?", ruleID); err != nil {
-		t.Fatalf("delete rule: %v", err)
-	}
-	if err := delTx.Commit(); err != nil {
-		t.Fatalf("commit delete tx: %v", err)
-	}
-
-	// 屏障解除后同一启用必须成功——证明上面失败源自写锁而非其他错误
-	if _, err := concurrent.ExecContext(ctx, "UPDATE security_policies SET enabled=1 WHERE id=?", policyID); err != nil {
-		t.Fatalf("策略启用 after delete commit: %v", err)
-	}
-
-	// And the rule is deleted；引用检查与删除之间不存在交错窗口
-	var rules int
-	if err := db.DB.QueryRow("SELECT COUNT(*) FROM security_custom_rules WHERE id=?", ruleID).Scan(&rules); err != nil {
-		t.Fatal(err)
-	}
-	if rules != 0 {
-		t.Fatalf("custom rule rows=%d, want 0（删除已提交）", rules)
-	}
 }
 
 // TestDeleteBlockPageRace_immediateTxBlocksConcurrentPolicyEnable
-// 同模拟，针对 DeleteSecurityBlockPage：引用 COUNT 检查与 DELETE 同事务，
-// 并发的策略启用无法插队到检查与 DELETE 之间（写锁来自 DSN `_txlock=immediate`）。
+// 并发驱动真实拦截页删除与策略启用路由：引用 COUNT 检查与删除同事务，
+// 已启用策略绝不能引用已被删除的拦截页。
 func TestDeleteBlockPageRace_immediateTxBlocksConcurrentPolicyEnable(t *testing.T) {
 	// Given a block page referenced only by a disabled policy (delete allowed)
 	setupSecurityPolicyTestDB(t)
-	res, err := db.DB.Exec(`INSERT INTO security_block_pages (name, content, is_default) VALUES ('竞态页面', '<html></html>', 0)`)
-	if err != nil {
-		t.Fatalf("seed block page: %v", err)
-	}
-	pageID, err := res.LastInsertId()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.DB.Exec(`INSERT INTO security_policies (name, block_page_id, enabled) VALUES ('竞态页面策略', ?, 0)`, pageID); err != nil {
-		t.Fatalf("seed policy: %v", err)
-	}
-	var policyID int
-	if err := db.DB.QueryRow("SELECT id FROM security_policies WHERE name='竞态页面策略'").Scan(&policyID); err != nil {
-		t.Fatal(err)
-	}
+	h := newFakeCaddyHandlers(t)
+	router := gin.New()
+	router.POST("/security/policies", h.CreateSecurityPolicy)
+	router.PUT("/security/policies/:id", h.UpdateSecurityPolicy)
+	router.DELETE("/security/block-pages/:id", h.DeleteSecurityBlockPage)
 
-	ctx := context.Background()
-	// delete 侧事务（同 DeleteSecurityBlockPage 语义）：默认页检查 + 引用 COUNT 即持写锁
-	delTx, err := db.DB.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatalf("begin delete tx: %v", err)
-	}
-	defer delTx.Rollback()
-	var isDefault bool
-	if err := delTx.QueryRowContext(ctx, "SELECT is_default FROM security_block_pages WHERE id=?", pageID).Scan(&isDefault); err != nil {
-		t.Fatalf("is_default check: %v", err)
-	}
-	if isDefault {
-		t.Fatal("page must not be default")
-	}
-	var referenced int
-	if err := delTx.QueryRowContext(ctx, "SELECT COUNT(*) FROM security_policies WHERE block_page_id=? AND enabled=1", pageID).Scan(&referenced); err != nil {
-		t.Fatalf("reference count: %v", err)
-	}
-	if referenced != 0 {
-		t.Fatalf("referenced=%d, want 0 (policy disabled)", referenced)
-	}
+	for i := range 15 {
+		res, err := db.DB.Exec(`INSERT INTO security_block_pages (name, content, is_default, is_builtin) VALUES ('竞态页面', '<html></html>', 0, 0)`)
+		if err != nil {
+			t.Fatalf("seed block page: %v", err)
+		}
+		pageID, err := res.LastInsertId()
+		if err != nil {
+			t.Fatal(err)
+		}
+		policyID := createTestPolicy(t, router, map[string]any{
+			"name": "竞态页面策略-" + strconv.Itoa(i), "mode": "blocking", "enabled": false, "block_page_id": int(pageID),
+		})
+		pagePath := "/security/block-pages/" + strconv.FormatInt(pageID, 10)
+		policyPath := "/security/policies/" + strconv.Itoa(policyID)
 
-	// Then 并发策略启用立即被写锁拒绝（不能提交在 COUNT 与 DELETE 之间）
-	concurrent := openNoBusyWaitDB(t)
-	if _, err := concurrent.ExecContext(ctx, "UPDATE security_policies SET enabled=1 WHERE id=?", policyID); err == nil {
-		t.Fatal("并发策略启用已在检查与删除之间完成（必须被写锁拒绝）")
-	} else if !strings.Contains(strings.ToLower(err.Error()), "locked") {
-		t.Fatalf("并发启用错误=%v, want database is locked（写锁屏障）", err)
-	}
+		start := make(chan struct{})
+		var ready sync.WaitGroup
+		ready.Add(2)
+		results := make(chan string, 2)
+		go func() {
+			ready.Done()
+			<-start
+			recorder := httptest.NewRecorder()
+			router.ServeHTTP(recorder, httptest.NewRequest(http.MethodDelete, pagePath, nil))
+			results <- fmt.Sprintf("delete:%d", recorder.Code)
+		}()
+		go func() {
+			ready.Done()
+			<-start
+			recorder := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPut, policyPath, strings.NewReader(`{"enabled":true}`))
+			req.Header.Set("Content-Type", "application/json")
+			router.ServeHTTP(recorder, req)
+			results <- fmt.Sprintf("enable:%d", recorder.Code)
+		}()
+		ready.Wait()
+		close(start)
+		first, second := <-results, <-results
 
-	// delete 侧完成 DELETE + Commit
-	if _, err := delTx.ExecContext(ctx, "DELETE FROM security_block_pages WHERE id=?", pageID); err != nil {
-		t.Fatalf("delete page: %v", err)
-	}
-	if err := delTx.Commit(); err != nil {
-		t.Fatalf("commit delete tx: %v", err)
-	}
-
-	// 屏障解除后同一启用必须成功——证明上面失败源自写锁而非其他错误
-	if _, err := concurrent.ExecContext(ctx, "UPDATE security_policies SET enabled=1 WHERE id=?", policyID); err != nil {
-		t.Fatalf("策略启用 after delete commit: %v", err)
-	}
-
-	// And the page is deleted；引用检查与删除之间不存在交错窗口
-	var pages int
-	if err := db.DB.QueryRow("SELECT COUNT(*) FROM security_block_pages WHERE id=?", pageID).Scan(&pages); err != nil {
-		t.Fatal(err)
-	}
-	if pages != 0 {
-		t.Fatalf("block page rows=%d, want 0（删除已提交）", pages)
+		for _, r := range []string{first, second} {
+			if r != "delete:200" && r != "delete:409" && r != "enable:200" && r != "enable:400" {
+				t.Fatalf("round %d: unexpected route result %s", i, r)
+			}
+		}
+		var pages int
+		if err := db.DB.QueryRow("SELECT COUNT(*) FROM security_block_pages WHERE id=?", pageID).Scan(&pages); err != nil {
+			t.Fatal(err)
+		}
+		if pages == 0 {
+			var enabledRefs int
+			if err := db.DB.QueryRow("SELECT COUNT(*) FROM security_policies WHERE id=? AND enabled=1 AND block_page_id=?", policyID, pageID).Scan(&enabledRefs); err != nil {
+				t.Fatal(err)
+			}
+			if enabledRefs != 0 {
+				t.Fatalf("round %d: enabled policy references deleted block page %d (delete=%s enable=%s)", i, pageID, first, second)
+			}
+		}
 	}
 }
 

@@ -797,10 +797,14 @@ func writeOpenAPIParameters(b *strings.Builder, route apiDocRoute, queryParamete
 	for part := range strings.SplitSeq(route.Path, "/") {
 		if name, found := strings.CutPrefix(part, ":"); found {
 			valueType := "string"
-			// 任务 ID 是 "threat"/"cert-job:5" 等字符串
-			// ——/system/tasks/ 前缀路由的 :id 保留 string，与其余数字 :id 路由
-			// 的 integer 判定分流（MCP 侧同参数始终 string，两侧此前自相矛盾）。
-			if name == "id" && !strings.HasPrefix(route.Path, "/system/tasks/") {
+			// 任务 ID 是 "threat"/"cert-job:5" 等字符串；通知规则 :id 兼容规则组键
+			// （group:证书 / daily）而 MCP 会话 :id 形如 mcp-session-…——这些路由
+			// 的 :id 保留 string，与其余数字 :id 路由的 integer 判定分流。
+			stringID := strings.HasPrefix(route.Path, "/system/tasks/") ||
+				route.Path == "/notification/rules/:id" ||
+				route.Path == "/notification/rules/:id/test" ||
+				route.Path == "/security/mcp-sessions/:id/disconnect"
+			if name == "id" && !stringID {
 				valueType = "integer"
 			}
 			parameters = append(parameters, apiDocParameter{name, valueType, "路由路径参数"})
