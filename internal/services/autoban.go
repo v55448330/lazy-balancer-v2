@@ -632,11 +632,148 @@ func SetAutobanConfig(cfg AutobanConfig) error {
 	// 本函数已持写锁，走锁内动作体；返回的收尾（禁用收尾全量重载）在
 	// 解锁后执行。
 	deferred := reconcileAutobanRuntimeLocked(prev, cfg)
+	toggled := prev.Enabled != cfg.Enabled
 	autobanConfigReplaceMu.Unlock()
 	if deferred != nil {
 		deferred()
 	}
+	if toggled {
+		// 与场景防护页开关双向写穿（事件页↔场景页最终一致），并触发引擎
+		// 配置下发（即使名单无增删，启停位与策略绑定变化也须进 Caddy）。
+		// 均在释放 autobanConfigReplaceMu 后执行（内含 CaddyOpLock / 强制重载）。
+		if err := syncAutobanScenarioSwitchFromConfig(cfg.Enabled); err != nil {
+			return fmt.Errorf("同步自动封禁场景开关状态失败: %w", err)
+		}
+		applyAutobanToggleReload()
+	}
 	return nil
+}
+
+// syncAutobanScenarioSwitchFromConfig 把事件页 SetAutobanConfig 的启用位写穿到
+// 场景意图与既有托管行的站点绑定（与 ApplySecurityScenarios 的 autoban 分支
+// 同口径：关闭=解绑托管行并写意图 false，开启=意图 true 并按站点生效开关绑定
+// 既有托管行；不新建策略行、不改动其它场景参数）。
+func syncAutobanScenarioSwitchFromConfig(enabled bool) error {
+	database := db.GetDB()
+	if database == nil {
+		return errors.New("数据库未初始化")
+	}
+	intent, _, err := loadSecurityScenarioIntent()
+	if err != nil {
+		return err
+	}
+	if intent.Enabled == nil {
+		intent.Enabled = map[string]bool{}
+	}
+	intent.Enabled[models.SecurityScenarioAutoban] = enabled
+	if err := SaveSecurityScenarioIntent(intent, 1); err != nil {
+		return err
+	}
+
+	CaddyOpLock.Lock()
+	defer CaddyOpLock.Unlock()
+	tx, err := database.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	en := 0
+	if enabled {
+		en = 1
+	}
+	if _, err := tx.Exec(`UPDATE security_policies SET enabled=? WHERE COALESCE(scenario_key,'')=?`, en, models.SecurityScenarioAutoban); err != nil {
+		return err
+	}
+	type abRow struct {
+		id int64
+		pt string
+	}
+	var rows []abRow
+	rrows, err := tx.Query(`SELECT id, COALESCE(policy_type,'') FROM security_policies WHERE COALESCE(scenario_key,'')=? ORDER BY id ASC`, models.SecurityScenarioAutoban)
+	if err != nil {
+		return err
+	}
+	for rrows.Next() {
+		var r abRow
+		if err := rrows.Scan(&r.id, &r.pt); err != nil {
+			rrows.Close()
+			return err
+		}
+		rows = append(rows, r)
+	}
+	rrows.Close()
+	if err := rrows.Err(); err != nil {
+		return err
+	}
+
+	siteRows, err := tx.Query(`SELECT caddy_id, COALESCE(protocol,'') FROM lb_rules`)
+	if err != nil {
+		return err
+	}
+	type abSite struct {
+		caddyID string
+		isTCP   bool
+	}
+	var sites []abSite
+	for siteRows.Next() {
+		var s abSite
+		var proto string
+		if err := siteRows.Scan(&s.caddyID, &proto); err != nil {
+			siteRows.Close()
+			return err
+		}
+		s.isTCP = proto == "tcp"
+		sites = append(sites, s)
+	}
+	siteRows.Close()
+	if err := siteRows.Err(); err != nil {
+		return err
+	}
+
+	excluded := scopeExcludedSet(intent)
+	effective := scenarioEffectiveEnabled(intent)
+	for _, site := range sites {
+		siteEff := scenarioSiteEnabledFor(intent, site.caddyID, effective)
+		siteOn := enabled && !site.isTCP && !excluded[site.caddyID] && siteEff[models.SecurityScenarioAutoban]
+		for _, row := range rows {
+			if siteOn {
+				rank := scenarioStageRankBase(row.pt) + 1
+				if _, err := tx.Exec(`INSERT OR IGNORE INTO security_policy_bindings (rule_caddy_id, policy_id, rank) VALUES (?, ?, ?)`, site.caddyID, row.id, rank); err != nil {
+					return err
+				}
+				if _, err := releaseYieldablePresetBindingsTx(tx, site.caddyID, row.pt, row.id); err != nil {
+					return err
+				}
+			} else {
+				if _, err := tx.Exec(`DELETE FROM security_policy_bindings WHERE rule_caddy_id=? AND policy_id=?`, site.caddyID, row.id); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return tx.Commit()
+}
+
+// applyAutobanToggleReload 在自动封禁启停位翻转后应用引擎配置：优先走场景强制
+// 重载回调（自取 CaddyOpLock 的 GenerateAndApplyConfigForce 变体，调用方不得持
+// 锁）；未装配场景回调时，仅在自动封禁名单仍被启用策略/引用面消费（复用名单
+// 收敛同一资格门——无引用零 /load 契约不破）时回退 autoban 全量重载强制 flush。
+func applyAutobanToggleReload() {
+	if securityScenarioReloader != nil {
+		if err := securityScenarioReloader(); err != nil {
+			Logf("error", "自动封禁启停后应用 Caddy 配置失败: %v", err)
+		}
+		return
+	}
+	listID, err := ensureAutobanPresetListID()
+	if err != nil || !autobanListHotPathEligible(listID) {
+		return
+	}
+	autobanMu.Lock()
+	autobanReloadPending = true
+	autobanMu.Unlock()
+	autobanFlushPendingReload(true)
 }
 
 // autobanConfigReplaceEffects 是「十列配置已被替换」后的运行期收敛判定。
