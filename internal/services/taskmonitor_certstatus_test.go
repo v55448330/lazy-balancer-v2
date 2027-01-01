@@ -21,7 +21,7 @@ func TestCollectCertJobRows_statusColumnThreeStates(t *testing.T) {
 		{"creating_order", "running"},
 		{"validating", "running"},
 		{"downloading", "running"},
-		{"downloaded", "idle"},
+		{"downloaded", "running"}, // 证书已下载但待部署/退避重试，部署未完成仍属运行中
 		{"issued", "idle"},
 		{"failed", "failed"},
 		{"disabled", "idle"},
