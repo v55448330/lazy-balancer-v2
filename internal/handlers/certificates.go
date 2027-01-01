@@ -859,7 +859,8 @@ func (h *Handlers) TestCertificateConfig(c *gin.Context) {
 	if idParam == "" {
 		auditTarget = services.AuditSourcePart("保存前测试")
 	}
-	if req.Domain == "" {
+	// Cloudflare Validate 只走 VerifyToken 校验凭据、不写 TXT，无需测试域名；其余厂商仍需域名做临时 TXT 验证
+	if req.Domain == "" && provider != "cloudflare" {
 		recordAudit(c, "测试失败", "DNS配置", services.FormatAuditDetail(auditTarget, services.AuditRawPart(configName) /* audit-detail raw */, services.AuditRawPart(provider) /* audit-detail raw */, services.AuditResultPart("missing_domain")))
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "cert.testDomainRequired"))
 		return

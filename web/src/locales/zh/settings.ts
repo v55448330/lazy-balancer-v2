@@ -307,6 +307,7 @@ export default {
           "deleted": "配置已删除",
           "verifyDnsHelp": "保存前需验证 DNS 权限。系统将临时写入并删除 _acme-challenge.lb-test TXT 记录",
           "manageDomainsHelp": "请输入该 DNS 账户下可管理的域名。系统将临时写入并删除 _acme-challenge.lb-test TXT 记录",
+          "cloudflareVerifyHelp": "仅验证 Cloudflare API Token 是否有效，不会写入或删除 DNS 记录",
           "domainPlaceholder": "请输入域名",
           "domainInvalid": "域名格式不正确",
           "credentialsValid": "凭证有效"

@@ -307,6 +307,7 @@ export default {
           "deleted": "Config deleted",
           "verifyDnsHelp": "DNS permissions must be verified before saving. A _acme-challenge.lb-test TXT record is written and deleted temporarily",
           "manageDomainsHelp": "Enter a domain manageable under this DNS account. A _acme-challenge.lb-test TXT record is written and deleted temporarily",
+          "cloudflareVerifyHelp": "Verifies that your Cloudflare API Token is valid without writing or deleting DNS records",
           "domainPlaceholder": "Enter a domain",
           "domainInvalid": "Invalid domain format",
           "credentialsValid": "Credentials valid"

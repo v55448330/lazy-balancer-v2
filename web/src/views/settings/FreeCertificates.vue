@@ -730,7 +730,7 @@ const saveConfig = async () => {
   })
   if (needsChallenge) {
     const domain = await promptTestDomain(true)
-    if (!domain) {
+    if (domain === null) {
       savingConfig.value = false
       return
     }
@@ -816,9 +816,11 @@ const isValidIssuanceDomainShape = (domain: string): boolean => {
 
 let dnsVerifyResolver: ((domain: string | null) => void) | null = null
 
-const dnsVerifySubtitle = computed(() => dnsVerifyIsSave.value
-  ? t('app.settings.freeCerts.dns.verifyDnsHelp')
-  : t('app.settings.freeCerts.dns.manageDomainsHelp'))
+const dnsVerifySubtitle = computed(() => form.value.dns_provider === 'cloudflare'
+  ? t('app.settings.freeCerts.dns.cloudflareVerifyHelp')
+  : dnsVerifyIsSave.value
+    ? t('app.settings.freeCerts.dns.verifyDnsHelp')
+    : t('app.settings.freeCerts.dns.manageDomainsHelp'))
 
 const resolveDnsVerify = (domain: string | null): void => {
   const resolve = dnsVerifyResolver
@@ -831,6 +833,13 @@ const onDnsVerifyClosed = (): void => resolveDnsVerify(null)
 const confirmDnsVerify = (): void => {
   const domain = dnsVerifyDomain.value.trim()
   if (!domain) {
+    // Cloudflare 验证只走 VerifyToken，不依赖测试域名；用空串区别于取消的 null
+    if (form.value.dns_provider === 'cloudflare') {
+      dnsVerifyError.value = ''
+      dnsVerifyVisible.value = false
+      resolveDnsVerify('')
+      return
+    }
     dnsVerifyError.value = t('app.settings.freeCerts.dns.domainPlaceholder')
     return
   }
@@ -858,7 +867,7 @@ const testConfig = async (config: CertConfig) => {
   testingId.value = config.id
   try {
     const domain = await promptTestDomain(false)
-    if (!domain) return
+    if (domain === null) return
     const res = await request.post(`/certificate-configs/${config.id}/test`, { domain })
     mfaAwareSuccess(res.message || t('app.settings.freeCerts.dns.credentialsValid'))
   } catch (caught: unknown) {
