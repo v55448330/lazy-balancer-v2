@@ -2154,6 +2154,8 @@ func validateV2BackupNodeRows(rows []map[string]any) error {
 		if ip != strings.TrimSpace(ip) || net.ParseIP(ip) == nil {
 			return fmt.Errorf("%s ip_address 必须为 IP 地址（不允许端口、路径、空白或控制字符）", line)
 		}
+		ip = net.ParseIP(ip).String()
+		row["ip_address"] = ip
 		if raw, exists := row["access_url"]; exists && raw != nil {
 			accessURL, ok := raw.(string)
 			if !ok {
@@ -2180,7 +2182,7 @@ func validateV2BackupNodeRows(rows []map[string]any) error {
 				portValue = int64(port)
 			}
 		}
-		identity := fmt.Sprintf("%s:%d", ip, portValue)
+		identity := net.JoinHostPort(ip, strconv.FormatInt(portValue, 10))
 		if firstLine, dup := seenIdentity[identity]; dup {
 			return fmt.Errorf("%s 与第 %d 行身份重复（%s），nodes 表要求 (ip_address, port) 唯一", line, firstLine, identity)
 		}
@@ -2843,6 +2845,10 @@ func validateV2BackupRules(tables map[string][]map[string]any, portGates ...func
 	// 阶段拦截页引用校验已随功能停用删除（2026-11 约定：写侧停写、
 	// 渲染链零消费）：旧备份包的悬空页引用/畸形状态码不再构成导入拒绝理由。
 	for index, rule := range rows {
+		name, nameOK := rule["name"].(string)
+		if !nameOK || strings.TrimSpace(name) == "" {
+			return &services.ValidationError{Key: "backup.importRowNameRequired", Args: []any{"lb_rules", index + 1}}
+		}
 		if err := validateRuleTextLengths(backupString(rule["name"]), backupString(rule["description"])); err != nil {
 			return fmt.Errorf("规则 #%d：%w", index+1, err)
 		}
@@ -3667,7 +3673,11 @@ func validateV2BackupSecurityPoliciesWithQuerier(ctx context.Context, tables map
 		// CC「封禁」响应列已物理删除（2026-11-13）：旧备份携带的 cc_response
 		// 在导入前裁剪，避免 INSERT 引用不存在列。
 		delete(policy, "cc_response")
-		name := backupString(policy["name"])
+		name, nameOK := policy["name"].(string)
+		if !nameOK || strings.TrimSpace(name) == "" {
+			return &services.ValidationError{Key: "backup.importRowNameRequired", Args: []any{"security_policies", index + 1}}
+		}
+		name = backupString(policy["name"])
 		if utf8.RuneCountInString(name) > securityNameMaxRunes {
 			return fmt.Errorf("安全策略 #%d：策略名称不能超过 %d 字符", index+1, securityNameMaxRunes)
 		}
@@ -3757,7 +3767,7 @@ func validateV2BackupSecurityPoliciesWithQuerier(ctx context.Context, tables map
 		// 问题，直接按行归一 cc_detect_enabled=false（restore 写 0，审计 delta
 		// 如实）；键缺失时保持缺失（restore 的 NULL→默认通道本就落 0，不制造
 		// 多余键）。human 合法模式（auto/force）与 cc=1 组合原样保留。
-		if ccOn, ok := policy["cc_detect_enabled"].(bool); ok && ccOn && ccCarrierDetectSuppressedByHumanMode(backupString(policy["human_verify_mode"])) {
+		if backupBooleanEnabled(policy["cc_detect_enabled"]) && ccCarrierDetectSuppressedByHumanMode(backupString(policy["human_verify_mode"])) {
 			policy["cc_detect_enabled"] = false
 		}
 		// CC 数值四列导入门（导入不宽于保存侧——三态列已设门，数值列同批补齐）：
@@ -4042,6 +4052,10 @@ func validateV2BackupSecurityPoliciesWithQuerier(ctx context.Context, tables map
 		// 导入）取消后由前端确认弹窗承担「关联规则将拒绝所有请求」的警示。
 	}
 	for index, page := range tables["security_block_pages"] {
+		pageName, pageNameOK := page["name"].(string)
+		if !pageNameOK || strings.TrimSpace(pageName) == "" {
+			return &services.ValidationError{Key: "backup.importRowNameRequired", Args: []any{"security_block_pages", index + 1}}
+		}
 		name := backupString(page["name"])
 		if utf8.RuneCountInString(name) > securityNameMaxRunes {
 			return fmt.Errorf("拦截页面 #%d：拦截页面名称不能超过 %d 字符", index+1, securityNameMaxRunes)
@@ -5946,7 +5960,7 @@ func (h *Handlers) collectDeletedNodePinTargets(ctx context.Context, tx *sql.Tx,
 			services.Logf("warn", "配置导入：扫描本地节点身份失败（已删除节点清理跳过）: %v", err)
 			return nil
 		}
-		node.key = ip + ":" + strconv.Itoa(port)
+		node.key = nodeImportIdentityKey(ip, port)
 		locals = append(locals, node)
 	}
 	if err := rows.Err(); err != nil {
@@ -6011,9 +6025,19 @@ func nodeSurvivingIdentities(backupRows []map[string]any) map[string]bool {
 		if !ok {
 			port = backupInt(backupTableNullDefaults["nodes"]["port"])
 		}
-		surviving[ip+":"+strconv.Itoa(port)] = true
+		surviving[nodeImportIdentityKey(ip, int(port))] = true
 	}
 	return surviving
+}
+
+// nodeImportIdentityKey 用规范化 IP + 端口构造节点身份键：IPv6 等价异写
+// （大写/全展开）归一为同一字面量，JoinHostPort 处理冒号边界，非 IP 文本原样回退。
+func nodeImportIdentityKey(ip string, port int) string {
+	canonical := ip
+	if parsed := net.ParseIP(ip); parsed != nil {
+		canonical = parsed.String()
+	}
+	return net.JoinHostPort(canonical, strconv.Itoa(port))
 }
 
 // reconcileImportNodeTokens 在 nodes 全表替换前按 (ip_address,port) 与本地现存
@@ -6048,7 +6072,7 @@ func reconcileImportNodeTokens(ctx context.Context, tx *sql.Tx, rows []map[strin
 		if ip == "" {
 			continue
 		}
-		live[ip+":"+strconv.Itoa(port)] = liveNodeToken{hash: hash, approved: approved, delivered: delivered}
+		live[nodeImportIdentityKey(ip, port)] = liveNodeToken{hash: hash, approved: approved, delivered: delivered}
 	}
 	if err := liveRows.Err(); err != nil {
 		liveRows.Close()
@@ -6068,7 +6092,7 @@ func reconcileImportNodeTokens(ctx context.Context, tx *sql.Tx, rows []map[strin
 		if !ok {
 			port = backupInt(backupTableNullDefaults["nodes"]["port"])
 		}
-		local, exists := live[ip+":"+strconv.Itoa(port)]
+		local, exists := live[nodeImportIdentityKey(ip, int(port))]
 		if !exists || local.hash == "" {
 			continue
 		}
@@ -7342,13 +7366,15 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 			result, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO security_block_pages (id, name, description, content, is_default, created_at, updated_at) VALUES (1, '默认拦截页面', '系统默认 403 拦截页面', '', TRUE, datetime('now'), datetime('now'))`)
 			if err != nil {
 				recordAudit(c, action+"警告", "配置备份", services.AuditRawDetail("默认拦截页面重播种失败: "+err.Error()) /* audit-detail raw */)
-			} else if affected, known := rowsAffectedOrUnknown(result, action, "默认拦截页面重播种计数"); !known {
-				// 未知不等于 0：不得报「未生效」（实际可能已插入）。
-			} else if affected == 0 {
-				// 备份携带 id=1 的非默认行时 OR IGNORE 因 PK 冲突静默
-				// no-op，导入后仍旧零默认页且无任何 error——告警机制不会
-				// 触发，此处显式补记警告以便追溯。
-				recordAudit(c, action+"警告", "配置备份", services.AuditRawDetail("默认拦截页面重播种未生效（id=1 已存在）") /* audit-detail raw */)
+			} else if affected, known := rowsAffectedOrUnknown(result, action, "默认拦截页面重播种计数"); known && affected == 0 {
+				// id=1 已被导入的非默认行占用：省略 id 由自增分配新主键补默认页，
+				// 保证导入后库内恒恰好有 1 条 is_default=1。
+				fallbackRes, fallbackErr := tx.ExecContext(ctx, `INSERT INTO security_block_pages (name, description, content, is_default, created_at, updated_at) VALUES ('默认拦截页面', '系统默认 403 拦截页面', '', TRUE, datetime('now'), datetime('now'))`)
+				if fallbackErr != nil {
+					recordAudit(c, action+"警告", "配置备份", services.AuditRawDetail("默认拦截页面重播种失败: "+fallbackErr.Error()) /* audit-detail raw */)
+				} else if fallbackAffected, fallbackKnown := rowsAffectedOrUnknown(fallbackRes, action, "默认拦截页面重播种计数"); !fallbackKnown || fallbackAffected > 0 {
+					reseedBlockPageNeeded = true
+				}
 			} else {
 				reseedBlockPageNeeded = true
 			}

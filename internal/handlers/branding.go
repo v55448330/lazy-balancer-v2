@@ -778,6 +778,21 @@ func SeedDefaultBlockPage(dataDir string) (bool, error) {
 	}
 	n, _ := result.RowsAffected()
 	changed := n > 0
+	// 库内零默认页（如导入替换成无默认页行）时补种一条；省略 id 让自增分配，
+	// 避免 id=1 被自定义页占用时 INSERT 冲突导致永久缺默认页。
+	var defaultCount int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_block_pages WHERE is_default=1`).Scan(&defaultCount); err != nil {
+		return changed, fmt.Errorf("统计默认拦截页面失败: %w", err)
+	}
+	if defaultCount == 0 {
+		ins, insErr := db.DB.Exec(`INSERT INTO security_block_pages (name, description, content, content_type, is_default, created_at, updated_at) VALUES ('默认拦截页面', '系统默认 403 拦截页面', ?, ?, TRUE, datetime('now'), datetime('now'))`, content, models.DefaultBlockPageContentType)
+		if insErr != nil {
+			return changed, fmt.Errorf("补种默认拦截页面失败: %w", insErr)
+		}
+		if insN, _ := ins.RowsAffected(); insN > 0 {
+			changed = true
+		}
+	}
 	// 内置备选页：INSERT OR IGNORE 播种（新库/被删形态），漂移行重写归位——
 	// 标志修复与内容库存同事完成，仅漂移时写（updated_at 不抖动）。
 	for _, bp := range builtinBlockPageIdentities() {

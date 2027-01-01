@@ -114,6 +114,7 @@ type disabledRuleConflict struct {
 	Name          string                 `json:"name,omitempty"`
 	CaddyID       string                 `json:"caddy_id,omitempty"`
 	Reason        string                 `json:"reason"`
+	ReasonNode    *i18n.Node             `json:"reason_node,omitempty"`
 	ConflictsWith []ruleConflictOpponent `json:"conflicts_with"`
 	// reasons 是 Reason 的事实形态（逐对冲突原因）：结构体字段恒为中文母本
 	// （审计明细 formatDisabledRuleConflicts 消费），响应经 localized 按请求
@@ -122,9 +123,10 @@ type disabledRuleConflict struct {
 }
 
 type ruleConflictOpponent struct {
-	Name    string `json:"name,omitempty"`
-	CaddyID string `json:"caddy_id,omitempty"`
-	Reason  string `json:"reason"`
+	Name       string     `json:"name,omitempty"`
+	CaddyID    string     `json:"caddy_id,omitempty"`
+	Reason     string     `json:"reason"`
+	ReasonNode *i18n.Node `json:"reason_node,omitempty"`
 	// reason 是 Reason 的事实形态。
 	reason importWarning
 }
@@ -172,11 +174,12 @@ func validateRuleConflictMatrix(candidates []ruleConflictCandidate) []disabledRu
 			continue
 		}
 		reason := importWarn("backup.importConflictTlsAndPlainSamePort", port)
+		reasonNode := reason.node()
 		for _, plainIndex := range plainIndexes {
 			reasons[plainIndex] = append(reasons[plainIndex], reason)
 			for _, tlsIndex := range tlsIndexes {
 				opponents[plainIndex] = append(opponents[plainIndex], ruleConflictOpponent{
-					Name: candidates[tlsIndex].name, CaddyID: candidates[tlsIndex].caddyID, Reason: reason.render(), reason: reason,
+					Name: candidates[tlsIndex].name, CaddyID: candidates[tlsIndex].caddyID, Reason: reason.render(), ReasonNode: &reasonNode, reason: reason,
 				})
 			}
 		}
@@ -236,8 +239,9 @@ func validateRuleConflictMatrix(candidates []ruleConflictCandidate) []disabledRu
 		}
 		reasons[leftIndex] = append(reasons[leftIndex], reason)
 		reasons[rightIndex] = append(reasons[rightIndex], reason)
-		opponents[leftIndex] = append(opponents[leftIndex], ruleConflictOpponent{Name: right.name, CaddyID: right.caddyID, Reason: reason.render(), reason: reason})
-		opponents[rightIndex] = append(opponents[rightIndex], ruleConflictOpponent{Name: left.name, CaddyID: left.caddyID, Reason: reason.render(), reason: reason})
+		reasonNode := reason.node()
+		opponents[leftIndex] = append(opponents[leftIndex], ruleConflictOpponent{Name: right.name, CaddyID: right.caddyID, Reason: reason.render(), ReasonNode: &reasonNode, reason: reason})
+		opponents[rightIndex] = append(opponents[rightIndex], ruleConflictOpponent{Name: left.name, CaddyID: left.caddyID, Reason: reason.render(), ReasonNode: &reasonNode, reason: reason})
 	}
 	for leftIndex := range candidates {
 		port := candidates[leftIndex].listenPort
@@ -274,9 +278,17 @@ func validateRuleConflictMatrix(candidates []ruleConflictCandidate) []disabledRu
 	conflicts := make([]disabledRuleConflict, 0, len(reasons))
 	for index, candidate := range candidates {
 		if candidateReasons := reasons[index]; len(candidateReasons) > 0 {
+			var reasonNode *i18n.Node
+			if nodes := candidateReasons.nodes(); len(nodes) == 1 {
+				node := nodes[0]
+				reasonNode = &node
+			} else if len(nodes) > 1 {
+				joined := i18n.JoinNode("；", nodes...)
+				reasonNode = &joined
+			}
 			conflicts = append(conflicts, disabledRuleConflict{
 				index: index, Name: candidate.name, CaddyID: candidate.caddyID,
-				Reason: strings.Join(candidateReasons.render(), "；"), ConflictsWith: opponents[index], reasons: candidateReasons,
+				Reason: strings.Join(candidateReasons.render(), "；"), ReasonNode: reasonNode, ConflictsWith: opponents[index], reasons: candidateReasons,
 			})
 		}
 	}
@@ -592,6 +604,7 @@ type importValidateResponse struct {
 	ErrorNode         *i18n.Node             `json:"error_node,omitempty"`
 	Summary           map[string]int         `json:"summary,omitempty"`
 	Warnings          []string               `json:"warnings,omitempty"`
+	WarningNodes      []i18n.Node            `json:"warning_nodes,omitempty"`
 	DisabledConflicts []disabledRuleConflict `json:"disabled_conflicts"`
 	// v2.3.0:备份是否携带规则库数据文件(仅 lbbak 且含 waf 条目)——前端据此
 	// 控制「规则库数据库」分类可选性(纯 JSON 备份无文件,选了会造成记录与
@@ -716,37 +729,37 @@ func (h *Handlers) ValidateConfigImport(c *gin.Context) {
 		// 未选系统数据时操作者不受影响;选了也尊重用户选择)。
 		// 同序后 sections 已知——未选系统数据/备份 users 缺席不再误告
 		// (与导入侧口径一致)。
-		validateWarnings := chain.SkipWarnings.render()
+		warningFacts := append(importWarnings{}, chain.SkipWarnings...)
 		if warning := backupProductVersionWarning(backup.Meta, h.cfg.Version); !warning.isZero() {
-			validateWarnings = append(validateWarnings, warning.render())
+			warningFacts = append(warningFacts, warning)
 		}
 		// 完全不含校验和的史前 v1 备份：导入照常（结构门全执行），预览必须
 		// 明确告知内容未经摘要校验——与导入侧审计警告同文案。
 		if chain.NoIntegrityChecksum {
-			validateWarnings = append(validateWarnings, apimsg.T("backup.importNoIntegrityChecksumOnlyStructurallyValidated"))
+			warningFacts = append(warningFacts, importWarn("backup.importNoIntegrityChecksumOnlyStructurallyValidated"))
 		}
 		if crsTreeReplaced {
-			validateWarnings = append(validateWarnings, apimsg.T("backup.importCrsTreeReplacedPolicyRefsUnverified"))
+			warningFacts = append(warningFacts, importWarn("backup.importCrsTreeReplacedPolicyRefsUnverified"))
 		}
 		if importUsername := c.GetString("username"); importUsername != "" && sectionTables["users"] && len(backup.Tables["users"]) > 0 && !backupContainsUsername(backup.Tables["users"], importUsername) {
-			validateWarnings = append(validateWarnings, apimsg.T("backup.validateOperatorAccountNotInBackup"))
+			warningFacts = append(warningFacts, importWarn("backup.validateOperatorAccountNotInBackup"))
 		}
 		// 反向悬挂降级警告进预览(与导入 responseWarnings 同文案)。
 		if acmeDanglingImported > 0 {
-			validateWarnings = append(validateWarnings, apimsg.Tf("backup.importBackupRulesDnsProviderDangling", acmeDanglingImported))
+			warningFacts = append(warningFacts, importWarn("backup.importBackupRulesDnsProviderDangling", acmeDanglingImported))
 		}
 		// 证书任务级 CA 提供商悬挂/禁用引用的归一警告（与导入同通道）。
-		validateWarnings = append(validateWarnings, chain.CertJobProviderWarnings.render()...)
+		warningFacts = append(warningFacts, chain.CertJobProviderWarnings...)
 		// 链内自动封禁钳制事实（阈值/窗口越界被归一）与上述并列，预览必须
 		// 可见——否则预览显示 valid 且无提示，导入后实际生效值已变。
-		validateWarnings = append(validateWarnings, chain.AutobanClampNotes.render()...)
+		warningFacts = append(warningFacts, chain.AutobanClampNotes...)
 		// 全局配置数值归一（整型钳制表 + request_body_max_size_mb）同源可见：
 		// 预览与导入共用链内归一点，同一份备份两侧给出同一组文案。
-		validateWarnings = append(validateWarnings, chain.ConfigClampNotes.render()...)
+		warningFacts = append(warningFacts, chain.ConfigClampNotes...)
 		// live 证书任务引用 live CA 提供商的悬挂预检：链内单源产出（按
 		// 「已禁用=真失败 / 不存在=回落自愈」分档，规则源按备份是否携带
 		// lb_rules 二选一），预览与导入对同一备份给出同一组文案。
-		validateWarnings = append(validateWarnings, chain.CertJobDanglingWarnings.render()...)
+		warningFacts = append(warningFacts, chain.CertJobDanglingWarnings...)
 		hasWaf := false
 		if payload := lbbakPayloadFromCtx(c); payload != nil {
 			// 威胁库名单条目也是规则库数据文件
@@ -756,34 +769,34 @@ func (h *Handlers) ValidateConfigImport(c *gin.Context) {
 			hasWaf = payload.CRSTarGz != nil || payload.Xdb != nil || len(payload.ThreatIplists) > 0
 			if hasWaf {
 				if payload.CRSTarGz != nil || payload.Xdb != nil {
-					validateWarnings = append(validateWarnings, apimsg.T("backup.importLbbakCompleteWithRuleLibraryFiles"))
+					warningFacts = append(warningFacts, importWarn("backup.importLbbakCompleteWithRuleLibraryFiles"))
 				} else {
-					validateWarnings = append(validateWarnings, apimsg.T("backup.importLbbakHasOnlyThreatListFiles"))
+					warningFacts = append(warningFacts, importWarn("backup.importLbbakHasOnlyThreatListFiles"))
 				}
 			}
 			// manifest 未登记的威胁库条目——预览/导入
 			// 同文案告警（不拒绝，老备份兼容）。
 			if len(payload.UnregisteredThreatEntries) > 0 {
-				validateWarnings = append(validateWarnings, unregisteredThreatWarning(payload.UnregisteredThreatEntries, sectionTables["security_crs_version"]).render())
+				warningFacts = append(warningFacts, unregisteredThreatWarning(payload.UnregisteredThreatEntries, sectionTables["security_crs_version"]))
 			}
 		}
 		// 版本表随文件缺失的剔除及其零导入判据已在链内按导入同序完成
 		// （行级校验 → 版本表剔除 → 剔除后判据），此处只把同一事实呈现为
 		// 响应 warning，文案与导入侧共用常量。
 		if chain.WAFMetadataSkipped {
-			validateWarnings = append(validateWarnings, apimsg.T("backup.importRuleLibraryVersionRecordsSkippedNoDataFile"))
+			warningFacts = append(warningFacts, importWarn("backup.importRuleLibraryVersionRecordsSkippedNoDataFile"))
 		}
 		if chain.WAFCRSMetadataSkipped {
-			validateWarnings = append(validateWarnings, apimsg.T("backup.importCrsVersionRecordSkippedNoDataFile"))
+			warningFacts = append(warningFacts, importWarn("backup.importCrsVersionRecordSkippedNoDataFile"))
 		}
 		if chain.WAFXdbMetadataSkipped {
-			validateWarnings = append(validateWarnings, apimsg.T("backup.importIp2RegionVersionRecordSkippedNoDataFile"))
+			warningFacts = append(warningFacts, importWarn("backup.importIp2RegionVersionRecordSkippedNoDataFile"))
 		}
 		summary := map[string]int{}
 		for table, rows := range backup.Tables {
 			summary[table] = len(rows)
 		}
-		c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: importValidateResponse{Valid: true, Type: "v2", Summary: summary, Warnings: validateWarnings, DisabledConflicts: disabledConflicts, HasWafFiles: hasWaf}})
+		c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: importValidateResponse{Valid: true, Type: "v2", Summary: summary, Warnings: warningFacts.render(), WarningNodes: warningFacts.nodes(), DisabledConflicts: disabledConflicts, HasWafFiles: hasWaf}})
 		return
 	}
 	var v1 v1Backup

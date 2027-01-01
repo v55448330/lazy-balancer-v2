@@ -840,6 +840,7 @@
   "backup.importRecordOwnerMismatchNotRewritten": "%d records have an owner that was not included in the backup or was replaced, so the author may show as empty or mismatched (the import did not rewrite ownership fields)",
   "backup.importRequestBodyMaxSizeInvalidShapeNormalized": "request_body_max_size_mb has an invalid form (%v), normalized to %d",
   "backup.importRequestBodyMaxSizeOutOfRangeNormalized": "request_body_max_size_mb out of range (%d), clamped to %d",
+  "backup.importRowNameRequired": "%s row %d: name must be a non-empty string",
   "backup.importRuleCertificateWarning": "Rule %s (%s): %s",
   "backup.importRuleEmptyDomainSkipped": "Rule %s has an empty domain and was skipped",
   "backup.importRuleIdGenerateFailed": "Failed to generate rule ID: %s",

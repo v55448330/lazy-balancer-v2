@@ -308,6 +308,7 @@ func init() {
 	Register("backup.importConflictHttpDomainShadowedByRedirect", "HTTP 域名 %s 被 HTTPS 跳转遮蔽")
 	Register("backup.importConflictTcpPortDuplicated", "TCP 监听端口 %d 重复")
 	Register("backup.importConflictTcpAndHttpSamePort", "TCP 与 HTTP 监听端口 %d 冲突")
+	Register("backup.importRowNameRequired", "%s 第 %d 行 name 必须为非空字符串")
 
 	// v1（nginx）导入的转换/跳过/归一说明与三条固定说明。
 	Register("backup.importV1StrategyUnmappableDefaulted", "规则 %s 的负载策略 %s 无法映射，已使用 weighted_round_robin")
