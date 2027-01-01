@@ -25,7 +25,7 @@ func TaskLogfWarn(taskID, stage, format string, args ...any) {
 }
 
 func TaskLogfWarnContext(ctx context.Context, taskID, stage, format string, args ...any) {
-	taskengine.TeeTaskLogTimeContext(ctx, taskID, "WARN", stage, fmt.Sprintf(format, args...))
+	writeTaskLog(ctx, taskID, "WARN", stage, fmt.Sprintf(format, args...))
 }
 
 // taskLogHosts 被并入任务的日志归属：键=并入前的任务 ID（子步骤代码仍以它为日志

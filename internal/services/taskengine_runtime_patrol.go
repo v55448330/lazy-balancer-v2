@@ -146,6 +146,9 @@ func runtimePatrolDue(nextDue *atomic.Int64, now time.Time, interval time.Durati
 // 返回漂移检查的错误（仅用于日志——常驻任务的 fn 不落运行行，看门狗自己的结论行
 // 写在本任务日志；被超时放行的轮按未完成上报）。满一个心跳间隔时写一条心跳行。
 func runtimePatrolTick(ctx context.Context) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	now := runtimePatrolClock()
 	runtimePatrolCaddyRestartStep(ctx)
 	if runtimePatrolDue(&runtimePatrolRefreshNextDue, now, runtimePatrolRefreshInterval) {
@@ -259,6 +262,11 @@ func runtimePatrolSweepStep(ctx context.Context) {
 // runWithStepTimeout 在独立的时间上限内跑一个子步骤：到点放行，并留一行说明（子步骤本身
 // 仍会继续跑完自己内部的超时，只是不再阻塞节拍）。
 func runWithStepTimeout(ctx context.Context, step string, fn func()) {
+	if ctx.Err() != nil {
+		return
+	}
+	stepCtx, cancel := context.WithTimeout(ctx, runtimePatrolTimeout)
+	defer cancel()
 	done := make(chan struct{})
 	go func() {
 		defer func() {
@@ -266,6 +274,9 @@ func runWithStepTimeout(ctx context.Context, step string, fn func()) {
 			_ = recover()
 			close(done)
 		}()
+		if stepCtx.Err() != nil {
+			return
+		}
 		fn()
 	}()
 	select {
