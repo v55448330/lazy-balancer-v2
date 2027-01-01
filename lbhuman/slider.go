@@ -8,7 +8,6 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -40,8 +39,9 @@ type sliderPuzzle struct {
 }
 
 var (
-	sliderPuzzles   = map[string]*sliderPuzzle{}
-	sliderPuzzlesMu sync.Mutex
+	sliderPuzzles     = map[string]*sliderPuzzle{}
+	sliderPuzzlesMu   sync.Mutex
+	sliderPuzzlesFIFO keyFIFO
 )
 
 // newSliderPuzzle 生成拼图：随机缺口 x（可用区段 25%–75%，左右各留 12px
@@ -58,37 +58,51 @@ func newSliderPuzzle() *sliderPuzzle {
 	gapX := minX + int(raw[0])%(maxX-minX+1)
 	p := &sliderPuzzle{id: id, gapX: gapX, createdAt: timeNow()}
 	sliderPuzzlesMu.Lock()
+	sliderPuzzlesFIFO.resetIfMapEmpty(len(sliderPuzzles))
 	sliderPuzzles[id] = p
-	// 清理过期
-	for k, v := range sliderPuzzles {
-		if timeNow().Sub(v.createdAt) > sliderPuzzleTTL {
-			delete(sliderPuzzles, k)
+	sliderPuzzlesFIFO.push(id)
+	// 队头摊销清理过期拼图（TTL 固定，插入序即到期序）
+	now := timeNow()
+	for {
+		k, ok := sliderPuzzlesFIFO.peek()
+		if !ok {
+			break
 		}
+		v, exists := sliderPuzzles[k]
+		if !exists {
+			sliderPuzzlesFIFO.pop()
+			continue
+		}
+		if now.Sub(v.createdAt) <= sliderPuzzleTTL {
+			break
+		}
+		delete(sliderPuzzles, k)
+		sliderPuzzlesFIFO.pop()
 	}
 	evictOldestPuzzlesLocked(challengeMaterialCap)
 	sliderPuzzlesMu.Unlock()
 	return p
 }
 
-// evictOldestPuzzlesLocked 超硬上限时按创建时刻淘汰最旧拼图（调用方持锁；
+// evictOldestPuzzlesLocked 超硬上限时按插入序从队头淘汰最旧拼图（调用方持锁，摊销 O(1)；
 // 与 challengeTokens 同款有界热路径）。
 func evictOldestPuzzlesLocked(limit int) {
-	if len(sliderPuzzles) <= limit {
-		return
-	}
-	ids := make([]string, 0, len(sliderPuzzles))
-	for k := range sliderPuzzles {
-		ids = append(ids, k)
-	}
-	sort.Slice(ids, func(i, j int) bool {
-		a, b := sliderPuzzles[ids[i]], sliderPuzzles[ids[j]]
-		if !a.createdAt.Equal(b.createdAt) {
-			return a.createdAt.Before(b.createdAt)
+	for len(sliderPuzzles) > limit {
+		k, ok := sliderPuzzlesFIFO.pop()
+		if !ok {
+			var oldestKey string
+			var oldest *sliderPuzzle
+			for key, v := range sliderPuzzles {
+				if oldestKey == "" || v.createdAt.Before(oldest.createdAt) || (v.createdAt.Equal(oldest.createdAt) && key < oldestKey) {
+					oldestKey, oldest = key, v
+				}
+			}
+			delete(sliderPuzzles, oldestKey)
+			continue
 		}
-		return ids[i] < ids[j]
-	})
-	for _, k := range ids[:len(sliderPuzzles)-limit] {
-		delete(sliderPuzzles, k)
+		if _, exists := sliderPuzzles[k]; exists {
+			delete(sliderPuzzles, k)
+		}
 	}
 }
 

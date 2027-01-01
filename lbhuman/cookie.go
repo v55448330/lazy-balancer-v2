@@ -30,7 +30,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -178,8 +177,9 @@ type challengeToken struct {
 }
 
 var (
-	challengeTokens   = map[string]challengeToken{}
-	challengeTokensMu sync.Mutex
+	challengeTokens     = map[string]challengeToken{}
+	challengeTokensMu   sync.Mutex
+	challengeTokensFIFO keyFIFO
 )
 
 // issueChallengeToken 签发 PoW 挑战 token（随机 16 字节 hex，5min TTL）。
@@ -189,36 +189,49 @@ func issueChallengeToken() string {
 	token := hex.EncodeToString(raw)
 	now := timeNow()
 	challengeTokensMu.Lock()
+	challengeTokensFIFO.resetIfMapEmpty(len(challengeTokens))
 	challengeTokens[token] = challengeToken{issuedAt: now, expiresAt: now.Add(challengeTokenTTL)}
-	// 顺手清理过期 token（低频写路径顺带，无独立 janitor）
-	for k, v := range challengeTokens {
-		if now.After(v.expiresAt) || v.used {
-			delete(challengeTokens, k)
+	challengeTokensFIFO.push(token)
+	// 队头摊销清理过期/已用 token（同 TTL 插入序即到期序，遇首个未到期项即停）
+	for {
+		k, ok := challengeTokensFIFO.peek()
+		if !ok {
+			break
 		}
+		v, exists := challengeTokens[k]
+		if !exists {
+			challengeTokensFIFO.pop()
+			continue
+		}
+		if !now.After(v.expiresAt) && !v.used {
+			break
+		}
+		delete(challengeTokens, k)
+		challengeTokensFIFO.pop()
 	}
 	evictOldestTokensLocked(challengeMaterialCap)
 	challengeTokensMu.Unlock()
 	return token
 }
 
-// evictOldestTokensLocked 超硬上限时按签发时刻淘汰最旧条目（调用方持锁）。
+// evictOldestTokensLocked 超硬上限时按插入序从队头淘汰最旧条目（调用方持锁，摊销 O(1)）。
 func evictOldestTokensLocked(limit int) {
-	if len(challengeTokens) <= limit {
-		return
-	}
-	keys := make([]string, 0, len(challengeTokens))
-	for k := range challengeTokens {
-		keys = append(keys, k)
-	}
-	sort.Slice(keys, func(i, j int) bool {
-		a, b := challengeTokens[keys[i]], challengeTokens[keys[j]]
-		if !a.issuedAt.Equal(b.issuedAt) {
-			return a.issuedAt.Before(b.issuedAt)
+	for len(challengeTokens) > limit {
+		k, ok := challengeTokensFIFO.pop()
+		if !ok {
+			var oldestKey string
+			var oldest challengeToken
+			for key, v := range challengeTokens {
+				if oldestKey == "" || v.issuedAt.Before(oldest.issuedAt) || (v.issuedAt.Equal(oldest.issuedAt) && key < oldestKey) {
+					oldestKey, oldest = key, v
+				}
+			}
+			delete(challengeTokens, oldestKey)
+			continue
 		}
-		return keys[i] < keys[j]
-	})
-	for _, k := range keys[:len(challengeTokens)-limit] {
-		delete(challengeTokens, k)
+		if _, exists := challengeTokens[k]; exists {
+			delete(challengeTokens, k)
+		}
 	}
 }
 

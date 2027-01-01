@@ -168,7 +168,7 @@ func TestEventLineShape(t *testing.T) {
 		t.Fatalf("messages[0].message = %q, want 与 HTTP 预检同款文案", msgs[0].Message)
 	}
 
-	// 信任检测形态：is_interrupted=false → 摄取侧 action=logged（仅记录不拦截）；
+	// 信任检测形态：is_interrupted=false → 摄取侧按 id:12 升格为 action=trust（仅记录不拦截）；
 	// 其余字段与拦截形态逐字段同构（同一构造单源，仅中断位翻转）。
 	loggedLine := buildL4EventLine(12, "IP 信任名单检测", "rule-abc", "1.2.3.4", now, [4]byte{0xde, 0xad, 0xbe, 0xef}, false)
 	var logged struct {

@@ -17,7 +17,7 @@ type HumanConfig struct {
 	Type              string           `json:"type"`               // js（M1）| slider（M2）
 	TTLMinutes        int              `json:"ttl"`                // 验证通过有效期（分钟）
 	Secret            string           `json:"secret"`             // cookie 签名密钥（hex，LB 注入）
-	CCRPSLimit        int              `json:"cc_rps_limit"`       // CC 突刺阈值（次/窗口）
+	CCRPSLimit        int              `json:"cc_rps_limit"`       // CC 突刺阈值（RPS，次/秒；窗口内计数 > 值×窗口秒数触发）
 	CCWindowSec       int              `json:"cc_window_sec"`      // CC 窗口秒数
 	CC4xxRatio        int              `json:"cc_4xx_ratio"`       // 4xx 比例触发阈值（%）
 	CCMinRequests     int              `json:"cc_min_requests"`    // 样本下限（4xx 比例/会话异常共用的窗口最小请求数；≤0 缺省 20）

@@ -78,7 +78,7 @@ func eventSegment(reason string, policyID int64) (int64, string, bool) {
 //  1. reason 形态（deny/blacklist/allow/geoip/trust_detect + policy_id）：上报
 //     合成事件行（契约 C1）后透传后续 handler——deny/blacklist/allow/geoip 行
 //     is_interrupted=true（→ action=blocked，断连由路由里的 close handler 负责）；
-//     trust_detect 行 is_interrupted=false（→ action=logged，仅记录不拦截）。
+//     trust_detect 行 is_interrupted=false（摄取侧按 id:12 升格为 action=trust，仅记录不拦截）。
 //     本 handler 只产事件与计数（安全决策与遥测解耦：队列满/IPC 失败不改变
 //     拦截路径）。
 //  2. mode:"allow_sample"（兜底段）：放行连接全量计数 + 按 1/16 采样做国家
@@ -208,7 +208,7 @@ func (h *L4SecHandler) Handle(cx *layer4.Connection, next layer4.Handler) error 
 		return next.Handle(cx)
 	}
 	if h.Reason == reasonTrustDetect {
-		// 信任检测（logged）：事件行 is_interrupted=false（摄取侧 action=logged，
+		// 信任检测（trust）：事件行 is_interrupted=false（摄取侧按 id:12 升格为 action=trust，
 		// 仅记录不拦截）；连接到达上游=正常流量口径计 allowed（与 HTTP 信任检测
 		// 请求计入流量统计一致），denied 不动；另按检测放行拆分单独计入 logged
 		// （归因明细；2026-11-08 约定：读侧 normal = allowed 全额，信任检测
@@ -309,7 +309,7 @@ type l4EventMessage struct {
 
 // buildL4EventLine 构造一行合成事件 JSON（每行独立序列化：行进队列时已定形，
 // drain 侧零反射零再分配）。interrupted=false 用于信任检测（trust_detect）
-// 形态——is_interrupted=false → 摄取侧 action=logged；拦截族恒 true。
+// 形态——is_interrupted=false → 摄取侧按 id:12 升格为 action=trust；拦截族恒 true。
 func buildL4EventLine(segID int64, msg, ruleID, clientIP string, now time.Time, nonce [4]byte, interrupted bool) []byte {
 	line := l4EventLine{
 		Transaction: l4EventTransaction{

@@ -127,7 +127,7 @@ func buildTCPSecurityRoutes(rule SingleRuleConfig, proxyHandler map[string]inter
 
 	// ①b 信任检测（trust_detection=1，与 HTTP 行为一致性约定）：保留检测信任
 	// 命中 → [（lb_l4_pp →）lb_l4_sec(reason=trust_detect) → proxy]——
-	// 产 logged 事件（is_interrupted=false，action=logged；段位沿用 HTTP 保留
+	// 产 trust 事件（is_interrupted=false，摄取侧按 id:12 升格为 action=trust；段位沿用 HTTP 保留
 	// 检测 id:12，评分/归因走摄取侧既有预检分支零新增）后直通上游。caddy-l4
 	// 路由首 match 即执行，其后 deny/黑名单/allow/GeoIP 全部不再评估——即 HTTP
 	// DetectionOnly「记录不拦」的路由序等价物。内容门控与直通同口径（空并集

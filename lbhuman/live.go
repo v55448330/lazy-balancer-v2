@@ -13,8 +13,8 @@ import (
 const (
 	challengeSessionRetention = 5 * time.Minute
 	// 会话上限（2026-11-13 约定提高：内存不是瓶颈，但热路径必须有界）。
-	// 登记/清理只在挑战发放与校验路径触发，不在转发/WAF 热路径；上限内
-	// O(n) 遍历仅在超限时发生，2000 条量级为微秒级。
+	// 登记/清理只在挑战发放与校验路径触发，不在转发/WAF 热路径；满帽后按插入序
+	// FIFO 队头摊销 O(1) 淘汰最旧项，不做全表扫描或排序。
 	challengeSessionCap = 2000
 )
 
@@ -46,9 +46,55 @@ type challengeSession struct {
 }
 
 var (
-	challengeSessions   = map[string]*challengeSession{}
-	challengeSessionsMu sync.Mutex
+	challengeSessions     = map[string]*challengeSession{}
+	challengeSessionsMu   sync.Mutex
+	challengeSessionsFIFO keyFIFO
 )
+
+// keyFIFO 记录插入序键，配合 map 做 O(1) 摊销的队头过期清理与满帽淘汰。
+// 其它路径删除/替换 map 键后残留的队项在弹出时跳过；head 前移累积后原地压缩，内存有界。
+type keyFIFO struct {
+	keys []string
+	head int
+}
+
+func (q *keyFIFO) resetIfMapEmpty(mapLen int) {
+	if mapLen == 0 && len(q.keys) > 0 {
+		clear(q.keys)
+		q.keys = q.keys[:0]
+		q.head = 0
+	}
+}
+
+func (q *keyFIFO) push(key string) {
+	q.keys = append(q.keys, key)
+	if q.head >= 1024 && q.head*2 >= len(q.keys) {
+		n := copy(q.keys, q.keys[q.head:])
+		clear(q.keys[n:])
+		q.keys = q.keys[:n]
+		q.head = 0
+	}
+}
+
+func (q *keyFIFO) pop() (string, bool) {
+	if q.head >= len(q.keys) {
+		clear(q.keys)
+		q.keys = q.keys[:0]
+		q.head = 0
+		return "", false
+	}
+	k := q.keys[q.head]
+	q.keys[q.head] = ""
+	q.head++
+	return k, true
+}
+
+func (q *keyFIFO) peek() (string, bool) {
+	if q.head >= len(q.keys) {
+		return "", false
+	}
+	return q.keys[q.head], true
+}
 
 // registerChallengeSession 登记一次交互挑战发放。ID=滑块 puzzle id / JS token，
 // 与校验材料同生命周期；TTL 来自真实挑战材料（滑块 2min、JS PoW 5min）。
@@ -66,41 +112,58 @@ func registerChallengeSession(id, kind, ruleID, clientIP, method, uri, ua string
 	}
 	challengeSessionsMu.Lock()
 	defer challengeSessionsMu.Unlock()
+	challengeSessionsFIFO.resetIfMapEmpty(len(challengeSessions))
+	_, existed := challengeSessions[id]
 	challengeSessions[id] = s
+	if !existed {
+		challengeSessionsFIFO.push(id)
+	}
 	pruneChallengeSessionsLocked(now)
-	if len(challengeSessions) <= challengeSessionCap {
-		return
-	}
-	ids := make([]string, 0, len(challengeSessions))
-	for key := range challengeSessions {
-		ids = append(ids, key)
-	}
-	sort.Slice(ids, func(i, j int) bool {
-		a, b := challengeSessions[ids[i]], challengeSessions[ids[j]]
-		if a.IssuedAtMS != b.IssuedAtMS {
-			return a.IssuedAtMS < b.IssuedAtMS
+	for len(challengeSessions) > challengeSessionCap {
+		key, ok := challengeSessionsFIFO.pop()
+		if !ok {
+			// 兜底：外部绕过 register 直写 map 导致队列缺项时单趟淘汰最旧一条（非热路径）
+			var oldestKey string
+			var oldest *challengeSession
+			for k, v := range challengeSessions {
+				if oldest == nil || v.IssuedAtMS < oldest.IssuedAtMS || (v.IssuedAtMS == oldest.IssuedAtMS && k < oldestKey) {
+					oldestKey, oldest = k, v
+				}
+			}
+			delete(challengeSessions, oldestKey)
+			continue
 		}
-		return a.ID < b.ID
-	})
-	for _, key := range ids[:len(challengeSessions)-challengeSessionCap] {
-		delete(challengeSessions, key)
+		if _, exists := challengeSessions[key]; exists {
+			delete(challengeSessions, key)
+		}
 	}
 }
 
-// pruneChallengeSessionsLocked 清理过期超过保留窗的会话（调用方持锁）。
+// pruneChallengeSessionsLocked 从队头清理过期超过保留窗的会话（调用方持锁，摊销 O(1)）。
 // 已通过会话按**放行到期**保留（约定 2026-11-13：放行有效期内必须仍能看到
 // 倒计时，否则挑战材料 TTL 一到该行就消失）；其余按挑战材料到期保留。
 func pruneChallengeSessionsLocked(now time.Time) {
 	retentionMS := challengeSessionRetention.Milliseconds()
 	nowMS := now.UnixMilli()
-	for id, s := range challengeSessions {
+	for {
+		id, ok := challengeSessionsFIFO.peek()
+		if !ok {
+			return
+		}
+		s, exists := challengeSessions[id]
+		if !exists {
+			challengeSessionsFIFO.pop()
+			continue
+		}
 		deadline := s.ExpiresAtMS
 		if s.Status == challengeStatusPassed && s.PassExpiresAtMS > deadline {
 			deadline = s.PassExpiresAtMS
 		}
-		if nowMS-deadline > retentionMS {
-			delete(challengeSessions, id)
+		if nowMS-deadline <= retentionMS {
+			return
 		}
+		delete(challengeSessions, id)
+		challengeSessionsFIFO.pop()
 	}
 }
 
