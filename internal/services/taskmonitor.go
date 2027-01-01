@@ -372,13 +372,13 @@ func collectCertJobRows() ([]TaskInfo, bool) {
 		switch status {
 		case "failed":
 			ti.Status = TaskStatusFailed
-		case "issued", "downloaded", "disabled":
+		case "issued", "disabled":
 			// 状态列词表三态（2026-10-22 约定）：终态成功与退役行均为空闲；
 			// 「已签发/已禁用」等证书业务态由业务文本承载，不进状态列。
 			ti.Status = TaskStatusIdle
 		default:
-			// 其余一律运行中：含 queued/pending/waiting_ca（限流停车仍是未完成
-			// 工作项——停车与处理中的区分归业务文本，状态列不引入第四态）。
+			// 其余一律运行中：含 queued/pending/waiting_ca/downloaded（限流停车与
+			// 待部署重试仍是未完成工作项——区分归业务文本，状态列不引入第四态）。
 			ti.Status = TaskStatusRunning
 		}
 		out = append(out, ti)
