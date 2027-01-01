@@ -813,11 +813,11 @@
                 <el-input-number v-model="form.cc_queue_wait_sec" :min="0" :max="300" controls-position="right" style="width: var(--form-control-w-short)" />
                 <FormNote :text="t('app.security.policies.human.ccQueueWaitTip', { sec: form.cc_rps_window })" />
               </el-form-item>
-              <!-- 豁免路径：只跳过人机挑战，其后的 WAF/IP 检查照常；作为「触发后动作」分区的最后一个字段，
+              <!-- 豁免路径：跳过整个 CC 阶段，其后的 WAF/IP 检查照常；作为「触发后动作」分区的最后一个字段，
                    分区之间不画分隔线（2026-12-20 约定）。 -->
               <el-form-item :label="t('app.security.policies.human.exemptPathsLabel')">
-                <el-select v-model="form.human_exempt_paths" multiple filterable allow-create default-first-option :placeholder="t('app.security.policies.human.exemptPathsTip')" style="width: 100%" />
-                <FormNote block scope="field"><p>{{ t('app.security.policies.human.exemptIpGuide') }}</p></FormNote>
+                <el-select v-model="form.human_exempt_paths" multiple filterable allow-create default-first-option style="width: 100%" />
+                <FormNote block scope="field"><p>{{ t('app.security.policies.human.exemptPathsTip') }}</p><p>{{ t('app.security.policies.human.exemptIpGuide') }}</p></FormNote>
               </el-form-item>
               </template>
           </el-form>

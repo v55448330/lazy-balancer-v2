@@ -68,7 +68,7 @@ func (h *HumanHandler) serveQueueWait(w http.ResponseWriter, r *http.Request, ip
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK) // 等待页=200（与挑战页同语义，非错误）
-	redirectJSON, _ := json.Marshal(r.URL.RequestURI())
+	redirectJSON, _ := json.Marshal(localRedirectTarget(r))
 	widget := fmt.Sprintf(queueWidgetHTML, wait, wait, string(redirectJSON))
 	if h.ChallengePageHTML != "" && strings.Contains(h.ChallengePageHTML, "{{queue_widget}}") {
 		_, _ = io.WriteString(w, strings.Replace(h.ChallengePageHTML, "{{queue_widget}}", widget, 1))

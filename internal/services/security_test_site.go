@@ -677,7 +677,17 @@ func siteTestConditionHit(cond models.CustomRuleCondition, req CustomRuleSampleR
 		entries = append(entries, splitSiteTestIPs(cond.Pattern)...)
 		return ipInEntryRanges(clientIP, entries) == ((cond.Operator == "in") != cond.Negate)
 	}
-	return siteTestTextHit(cond.Operator, cond.Pattern, siteTestTextValues(cond.Target, cond.HeaderName, req, body, bodyPhase), cond.Negate)
+	vals := siteTestTextValues(cond.Target, cond.HeaderName, req, body, bodyPhase)
+	if cond.TreatMissingAsEmpty {
+		// 与引擎 customRuleMissingInitIDBase 预置一致：先置空串，再由各取值最后一次
+		// 捕获覆盖；源字段缺失时以单元素空串参与算子求值（含取反）。
+		last := ""
+		if len(vals) > 0 {
+			last = vals[len(vals)-1]
+		}
+		vals = []string{last}
+	}
+	return siteTestTextHit(cond.Operator, cond.Pattern, vals, cond.Negate)
 }
 
 var siteTestRefHostRe = regexp.MustCompile(`(?i)^(?:https?://)?([^/:]+)`)
@@ -743,6 +753,22 @@ func siteTestRefConditionHit(cond models.CustomRuleCondition, req CustomRuleSamp
 			h = ""
 		}
 		rightVal = h
+	}
+	if cond.TreatMissingAsEmpty {
+		// 引擎预置 TX 变量为空串、捕获命中才覆盖：缺失源字段得 [""]，
+		// RefHostOnly 下只写入归一成功的主机部分，使 !@streq 等否定比较对缺失值命中。
+		txVal := ""
+		for _, lv := range leftVals {
+			if cond.RefHostOnly {
+				if lh, okL := siteTestHostOnlyPart(lv); okL {
+					txVal = lh
+				}
+			} else {
+				txVal = lv
+			}
+		}
+		leftVals = []string{txVal}
+	} else if cond.RefHostOnly {
 		normed := make([]string, 0, len(leftVals))
 		for _, lv := range leftVals {
 			if lh, okL := siteTestHostOnlyPart(lv); okL {

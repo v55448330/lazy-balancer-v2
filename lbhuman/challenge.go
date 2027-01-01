@@ -59,7 +59,7 @@ func (h *HumanHandler) serveJSChallenge(w http.ResponseWriter, r *http.Request, 
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK) // 挑战页=200（不是错误），与拦截页（4xx）语义区分
 	// redirect 注入 JS 字符串用 json.Marshal（HTML 实体在 <script> 内是字面文本）。
-	redirectJSON, _ := json.Marshal(r.URL.RequestURI())
+	redirectJSON, _ := json.Marshal(localRedirectTarget(r))
 	widget := fmt.Sprintf(jsWidgetHTML, token, string(redirectJSON))
 	if h.ChallengePageHTML != "" && strings.Contains(h.ChallengePageHTML, "{{human_js_widget}}") {
 		_, _ = io.WriteString(w, strings.Replace(h.ChallengePageHTML, "{{human_js_widget}}", widget, 1))
@@ -113,6 +113,21 @@ func (h *HumanHandler) serveJSVerify(w http.ResponseWriter, r *http.Request, ip 
 	humanStats.Passes.Add(1)
 	reportHumanEvent(h.RuleID, ip, r.Method, r.URL.RequestURI(), "pass")
 	_, _ = w.Write([]byte(`{"ok":true}`))
+}
+
+// localRedirectTarget 只允许单斜杠开头的站内本地路径回跳（拒绝 //、反斜杠与控制字符），
+// 防止协议相对地址或 WHATWG 变形被浏览器解析到外站 origin。
+func localRedirectTarget(r *http.Request) string {
+	target := r.URL.RequestURI()
+	if target == "" || target[0] != '/' || strings.HasPrefix(target, "//") || strings.ContainsRune(target, '\\') {
+		return "/"
+	}
+	for i := range len(target) {
+		if target[i] < 0x20 || target[i] == 0x7f {
+			return "/"
+		}
+	}
+	return target
 }
 
 // serveChallengeByType 按策略验证方式分流挑战页（slider=滑块，js=PoW）。

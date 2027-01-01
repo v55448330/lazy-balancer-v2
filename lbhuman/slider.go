@@ -198,7 +198,7 @@ func (h *HumanHandler) serveSliderChallenge(w http.ResponseWriter, r *http.Reque
 	w.WriteHeader(http.StatusOK)
 	// redirect 注入 JS 字符串：用 json.Marshal（与 challenge.go 同口径），
 	// 不得用 html.EscapeString——HTML 实体在 <script> 内是字面文本，& 会被错误编码。
-	redirectJSON, _ := json.Marshal(r.URL.RequestURI())
+	redirectJSON, _ := json.Marshal(localRedirectTarget(r))
 	redirect := string(redirectJSON)
 	widget := fmt.Sprintf(sliderWidgetHTML, puzzleSVG(p.gapX), pieceSVG(), p.id, redirect)
 	if h.ChallengePageHTML != "" && strings.Contains(h.ChallengePageHTML, "{{human_verify_widget}}") {

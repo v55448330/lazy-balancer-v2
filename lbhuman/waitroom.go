@@ -332,8 +332,9 @@ func (h *HumanHandler) serveRoomWaitPage(w http.ResponseWriter, r *http.Request,
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK) // 等待页=200（与挑战页同语义，非错误）
-	redirectJSON, _ := json.Marshal(r.URL.RequestURI())
-	widget := fmt.Sprintf(roomWidgetHTML, position, position-1, etaSec, queuePollIntervalSec, humanQueuePath, string(redirectJSON))
+	uriJSON, _ := json.Marshal(localRedirectTarget(r))
+	epJSON, _ := json.Marshal(humanQueuePath)
+	widget := fmt.Sprintf(roomWidgetHTML, position, position-1, etaSec, queuePollIntervalSec, string(uriJSON), string(epJSON))
 	roomHTML := h.RoomPageHTML
 	if roomHTML == "" {
 		roomHTML = h.ChallengePageHTML
@@ -347,13 +348,13 @@ func (h *HumanHandler) serveRoomWaitPage(w http.ResponseWriter, r *http.Request,
 
 // roomWidgetHTML 等待室排队组件：位置/前方人数/预计等待秒数展示 + 自动轮询。
 // 轮询响应 admitted=true 时通行 cookie 已随该响应下发，跳回原地址即放行。
-// 占位：位置、前方人数、预计秒数、轮询间隔、端点、原 URI（JSON）。
+// 占位：位置、前方人数、预计秒数、轮询间隔、原 URI（JSON）、轮询端点（JSON）。
 const roomWidgetHTML = `<div class="lb-room lb-queue" style="width:300px;max-width:100vw;margin:18px auto 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;text-align:center">
 <div style="font-size:34px;font-weight:700;color:#2563eb" id="lb-room-pos">%d</div>
 <div style="font-size:13px;color:#6b7280;margin-top:6px">You are in the queue — <span id="lb-room-ahead">%d</span> ahead of you, about <span id="lb-room-eta">%d</span>s to wait.</div>
 <script>
 (function(){
-var poll=%d,uri=%s,ep="%s";
+var poll=%d,uri=%s,ep=%s;
 var pos=document.getElementById("lb-room-pos"),ahead=document.getElementById("lb-room-ahead"),eta=document.getElementById("lb-room-eta");
 var t=setInterval(function(){
 fetch(ep,{credentials:"same-origin"}).then(function(r){return r.json()}).then(function(d){
