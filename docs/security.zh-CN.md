@@ -26,7 +26,7 @@ Caddy 审计写侧通过 Unix socket 把审计事务直接交给面板入库（D
 | 组件 | 版本 |
 |---|---|
 | WAF 引擎 | Coraza v3.8.2 (coraza-caddy v2.7.1) |
-| 规则集 | OWASP CRS v4.31.0（镜像内置）；运行期可手动/自动更新，实际版本可能更高 |
+| 规则集 | OWASP CRS v4.28.0（镜像内置）；运行期可手动/自动更新，实际版本可能更高 |
 | GeoIP | IP2Region v3.17.0（镜像内置，中国省级，IPv4；IPv6 库同代内置，开关见下方说明）；运行期自动更新跟随上游 `releases/latest` |
 | CC 防护（lb_human） | 面板内置插件，随镜像构建（无独立版本号）；阶段 2 · 人机挑战 + CC 异常检测。原阶段 2 配额限流已下线（caddy-ratelimit 插件已不再随镜像编译，镜像插件清单见 Dockerfile：l4/transform-encoder/ntlm-transport/coraza-caddy 与面板内置插件，不含 caddy-ratelimit） |
 

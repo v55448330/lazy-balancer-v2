@@ -801,7 +801,7 @@ func caddyRouteGroupRegistrations(t *testing.T) map[string]map[string]bool {
 	if err != nil {
 		t.Fatalf("read middleware routes: %v", err)
 	}
-	registration := regexp.MustCompile(`(?m)^\s*(\w+)\.(GET|POST|PUT|DELETE|PATCH)\(\s*"[^"]*"\s*,\s*h\.(\w+)`)
+	registration := regexp.MustCompile(`(?m)^\s*(\w+)\.(GET|POST|PUT|DELETE|PATCH)\(\s*"[^"]*"\s*,\s*(?:.*,\s*)?h\.(\w+)\s*\)`)
 	groups := map[string]map[string]bool{}
 	for _, match := range registration.FindAllStringSubmatch(string(source), -1) {
 		if groups[match[3]] == nil {
