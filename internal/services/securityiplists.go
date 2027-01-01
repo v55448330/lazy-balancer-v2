@@ -811,7 +811,7 @@ func loadIPListRefPresenceVia(store caddyConfigStore, ids []int64) (map[int64]bo
 				var has bool
 				var ferr error
 				if source := threatSourceByListName(name); db.IsCommercialThreatSource(source) {
-					commercialReferenceSeen.Store(true)
+					// 只读摘要不置 commercialReferenceSeen：否则未引用商业名单的渲染会误报内存盘降级。
 					// 与渲染同一道门：失权或内存盘未挂载即「无生效条目」，不算装载失败。
 					if !commercialReferenceRenderable() {
 						has = false

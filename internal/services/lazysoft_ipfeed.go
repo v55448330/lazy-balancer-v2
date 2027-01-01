@@ -438,7 +438,15 @@ func writeCommercialTierList(source string, entries []string, storedHash string,
 	}
 	newHash := commercialListHash(entries)
 	if !forceReseal && storedHash != "" && storedHash == newHash && !threatFilesUnusable(source) {
-		return false, nil
+		// 备份导入可能只覆盖了 security_ip_lists 而保留信封与同步哈希：
+		// 名单行缺失时不能走快路径，须落入下方 EnsureSystemIPList 重建。
+		name := db.ThreatListNameBySource(source)
+		var rows int
+		if name != "" && db.DB != nil {
+			if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_ip_lists WHERE name=? AND system=1`, name).Scan(&rows); err == nil && rows > 0 {
+				return false, nil
+			}
+		}
 	}
 	name := db.ThreatListNameBySource(source)
 	if name == "" {
