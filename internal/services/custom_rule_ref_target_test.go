@@ -9,7 +9,7 @@ import (
 )
 
 // customRuleRefEmitRuns 把自定义规则发射为 SecLang 并跑真实 Coraza 事务判定是否中断。
-func customRuleRefEmitRuns(t *testing.T, rules []models.CustomRule, method, host string, headers map[string]string) bool {
+func customRuleRefEmitRuns(t *testing.T, rules []models.CustomRule, method, host, uri string, headers map[string]string) bool {
 	t.Helper()
 	var sb strings.Builder
 	emitCustomRules(&sb, rules, 0, 77)
@@ -21,7 +21,7 @@ func customRuleRefEmitRuns(t *testing.T, rules []models.CustomRule, method, host
 	tx := waf.NewTransaction()
 	defer func() { _ = tx.Close() }()
 	tx.ProcessConnection("10.1.2.3", 5555, "127.0.0.1", 80)
-	tx.ProcessURI("/static/a.jpg", method, "HTTP/1.1")
+	tx.ProcessURI(uri, method, "HTTP/1.1")
 	tx.AddRequestHeader("Host", host)
 	for k, v := range headers {
 		tx.AddRequestHeader(k, v)
@@ -146,15 +146,17 @@ func TestCustomRuleRefTarget_NonHostAndOrLogic(t *testing.T) {
 	}
 
 	// 分支 1：user_agent == X-Expected-UA（字段引用相等）
-	got1 := customRuleRefEmitRuns(t, []models.CustomRule{rule}, "GET", "example.com", map[string]string{"User-Agent": "AgentBot/1.0", "X-Expected-UA": "AgentBot/1.0"})
+	got1 := customRuleRefEmitRuns(t, []models.CustomRule{rule}, "GET", "example.com", "/static/a.jpg", map[string]string{"User-Agent": "AgentBot/1.0", "X-Expected-UA": "AgentBot/1.0"})
 	if !got1 {
 		t.Fatalf("OR 分支1：User-Agent 与 X-Expected-UA 相同应命中")
 	}
-	// 分支 2：uri 以 /special/ 开头
-	got2 := customRuleRefEmitRuns(t, []models.CustomRule{rule}, "GET", "example.com", map[string]string{"User-Agent": "Other", "X-Expected-UA": "AgentBot/1.0"})
-	_ = got2
+	// 分支 2：uri 以 /special/ 开头（UA 不满足引用相等时仍应命中）
+	got2 := customRuleRefEmitRuns(t, []models.CustomRule{rule}, "GET", "example.com", "/special/page", map[string]string{"User-Agent": "Other", "X-Expected-UA": "AgentBot/1.0"})
+	if !got2 {
+		t.Fatalf("OR 分支2：URI 以 /special/ 开头应命中")
+	}
 	// 都不满足时不命中（验证字段引用与手写 pattern 混排互不串扰）
-	got3 := customRuleRefEmitRuns(t, []models.CustomRule{rule}, "GET", "example.com", map[string]string{"User-Agent": "Other", "X-Expected-UA": "AgentBot/1.0"})
+	got3 := customRuleRefEmitRuns(t, []models.CustomRule{rule}, "GET", "example.com", "/static/a.jpg", map[string]string{"User-Agent": "Other", "X-Expected-UA": "AgentBot/1.0"})
 	if got3 {
 		t.Fatalf("两个 OR 条件都不满足时不应命中")
 	}
@@ -181,5 +183,5 @@ func TestCustomRuleRefTarget_EmitIDsUniqueAcrossRules(t *testing.T) {
 		}},
 	}
 	// 不 panic、真实 Coraza 编译通过（内部若 ID 重复 coraza 会报错）。
-	customRuleRefEmitRuns(t, rules, "GET", "example.com", map[string]string{"Referer": "https://example.com/a", "Origin": "https://example.com"})
+	customRuleRefEmitRuns(t, rules, "GET", "example.com", "/static/a.jpg", map[string]string{"Referer": "https://example.com/a", "Origin": "https://example.com"})
 }
