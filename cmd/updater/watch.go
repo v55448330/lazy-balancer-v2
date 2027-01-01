@@ -60,6 +60,24 @@ const watchInterval = 10 * time.Second
 // 一次 apply → 睡一轮。apply 的错误不中断循环（job 的失败状态由 execute 写回，
 // 守护容器不能因为一个 job 失败就死掉）。ctx 取消时退出。
 func watchLoop(ctx context.Context, upgradeRoot string, deps watchDeps) {
+	// apply 同步执行且可能超过心跳过期阈值（90s）：独立节拍器在 apply 阻塞期间
+	// 照常续写心跳，避免主节点把进行中的升级误判成守护已停的 non-compose。
+	stopBeat := make(chan struct{})
+	defer close(stopBeat)
+	go func() {
+		ticker := time.NewTicker(watchInterval / 2)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stopBeat:
+				return
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				_ = deps.writeHeartbeat(upgradeRoot, time.Now())
+			}
+		}
+	}()
 	for {
 		if ctx.Err() != nil {
 			return

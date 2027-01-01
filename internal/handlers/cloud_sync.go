@@ -215,7 +215,7 @@ type cloudPolicyTemplate struct {
 
 var (
 	cloudPolicyTypes   = map[string]bool{"stage0": true, "stage1": true, "stage3": true}
-	cloudPolicyModes   = map[string]bool{"blocking": true, "monitoring": true, "off": true}
+	cloudPolicyModes   = map[string]bool{"blocking": true, "detection": true, "off": true}
 	cloudPolicyGeoMode = map[string]bool{"off": true, "deny": true, "allow": true}
 )
 
@@ -237,8 +237,12 @@ func (req *cloudPolicyTemplate) validate() error {
 	if req.PolicyType == "stage3" && req.Mode == "" {
 		req.Mode = "blocking"
 	}
+	// 云控表单监控模式 monitoring 归一为节点标准 detection，与策略写入口同一口径。
+	if req.Mode == "monitoring" {
+		req.Mode = "detection"
+	}
 	if req.Mode != "" && !cloudPolicyModes[req.Mode] {
-		return fmt.Errorf("mode 只能是 blocking、monitoring 或 off，实际 %q", req.Mode)
+		return fmt.Errorf("mode 只能是 blocking、detection 或 off（兼容 monitoring），实际 %q", req.Mode)
 	}
 	if req.GeoIPMode != nil && !cloudPolicyGeoMode[*req.GeoIPMode] {
 		return fmt.Errorf("geoip_mode 只能是 off、deny 或 allow，实际 %q", *req.GeoIPMode)
@@ -255,14 +259,14 @@ func (req *cloudPolicyTemplate) validate() error {
 			stageOnly("cloud_blacklist", req.CloudBlacklist != nil),
 			stageOnly("geoip_mode", req.GeoIPMode != nil),
 			stageOnly("block_status_code", req.BlockStatus != nil),
-			stageOnly("rule_packs", len(req.RulePacks) > 0),
+			stageOnly("rule_packs", req.RulePacks != nil),
 		)
 	case "stage1":
 		return errors.Join(
 			stageOnly("cloud_whitelist", req.CloudWhitelist != nil),
 			stageOnly("trust_detection", req.TrustDetection != nil),
 			stageOnly("block_status_code", req.BlockStatus != nil),
-			stageOnly("rule_packs", len(req.RulePacks) > 0),
+			stageOnly("rule_packs", req.RulePacks != nil),
 		)
 	default:
 		return errors.Join(
@@ -390,7 +394,8 @@ func (host cloudCommandHost) SyncPolicy(payload json.RawMessage) (any, error) {
 	}
 	result := map[string]any{"policy_id": policyID, "created": created}
 
-	if len(req.RulePacks) > 0 {
+	// nil（省略或 null）保留原规则包；非 nil 空切片（显式 []）整体清空规则包。
+	if req.RulePacks != nil {
 		selections := make([]map[string]any, 0, len(req.RulePacks))
 		for _, packID := range req.RulePacks {
 			selections = append(selections, map[string]any{"pack_id": strings.TrimSpace(packID)})

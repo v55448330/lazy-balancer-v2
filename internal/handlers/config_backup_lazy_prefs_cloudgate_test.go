@@ -1,10 +1,8 @@
 package handlers
 
-// 配置备份导入与 Lazy 内容同步偏好保存路径走同一道门（cloudServicesUsable）：
-// 持有云端凭据的在线节点在云服务关闭期间，备份携带的
-// lazysoft_rule_packs_auto_update / lazysoft_ip_feed_auto_update 开启值不得落库
-// ——否则重新开启云服务前这两项自动更新会绕过保存路径门自行开始，违背「云服务
-// 关闭后各项不自动恢复、逐项重开」约定。导入本身成功，附结构化警告键。
+// 配置备份导入保留备份中的 Lazy 内容同步偏好（lazysoft_rule_packs_auto_update /
+// lazysoft_ip_feed_auto_update）原值落库：云服务开关关闭只门控运行时云同步执行，
+// 不篡改导入的配置开关意图，也不产生强制未生效的误导警告。
 
 import (
 	"net/http"
@@ -48,12 +46,12 @@ func TestConfigImport_lazyAutoUpdatePrefsKeptOffWhileCloudServicesOff(t *testing
 		if err := db.DB.QueryRow(`SELECT COALESCE(` + column + `,0) FROM global_config WHERE id=1`).Scan(&enabled); err != nil {
 			t.Fatal(err)
 		}
-		if enabled != 0 {
-			t.Fatalf("云服务关闭期间备份里的开启值不得落库: %s=%d", column, enabled)
+		if enabled != 1 {
+			t.Fatalf("云服务关闭期间备份里的开启值应原值落库保留意图: %s=%d", column, enabled)
 		}
 	}
-	if !strings.Contains(rec.Body.String(), "backup.importLazyAutoUpdateKeptOff") {
-		t.Fatalf("应携带结构化警告键 backup.importLazyAutoUpdateKeptOff: %s", rec.Body.String())
+	if strings.Contains(rec.Body.String(), "importLazyAutoUpdateKeptOff") {
+		t.Fatalf("云服务关闭不再强制改写开关，不应输出误导警告: %s", rec.Body.String())
 	}
 
 	// 对照：同一节点导入携带关闭值的备份 → 照常落库（0），不产生警告。

@@ -202,7 +202,6 @@ func init() {
 	// （动作词在两种语言里的句中形态不同，不做词级拼接）。
 	Register("backup.importPlainJsonThreatSourcesKeptLocal", "纯 JSON 备份不携带威胁名单文件，已保留本地威胁源配置与名单")
 	Register("backup.importCloudBackupKeptOff", "当前节点不满足云备份条件：云服务未开启或授权不含云端能力——备份携带的云备份开关未随导入生效")
-	Register("backup.importLazyAutoUpdateKeptOff", "当前节点云服务已关闭：备份携带的规则包/地址库自动更新开关未随导入生效——重新开启云服务后请逐项打开")
 	Register("backup.importRuleEmptyDomainSkipped", "规则 %s 的域名为空，已跳过导入")
 	Register("backup.importEmptyDomainRulePolicyBindingsSkipped", "%d 条安全策略绑定随空域名规则一并跳过")
 	Register("backup.importBlockPageEmptyContentSkipped", "拦截页面 %s 的内容为空，已跳过导入")

@@ -7373,7 +7373,6 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 			configColumns = append(configColumns, column)
 		}
 		sort.Strings(configColumns)
-		lazyPrefKeptOffWarned := false
 		for _, column := range configColumns {
 			value := backup.Config[column]
 			if configBackupProtectedConfigKeys[column] || !valid[column] {
@@ -7392,20 +7391,9 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 				skipWarnings = append(skipWarnings, importWarn("backup.importCloudBackupKeptOff"))
 				continue
 			}
-			// 两类 Lazy 内容同步偏好与保存路径同一道门（cloudServicesUsable，
-			// SetManagedDefenseAutoUpdate 的 ErrCloudServicesDisabled 判据）：持有
-			// 云端凭据的在线节点在云服务关闭期间，备份里的开启值不落库——否则云
-			// 服务重新开启前自动更新绕过保存路径门自行开始，违背「云服务关闭后
-			// 各项不自动恢复、逐项重开」约定。无凭据节点（社区版/离线授权）没有
-			// 开关概念，开关可写（执行面出站门保证零出站）。两条偏好共用一条
-			// 结构化警告，不逐列重复。
-			if (column == "lazysoft_rule_packs_auto_update" || column == "lazysoft_ip_feed_auto_update") && value == int64(1) && !services.CloudServicesUsable() {
-				if !lazyPrefKeptOffWarned {
-					skipWarnings = append(skipWarnings, importWarn("backup.importLazyAutoUpdateKeptOff"))
-					lazyPrefKeptOffWarned = true
-				}
-				continue
-			}
+			// 两类 Lazy 自动更新开关与 SetManagedDefenseAutoUpdate 保存口径一致
+			// （2026-12-31 裁定：不受云服务开关限制，出站由执行面凭据门保证），
+			// 导入按备份原值落库，不强制改写也不产生丢弃警告。
 			sets = append(sets, `"`+column+`"=?`)
 			values = append(values, value)
 		}
