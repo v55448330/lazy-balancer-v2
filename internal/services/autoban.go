@@ -1165,13 +1165,14 @@ func autobanMergeSlaveEvidence(nodeID int, appliedVersion int, evidence []models
 			if len(autobanWindows) >= autobanMaxTrackedIPs {
 				continue
 			}
-			w = &autobanCounter{WindowStart: earliest}
+			w = &autobanCounter{}
 			autobanWindows[identity] = w
 		}
-		// 已有桶若窗口已过期，先按喂入路径同一规则清零再并入。
-		if now.Sub(w.WindowStart) >= window {
+		// 桶起点与 LastSeen 锚定主端到达时间 now（与本地喂入同口径）；远端 earliest
+		// 只用于上方超龄准入，避免边缘证据秒级过期或远端时钟偏快把窗口锚到未来。
+		if w.WindowStart.IsZero() || now.Sub(w.WindowStart) >= window {
 			w.Count, w.Confirmed, w.Suspicion = 0, 0, 0
-			w.WindowStart, w.Reached, w.Reasons = earliest, false, nil
+			w.WindowStart, w.Reached, w.Reasons = now, false, nil
 		}
 		w.Confirmed += item.Confirmed
 		w.Suspicion += item.Suspicion
@@ -1186,8 +1187,8 @@ func autobanMergeSlaveEvidence(nodeID int, appliedVersion int, evidence []models
 			}
 		}
 		autobanMergeEvidenceReasons(w, item)
-		if last := earliest; last.After(w.LastSeen) {
-			w.LastSeen = last
+		if now.After(w.LastSeen) {
+			w.LastSeen = now
 		}
 		// 批内任一条目入桶即代表本批已处置；登记延迟到循环外（见上方注释）。
 		if batchID != "" {

@@ -1262,7 +1262,7 @@ func securityEventsPolicyContainsRuleWithExclusions(policy *models.SecurityPolic
 		if len(entries) == 0 {
 			return false
 		}
-		return clientIP == "" || securityEventsIPInPrefixSet(clientIP, securityEventsIPPrefixSet(entries))
+		return clientIP == "" || securityEventsIPInPrefixSet(clientIP, securityEventsWhitelistPrefixSet(entries))
 	case securityEventsRuleIsCRSFamily(ruleTriggered):
 		// v2.2.2 混合选择——crs_rule_groups 可含六位 CRS ID 正选；六位 ID 触发的
 		// CRS 事件应先按六位正选归因，未命中时回落既有组号归因（空组=全部 CRS）。
@@ -1547,6 +1547,37 @@ func securityEventsIPFamilyEventSurface(p *models.SecurityPolicy, action, ruleTr
 		return len(mergedWhitelist(p)) > 0
 	}
 	return false
+}
+
+// securityEventsWhitelistPrefixes 缓存 id:12 信任名单解析聚合后的前缀集（不可变快照）。
+// 按名单内容哈希索引：名单变更哈希即变自动重算；RWMutex 保护跨 goroutine 读写；
+// 表项数封顶防长期运行跨代堆积。命中后不再逐事件 ParseIPEntry 重解析整份名单。
+var securityEventsWhitelistPrefixes = struct {
+	sync.RWMutex
+	sets map[uint64][]netip.Prefix
+}{sets: make(map[uint64][]netip.Prefix)}
+
+func securityEventsWhitelistPrefixSet(entries []string) []netip.Prefix {
+	h := fnv.New64a()
+	for _, entry := range entries {
+		_, _ = io.WriteString(h, entry)
+		_, _ = h.Write([]byte{0})
+	}
+	key := h.Sum64()
+	securityEventsWhitelistPrefixes.RLock()
+	set, ok := securityEventsWhitelistPrefixes.sets[key]
+	securityEventsWhitelistPrefixes.RUnlock()
+	if ok {
+		return set
+	}
+	built := securityEventsIPPrefixSet(entries)
+	securityEventsWhitelistPrefixes.Lock()
+	if len(securityEventsWhitelistPrefixes.sets) >= 256 {
+		securityEventsWhitelistPrefixes.sets = make(map[uint64][]netip.Prefix, 256)
+	}
+	securityEventsWhitelistPrefixes.sets[key] = built
+	securityEventsWhitelistPrefixes.Unlock()
+	return built
 }
 
 // securityEventsIPPrefixSet 把名单条目解析为「升序、去重、不相交」前缀集

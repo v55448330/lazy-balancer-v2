@@ -625,7 +625,12 @@ func (s *ClusterService) UpdateNodeAccessURL(ctx context.Context, nodeID int, ac
 	return nil
 }
 
+// approveNodeQuotaMu 串行化「已批准从节点计数 + 审批落库」，防并发审批超卖配额。
+var approveNodeQuotaMu sync.Mutex
+
 func (s *ClusterService) ApproveNode(ctx context.Context, nodeID int, now time.Time) error {
+	approveNodeQuotaMu.Lock()
+	defer approveNodeQuotaMu.Unlock()
 	// 注册密钥 24h 到期窗口用注入 now（同域 RegistrationStatus/票据族惯例）：
 	// 真实时钟会让到期边界无法确定性测试。
 	// status 列写 'approved' 而非历史 'online'：在线判定唯一口径是
