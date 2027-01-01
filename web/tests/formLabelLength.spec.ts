@@ -23,8 +23,40 @@ const HAN_ALL = /\p{Script=Han}/gu
 // 标签属性：:label="t('key')"（可解析）或 label="含汉字的字面量"；只看表单项/自绘行的标签。
 const TAG = /<(el-form-item|FormRow)\b([^>]*?)>/g
 const LABEL_T = /:label="t\('([^']+)'\)"/
-const LABEL_LITERAL = /\blabel="([^"]*)"/
-const LABEL_DYNAMIC = /:label="(?!t\(')([^"]+)"/
+const LABEL_LITERAL = /(?:^|\s)label="([^"]*)"/
+const LABEL_DYNAMIC = /(?:^|\s)(?::label|v-bind:label)="(?!t\(')([^"]+)"/
+const QUOTED = /'([^']*)'|"([^"]*)"/g
+const IDENT = /[$_\p{ID_Start}][$\u200c\u200d\p{ID_Continue}]*/gu
+const JS_KEYWORDS: Record<string, true> = { true: true, false: true, null: true, undefined: true, new: true, return: true, typeof: true }
+
+const hanCount = (s: string): number => (s.match(HAN_ALL) ?? []).length
+
+/** 提取标签表达式直接内嵌的字符串字面量，以及其引用标识符在脚本中的字符串字面量定义。 */
+const dynamicLabelTexts = (expr: string, script: string): string[] => {
+  const found: string[] = []
+  for (const q of expr.matchAll(QUOTED)) {
+    const s = q[1] ?? q[2] ?? ''
+    if (HAN.test(s)) found.push(s)
+  }
+  const exprNoStrings = expr.replace(QUOTED, ' ')
+  for (const idm of exprNoStrings.matchAll(IDENT)) {
+    const name = idm[0]
+    const before = exprNoStrings.slice(0, idm.index)
+    const after = exprNoStrings.slice((idm.index ?? 0) + name.length)
+    if (name === 't' || JS_KEYWORDS[name] || /\.\s*$/.test(before) || /^\s*\(/.test(after)) continue
+    const decl = new RegExp(`(?:const|let|var)\\s+${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b[^=\\n]*=`).exec(script)
+    if (!decl) continue
+    const start = (decl.index ?? 0) + decl[0].length
+    const rest = script.slice(start, start + 2000)
+    const endMatch = /;\s*\n|\n(?=\S)/.exec(rest)
+    const rhs = endMatch ? rest.slice(0, endMatch.index) : rest.split('\n')[0]
+    for (const q of rhs.matchAll(QUOTED)) {
+      const s = q[1] ?? q[2] ?? ''
+      if (HAN.test(s)) found.push(s)
+    }
+  }
+  return found
+}
 
 const resolveZh = (tree: LocaleTree, key: string): string | undefined =>
   key.split('.').reduce<unknown>((node, part) => (node as LocaleTree | undefined)?.[part], tree) as string | undefined
@@ -42,6 +74,7 @@ test('配置项标签不超过 6 个汉字', () => {
   let scanned = 0
   for (const file of globSync('src/**/*.vue', { cwd: webRoot })) {
     const src = readFileSync(`${webRoot}/${file}`, 'utf8')
+    const scripts = [...src.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((s) => s[1]).join('\n')
     for (const m of src.matchAll(TAG)) {
       const attrs = m[2] ?? ''
       const line = src.slice(0, m.index).split('\n').length
@@ -63,7 +96,18 @@ test('配置项标签不超过 6 个汉字', () => {
         if ((literal.match(HAN_ALL) ?? []).length > MAX_HAN) offenders.push(`${at} 字面量 = ${literal}`)
         continue
       }
-      if (LABEL_DYNAMIC.test(attrs)) dynamic++
+      const dynExpr = LABEL_DYNAMIC.exec(attrs)?.[1]
+      if (dynExpr !== undefined) {
+        dynamic++
+        for (const text of dynamicLabelTexts(dynExpr, scripts)) {
+          if (hanCount(text) > MAX_HAN) offenders.push(`${at} 动态标签 = ${text}`)
+        }
+      }
+    }
+    // 脚本对象字面量里的 label: '…'（数组/配置驱动的表单项标签）。
+    for (const lm of scripts.matchAll(/\blabel\s*:\s*(['"])([^'"]*?)\1/g)) {
+      const text = lm[2]
+      if (HAN.test(text) && hanCount(text) > MAX_HAN) offenders.push(`${file} 对象 label = ${text}`)
     }
   }
   // 扫描面防线：标签数量级正确，否则守卫假绿。

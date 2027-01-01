@@ -32,11 +32,36 @@ const styleBlocks = (text: string): string =>
     ? [...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n')
     : text
 
-/** 间距越档 + 负值（判据单源：自检与全仓断言共用）。 */
+/** 按括号配对整体剔除 var()（含嵌套括号与 fallback 内的 px），返回剩余 CSS 文本。 */
+const stripCssVars = (value: string): string => {
+  let out = ''
+  for (let i = 0; i < value.length; i++) {
+    if (value.startsWith('var(', i)) {
+      let depth = 0
+      let j = i + 3
+      for (; j < value.length; j++) {
+        if (value[j] === '(') depth++
+        else if (value[j] === ')') {
+          depth--
+          if (depth === 0) {
+            j++
+            break
+          }
+        }
+      }
+      i = j - 1
+      continue
+    }
+    out += value[i]
+  }
+  return out
+}
+
+/** 间距越档 + 负值（判据单源：自检与全仓断言共用；先剔除 var() 再校验剩余 px）。 */
 const spacingViolations = (cssText: string): string[] => {
   const bad: string[] = []
   for (const m of cssText.matchAll(/(?:^|[;{\s])((?:padding|margin|gap)(?:-[a-z]+)?)\s*:\s*([^;}]+)/g)) {
-    for (const value of m[2].matchAll(/(-?\d+(?:\.\d+)?)px/g)) {
+    for (const value of stripCssVars(m[2]).matchAll(/(-?\d+(?:\.\d+)?)px/g)) {
       const n = Number(value[1])
       if (n < 0) bad.push(`${m[1]}: ${m[2].trim()}（负值）`)
       else if (!SPACING_SCALE[n]) bad.push(`${m[1]}: ${m[2].trim()}`)
@@ -52,8 +77,8 @@ test('DS-SP-1/5：间距只取令牌尺，负间距清零（白名单外）', ()
   const bad = VUE.filter((f) => !SPACING_WHITELIST[f]).flatMap((f) => spacingViolations(styleBlocks(code(f))).map((v) => `${f}: ${v}`))
   assert.deepEqual(bad, [], `间距越档（令牌尺 0/1/2/4/6/8/12/16/20/24/32）：\n${bad.join('\n')}`)
   const css = spacingViolations(styleBlocks(source('src/styles/main.css')))
-  // main.css 只允许 1px 描边与令牌；越档即违反单源（例外只剩选择器里的 calc/var）。
-  assert.deepEqual(css.filter((v) => !v.includes('var(')), [], `main.css 间距必须取令牌：\n${css.join('\n')}`)
+  // main.css 只允许 1px 描边与令牌；含 var() 的混写声明也先剔除 var() 再校验剩余 px。
+  assert.deepEqual(css, [], `main.css 间距必须取令牌：\n${css.join('\n')}`)
 })
 
 test('DS-ST-2：focus-visible 全局单源（--focus-ring），组件内只剩登记白名单', () => {
