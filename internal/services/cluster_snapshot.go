@@ -280,7 +280,7 @@ func (s *ClusterService) buildFullSnapshot(ctx context.Context, store snapshotSt
 	if err != nil {
 		return models.ClusterSnapshot{}, err
 	}
-	snapshot.WafFiles = BuildWafFileRef()
+	snapshot.WafFiles = BuildWafFileRef(store)
 	// 与缓存键侧同口径——读不到权威开关时不得发布 nil 开关快照。
 	// 走调用方 store（cachedSnapshot 的 tx），与快照内容同事务视图。
 	switches, err := readSyncSwitches(ctx, store)

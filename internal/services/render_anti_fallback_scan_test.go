@@ -223,9 +223,9 @@ var antiFallbackAllowlist = map[string]map[string]string{
 		`strategy = "weighted_round_robin"`: "TCP 负载策略空串=未配置→默认加权轮询：类型②省略型（写侧归一单源，渲染层承担省略替换；cookie 策略对 layer4 不可用另行归一）——已披露",
 	},
 	"formatRuleCertInfo": {
-		`info.Error = "ACME 证书尚未签发或不存在"`: "展示层占位文案：ACME 证书未签发时证书卡说明（非配置投影）——已披露",
-		`info.Error = "证书不存在"`:           "展示层占位文案：manual 源无证书时证书卡说明（非配置投影）——已披露",
-		`info.Issuer = "-"`:              "展示层占位：签发者不可解析时以“-”占位（非配置投影）——已披露",
+		`info.ErrorKey = "cert.acmeCertNotIssued"`: "多语言消息键替代硬编码文案：ACME 证书未签发错误键（非配置投影）——已披露",
+		`info.ErrorKey = "cert.manualCertMissing"`: "多语言消息键替代硬编码文案：manual 源无证书错误键（非配置投影）——已披露",
+		`info.Issuer = "-"`:                        "展示层占位：签发者不可解析时以“-”占位（非配置投影）——已披露",
 	},
 	// buildIPPrecheckDirectives 的 `denyStatus = 403` 条目已随规则级阶段页停用
 	// 退役（481 抬码与 denyStatus 参数删除；逐策略链固定显式 status）。

@@ -301,12 +301,12 @@ func BuildWafFileBundleResponse() []byte {
 
 // BuildWafFileRef computes the live rule-file hashes without file content;
 // the snapshot embeds this reference so unchanged files never ride along.
-func BuildWafFileRef() *models.ClusterWafFilesRef {
+func BuildWafFileRef(queriers ...snapshotStore) *models.ClusterWafFilesRef {
 	// 读相位统一持 wafFileMu——导出侧（本函数）与写相位（CRS 树交换/
 	// VERSION 标记/xdb 落盘/威胁 .fast）串行，读者只看到旧代或新代，不发布混合代。
 	wafFileMu.Lock()
 	defer wafFileMu.Unlock()
-	return buildWafFileRefLocked()
+	return buildWafFileRefLocked(queriers...)
 }
 
 // buildWafFileRefLocked 是 BuildWafFileRef 的无锁核心（调用方必须已持
@@ -316,8 +316,8 @@ func BuildWafFileRef() *models.ClusterWafFilesRef {
 // 主从静默分叉），而是错误日志显式化 + 整体返回 nil。消费侧语义：
 // 主端快照缺 waf_files 引用（从端跳过比对、保留现状）与从端本地漂移检测
 // （wafFilesDrifted：nil → 判分叉全量重拉）均为可见/自愈方向。
-func buildWafFileRefLocked() *models.ClusterWafFilesRef {
-	ref, err := buildWafFileRefLockedChecked()
+func buildWafFileRefLocked(queriers ...snapshotStore) *models.ClusterWafFilesRef {
+	ref, err := buildWafFileRefLockedChecked(queriers...)
 	if err != nil {
 		Logf("error", "WAF 文件引用构建失败（集群同步按无引用处理，从端漂移检测将触发全量重拉自愈）: %v", err)
 		return nil
@@ -328,14 +328,14 @@ func buildWafFileRefLocked() *models.ClusterWafFilesRef {
 // buildWafFileRefLockedChecked 与 buildWafFileRefLocked 同源，但把「组件
 // 存在却读取/哈希失败」显式上报，而不是静默省略分量后宣称引用完整。
 // lbbak 导出必须走本变体。
-func buildWafFileRefLockedChecked() (*models.ClusterWafFilesRef, error) {
+func buildWafFileRefLockedChecked(queriers ...snapshotStore) (*models.ClusterWafFilesRef, error) {
 	// 调用面在稳态下极其频繁（从端每个 304 同步轮、主端每次快照重建
 	// ——后者还会被节点列表轮询间接触发），而真正的全量构建要遍历 CRS 规则树
 	// 打 tar.gz、整读 ip2region.xdb、逐个哈希威胁 .fast。文件相位的一切写入都
 	// 经 wafFileMu 且文件系统 mtime/size 必然变化，故先用「相对路径 + 大小 +
 	// mtime」廉价签名短路：签名不变即复用上次引用，签名变化才付出全量成本。
 	// 签名计算只 stat 不读内容（消除十余 MB 读放大与 gzip 计算）。
-	sig, sigErr := wafRefStatSignature()
+	sig, sigErr := wafRefStatSignature(queriers...)
 	if sigErr == nil {
 		wafFileRefCache.mu.Lock()
 		if wafFileRefCache.valid && wafFileRefCache.sig == sig && time.Since(wafFileRefCache.validatedAt) < wafFileRefCacheTTL {
@@ -345,7 +345,7 @@ func buildWafFileRefLockedChecked() (*models.ClusterWafFilesRef, error) {
 		}
 		wafFileRefCache.mu.Unlock()
 	}
-	ref, err := buildWafFileRefFullLockedChecked()
+	ref, err := buildWafFileRefFullLockedChecked(queriers...)
 	if err != nil {
 		return nil, err
 	}
@@ -415,11 +415,24 @@ func cloneWafFilesRef(ref *models.ClusterWafFilesRef) *models.ClusterWafFilesRef
 // 签名。覆盖引用构建的全部输入（CRS 树、CRS VERSION、xdb 与 .version、
 // 威胁 .fast），任一枚举/stat 失败返回错误，调用方回退到全量构建（正确性
 // 优先，性能优化不得掩盖故障）。
-func wafRefStatSignature() (string, error) {
+func ip2RegionV6EnabledFrom(queriers []snapshotStore) bool {
+	if len(queriers) > 0 && queriers[0] != nil {
+		var on bool
+		// 快照事务内必须经调用方 store 读取开关，避免单连接池下另取连接自锁。
+		if err := queriers[0].QueryRowContext(context.Background(), "SELECT COALESCE(v6_enabled,0) FROM security_ip2region_version WHERE id=1").Scan(&on); err != nil {
+			return false
+		}
+		return on
+	}
+	return IsIP2RegionV6Enabled()
+}
+
+func wafRefStatSignature(queriers ...snapshotStore) (string, error) {
 	h := sha256.New()
+	v6On := ip2RegionV6EnabledFrom(queriers)
 	// 路径本身入签名：不同数据目录下同名/同尺寸/同 mtime 的树不得互相命中
 	// （测试会切换 crsLiveDir，生产也可能迁移数据卷）。
-	fmt.Fprintf(h, "root\x00%s\x00%s\x00%s\x00v6on=%t\x00%s\n", crsLiveDir, ip2regionLivePath, wafDir, IsIP2RegionV6Enabled(), ip2regionV6LivePath)
+	fmt.Fprintf(h, "root\x00%s\x00%s\x00%s\x00v6on=%t\x00%s\n", crsLiveDir, ip2regionLivePath, wafDir, v6On, ip2regionV6LivePath)
 	record := func(p string, info os.FileInfo) {
 		// 模式并入签名：权限变化（如 chmod 导致读失败）本身不改变 size/mtime，
 		// 但会让「全量构建」从成功变为显式错误——不能因此命中旧引用。
@@ -553,7 +566,7 @@ func readIP2RegionV6VersionLabel() (v6Tag string, present bool, err error) {
 
 // buildWafFileRefFullLockedChecked 是引用的全量构建（读内容 + 哈希），仅在
 // 廉价签名缺失或变化时执行。
-func buildWafFileRefFullLockedChecked() (*models.ClusterWafFilesRef, error) {
+func buildWafFileRefFullLockedChecked(queriers ...snapshotStore) (*models.ClusterWafFilesRef, error) {
 	wafFileRefFullBuilds.Add(1)
 	ref := &models.ClusterWafFilesRef{}
 	seen := false
@@ -584,7 +597,7 @@ func buildWafFileRefFullLockedChecked() (*models.ClusterWafFilesRef, error) {
 	ref.IP2RegionTag = ip2regionTag
 	// IPv6 库（可选组件）：已启用且存在才入 ref——缺失或未启用=主端未装/未启用，
 	// 从端保留本地（与「缺席不表达删除」边界一致）；读失败显式上抛（不发布偏斜引用）。
-	if IsIP2RegionV6Enabled() {
+	if ip2RegionV6EnabledFrom(queriers) {
 		if _, statErr := os.Stat(ip2regionV6LivePath); statErr == nil {
 			if sum, err := sha256File(ip2regionV6LivePath); err == nil && sum != "" {
 				ref.IP2RegionV6Sha = sum

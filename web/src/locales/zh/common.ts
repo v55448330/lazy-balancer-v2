@@ -226,7 +226,7 @@ export default {
     mcpSession: 'MCP 会话',
     caProvider: 'CA提供商',
     crsRuleset: 'CRS规则库',
-    securityLibraryUpdate: '规则与情报库更新',
+    securityLibraryUpdate: '规则情报库',
     caddyService: 'Caddy服务',
     caddyConfig: 'Caddy配置',
     dnsConfig: 'DNS配置',

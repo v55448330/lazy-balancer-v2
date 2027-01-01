@@ -103,8 +103,8 @@ func TestLibraryEmptyManualRunLeavesTrace(t *testing.T) {
 		t.Fatalf("查询操作人记录失败: %v", err)
 	}
 	n, resource, detail := p3w321CountUserAction(operator, "更新")
-	if total != 1 || n != 1 || resource != "规则与情报库更新" || !strings.Contains(detail, "无到期源") {
-		t.Fatalf("零到期源手动轮自记不符: 总行数=%d 更新行数=%d resource=%q detail=%q，want 恰 1 行且 resource=规则与情报库更新、detail 含无到期源",
+	if total != 1 || n != 1 || resource != "规则情报库" || !strings.Contains(detail, "无到期源") {
+		t.Fatalf("零到期源手动轮自记不符: 总行数=%d 更新行数=%d resource=%q detail=%q，want 恰 1 行且 resource=规则情报库、detail 含无到期源",
 			total, n, resource, detail)
 	}
 }

@@ -200,7 +200,7 @@ func runSecurityLibraryUpdateTask(rc taskengine.RunContext) error {
 	}
 	if len(due) == 0 {
 		if rc.Trigger == "manual" {
-			RecordAuditLog(rc.Operator, "更新", "规则与情报库更新", libUpdateNothingDueDetail(rc.Trigger), "")
+			RecordAuditLog(rc.Operator, "更新", "规则情报库", libUpdateNothingDueDetail(rc.Trigger), "")
 		}
 		TaskLogfContext(rc.Ctx, SecurityLibraryUpdateTaskID, "library", "没有开启或到期的库，本轮无更新")
 		return nil

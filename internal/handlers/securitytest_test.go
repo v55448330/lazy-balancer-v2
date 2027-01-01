@@ -203,7 +203,7 @@ func TestSecurityTestReal_sendsRequestAndReturnsCurl(t *testing.T) {
 		t.Fatalf("真实请求应留操作审计: count=%d err=%v", audits, err)
 	}
 	curl := out.Data["curl"].(string)
-	if !strings.HasPrefix(curl, "curl -i -X 'GET' 'http://site.test/x'") || !strings.Contains(curl, "'X-Forwarded-For: 203.0.113.9'") || !strings.Contains(curl, "'X-A: 1'") {
+	if !strings.HasPrefix(curl, "curl -i -X 'GET' 'http://site.test:"+port+"/x'") || !strings.Contains(curl, "'X-Forwarded-For: 203.0.113.9'") || !strings.Contains(curl, "'X-A: 1'") {
 		t.Fatalf("等价 curl 不对: %s", curl)
 	}
 }
