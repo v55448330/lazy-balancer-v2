@@ -3503,11 +3503,6 @@ const submitWizard = async () => {
     saving.value = false
     return
   }
-  if (wizardForm.upstreams.length > MAX_UPSTREAM_ROWS) {
-    failStep(WIZARD_STEP.UPSTREAMS, t('common.app.rules.msgs.upstreamRowLimit', { maxRows: MAX_UPSTREAM_ROWS }))
-    saving.value = false
-    return
-  }
   // 启用上游完整性门（host+port；与步进门同谓词镜像——编辑态可点步标题跳步
   // 绕过 nextStep 的 UPSTREAMS 分支；缺此门时空 host/port 行被载荷过滤静默
   // 剔除，保存「成功」但规则少了上游）。touched 全置与步进门口径对齐，
