@@ -230,6 +230,21 @@ func SimulateRuleSecurity(rule SingleRuleConfig, _ []UpstreamConfig, ctx *Securi
 			break
 		}
 	}
+	// allow 白名单交集豁免（与预检 ipPrecheckAllowExemptRuleID 同口径）：来源在全部
+	// allow 名单的交集内时，预检跳过其后 GeoIP 链（skipAfter:SECURITY_RULES_END）。
+	allowExempt := false
+	var allowLists [][]string
+	for _, p := range policies {
+		if p != nil && p.IPACLEnabled && p.IPACLMode == "allow" {
+			allowLists = append(allowLists, mergedACLList(p))
+		}
+	}
+	if len(allowLists) > 0 {
+		intersection := aggregateIPEntries(intersectIPLists(allowLists))
+		if len(intersection) > 0 && ipInEntryRanges(clientIP, intersection) {
+			allowExempt = true
+		}
+	}
 	// 示例请求的请求体在引擎眼里的样子（只读一次，各策略的条件求值共用）
 	body := siteTestReadBody(req)
 	for i := range policies {
@@ -238,7 +253,7 @@ func SimulateRuleSecurity(rule SingleRuleConfig, _ []UpstreamConfig, ctx *Securi
 			continue
 		}
 		out := &res.Policies[i]
-		d := siteTestPolicyHit(p, clientIP, loc, trustedByChain)
+		d := siteTestPolicyHitMode(p, clientIP, loc, trustedByChain, allowExempt)
 		out.Rules = append(out.Rules, d.hits...)
 		blocked := d.blocked
 		if !d.blocked {
@@ -426,6 +441,12 @@ func siteTestBlockedHit(stage, name string) siteTestPolicyDecision {
 // 访问控制与黑名单在策略自己的引擎里另有一份，只豁免本策略信任的来源——别的策略的信任
 // 管不到它。
 func siteTestPolicyHit(p *models.SecurityPolicy, clientIP, loc string, trustedByChain bool) siteTestPolicyDecision {
+	return siteTestPolicyHitMode(p, clientIP, loc, trustedByChain, false)
+}
+
+// siteTestPolicyHitMode 同 siteTestPolicyHit；allowExempt=来源命中预检 allow 交集豁免，
+// GeoIP 链在预检里已被 skipAfter 跳过，模拟同样不求值。
+func siteTestPolicyHitMode(p *models.SecurityPolicy, clientIP, loc string, trustedByChain, allowExempt bool) siteTestPolicyDecision {
 	if p.PolicyType == models.PolicyTypeStage0 {
 		return siteTestPolicyDecision{}
 	}
@@ -480,7 +501,7 @@ func siteTestPolicyHit(p *models.SecurityPolicy, clientIP, loc string, trustedBy
 		d.hits = append(d.hits, SiteTestRuleHit{Stage: SiteTestStageIPACL, Name: "blacklist"})
 	}
 	// 内网 / 回环 / 链路本地来源不走地域规则（引擎的链首放行，deny / allow 一律不拦）。
-	if countries := geoipCountries(p); (p.GeoIPMode == "deny" || p.GeoIPMode == "allow") && len(countries) > 0 && !ipInEntryRanges(clientIP, geoipPrivateRanges) {
+	if countries := geoipCountries(p); !allowExempt && (p.GeoIPMode == "deny" || p.GeoIPMode == "allow") && len(countries) > 0 && !ipInEntryRanges(clientIP, geoipPrivateRanges) {
 		in := siteTestGeoipIn(loc, countries)
 		if (p.GeoIPMode == "deny" && in) || (p.GeoIPMode == "allow" && !in) {
 			if trustedHere || trustedByChain {

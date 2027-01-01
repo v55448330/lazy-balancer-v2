@@ -884,6 +884,10 @@ func scenarioSiteScale(site scenarioSite, intent models.SecurityScenarioIntent, 
 			return params.Scale, ScenarioScaleSourceManual, rps, nil
 		}
 	}
+	if scenarioCCScaleMode(intent) == "manual" {
+		// 手动指定规模：未单独覆盖的新站点同样走手动档默认 business，不退回自动预估。
+		return models.SecurityScenarioScaleBusiness, ScenarioScaleSourceManual, rps, nil
+	}
 	if entitlement.FeatureEnabled(entitlement.FeatureTrafficAutotune) {
 		return scale, ScenarioScaleSourceAuto, rps, nil
 	}
