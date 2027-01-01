@@ -1700,9 +1700,6 @@ func (h *Handlers) OIDCSettings(c *gin.Context) {
 // OIDCSettingsUpdate PUT /settings/oidc(admin)。
 // 空 client_secret=保持现值(掩码回显不应逼用户重填)。
 func (h *Handlers) OIDCSettingsUpdate(c *gin.Context) {
-	if rejectOIDCWithoutEntitlement(c) {
-		return
-	}
 	// oidc_config 是 global_config 列，导入全量替换——窗口内提交会被静默覆盖
 	// （用户以为已启用而实际被清空），与同族 global_config 写者同口径 409。
 	if rejectWriteDuringImport(c, "backup.importInProgressSaveOIDCSettings") {
@@ -1727,6 +1724,11 @@ func (h *Handlers) OIDCSettingsUpdate(c *gin.Context) {
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "common.invalidRequestParams"))
+		return
+	}
+	// 显式停用（enabled:false 走下方整份清空分支）与删除配置同口径，授权到期/降级后仍允许关闭；
+	// 开启或未显式关闭的保存仍须持有效 OIDC 权益。
+	if (req.Enabled == nil || *req.Enabled) && rejectOIDCWithoutEntitlement(c) {
 		return
 	}
 	// 本端点是读改写（读当前配置 → 逐字段合并 → 整列 UPDATE）：不取锁时，两个
