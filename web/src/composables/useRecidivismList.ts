@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue'
+import { computed, getCurrentScope, onScopeDispose, ref, watch } from 'vue'
 
 // 累犯历史列表的服务端分页状态单源（RecidivismDialog 数据面）：
 // GET /security/autoban/recidivism?hide_permanent=&ip=&page=&page_size=
@@ -87,13 +87,18 @@ export function useRecidivismList(fetchPage: RecidivismFetch) {
   // 承载」，叠加 suppressIpReset 后既不取数也不清旧结果（列表停留在旧行）。
   // watch 为 pre-flush 异步回调，标记由回调消费（非同步块）。
   let suppressIpReset = false
+  let ipDebounce: NodeJS.Timeout | undefined
+  const clearIpDebounce = (): void => {
+    clearTimeout(ipDebounce)
+    ipDebounce = undefined
+  }
   const open = (): void => {
     const structuralChanged = hidePermanent.value !== true || page.value !== 1
     if (ipQuery.value !== '') suppressIpReset = true
     hidePermanent.value = true
     ipQuery.value = ''
     page.value = 1
-    clearTimeout(ipDebounce) // 丢弃复位前在途的键击防抖
+    clearIpDebounce() // 丢弃复位前在途的键击防抖
     if (!structuralChanged) void fetchRecords()
   }
 
@@ -102,16 +107,21 @@ export function useRecidivismList(fetchPage: RecidivismFetch) {
   watch([hidePermanent, page, pageSize], () => { void fetchRecords() })
   // IP 搜索防抖：键击 300ms 后才发请求（避免每键一击一发）；回首页与
   // 取数同一防抖回调，翻页/筛选不受影响。open 复位触发的变更不取数。
-  let ipDebounce: NodeJS.Timeout | undefined
+  // 页码非 1 时仅重置 page，由结构 watch 统一发一次请求，不重复显式 fetch。
   watch(ipQuery, () => {
     if (suppressIpReset) { suppressIpReset = false; return }
-    clearTimeout(ipDebounce)
-    ipDebounce = setTimeout(() => { page.value = 1; void fetchRecords() }, 300)
+    clearIpDebounce()
+    ipDebounce = setTimeout(() => {
+      ipDebounce = undefined
+      if (page.value !== 1) page.value = 1
+      else void fetchRecords()
+    }, 300)
   })
 
-  // 关闭作废在途响应：快速关开时旧会话响应不得写回新会话（open 会再 ++seq）；
-  // 同时落 loading——被作废的请求 finally 不再复位，留着会卡死遮罩。
-  const invalidate = (): void => { seq++; loading.value = false }
+  // 关闭作废在途响应并取消未触发防抖：快速关开时旧会话响应与延迟查询均不得
+  // 写回新会话；同时落 loading——被作废请求的 finally 不再复位，留着会卡死遮罩。
+  const invalidate = (): void => { clearIpDebounce(); seq++; loading.value = false }
+  if (getCurrentScope()) onScopeDispose(clearIpDebounce)
 
   return { records, total, loading, loadError, hidePermanent, ipQuery, page, pageSize, fetchRecords, open, invalidate }
 }

@@ -1063,9 +1063,10 @@ const ruleWriteUrl = (ruleId: string): string =>
     ? `/notification/rules/${ruleId}?user_id=${rulesUserId.value}`
     : `/notification/rules/${ruleId}`
 
+const revertRuleToggle = (rule: Rule): void => { rule.enabled = !rule.enabled }
 const toggleRule = async (rule: Rule): Promise<void> => {
-  // 启停写操作需确认；取消/失败时回拨开关（switch 的 @change 已先行改值）
-  if (guardChannelsLoadError()) return
+  // 启停写操作需确认；取消/失败/守卫拦截时回拨开关（switch 的 @change 已先行改值）
+  if (guardChannelsLoadError()) return revertRuleToggle(rule)
   const confirmText = rule.enabled ? t('app.notification.rules.enableConfirm') : t('app.notification.rules.disableConfirm')
   try { await ElMessageBox.confirm(confirmText, t('app.notification.rules.confirmTitle'), { type: 'warning' }) }
   catch { rule.enabled = !rule.enabled; return }

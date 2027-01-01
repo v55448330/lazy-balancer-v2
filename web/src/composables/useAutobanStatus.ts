@@ -74,6 +74,8 @@ export interface AutobanIneffectiveKeys {
   ineffective: string
   ineffectiveBinding: string
   ineffectiveBound: string
+  /** 缺 IP 信誉/安全库文件（ban_missing='libs'）专用词条；旧调用方未注入时回落 ineffective。 */
+  ineffectiveLibs?: string
 }
 
 interface UseAutobanStatusDeps<D extends AutobanStatus | null> {
@@ -178,6 +180,7 @@ export function useAutobanStatus<D extends AutobanStatus | null>(
     const s = status.value
     const count = bindingCount.value
     if (s !== null && isAutobanBoundWithoutTraffic(s, count)) return t(keys.ineffectiveBound, { n: count })
+    if (s?.ban_missing === 'libs' && keys.ineffectiveLibs) return t(keys.ineffectiveLibs)
     return t(s?.ban_missing === 'binding' ? keys.ineffectiveBinding : keys.ineffective)
   })
 

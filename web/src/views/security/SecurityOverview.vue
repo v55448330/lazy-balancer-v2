@@ -791,6 +791,7 @@ const {
     ineffective: 'app.security.overview.autoban.ineffective',
     ineffectiveBinding: 'app.security.overview.autoban.ineffectiveBinding',
     ineffectiveBound: 'app.security.events.ineffectiveBoundNotice',
+    ineffectiveLibs: 'app.security.overview.autoban.ineffectiveLibs',
   },
   initialStatus: null,
 })

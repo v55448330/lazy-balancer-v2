@@ -699,6 +699,7 @@ const {
     ineffective: 'app.security.events.ineffectiveNotice',
     ineffectiveBinding: 'app.security.events.ineffectiveBindingNotice',
     ineffectiveBound: 'app.security.events.ineffectiveBoundNotice',
+    ineffectiveLibs: 'app.security.events.ineffectiveLibsNotice',
   },
   initialStatus: {
     enabled: false, dry_run: true, threshold: 150, window_minutes: 10, duration: '1h', scope: 'blocked,logged,challenge_issued,challenge_failed',
