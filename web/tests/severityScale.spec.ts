@@ -62,17 +62,27 @@ test('0 分行回退族：预检固定族（含 4/7）高危，GeoIP 三族按�
     assert.equal(zeroScoreSeverity(ruleTriggered, 'blocked'), 'mid', `${ruleTriggered} 为普通 GeoIP 中危`)
     assert.equal(zeroScoreSeverity(ruleTriggered, 'detected'), 'mid', '存量行检测模式不再二次下调')
   }
-  // 爬虫伪装 `[850000,900000)`：后端补分 12（高危），与 12 分族同档
-  for (const ruleTriggered of ['850000', '850001', '899999']) {
+  // 爬虫伪装 `(850000,900000)`：后端补分 12（高危），与 12 分族同档
+  for (const ruleTriggered of ['850001', '899999']) {
     assert.equal(zeroScoreSeverity(ruleTriggered, 'blocked'), 'high', `${ruleTriggered} 爬虫伪装应为高危`)
     assert.equal(zeroScoreSeverity(ruleTriggered, 'detected'), 'mid', '检测模式高→中')
   }
-  // 爬虫豁免 `[810000,850000)`：后端补分 0（已验证爬虫放行=审计轨迹），
+  // 爬虫豁免 `[810016,850000)`：后端补分 0（已验证爬虫放行=审计轨迹），
   // 不得被抬成中危；检测/拦截两种动作都不抬档
-  for (const ruleTriggered of ['810000', '810001', '849999']) {
+  for (const ruleTriggered of ['810016', '820000', '849999']) {
     assert.equal(zeroScoreSeverity(ruleTriggered, 'blocked'), 'low', `${ruleTriggered} 爬虫豁免应为低危`)
     assert.equal(zeroScoreSeverity(ruleTriggered, 'detected'), 'low')
   }
+  // pid=0 不可唯一解码边界与后端真实补分同档：800000 落预检兜底补 12（高危），
+  // 豁免首槽 810000..810015 与伪装基址 850000 按普通 GeoIP 补 6（中危）
+  assert.equal(zeroScoreSeverity('800000', 'blocked'), 'high', '800000 后端预检补 12 应为高危')
+  assert.equal(zeroScoreSeverity('800000', 'detected'), 'mid')
+  for (let n = 810000; n <= 810015; n++) {
+    assert.equal(zeroScoreSeverity(String(n), 'blocked'), 'mid', `${n} 后端补 6 应为中危`)
+    assert.equal(zeroScoreSeverity(String(n), 'detected'), 'mid')
+  }
+  assert.equal(zeroScoreSeverity('850000', 'blocked'), 'mid', '850000 后端补 6 应为中危')
+  assert.equal(zeroScoreSeverity('850000', 'detected'), 'mid')
   // 8 族边界：必须恰好 8 后跟 5 位（8xxxxx），5 位/7 位落入兜底
   assert.equal(zeroScoreSeverity('80000', 'blocked'), 'mid', '非 8 族兜底=拦截中危')
   assert.equal(zeroScoreSeverity('8000000', 'detected'), 'low', '7 位不是 8xxxxx，走兜底检测低危')

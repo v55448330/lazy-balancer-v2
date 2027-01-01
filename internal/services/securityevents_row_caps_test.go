@@ -112,29 +112,86 @@ func TestSecurityEventRecord_rowBytes_countsAllTextFields(t *testing.T) {
 	if rec.rowBytes() <= len(rec.RequestHeaders)+len(rec.RequestBody) {
 		t.Fatalf("URI/rule_msg 未计入字节口径")
 	}
-	// 用真实记录填满当前四个采集预算，再遍历实际 record 形状：新增字符串
-	// 字段一旦被 rowBytes 计入而披露上限未同步扩容，追加 1 字节就会顶破上限。
-	saturated := &securityEventRecord{
-		RequestHeaders: strings.Repeat("h", securityEventsHeadersCap),
-		RequestBody:    strings.Repeat("b", securityEventsBodyCap+len(securityEventsTruncatedMarker)),
-		URI:            strings.Repeat("u", securityEventsURICap+len(securityEventsTruncatedMarker)),
-		RuleMsg:        strings.Repeat("m", securityEventsRuleMsgCap+len(securityEventsTruncatedMarker)),
+	// 逐字段枚举 record 全部字段：计入 rowBytes 的字段必须在 fieldBudgets 登记
+	// 非零字节上限，未计入 rowBytes 的字段必须在 nonBudgetFields 显式归类。
+	// 新增字段（无论是否已加进 rowBytes）漏登记一律报错，杜绝反射循环恒绿。
+	fieldBudgets := map[string]int{
+		"RequestHeaders": securityEventsHeadersCap,
+		"RequestBody":    securityEventsBodyCap + len(securityEventsTruncatedMarker),
+		"URI":            securityEventsURICap + len(securityEventsTruncatedMarker),
+		"RuleMsg":        securityEventsRuleMsgCap + len(securityEventsTruncatedMarker),
 	}
-	if got, max := saturated.rowBytes(), int(securityEventsRowMaxBytes()); got > max {
-		t.Fatalf("饱和采集记录 rowBytes=%d 超出披露上限 %d", got, max)
+	nonBudgetFields := map[string]bool{
+		"TransactionID":           true,
+		"EventTime":               true,
+		"Host":                    true,
+		"AttributionRuleID":       true,
+		"ClientIP":                true,
+		"Method":                  true,
+		"EventType":               true,
+		"RuleTriggered":           true,
+		"Action":                  true,
+		"AnomalyScore":            true,
+		"DurationUs":              true,
+		"PrecheckUs":              true,
+		"customRuleScoreFallback": true,
+		"messagesDropped":         true,
+		"requestKey":              true,
 	}
-	budgeted := map[string]bool{"RequestHeaders": true, "RequestBody": true, "URI": true, "RuleMsg": true}
+	saturated := &securityEventRecord{}
+	typ := reflect.TypeOf(*saturated)
 	value := reflect.ValueOf(saturated).Elem()
-	for i := range value.NumField() {
-		field := value.Field(i)
-		name := value.Type().Field(i).Name
-		if field.Kind() != reflect.String || !field.CanSet() || budgeted[name] {
+	seenBudget := make(map[string]bool, len(fieldBudgets))
+	seenNonBudget := make(map[string]bool, len(nonBudgetFields))
+	totalBudget := 0
+	for i := 0; i < typ.NumField(); i++ {
+		sf := typ.Field(i)
+		name := sf.Name
+		if capBytes, ok := fieldBudgets[name]; ok {
+			seenBudget[name] = true
+			if capBytes <= 0 {
+				t.Errorf("预算字段 %s 的字节上限必须为正数，got %d", name, capBytes)
+				continue
+			}
+			totalBudget += capBytes
+			if field := value.Field(i); field.Kind() == reflect.String && field.CanSet() {
+				before := saturated.rowBytes()
+				field.SetString(strings.Repeat("x", capBytes))
+				if delta := saturated.rowBytes() - before; delta != capBytes {
+					t.Errorf("预算字段 %s 填入 %d 字节但 rowBytes 增量=%d（未按声明预算计入）", name, capBytes, delta)
+				}
+				field.SetString("")
+			}
 			continue
 		}
-		before := saturated.rowBytes()
-		field.SetString("x")
-		if after := saturated.rowBytes(); after != before && after > int(securityEventsRowMaxBytes()) {
-			t.Fatalf("采集字段 %s 已计入 rowBytes=%d，但披露上限 %d 未为其保留空间", name, after, securityEventsRowMaxBytes())
+		if nonBudgetFields[name] {
+			seenNonBudget[name] = true
+			// 若某非预算白名单字段被悄悄加进 rowBytes，同样视为未预留预算。
+			if field := value.Field(i); field.Kind() == reflect.String && field.CanSet() {
+				probe := &securityEventRecord{}
+				reflect.ValueOf(probe).Elem().Field(i).SetString(strings.Repeat("x", 4096))
+				if got := probe.rowBytes(); got != 0 {
+					t.Errorf("字段 %s 登记为非 rowBytes 字段但实际计入 rowBytes=%d，须移入预算表并预留上限", name, got)
+				}
+			}
+			continue
 		}
+		t.Errorf("securityEventRecord 新增字段 %s 未预留字节预算：计入 rowBytes 须登记 cap 并扩容 securityEventsRowMaxBytes，否则登记非预算白名单", name)
+	}
+	for name := range fieldBudgets {
+		if !seenBudget[name] {
+			t.Errorf("预算表字段 %s 已不存在于 securityEventRecord，请同步清理预算表", name)
+		}
+	}
+	for name := range nonBudgetFields {
+		if !seenNonBudget[name] {
+			t.Errorf("非预算白名单字段 %s 已不存在于 securityEventRecord，请同步清理白名单", name)
+		}
+	}
+	if max := int(securityEventsRowMaxBytes()); totalBudget+SecurityEventsCCEvidenceCapBytes > max {
+		t.Errorf("四字段预算合计 %d + CC 证据 %d 超出披露单行上限 %d", totalBudget, SecurityEventsCCEvidenceCapBytes, max)
+	}
+	if got := saturated.rowBytes(); got != 0 {
+		t.Fatalf("重置后饱和记录 rowBytes=%d, want 0", got)
 	}
 }

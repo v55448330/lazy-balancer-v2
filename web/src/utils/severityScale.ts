@@ -31,9 +31,15 @@ export const overlayDetectionGrade = (base: AnomalySeverity, action: string): An
  * `^8\d{5}$` 一族不能一刀切：三族全部落在该模式内，必须按段界区分
  * （段界与 internal/services/security.go 的 encode/decode 同值——Go 侧是
  * 单一事实源，改动需同步）：
- * - 普通 GeoIP `[800000,810000)`（+policyID）=6 → 中危；
- * - 爬虫豁免 `[810000,850000)`（+policyID*16+引擎序号）=0 → 低危（放行轨迹）；
- * - 爬虫伪装 `[850000,900000)`（+policyID）=12 → 与 12 分族同档。
+ * - 普通 GeoIP `(800000,810000)`（+policyID，pid>0）=6 → 中危；
+ * - 爬虫豁免 `[810016,850000)`（+policyID*16+引擎序号，pid>0）=0 → 低危（放行轨迹）；
+ * - 爬虫伪装 `(850000,900000)`（+policyID，pid>0）=12 → 与 12 分族同档。
+ *
+ * 18 个 pid=0 段基址边界值不能按纯段界归类（后端 decodePrecheckRuleID 拒绝
+ * pid<=0，回退补分口径不同）：
+ * - `800000`：GeoIP 补分谓词排除基址，落到预检段兜底补 12 → 高危（未拦截中危）；
+ * - `810000..810015`（豁免首槽 pid=0）与 `850000`（伪装基址 pid=0）：不可唯一
+ *   解码，后端按普通 GeoIP 补 6 → 中危。
  *
  * 检测模式只把高危族降为中危（存量行是粗粒度定性，不做中→低的二次下调，
  * 与评分分支的整档下移不同）。481-484 是渲染器发射的 HTTP 阻断状态码，
@@ -43,8 +49,11 @@ export const overlayDetectionGrade = (base: AnomalySeverity, action: string): An
  * 响应，事件 id 为 human_*）；退役前的 429 存量行仍带引擎评分，走 anomalySeverity
  * 分档，不落本回退（本回退只处理 anomaly_score=0 的历史行）。
  */
+export const GEOIP_PRECHECK_RULE_BASE = 800000
 export const GEOIP_CRAWLER_EXEMPT_BASE = 810000
 export const GEOIP_CRAWLER_SPOOF_BASE = 850000
+/** 每策略爬虫豁免槽位数（与后端 geoipCrawlerEngineSlots 同值，首槽 16 个 ID pid=0）。 */
+export const GEOIP_CRAWLER_ENGINE_SLOTS = 16
 /** 预检段右开界（CRS 保留段起点）。 */
 export const GEOIP_PRECHECK_LIMIT = 900000
 
@@ -66,8 +75,10 @@ export const zeroScoreSeverity = (ruleTriggered: string, action: string): Anomal
   }
   if (/^8\d{5}$/.test(ruleTriggered)) {
     const n = Number(ruleTriggered)
+    if (n === GEOIP_PRECHECK_RULE_BASE) return blocked ? 'high' : 'mid'
+    if (n === GEOIP_CRAWLER_SPOOF_BASE) return 'mid'
     if (n >= GEOIP_CRAWLER_SPOOF_BASE && n < GEOIP_PRECHECK_LIMIT) return blocked ? 'high' : 'mid'
-    if (n >= GEOIP_CRAWLER_EXEMPT_BASE) return 'low'
+    if (n >= GEOIP_CRAWLER_EXEMPT_BASE + GEOIP_CRAWLER_ENGINE_SLOTS) return 'low'
     return 'mid'
   }
   if (ruleTriggered === '8') return 'mid'
