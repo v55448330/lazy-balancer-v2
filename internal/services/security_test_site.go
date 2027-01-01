@@ -247,36 +247,60 @@ func SimulateRuleSecurity(rule SingleRuleConfig, _ []UpstreamConfig, ctx *Securi
 	}
 	// 示例请求的请求体在引擎眼里的样子（只读一次，各策略的条件求值共用）
 	body := siteTestReadBody(req)
-	for i := range policies {
-		p := policies[i]
+	// 预检（访问控制 / 黑名单 / 地域）在线上先于所有策略的自定义规则执行：
+	// 先对全部策略跑预检判定，任一预检中断即归因该策略并终止，不再跑任何自定义规则。
+	decisions := make([]siteTestPolicyDecision, len(policies))
+	for i, p := range policies {
 		if responsePolicy[p.ID] {
 			continue
 		}
-		out := &res.Policies[i]
 		d := siteTestPolicyHitMode(p, clientIP, loc, trustedByChain, allowExempt)
+		decisions[i] = d
+		out := &res.Policies[i]
 		out.Rules = append(out.Rules, d.hits...)
-		blocked := d.blocked
 		if !d.blocked {
-			customRules, interrupt, score, readsBody := siteTestCustomRules(p, req, body, clientIP, d)
-			out.Rules = append(out.Rules, customRules...)
-			// 引擎不检查这个请求的请求体时（请求体条件只对空串求值），在结果里说明原因
-			if readsBody && body.skip != "" {
-				res.RequestBodySkipped = body.skip
-			}
-			// 请求体解析失败：引擎为它计分（解析失败守卫），面板不模拟那条守卫，只说明。
-			// 守卫在第 2 阶段，命中绕过名单时引擎到不了——不报
-			if !d.bypassed && body.parseFailed && siteTestBodyGuardEmitted(p) {
-				res.RequestBodyParseFailed = true
-			}
-			// 异常分阈值只在 WAF 拦截模式下裁决（与线上一致：仅自定义规则 / 仅记录模式没有
-			// 阈值拦截）；本策略的规则不会中断（白名单 / 绕过命中）时同样不裁决
-			if interrupt == nil && p.Mode == "blocking" && d.rulesInterrupt() && score > 0 && score >= p.AnomalyThreshold {
-				interrupt = &SiteTestRuleHit{Stage: SiteTestStageWAF, Name: "anomaly_threshold", Disruptive: true, Status: 403}
-				out.Rules = append(out.Rules, *interrupt)
-			}
-			blocked = interrupt != nil
+			continue
 		}
-		if blocked {
+		for k := range i {
+			if !responsePolicy[res.Policies[k].PolicyID] && res.Policies[k].Status == SiteTestStatusMiss && len(res.Policies[k].Rules) > 0 {
+				res.Policies[k].Status = SiteTestStatusDetected
+			}
+		}
+		out.Status = SiteTestStatusHit
+		res.Outcome = "blocked"
+		res.BlockedBy = p.Name
+		for j := i + 1; j < len(res.Policies); j++ {
+			if !responsePolicy[res.Policies[j].PolicyID] {
+				res.Policies[j].Status = SiteTestStatusNotExecuted
+			}
+		}
+		return res, nil
+	}
+	// 预检全部未中断，再按绑定执行序逐策略求值自定义规则与异常分阈值。
+	for i, p := range policies {
+		if responsePolicy[p.ID] {
+			continue
+		}
+		d := decisions[i]
+		out := &res.Policies[i]
+		customRules, interrupt, score, readsBody := siteTestCustomRules(p, req, body, clientIP, d)
+		out.Rules = append(out.Rules, customRules...)
+		// 引擎不检查这个请求的请求体时（请求体条件只对空串求值），在结果里说明原因
+		if readsBody && body.skip != "" {
+			res.RequestBodySkipped = body.skip
+		}
+		// 请求体解析失败：引擎为它计分（解析失败守卫），面板不模拟那条守卫，只说明。
+		// 守卫在第 2 阶段，命中绕过名单时引擎到不了——不报
+		if !d.bypassed && body.parseFailed && siteTestBodyGuardEmitted(p) {
+			res.RequestBodyParseFailed = true
+		}
+		// 异常分阈值只在 WAF 拦截模式下裁决（与线上一致：仅自定义规则 / 仅记录模式没有
+		// 阈值拦截）；本策略的规则不会中断（白名单 / 绕过命中）时同样不裁决
+		if interrupt == nil && p.Mode == "blocking" && d.rulesInterrupt() && score > 0 && score >= p.AnomalyThreshold {
+			interrupt = &SiteTestRuleHit{Stage: SiteTestStageWAF, Name: "anomaly_threshold", Disruptive: true, Status: 403}
+			out.Rules = append(out.Rules, *interrupt)
+		}
+		if interrupt != nil {
 			out.Status = SiteTestStatusHit
 			res.Outcome = "blocked"
 			res.BlockedBy = p.Name
@@ -641,6 +665,10 @@ func siteTestCustomRules(p *models.SecurityPolicy, req CustomRuleSampleRequest, 
 			score += cr.Score
 		}
 		rules = append(rules, row)
+		if interrupt != nil {
+			// 中断型动作命中后本策略引擎停止后续规则求值，不再追加命中与分数
+			return rules, interrupt, score, readsBody
+		}
 	}
 	return rules, interrupt, score, readsBody
 }
