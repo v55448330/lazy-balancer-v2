@@ -80,6 +80,19 @@ func TestReportNode_truncatesLastSyncError(t *testing.T) {
 	if len(stored) == 0 || !strings.HasPrefix(string(stored), "错错") {
 		t.Fatalf("stored=%q, want 保留原消息前缀", string(stored))
 	}
+
+	// 1000B 落在 512B 与放宽阈值之间：只测 64KB 级输入时，把阈值放宽到 64KB
+	// 的变异仍会截断而漏检；这里钉死中等超长错误也必须截到 512B 内。
+	midError := strings.Repeat("x", 1000)
+	if err := svc.ReportNode(context.Background(), nodeID, models.ClusterReport{AppliedVersion: 1, LastSyncError: midError}, time.Now()); err != nil {
+		t.Fatalf("report node 1000B error: %v", err)
+	}
+	if err := database.QueryRow("SELECT last_sync_error FROM nodes WHERE id=?", nodeID).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if len(stored) == 0 || len(stored) > 512 || string(stored) != strings.Repeat("x", len(stored)) {
+		t.Fatalf("1000B last_sync_error 截断后 len=%d, want 1..512 且保留前缀", len(stored))
+	}
 }
 
 // 不存在的节点维持 ErrNodeNotFound(404 语义)。

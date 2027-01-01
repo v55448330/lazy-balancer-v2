@@ -110,6 +110,7 @@ func TestPlanConfigChanges_tracksEveryUpdateConfigPointerField(t *testing.T) {
 		jsonName, _, _ := strings.Cut(field.Tag.Get("json"), ",")
 		expected[jsonName] = true
 	}
+	reqType := reflect.TypeOf(models.UpdateConfigRequest{})
 
 	parsed, err := parser.ParseFile(token.NewFileSet(), "config_changes.go", nil, 0)
 	if err != nil {
@@ -132,6 +133,51 @@ func TestPlanConfigChanges_tracksEveryUpdateConfigPointerField(t *testing.T) {
 		name, err := strconv.Unquote(literal.Value)
 		if err != nil {
 			t.Fatalf("unquote add field: %v", err)
+		}
+		// 只比对键集合会漏掉「交换两行首参键、第三参比较式不动」的串绑：
+		// 进一步要求每行第三参为 req.<Field> != nil && *req.<Field> != old.<Field>，
+		// 且首参键 == 该 req 字段在 UpdateConfigRequest 上的 json 名。
+		if len(call.Args) != 3 {
+			t.Fatalf("add(%q) 参数个数=%d, want 3", name, len(call.Args))
+		}
+		cond, ok := call.Args[2].(*ast.BinaryExpr)
+		if !ok || cond.Op != token.LAND {
+			t.Fatalf("add(%q) 第三参须为 req 与 old 比较式，got %T", name, call.Args[2])
+		}
+		leftCmp, ok := cond.X.(*ast.BinaryExpr)
+		if !ok || leftCmp.Op != token.NEQ {
+			t.Fatalf("add(%q) 第三参左侧须为 req.<Field> != nil", name)
+		}
+		reqSel, ok := leftCmp.X.(*ast.SelectorExpr)
+		if !ok {
+			t.Fatalf("add(%q) 第三参左侧不是 req 字段选择器", name)
+		}
+		rightCmp, ok := cond.Y.(*ast.BinaryExpr)
+		if !ok || rightCmp.Op != token.NEQ {
+			t.Fatalf("add(%q) 第三参右侧须为 *req.<Field> != old.<Field>", name)
+		}
+		starExpr, ok := rightCmp.X.(*ast.StarExpr)
+		if !ok {
+			t.Fatalf("add(%q) 第三参右侧未解引用 req 指针", name)
+		}
+		rightReqSel, ok := starExpr.X.(*ast.SelectorExpr)
+		if !ok || rightReqSel.Sel.Name != reqSel.Sel.Name {
+			t.Fatalf("add(%q) 判空字段 %s 与解引用比较字段不一致", name, reqSel.Sel.Name)
+		}
+		oldSel, ok := rightCmp.Y.(*ast.SelectorExpr)
+		if !ok || oldSel.Sel.Name != reqSel.Sel.Name {
+			t.Fatalf("add(%q) 请求字段与快照比较字段不一致", name)
+		}
+		wantJSON := ""
+		for i := range reqType.NumField() {
+			f := reqType.Field(i)
+			if f.Name == reqSel.Sel.Name {
+				wantJSON, _, _ = strings.Cut(f.Tag.Get("json"), ",")
+				break
+			}
+		}
+		if wantJSON == "" || wantJSON != name {
+			t.Errorf("add 首参键 %q 绑定的 req 字段是 %s（json=%q），键与比较表达式串绑", name, reqSel.Sel.Name, wantJSON)
 		}
 		actual[name] = true
 		return true
@@ -250,10 +296,12 @@ func TestLoadConfigSnapshot_columnsAndScanTargetsMatchStructFields(t *testing.T)
 	if placeholders := strings.Count(query, "?"); placeholders != bindArgs {
 		t.Fatalf("SQL 占位符=%d, 绑定参数=%d（漏绑会让参数错位）", placeholders, bindArgs)
 	}
-	// 选择列数：SELECT 与 FROM 之间按顶层逗号切分（COALESCE 括号内的逗号不算）。
+	// 选择列序：SELECT 与 FROM 之间按顶层逗号切分（COALESCE 括号内的逗号不算），
+	// 逐位置比对列名序列与 configSnapshot 字段顺序——只比列数/集合会漏掉两列换位。
 	body := strings.TrimSpace(query[strings.Index(query, "SELECT")+len("SELECT") : strings.Index(query, "FROM global_config")])
-	depth, columns := 0, 1
-	for _, r := range body {
+	var items []string
+	start, depth := 0, 0
+	for i, r := range body {
 		switch r {
 		case '(':
 			depth++
@@ -261,11 +309,51 @@ func TestLoadConfigSnapshot_columnsAndScanTargetsMatchStructFields(t *testing.T)
 			depth--
 		case ',':
 			if depth == 0 {
-				columns++
+				items = append(items, strings.TrimSpace(body[start:i]))
+				start = i + 1
 			}
 		}
 	}
-	if columns != want {
-		t.Fatalf("SELECT 列数=%d, configSnapshot fields=%d（两处同漏会静默零值）", columns, want)
+	items = append(items, strings.TrimSpace(body[start:]))
+	if len(items) != want {
+		t.Fatalf("SELECT 列数=%d, configSnapshot fields=%d（两处同漏会静默零值）", len(items), want)
+	}
+	gotColumns := make([]string, 0, len(items))
+	for _, item := range items {
+		if strings.HasPrefix(item, "COALESCE(") {
+			inner := item[len("COALESCE("):]
+			end := strings.IndexAny(inner, ",)")
+			if end < 0 {
+				t.Fatalf("无法解析 COALESCE 选择项 %q", item)
+			}
+			gotColumns = append(gotColumns, strings.TrimSpace(inner[:end]))
+		} else {
+			gotColumns = append(gotColumns, item)
+		}
+	}
+	wantColumns := []string{
+		"acme_email", "cert_expiry_days", "cert_renewal_days", "cert_renewal_attempts",
+		"default_ca_provider_id", "log_level", "timezone",
+		"caddy_log_level", "caddy_log_size_mb", "request_body_max_size_mb",
+		"http_read_timeout", "http_write_timeout", "http_idle_timeout",
+		"upstream_keepalive_timeout",
+		"proxy_dial_timeout", "proxy_response_header_timeout", "proxy_read_timeout",
+		"proxy_write_timeout", "proxy_stream_timeout", "proxy_flush_interval", "proxy_stream_close_delay",
+		"server_tokens_hidden",
+		"access_log_json", "access_log_format",
+		"task_log_size_mb", "audit_log_size_mb", "runtime_log_size_mb", "audit_retention_months",
+		"jwt_expire_minutes", "github_proxy_url", "github_token", "mfa_write_guard",
+		"mfa_lockout_enabled", "trusted_proxy_enabled", "trusted_proxy_ranges", "trusted_proxy_range_refs",
+		"trusted_proxy_headers", "trusted_proxy_strict",
+		"server_map_lat", "server_map_lon", "threat_screen_mode", "threat_traffic_sample_n",
+		"security_events_retention_days", "security_events_row_cap", "notification_delivery_retention_days",
+	}
+	if !reflect.DeepEqual(gotColumns, wantColumns) {
+		for i := range wantColumns {
+			if i >= len(gotColumns) || gotColumns[i] != wantColumns[i] {
+				t.Fatalf("SELECT 第 %d 列=%q，期望列序第 %d 列=%q（SELECT 列序与 Scan/结构字段错位）", i+1, gotColumns[i], i+1, wantColumns[i])
+			}
+		}
+		t.Fatalf("SELECT 列序不符: got %v want %v", gotColumns, wantColumns)
 	}
 }
