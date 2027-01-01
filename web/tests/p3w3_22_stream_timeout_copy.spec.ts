@@ -14,7 +14,15 @@ test('流式超时控件与预览接线保持完整（对照）', () => {
   assert.ok(field.label.trim().length > 0, '字段标签不得为空')
   assert.ok(field.desc.trim().length > 0, '字段说明不得为空')
   assert.equal(field.min, 0, '0 = 继承全局的语义不变')
-  assert.ok(proxyTimeoutSummary({ proxy_stream_timeout: 30 }).includes(field.label))
+  assert.ok(proxyTimeoutSummary({
+    proxy_dial_timeout: 0,
+    proxy_response_header_timeout: 0,
+    proxy_read_timeout: 0,
+    proxy_write_timeout: 0,
+    proxy_stream_timeout: 30,
+    proxy_flush_interval: 0,
+    proxy_stream_close_delay: 0,
+  }).includes(field.label))
 })
 
 test('流式超时说明限定于 WebSocket/101 升级隧道，不再承诺普通 SSE/LLM 总时长上限', () => {

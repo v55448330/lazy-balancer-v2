@@ -94,12 +94,6 @@ const loadDependency = (spec: string, fromFile: string, mocks: Loose, cache: Map
   return webRequire(spec)
 }
 
-const delay = async (ms: number): Promise<void> => {
-  const { promise, resolve } = Promise.withResolvers<void>()
-  setTimeout(resolve, ms)
-  return promise
-}
-
 const withTimeout = async <T>(work: Promise<T>, ms: number, label: string): Promise<T> => {
   const timer = Promise.withResolvers<never>()
   const handle = setTimeout(() => timer.reject(new Error(`${label} 超时未完成`)), ms)

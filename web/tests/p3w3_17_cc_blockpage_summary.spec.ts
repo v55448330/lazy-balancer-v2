@@ -12,7 +12,7 @@ import { createRequire, registerHooks, stripTypeScriptTypes } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { JSDOM } from 'jsdom'
 import { setTimeout as delay } from 'node:timers/promises'
-import type { App, Component, SetupContext } from 'vue'
+import type { App } from 'vue'
 import type { Pinia } from 'pinia'
 
 const requireFromWeb = createRequire(import.meta.url)
