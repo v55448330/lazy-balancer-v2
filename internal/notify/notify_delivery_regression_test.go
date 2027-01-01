@@ -97,7 +97,7 @@ func TestDailyEmailTemplateWithoutBodyFormatEscapesValues(t *testing.T) {
 	newNotifySettingsDB(t)
 	srv := newFakeSMTPServer(t)
 	host, port, _ := net.SplitHostPort(srv.addr())
-	if err := SetSettings(map[string]string{KeySMTPHost: host, KeySMTPPort: port, KeySMTPFrom: "lb@example.com"}); err != nil {
+	if err := SetSettings(map[string]string{KeySMTPHost: host, KeySMTPPort: port, KeySMTPFrom: "lb@example.com", KeySMTPTLS: "0"}); err != nil {
 		t.Fatal(err)
 	}
 	payload, _ := json.Marshal(map[string]any{

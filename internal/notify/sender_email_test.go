@@ -184,7 +184,7 @@ func TestEmailSenderSendViaSettings(t *testing.T) {
 	srv := newFakeSMTPServer(t)
 	host, port, _ := net.SplitHostPort(srv.addr())
 	if err := SetSettings(map[string]string{
-		KeySMTPHost: host, KeySMTPPort: port, KeySMTPFrom: "lb@example.com",
+		KeySMTPHost: host, KeySMTPPort: port, KeySMTPFrom: "lb@example.com", KeySMTPTLS: "0",
 	}); err != nil {
 		t.Fatalf("写入 SMTP 设置失败: %v", err)
 	}
@@ -238,7 +238,7 @@ func TestEmailSubjectTemplate_templateAppliedNarrowRender(t *testing.T) {
 	srv := newFakeSMTPServer(t)
 	host, port, _ := net.SplitHostPort(srv.addr())
 	if err := SetSettings(map[string]string{
-		KeySMTPHost: host, KeySMTPPort: port, KeySMTPFrom: "lb@example.com",
+		KeySMTPHost: host, KeySMTPPort: port, KeySMTPFrom: "lb@example.com", KeySMTPTLS: "0",
 	}); err != nil {
 		t.Fatalf("写入 SMTP 设置失败: %v", err)
 	}

@@ -69,7 +69,7 @@ func TestEmailHTMLTemplate_escapesPlaceholderValues(t *testing.T) {
 	newNotifySettingsDB(t)
 	srv := newFakeSMTPServer(t)
 	host, port, _ := net.SplitHostPort(srv.addr())
-	if err := SetSettings(map[string]string{KeySMTPHost: host, KeySMTPPort: port, KeySMTPFrom: "lb@example.com"}); err != nil {
+	if err := SetSettings(map[string]string{KeySMTPHost: host, KeySMTPPort: port, KeySMTPFrom: "lb@example.com", KeySMTPTLS: "0"}); err != nil {
 		t.Fatal(err)
 	}
 	// 事件 HTML 模板：{{body}} 注入面必须转义。
@@ -103,7 +103,7 @@ func TestEmailHTMLTemplate_escapesDailyVariables(t *testing.T) {
 	newNotifySettingsDB(t)
 	srv := newFakeSMTPServer(t)
 	host, port, _ := net.SplitHostPort(srv.addr())
-	if err := SetSettings(map[string]string{KeySMTPHost: host, KeySMTPPort: port, KeySMTPFrom: "lb@example.com"}); err != nil {
+	if err := SetSettings(map[string]string{KeySMTPHost: host, KeySMTPPort: port, KeySMTPFrom: "lb@example.com", KeySMTPTLS: "0"}); err != nil {
 		t.Fatal(err)
 	}
 	payload, _ := json.Marshal(map[string]any{
