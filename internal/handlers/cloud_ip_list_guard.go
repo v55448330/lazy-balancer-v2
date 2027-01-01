@@ -233,13 +233,14 @@ func (host cloudCommandHost) SyncIPListTarget(payload json.RawMessage) (any, err
 	if err != nil {
 		return nil, err
 	}
-	if !found && req.TargetListName != "" {
+	// 显式给出正数 target_list_id 时只按 ID 定位，禁止回退按名称覆盖另一同名列表。
+	if !found && req.TargetListID <= 0 && req.TargetListName != "" {
 		row, found, err = loadCloudIPListRow("name=?", req.TargetListName)
 		if err != nil {
 			return nil, err
 		}
 	}
-	if !found && req.TargetListID > 0 && req.TargetListName == "" {
+	if !found && req.TargetListID > 0 {
 		// 兼容契约 target_list_not_found 与任务 ip_list_target_not_found 两种识别。
 		return nil, errors.New("target_list_not_found: ip_list_target_not_found")
 	}
