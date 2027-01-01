@@ -24,8 +24,8 @@ export const generalizeUA = (ua: string): string => {
   if (!client) return ua
   let osName = ''
   if (ua.includes('Windows NT')) osName = 'Windows'
+  else if (ua.includes('iPhone') || ua.includes('iPad') || ua.includes('iPod') || (ua.includes('Macintosh') && ua.includes('Mobile/'))) osName = 'iOS'
   else if (ua.includes('Mac OS X')) osName = 'macOS'
-  else if (ua.includes('iPhone') || ua.includes('iPad')) osName = 'iOS'
   else if (ua.includes('Android')) osName = 'Android'
   else if (ua.includes('Linux')) osName = 'Linux'
   const ver = version ? ` ${version}` : ''
