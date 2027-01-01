@@ -134,10 +134,17 @@ func seedCRSRulesFromInLockUnmarked(liveDir, snapshotDir, distDir string) error 
 		}
 	}
 	setupPath := filepath.Join(liveDir, "crs-setup.conf")
-	if _, err := os.Stat(setupPath); os.IsNotExist(err) {
-		if err := copyFile(filepath.Join(src, "crs-setup.conf"), setupPath); err != nil {
-			Logf("error", "crs seed: failed to seed crs-setup.conf from %s: %v", src, err)
+	if st, err := os.Stat(setupPath); err != nil || st.IsDir() {
+		if copyErr := copyFile(filepath.Join(src, "crs-setup.conf"), setupPath); copyErr != nil {
+			Logf("warn", "crs seed: failed to seed crs-setup.conf from %s: %v, falling back to dist", src, copyErr)
+			if distErr := copyFile(filepath.Join(distDir, "crs-setup.conf"), setupPath); distErr != nil {
+				Logf("error", "crs seed: failed to seed crs-setup.conf from dist %s: %v", distDir, distErr)
+				return fmt.Errorf("crs seed: 播种必需文件 crs-setup.conf 失败（源与 dist 均不可用）: %w", distErr)
+			}
 		}
+	}
+	if st, err := os.Stat(setupPath); err != nil || st.IsDir() {
+		return fmt.Errorf("crs seed: 必需文件 crs-setup.conf 未就位")
 	}
 	for _, aux := range []string{"crs-setup.stock.conf", "zz-user-overrides.conf"} {
 		// 存在即不覆盖（用户自定义 overrides/基线不得被播种回写）。

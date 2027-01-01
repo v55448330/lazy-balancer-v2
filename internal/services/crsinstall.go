@@ -539,6 +539,9 @@ func persistCRSSnapshotFromInLock(liveDir, snapshotDir, version string) error {
 	} else if strings.TrimSpace(string(marker)) != version {
 		return fmt.Errorf("%w: live VERSION=%q，期望 %q，保留旧快照", errCRSSnapshotVersionMismatch, strings.TrimSpace(string(marker)), version)
 	}
+	if st, err := os.Stat(filepath.Join(liveDir, "crs-setup.conf")); err != nil || st.IsDir() {
+		return fmt.Errorf("live 缺少必需文件 crs-setup.conf，拒绝持久化残缺快照")
+	}
 
 	// 先在快照旁的临时目录构建完整快照，成功后才替换旧快照——
 	// 旧实现先 RemoveAll(snapshotDir) 再逐项 copy，磁盘满/IO 中断会留下

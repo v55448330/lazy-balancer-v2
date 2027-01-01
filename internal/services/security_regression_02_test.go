@@ -109,6 +109,7 @@ func TestReconcileCRSState_versionOnlySnapshotHealed(t *testing.T) {
 	liveDir := filepath.Join(root, "waf", "crs")
 	snapshotDir := filepath.Join(root, "data", "crs")
 	writeTestFile(t, filepath.Join(liveDir, "rules", crsRulesProbeFile), "SecRule live")
+	writeTestFile(t, filepath.Join(liveDir, "crs-setup.conf"), "# setup")
 	writeTestFile(t, filepath.Join(liveDir, crsVersionFile), "v4.15.0\n")
 	writeTestFile(t, filepath.Join(snapshotDir, "VERSION"), "v4.15.0\n")
 

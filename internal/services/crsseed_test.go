@@ -303,6 +303,7 @@ func TestPersistCRSSnapshotFrom_blocksWhileWafFileLockHeld(t *testing.T) {
 	liveDir := filepath.Join(root, "waf", "crs")
 	snapshotDir := filepath.Join(root, "data", "crs")
 	writeTestFile(t, filepath.Join(liveDir, "rules", crsProbeFile), "SecRule installed")
+	writeTestFile(t, filepath.Join(liveDir, "crs-setup.conf"), "# setup")
 	writeTestFile(t, filepath.Join(liveDir, crsVersionFile), "v4.15.0")
 
 	probeBlocksUnderWafFileLock(t, "CRS 快照持久化", func() error {
@@ -317,6 +318,7 @@ func TestSeedCRSRules_healsDegenerateSnapshotWithLiveVersion(t *testing.T) {
 	distDir := filepath.Join(root, "waf.dist", "crs")
 	writeTestFile(t, filepath.Join(liveDir, "rules", "REQUEST-900.conf"), "SecRule live")
 	writeTestFile(t, filepath.Join(liveDir, "rules", crsRulesProbeFile), "SecRule init")
+	writeTestFile(t, filepath.Join(liveDir, "crs-setup.conf"), "# setup")
 	writeTestFile(t, filepath.Join(liveDir, "VERSION"), "v4.15.0\n")
 	writeTestFile(t, filepath.Join(snapshotDir, "rules", "REQUEST-900.conf"), "SecRule snapshot-partial")
 

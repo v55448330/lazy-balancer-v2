@@ -153,6 +153,7 @@ func TestPersistCRSSnapshot_replaceRenameFailureKeepsBothCopies(t *testing.T) {
 	liveDir := t.TempDir()
 	snapshotDir := filepath.Join(t.TempDir(), "snapshot")
 	writeTestFile(t, filepath.Join(liveDir, "rules", crsRulesProbeFile), "SecRule new")
+	writeTestFile(t, filepath.Join(liveDir, "crs-setup.conf"), "# setup")
 	writeTestFile(t, filepath.Join(liveDir, crsVersionFile), "v4.15.0\n")
 	writeTestFile(t, filepath.Join(snapshotDir, "rules", crsRulesProbeFile), "SecRule previous")
 	writeTestFile(t, filepath.Join(snapshotDir, crsVersionFile), "v4.14.0\n")
@@ -185,6 +186,7 @@ func TestPersistCRSSnapshot_staleRenameFailureKeepsSnapshot(t *testing.T) {
 	liveDir := t.TempDir()
 	snapshotDir := filepath.Join(t.TempDir(), "snapshot")
 	writeTestFile(t, filepath.Join(liveDir, "rules", crsRulesProbeFile), "SecRule new")
+	writeTestFile(t, filepath.Join(liveDir, "crs-setup.conf"), "# setup")
 	writeTestFile(t, filepath.Join(liveDir, crsVersionFile), "v4.15.0\n")
 	writeTestFile(t, filepath.Join(snapshotDir, "rules", crsRulesProbeFile), "SecRule previous")
 

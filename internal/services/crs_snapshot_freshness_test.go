@@ -85,6 +85,7 @@ func TestReconcileCRSState_bundledLiveHealsStaleCompleteSnapshot(t *testing.T) {
 	liveDir := filepath.Join(root, "waf", "crs")
 	snapshotDir := filepath.Join(root, "data", "crs")
 	writeTestFile(t, filepath.Join(liveDir, "rules", crsRulesProbeFile), "SecRule bundled")
+	writeTestFile(t, filepath.Join(liveDir, "crs-setup.conf"), "# setup")
 	writeTestFile(t, filepath.Join(liveDir, crsVersionFile), CRSBundledVersion+"\n")
 	writeTestFile(t, filepath.Join(snapshotDir, "rules", crsRulesProbeFile), "SecRule snapshot-stale")
 	writeTestFile(t, filepath.Join(snapshotDir, crsVersionFile), "v3.0.0\n")
