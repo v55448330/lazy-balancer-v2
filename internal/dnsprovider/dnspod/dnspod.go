@@ -243,7 +243,28 @@ func (p *Provider) cleanUp(ctx context.Context, zone, tokenFQDN, value string, b
 
 	domainID, err := p.getDomainID(ctx, zone)
 	if err != nil {
-		return err
+		// 域名移出当前账户时，本账户候选与内存兜底均无法远端删除，但
+		// DispositionDrop 条目只丢弃本地账本即可收敛，不依赖 domain_id
+		// 解析成功、绝不调 Record.Remove；原始解析错误照旧返回。
+		var dropErr error
+		if p.ownership != nil {
+			var rows []ownership.Record
+			if byValue {
+				rows, dropErr = p.ownership.MatchingValue("dnspod", zone, tokenFQDN, value)
+			} else {
+				rows, dropErr = p.ownership.Matching("dnspod", zone, tokenFQDN)
+			}
+			if dropErr == nil {
+				var dropRows []ownership.Record
+				for _, row := range rows {
+					if ownership.DecideRemoval(row, p.account, time.Now()) == ownership.DispositionDrop {
+						dropRows = append(dropRows, row)
+					}
+				}
+				dropErr = p.ownership.RemoveMany(dropRows)
+			}
+		}
+		return errors.Join(err, dropErr)
 	}
 
 	key := domainID + "|" + subDomain

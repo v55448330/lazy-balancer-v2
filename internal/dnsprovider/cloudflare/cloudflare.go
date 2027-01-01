@@ -276,7 +276,28 @@ func (p *Provider) cleanUp(ctx context.Context, zone, tokenFQDN, value string, b
 
 	zoneID, err := p.getZoneID(ctx, zone)
 	if err != nil {
-		return err
+		// zone 不可见（新 Token 无 Zone:Read 或 zone 移出账户）时，本账户候选与
+		// 内存兜底均无法远端删除，但 DispositionDrop 条目只丢弃本地账本即可收敛，
+		// 不依赖 zone 解析成功、绝不发远端 DELETE；原始解析错误照旧返回。
+		var dropErr error
+		if p.ownership != nil {
+			var rows []ownership.Record
+			if byValue {
+				rows, dropErr = p.ownership.MatchingValue("cloudflare", zone, tokenFQDN, value)
+			} else {
+				rows, dropErr = p.ownership.Matching("cloudflare", zone, tokenFQDN)
+			}
+			if dropErr == nil {
+				var dropRows []ownership.Record
+				for _, row := range rows {
+					if ownership.DecideRemoval(row, p.account, time.Now()) == ownership.DispositionDrop {
+						dropRows = append(dropRows, row)
+					}
+				}
+				dropErr = p.ownership.RemoveMany(dropRows)
+			}
+		}
+		return errors.Join(err, dropErr)
 	}
 
 	key := zoneID + "|" + subDomain
