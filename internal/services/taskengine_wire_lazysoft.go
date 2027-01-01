@@ -882,6 +882,11 @@ func runCloudAgentLoop(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
+		if !cloudAgentEligible() || errors.Is(err, context.Canceled) {
+			// 关闭云服务或资格失效导致子 ctx 取消属预期断开：不记连接失败告警、不累加退避。
+			backoff = time.Second
+			continue
+		}
 		if err != nil {
 			// 单轮连接失败由常驻任务循环统一归口写本任务日志（同错误键去重），不写系统运行日志。
 			errKey := cloudAgentLastReportedErrorKey()

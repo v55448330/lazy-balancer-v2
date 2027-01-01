@@ -192,12 +192,13 @@ func ConsentCloudOptIn(consentVersion, locale string) error {
 	return nil
 }
 
-// WithdrawCloudOptIn 关闭云服务：云备份、威胁数据共享与两类 Lazy 自动更新一并关闭
-// （间隔、份数与同意记录保留，重新开启后逐项重开）。历史确认记录保留用于展示与审计。
+// WithdrawCloudOptIn 关闭云服务：云备份与威胁数据共享一并关闭
+// （间隔、份数与同意记录保留，重新开启后逐项重开；两类 Lazy 自动更新偏好保留）。
+// 历史确认记录保留用于展示与审计。
 func WithdrawCloudOptIn() error { return disableCloudServices() }
 
-// CloudDependentsOn 返回此刻开着的依赖开关（云备份、威胁数据共享、Lazy 规则库自动更新、
-// Lazy 地址库自动更新）。关闭云服务会把它们一并收拢；审计详情与确认弹框据此列出受影响项。
+// CloudDependentsOn 返回此刻开着、且关闭云服务时会一并收拢的依赖开关（云备份、威胁数据共享）。
+// 两类 Lazy 自动更新不随云服务关闭，不在此列出；审计详情与确认弹框据此列出受影响项。
 func CloudDependentsOn() []string {
 	var on []string
 	if enabled, _, err := CloudBackupSettings(); err == nil && enabled {
@@ -205,14 +206,6 @@ func CloudDependentsOn() []string {
 	}
 	if CrowdTelemetryStatus().OptIn {
 		on = append(on, "威胁数据共享")
-	}
-	if rulePacksAuto, ipFeedAuto, err := managedDefenseAutoUpdateFlags(); err == nil {
-		if rulePacksAuto {
-			on = append(on, "Lazy 规则库自动更新")
-		}
-		if ipFeedAuto {
-			on = append(on, "Lazy 地址库自动更新")
-		}
 	}
 	return on
 }
