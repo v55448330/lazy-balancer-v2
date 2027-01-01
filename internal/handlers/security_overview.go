@@ -1207,7 +1207,7 @@ func refreshSecurityOverviewAggIncremental(metricsDB *sql.DB, prev securityOverv
 	if err != nil {
 		return securityOverviewAggregates{}, state, err
 	}
-	_, dayCounts.normalTodayTCP, err = securityOverviewNormalTCPDiff(metricsDB, dayStarts[5], todayDayStart)
+	dayCounts.normalTodayTCP, _, err = securityOverviewNormalTCPDiff(metricsDB, dayStarts[5], todayDayStart)
 	if err != nil {
 		return securityOverviewAggregates{}, state, err
 	}
