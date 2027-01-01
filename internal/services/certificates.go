@@ -2804,6 +2804,24 @@ func runManualCertExpiryCheck(ctx context.Context, gate *manualCertExpiryAlertGa
 		}
 
 		daysUntilExpiry := CertDaysRemaining(cert.NotAfter, now)
+		publishWarning := func() {
+			label := c.domain
+			if label == "" {
+				label = c.name
+			}
+			remDays := daysUntilExpiry
+			if remDays < 0 {
+				remDays = 0
+			}
+			notify.Publish(notify.Event{
+				Type: notify.EvtCertExpiryWarning, Level: notify.LevelWarn,
+				Fields: map[string]string{
+					"1": label,
+					"2": cert.NotAfter.Format("2006-01-02"),
+					"3": fmt.Sprintf("%d", remDays),
+				},
+			})
+		}
 		// 到期状态判定收敛 CertificateExpiryStatus 单源
 		// （天粒度；过期优先于临期）——与 certinfo 列表/任务列表同结论。
 		switch CertificateExpiryStatus(cert.NotAfter, now, warnDays) {
@@ -2814,6 +2832,7 @@ func runManualCertExpiryCheck(ctx context.Context, gate *manualCertExpiryAlertGa
 				alerted = true
 				Logf("error", "⚠️ 问题: TLS certificate expired for rule '%s' (domain: %s, caddy_id: %s). Expired on %s",
 					c.name, c.domain, c.caddyID, cert.NotAfter.Format("2006-01-02"))
+				publishWarning()
 			}
 			expiredCount++
 		case "expiring":
@@ -2821,6 +2840,7 @@ func runManualCertExpiryCheck(ctx context.Context, gate *manualCertExpiryAlertGa
 				alerted = true
 				Logf("warn", "cert expiration check: TLS certificate expiring soon for rule '%s' (domain: %s, caddy_id: %s). Expires in %d days (%s)",
 					c.name, c.domain, c.caddyID, daysUntilExpiry, cert.NotAfter.Format("2006-01-02"))
+				publishWarning()
 			}
 			expiringSoonCount++
 		}
@@ -2972,12 +2992,6 @@ func scanRenewalCandidates(ctx context.Context, rows *sql.Rows, days int, warnPr
 		if ruleErr != nil || jobErr != nil || canonicalRule != canonicalJob {
 			continue
 		}
-		// 证书临期预警（cert.expiry_warning）：候选集已按「续期窗口 + 抖动」
-		// 预筛，逐行发布并按证书去重（每证书每日一次）。挂在续期扫描而非
-		// 独立任务：预警对象与自动续签候选同源，避免两套窗口口径漂移。
-		if j.ExpiresAt.Valid {
-			notify.PublishCertExpiryWarning(j.ID, j.Domain, j.ExpiresAt.Time, now)
-		}
 		selection, selected := selectedByRule[j.RuleID]
 		if selectionFailed[j.RuleID] {
 			// 同规则已发生读失败：本轮剩余行一律不进入候选（避免用 selection 零值
@@ -3034,6 +3048,12 @@ func scanRenewalCandidates(ctx context.Context, rows *sql.Rows, days int, warnPr
 		// NotAfter 完成同一门。
 		if !materialJitterChecked && selected && j.ExpiresAt.Valid && j.ExpiresAt.Time.After(now.Add(window).Add(certRenewalJitter(j.RuleID))) {
 			continue
+		}
+		// 证书临期预警（cert.expiry_warning）：只对真正越过硬窗口/修复门进入
+		// 续期候选的行发布（窗口外健康证书不预警），按证书+到期时刻去重
+		// （每证书每日一次），续签后到期时刻变化且再次临期才允许再告。
+		if j.ExpiresAt.Valid {
+			notify.PublishCertExpiryWarning(j.ID, j.Domain, j.ExpiresAt.Time, now)
 		}
 		jobs = append(jobs, j)
 	}
