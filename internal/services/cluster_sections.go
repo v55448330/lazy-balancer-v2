@@ -68,12 +68,18 @@ func sectionPayloadFor(key string, s *models.ClusterSnapshot) interface{} {
 		if s.CaddyConfig != nil {
 			caddy = *s.CaddyConfig
 		}
+		basic := s.BasicSettings
+		if s.MasterSyncSwitches != nil && !s.MasterSyncSwitches.Security {
+			// security 关闭时 apply 保留本地 trusted_proxy_range_refs（名单本体不随快照同步）：
+			// 主端与从端本地重建必须同时从 users 哈希排除该列，避免节哈希乒乓。
+			basic.TrustedProxyRangeRefs = nil
+		}
 		return struct {
 			Users         []models.ClusterUser        `json:"users"`
 			APIKeys       []models.ClusterAPIKey      `json:"api_keys"`
 			BasicSettings models.ClusterBasicSettings `json:"basic_settings"`
 			CaddyConfig   string                      `json:"caddy_config"`
-		}{sanitizeUsersForHash(s.Users), sanitizeAPIKeysForHash(s.APIKeys), s.BasicSettings, caddy}
+		}{sanitizeUsersForHash(s.Users), sanitizeAPIKeysForHash(s.APIKeys), basic, caddy}
 	case "rules":
 		return s.Rules
 	case "security":

@@ -45,9 +45,17 @@ func TriggerTaskAsync(te *taskengine.Engine, taskID string, actx TriggerAuditCon
 	if te == nil {
 		return taskengine.ErrEngineStopped
 	}
-	err := te.RunAsyncResult(taskID, "manual", actx.Operator, func(runErr error) {
+	onDone := func(runErr error) {
 		RecordTaskTriggerResult(taskID, actx, runErr)
-	})
+	}
+	if taskID == SecurityLibraryUpdateTaskID {
+		err := te.RunAsyncResultWithParam(taskID, "manual", actx.Operator, libraryRunParamForTrigger(actx), onDone)
+		if err != nil {
+			RecordTaskTriggerResult(taskID, actx, err)
+		}
+		return err
+	}
+	err := te.RunAsyncResult(taskID, "manual", actx.Operator, onDone)
 	if err != nil {
 		// admission 失败没有执行回调；在此处保留原有补偿审计与
 		// ErrAlreadyRunning/ErrTaskSkipped 静默分类。

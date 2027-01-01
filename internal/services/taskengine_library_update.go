@@ -11,6 +11,7 @@ package services
 //     那个库的自动更新会静默停摆（见 securityLibraryRoundConverged）。
 
 import (
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -132,6 +133,26 @@ func takeManualLibraryTarget() string {
 	return id
 }
 
+// libraryAuditFamilyToID 库更新触发审计上下文 Family 与库 ID 的对应（与 handlers 四个
+// 「立即更新」端点传入的 family 逐字一致）。通用任务监控「运行」的 Family 是「任务监控」，
+// 不在表内，表示更新全部开启库。
+var libraryAuditFamilyToID = map[string]string{
+	"CRS规则库": "crs",
+	"威胁情报库":  "threat",
+	"IP数据库":  "ip2region",
+	"爬虫地址库":  "crawlerbot-update",
+}
+
+// libraryRunParamForTrigger 解析合并任务一次手动触发要透传到 RunContext.Param 的目标库
+// （空串 = 全部开启库），并清掉兼容登记槽——引擎运行只消费本次 admission 绑定的 Param，
+// 被拒受理不会留下影响后续通用运行的目标残留。
+func libraryRunParamForTrigger(actx TriggerAuditContext) string {
+	manualLibraryTarget.Lock()
+	manualLibraryTarget.id = ""
+	manualLibraryTarget.Unlock()
+	return libraryAuditFamilyToID[actx.Family]
+}
+
 // securityLibraryManualTargets 手动触发的执行集：登记了单库就只跑它，否则跑全部开启的库。
 // 读取即消费登记（只对这一次手动触发生效）。
 func securityLibraryManualTargets() []securityLibraryFamily {
@@ -151,11 +172,31 @@ func securityLibraryManualTargets() []securityLibraryFamily {
 // 记住第一个失败；全部成功后再过收敛门——仍有到期库的槽没推进就按失败返回，
 // 不让引擎把本槽记入消费水位（否则那个库的自动更新静默停摆）。
 func runSecurityLibraryUpdateTask(rc taskengine.RunContext) error {
+	if rc.Ctx != nil {
+		if err := rc.Ctx.Err(); err != nil {
+			return err
+		}
+	}
 	now := time.Now()
 	due := securityLibraryDueFamilies(now)
 	if rc.Trigger == "manual" {
-		// 手动触发：规则集页面「立即更新 <某库>」只跑那一个库；任务页的「运行」跑全部开启的库。
-		due = securityLibraryManualTargets()
+		// 手动触发：本次 admission 绑定的 Param 是库 ID 时只跑那一个库；任务页的「运行」（Param 空）跑全部开启的库。
+		if rc.Param != "" {
+			ensureSecurityLibraryFamilies()
+			if f, ok := securityLibraryFamilyByID[rc.Param]; ok {
+				due = []securityLibraryFamily{f}
+			} else {
+				due = nil
+			}
+		} else {
+			ensureSecurityLibraryFamilies()
+			due = due[:0]
+			for _, f := range securityLibraryFamilies {
+				if f.enabled() {
+					due = append(due, f)
+				}
+			}
+		}
 	}
 	if len(due) == 0 {
 		TaskLogfContext(rc.Ctx, SecurityLibraryUpdateTaskID, "library", "没有开启或到期的库，本轮无更新")
@@ -163,11 +204,21 @@ func runSecurityLibraryUpdateTask(rc taskengine.RunContext) error {
 	}
 	var firstErr error
 	for _, f := range due {
+		// 取消 / 导入排空 / 停机一旦取消本轮 ctx，立即停止派发尚未开跑的库：
+		// 从未启动的库不得写 cancelled 状态或取消审计。
+		if rc.Ctx != nil {
+			if ctxErr := rc.Ctx.Err(); ctxErr != nil {
+				if firstErr != nil {
+					return errors.Join(firstErr, ctxErr)
+				}
+				return ctxErr
+			}
+		}
 		if err := f.run(rc); err != nil {
 			if firstErr == nil {
 				firstErr = err
 			}
-			// 其余到期库照常执行：一个库失败不拖累其它库本轮的更新。
+			// 其余到期库照常执行（ctx 未取消的普通单库失败不拖累其它库本轮的更新）。
 		}
 	}
 	if firstErr != nil {

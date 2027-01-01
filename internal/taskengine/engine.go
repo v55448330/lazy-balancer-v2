@@ -52,6 +52,9 @@ type RunContext struct {
 	Trigger  string
 	Operator string // 手动操作者（审计归人）
 	RunID    int64  // 引擎预插行 ID
+	// Param 单次运行随 admission 透传的业务参数（仅 RunAsyncResultWithParam 设置；空 = 未指定）。
+	// 绑定在本次占位句柄上，跨请求不共享，杜绝全局信箱被并发请求覆盖或残留。
+	Param string
 }
 
 // ---- Descriptor：任务声明 ----
@@ -1592,6 +1595,8 @@ type runReservation struct {
 	cancel context.CancelCauseFunc
 	// suppressRunRow 为 true 时不落 task_runs 行（RunSyncQuiet 高频重试路径）。
 	suppressRunRow bool
+	// param 本次占位专属的运行参数（RunAsyncResultWithParam 在占位成功后写入，executeRun 读取）。
+	param string
 }
 
 func (res *runReservation) release() {
@@ -1758,10 +1763,18 @@ func (e *Engine) RunAsync(id, trigger, operator string) error {
 // RunAsyncResult 与 RunAsync 同语义，另在任务体结束后回调执行结果（供调用方
 // 补记成功/失败补偿审计——同步预占位不能吞掉任务体失败）。
 func (e *Engine) RunAsyncResult(id, trigger, operator string, onDone func(error)) error {
+	return e.RunAsyncResultWithParam(id, trigger, operator, "", onDone)
+}
+
+// RunAsyncResultWithParam 与 RunAsyncResult 同语义，另把 param 绑定到本次已受理的
+// 占位句柄并放进 RunContext.Param：admission 失败时不落任何状态，成功后由本次运行
+// 独占消费该参数（并发触发其它目标不会串改本次执行集）。
+func (e *Engine) RunAsyncResultWithParam(id, trigger, operator, param string, onDone func(error)) error {
 	res, err := e.reserveRun(id, trigger)
 	if err != nil {
 		return err
 	}
+	res.param = param
 	go func() {
 		defer res.release()
 		_, runErr := e.executeRun(res, id, trigger, operator)
@@ -1793,7 +1806,7 @@ func (e *Engine) executeRun(res *runReservation, id, trigger, operator string) (
 		runID = globalInsertRunAt(id, r.desc.Family, trigger, engineNowStr(), operator)
 	}
 
-	rc := RunContext{Ctx: ctx, Trigger: trigger, Operator: operator, RunID: runID}
+	rc := RunContext{Ctx: ctx, Trigger: trigger, Operator: operator, RunID: runID, Param: res.param}
 	start := time.Now()
 	// caddy-restart（Caddy 崩溃自愈 watcher 通道）
 	// 同样落 [start]——曾仅 manual/startup 放行，自愈轮只有 [done]，排障

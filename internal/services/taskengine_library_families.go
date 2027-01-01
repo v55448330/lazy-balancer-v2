@@ -139,6 +139,9 @@ func ip2RegionUpdateRunningStatus() string {
 
 // runCRSUpdateFamily CRS 族执行体（原独立任务的 Run 原样搬入）。
 func runCRSUpdateFamily(rc taskengine.RunContext) error {
+	if rc.Ctx != nil && rc.Ctx.Err() != nil {
+		return rc.Ctx.Err()
+	}
 	m := GetCRSUpdateManager()
 	if m == nil {
 		// 响亮失败（与 threat 族同构）：return nil 会让 due 槽落 success
@@ -177,6 +180,9 @@ func runCRSUpdateFamily(rc taskengine.RunContext) error {
 
 // runIP2RegionUpdateFamily IP2Region 族执行体（原独立任务的 Run 原样搬入）。
 func runIP2RegionUpdateFamily(rc taskengine.RunContext) error {
+	if rc.Ctx != nil && rc.Ctx.Err() != nil {
+		return rc.Ctx.Err()
+	}
 	m := GetIP2RegionUpdateManager()
 	if m == nil {
 		TaskLogfWarnContext(rc.Ctx, "ip2region", "failed", "IP2Region 更新管理器未初始化（InitIP2RegionUpdateManager 必须先于 InitTaskEngine）")

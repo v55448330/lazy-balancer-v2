@@ -949,7 +949,17 @@ func replaceSnapshotTx(ctx context.Context, tx *sql.Tx, snapshot models.ClusterS
 	// 未变,但同步间隔属集群编排自身(快照侧始终下发),即使 unchanged 也
 	// 必须应用,否则从节点轮询周期与 UI 显示双陈旧。
 	if !skip.skip("users") {
-		if err := updateSnapshotSettings(ctx, tx, snapshot); err != nil {
+		if skip.disabled["security"] && snapshot.BasicSettings.TrustedProxyRangeRefs != nil {
+			// trusted_proxy_range_refs 引用 security_ip_lists 行：security 同步关闭时名单本体不镜像，
+			// 写入主端引用 ID 会把从端同 ID 的无关本地名单展开成受信代理网段。保留本地引用。
+			snapCopy := snapshot
+			settingsCopy := snapshot.BasicSettings
+			settingsCopy.TrustedProxyRangeRefs = nil
+			snapCopy.BasicSettings = settingsCopy
+			if err := updateSnapshotSettings(ctx, tx, snapCopy); err != nil {
+				return err
+			}
+		} else if err := updateSnapshotSettings(ctx, tx, snapshot); err != nil {
 			return err
 		}
 	} else if snapshot.BasicSettings.SyncInterval != nil {
@@ -1525,7 +1535,12 @@ func applySecurityTables(ctx context.Context, tx *sql.Tx, snapshot models.Cluste
 		}
 	}
 	if err := ValidateResponseHeaderBindingInvariants(tx, ""); err != nil {
-		return fmt.Errorf("安全策略绑定响应头不变量校验失败: %w", err)
+		if syncBindings {
+			return fmt.Errorf("安全策略绑定响应头不变量校验失败: %w", err)
+		}
+		// 规则同步关闭时刻意保留本地绑定：主端策略镜像内容变化可能与保留绑定冲突，
+		// 与悬挂绑定/策略覆盖同口径降级为告警，不回滚整份快照（渲染重载失败由既有补偿通道暴露）。
+		Logf("warn", "规则同步已关闭：保留的本地安全策略绑定存在响应头不变量冲突，保留本地绑定并继续提交快照: %v", err)
 	}
 	if !syncBindings {
 		// 规则轴不同步时保留的本地绑定可能引用主节点策略集里已不存在的
