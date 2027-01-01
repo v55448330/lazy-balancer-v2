@@ -407,6 +407,7 @@ func (h *Handlers) RetryCertJob(c *gin.Context) {
 
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil || id <= 0 {
+		recordAudit(c, "重试失败", "证书任务", services.FormatAuditDetail(services.AuditResultPart("invalid_id")))
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "cert.jobIdInvalid"))
 		return
 	}
@@ -424,6 +425,7 @@ func (h *Handlers) retryCertJobByID(c *gin.Context, id int) {
 	// 契约。409 fast-fail（拒绝重试是幂等可重试语义，不改变任何任务状态），
 	// 两个入口（RetryCertJob / TriggerSystemTask 的 cert-job 分支）共用本核心。
 	if configImportBusy() {
+		recordAudit(c, "重试失败", "证书任务", services.FormatAuditDetail(services.AuditResultPart("import_in_progress")))
 		c.JSON(http.StatusConflict, apimsg.Envelope(http.StatusConflict, "cert.jobRetryBlockedByImport"))
 		return
 	}
@@ -1274,10 +1276,24 @@ func readRotatedLogTail(path string, maxBackups, perFileBytes, perFileLines, bud
 	}
 	var builder strings.Builder
 	builder.Grow(total)
+	lastByte := byte('\n')
+	wroteAny := false
 	for i := len(newestFirst) - 1; i >= 0; i-- {
-		builder.WriteString(newestFirst[i])
+		seg := newestFirst[i]
+		if wroteAny && lastByte != '\n' && seg != "" {
+			builder.WriteByte('\n')
+		}
+		builder.WriteString(seg)
+		if len(seg) > 0 {
+			lastByte = seg[len(seg)-1]
+			wroteAny = true
+		}
 	}
 	content := builder.String()
+	if len(content) > budget {
+		content = content[len(content)-budget:]
+		cutAtBudget = true
+	}
 	if cutAtBudget {
 		// 预算切点落在输出首部：首个片段不是完整日志行，丢弃。
 		if idx := strings.IndexByte(content, '\n'); idx >= 0 {

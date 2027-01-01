@@ -959,7 +959,7 @@ func convergeAutoBackupDirPermissions(dir string) {
 	if info.Mode().Perm()&0o077 == 0 {
 		return
 	}
-	if err := os.Chmod(dir, autoBackupDirPerm); err != nil {
+	if err := os.Chmod(dir, info.Mode().Perm()&autoBackupDirPerm); err != nil {
 		services.Logf("warn", "自动备份：备份目录权限收敛为 0700 失败（%s）——文件本体仍为 0600", err)
 	}
 }
