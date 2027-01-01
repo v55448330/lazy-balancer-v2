@@ -1968,6 +1968,8 @@ export default {
      "responseJson": "Always JSON",
      "responseTip": "Auto: browsers/document navigation get HTML; API / XHR requests (Accept: application/json, X-Requested-With, Sec-Fetch-Mode: cors) get JSON.",
      "bindingsAttribution": "{n} rule(s) bound: when any policy blocks, its own configured page shows; policies without a page fall back to the first page-enabled policy{winner}",
+     "bindingsAttributionStage2": "{n} rule(s) bound: CC/human-verification blocks (human challenge or CC rate-limit reject) are rendered by the CC protection plugin, showing the top CC policy's configured page first or the built-in challenge/rate-limit page when none is configured",
+     "bindingsAttributionStage2Mixed": "; CC/human-verification (stage 2) challenge and rate-limit blocks are rendered by the CC protection plugin, showing the top CC policy's configured page first or the built-in page when none is configured",
      "fallbackNote": "When blocking triggers, the fallback page shows (first enabled page-capable policy in the chain)",
      "pageInvalid": "The selected block page is no longer valid (deleted or empty); reselect before saving",
      "stageIneffective": "{stage}: the current configuration cannot produce a block at this stage, so the page will never be used"

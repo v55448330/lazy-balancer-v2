@@ -1968,6 +1968,8 @@ export default {
      "responseJson": "始终 JSON",
      "responseTip": "自动：浏览器/文档导航返回 HTML，API / XHR 请求（Accept: application/json、X-Requested-With、Sec-Fetch-Mode: cors）返回 JSON。",
      "bindingsAttribution": "已关联 {n} 条规则：触发各策略拦截时，分别显示该策略自己配置的拦截页；未配置拦截页的策略触发时，显示兜底页（首个启用拦截页的策略{winner}）",
+     "bindingsAttributionStage2": "已关联 {n} 条规则：CC/人机防护拦截（人机验证挑战或 CC 限流拒绝）由 CC 防护插件统一渲染，优先显示 CC 优先策略配置的拦截页，未配置时显示内置挑战/限流页",
+     "bindingsAttributionStage2Mixed": "；其中 CC/人机防护（阶段 2）的挑战与限流拦截由 CC 防护插件统一渲染，优先显示 CC 优先策略配置的拦截页，未配置时显示内置页",
      "fallbackNote": "触发拦截时将显示兜底页（绑定链首个启用且有页的策略）",
      "pageInvalid": "所选拦截页已失效（页面已删除或内容为空），保存前请重新选择",
      "stageIneffective": "{stage}：当前配置不会产生该阶段拦截，页面不会被使用"

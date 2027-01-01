@@ -3264,10 +3264,16 @@ const capableAttributions = (chain: ChainEntry[]): BlockPageAttribution[] => {
 }
 
 // 关联规则步骤归属汇总行（单源派生）：兜底目标名在全部规则一致时点名，否则泛指。
+// 阶段 2（CC/人机防护）由 lb_human 插件直接渲染：优先取 CC 优先策略页，未配置时用内置页，
+// 不走逐策略归因与链首有页兜底；mixed 在阶段 1/3 说明后另附该例外。
 const bindingsSummaryLine = computed<string>(() => {
   const total = boundRuleRows.value.length
-  if (editorPolicyType.value === 'response_headers') {
+  const policyType = normalizePolicyType(editorPolicyType.value)
+  if (policyType === 'response_headers') {
     return total > 0 ? t('app.security.policies.preview.scopeBound', { n: total }) : t('app.security.policies.preview.scopeUnbound')
+  }
+  if (policyType === 'stage2') {
+    return t('app.security.policies.bp.bindingsAttributionStage2', { n: total })
   }
   const winners = new Set<string>()
   for (const row of boundRuleRows.value) {
@@ -3276,7 +3282,8 @@ const bindingsSummaryLine = computed<string>(() => {
     }
   }
   const winnerPart = winners.size === 1 ? t('app.security.policies.common.nameQuoted', { name: [...winners][0] ?? '' }) : ''
-  return t('app.security.policies.bp.bindingsAttribution', { n: total, winner: winnerPart })
+  const base = t('app.security.policies.bp.bindingsAttribution', { n: total, winner: winnerPart })
+  return policyType === 'mixed' ? base + t('app.security.policies.bp.bindingsAttributionStage2Mixed') : base
 })
 
 // 拦截页步骤的配置提醒（2026-11-30 约定：归属汇总只在“关联规则”步骤呈现，本步骤不再
