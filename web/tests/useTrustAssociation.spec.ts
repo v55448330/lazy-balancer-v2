@@ -765,9 +765,10 @@ test('跨栈：自动名单名上限与查重口径对表后端', () => {
   assert.doesNotMatch(go, /LOWER\(name\)\s*=\s*LOWER\(\?\)/, '查重不得退回 SQL LOWER 口径')
   const create = member(go, 'func (h *Handlers) CreateIPList(')
   const update = member(go, 'func (h *Handlers) UpdateIPList(')
-  for (const [name, body] of [['Create', create], ['Update', update]] as const) {
-    assert.match(body, /findDuplicateIPListName\(/, `${name} 必须走同一查重单源（两份实现会分叉 409 文案与口径）`)
-  }
+  const updateTx = member(go, 'func updateIPListTx(')
+  assert.match(update, /updateIPListTx\(c, tx,/, 'Update 入口必须在事务内委托 updateIPListTx 写体')
+  assert.match(create, /findDuplicateIPListName\(/, 'Create 必须走同一查重单源')
+  assert.match(updateTx, /findDuplicateIPListName\(/, 'Update 写事务体必须走同一查重单源（两份实现会分叉 409 文案与口径）')
   const fe = code('src/composables/useTrustAssociation.ts')
   assert.match(fe, /name\.replace\(\/\[A-Z\]\/g, \(c\) => c\.toLowerCase\(\)\)/, '前端同名复用只折叠 ASCII（与其比较的名单名口径一致）')
 })

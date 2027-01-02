@@ -696,24 +696,43 @@ func ApplyTrafficAutotuneAction(action, targetCaddyID string, userID int64) (map
 		})
 		_ = saveTrafficAutotuneState(st)
 	case "revert":
+		stBefore := loadTrafficAutotuneState()
 		last := popTrafficAutotuneRevert(&st)
 		if last.Time == "" {
 			return GetTrafficAutotuneView("", now)
 		}
+		appliedCount := 0
 		for cid, prevScale := range last.BeforeScales {
-			writeSiteManualScale(intent.Sites, cid, prevScale)
+			if strings.TrimSpace(prevScale) == "" {
+				continue // 兼容旧状态文件中误记的空串快照：不把空串写回档位
+			}
 			rt := st.Sites[cid]
 			rt.AppliedScale = prevScale
 			rt.UpStreak = 0
 			rt.DownStreak = 0
 			st.Sites[cid] = rt
+			if last.Source == "auto" {
+				// auto 切档回退：恢复运行态 AppliedScale 并去掉手动档锁定，
+				// 让 applyTrafficAutotuneRuntimeEstimates 能把恢复档覆盖到估算 Scale。
+				writeSiteManualScale(intent.Sites, cid, "")
+			} else {
+				writeSiteManualScale(intent.Sites, cid, prevScale)
+			}
+			appliedCount++
 		}
-		if _, err := ApplySecurityScenarios(intent, false, userID); err != nil {
-			// 应用失败时把弹出的历史放回去，避免丢历史。
-			pushTrafficAutotuneHistory(&st, last)
+		if appliedCount == 0 {
+			_ = saveTrafficAutotuneState(st)
+			return GetTrafficAutotuneView("", now)
+		}
+		// 先持久化运行态状态（Apply 内部 loadScenarioCurrentState 从磁盘重读它切绑规模行）。
+		if err := saveTrafficAutotuneState(st); err != nil {
 			return nil, err
 		}
-		_ = saveTrafficAutotuneState(st)
+		if _, err := ApplySecurityScenarios(intent, false, userID); err != nil {
+			// 应用失败回滚运行态文件（stBefore 含未弹出的完整历史），避免丢历史或半提交档位。
+			_ = saveTrafficAutotuneState(stBefore)
+			return nil, err
+		}
 	default: // apply_suggested
 		if !trafficAutotuneLicensed() {
 			return nil, &ValidationError{Key: "security.trafficAutotuneLicenseRequired"}
@@ -840,7 +859,8 @@ func evaluateTrafficAutotunePatrol(now time.Time) (int, error) {
 			rt.DownStreak = dec.NextDownStreak
 			if dec.Switch {
 				if _, exists := before[site.CaddyID]; !exists {
-					before[site.CaddyID] = manualScale
+					// 记录切档前实际生效规模档（能进切档的站点 manualScale 恒为空串）。
+					before[site.CaddyID] = curScale
 				}
 				switchItems = append(switchItems, autotuneScaleSwitchItem{
 					SiteLabel:    scenarioSiteDisplayName(site),

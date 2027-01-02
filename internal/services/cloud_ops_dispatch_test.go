@@ -89,7 +89,7 @@ func TestR6CloudCommandCapabilities_RoleMatrix(t *testing.T) {
 		"run_cloud_backup", "run_local_backup", "precheck_security_policy", "preview_cloud_backup",
 	}
 	slaveWant := []string{
-		"collect_diagnostics", "restart_service", "service_control", "app_upgrade",
+		"collect_diagnostics", "restart_service", "service_control",
 	}
 	setR6NodeRole(t, true)
 	if got := CloudCommandCapabilities(); !reflect.DeepEqual(got, masterWant) {

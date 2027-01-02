@@ -2514,41 +2514,24 @@ func (h *Handlers) GetSecurityEventToastSummary(c *gin.Context) {
 		c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: empty(sinceID)})
 		return
 	}
-	// 默认聚合上限：400 事件/秒 × 3s 轮询 ≈ 1200 条。超限时只聚合最新
-	// 1200 条并推进到 maxID（跳过更老的弹框展示，安全日志仍完整）。这样
-	// 2000/s 洪峰下 SQL 扫描与临时分组有硬上限，不会随积压无限增长。
+	// 默认聚合预算：400 事件/秒 × 3s 轮询 ≈ 1200 条**有效（非公网保留地址过滤后）**攻击。
+	// 1200 条预算必须作用在过滤之后的公网事件集合上——若 SQL 先 LIMIT 1200 再由 Go
+	// 过滤私网/保留地址，1250 条私网噪声就会把更早的公网攻击挤出窗口且游标推到 maxID，
+	// 后续 since_id 续拉永远补不回来。
 	const toastSummaryMaxEvents = 400 * 3
+	const toastSummaryPageSize = toastSummaryMaxEvents
+	const toastSummaryMaxPages = 50 // 单轮原始扫描行数硬上限（≤60000 行），未消费完按已扫边界推进游标
 	// 聚合上界必须固定为本次读到的 maxID：否则「读 MAX(id) 之后、聚合执行
 	// 之前」新落库的事件会被计入本批，而 next_id 仍推进到 maxID——下一轮
 	// 从 maxID 起重扫，同一事件被弹框两次（洪峰下每轮重复 1~10 条）。
 	if hook := toastSummaryBetweenMaxAndAggregateForTest; hook != nil {
 		hook()
 	}
-	// SQL 侧不做分组名额截断（旧 LIMIT 200 会先截断后过滤）：保留/私网来源
-	// 的排除在 Go 侧 isMissingOrReservedIP 进行，若先按名额截断，200 个互异
-	// 保留地址分组即可把公网攻击整批挤出本批——游标照常推进后同一事件重询
-	// 永远为空、无法补回。分组数受事件预算约束（≤toastSummaryMaxEvents 个
-	// 互异分组），内存有界；响应名额截断在过滤后的 limit 生效。
-	rows, err := db.MetricsDB.Query(`
-		SELECT COALESCE(client_ip,''), COALESCE(action,''), COALESCE(rule_triggered,''), COALESCE(rule_msg,''),
-		       COUNT(*), MAX(id), AVG(COALESCE(duration_us,0))
-		FROM (
-			SELECT client_ip, action, rule_triggered, rule_msg, duration_us, id
-			FROM security_events
-			WHERE id > ? AND id <= ?
-			  AND `+services.AttackEventSQLPredicate("rule_triggered", "action")+`
-			ORDER BY id DESC
-			LIMIT ?
-		)
-		GROUP BY client_ip, action, rule_triggered, rule_msg
-		ORDER BY COUNT(*) DESC, MAX(id) DESC`, sinceID, maxID, toastSummaryMaxEvents)
-	if err != nil {
-		services.Logf("error", "security event toast summary: query failed: %v", err)
-		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.eventsQueryFailed"))
-		return
-	}
-	defer rows.Close()
-
+	// 分页按 id DESC 扫描原始行并在内存按单源谓词 isMissingOrReservedIP 过滤（过滤
+	// 发生在 1200 条事件预算与 limit 名额截断之前；SQL 与 Go 无第二份网段表漂移）。
+	// next_id 在扫满区间或凑满 1200 条有效事件预算时返回 maxID（有效公网洪峰超预算
+	// 沿用既有「展示最新 1200 条并推进游标到 maxID」契约）；仅在纯噪声行数触及单轮
+	// 原始扫描页数硬上限且尚未凑满预算时返回已消费边界 upper（id > next_id 续扫不漏）。
 	type summary struct {
 		ClientIP      string  `json:"client_ip"`
 		IPLocation    string  `json:"ip_location"`
@@ -2559,42 +2542,86 @@ func (h *Handlers) GetSecurityEventToastSummary(c *gin.Context) {
 		AvgDurationUS float64 `json:"avg_duration_us"`
 	}
 	merged := make(map[string]*summary)
-	for rows.Next() {
-		var ip, action, ruleTriggered, ruleMsg string
-		var count, lastID int64
-		var avgDuration float64
-		if err := rows.Scan(&ip, &action, &ruleTriggered, &ruleMsg, &count, &lastID, &avgDuration); err != nil {
-			services.Logf("error", "security event toast summary: scan failed: %v", err)
+	upper := maxID
+	nextCursor := maxID
+	var validEvents int64
+	for page := range toastSummaryMaxPages {
+		rows, err := db.MetricsDB.Query(`
+			SELECT COALESCE(client_ip,''), COALESCE(action,''), COALESCE(rule_triggered,''), COALESCE(rule_msg,''),
+			       COALESCE(duration_us,0), id
+			FROM security_events
+			WHERE id > ? AND id <= ?
+			  AND `+services.AttackEventSQLPredicate("rule_triggered", "action")+`
+			ORDER BY id DESC
+			LIMIT ?`, sinceID, upper, toastSummaryPageSize)
+		if err != nil {
+			services.Logf("error", "security event toast summary: query failed: %v", err)
 			c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.eventsQueryFailed"))
 			return
 		}
-		if isMissingOrReservedIP(ip) {
-			continue
-		}
-		attackType := categorizeAttack(ruleTriggered, ruleMsg)
-		key := ip + "\x00" + action + "\x00" + attackType
-		cur := merged[key]
-		if cur == nil {
-			cur = &summary{
-				ClientIP:   ip,
-				IPLocation: enrichIPLocation(ip),
-				Action:     action,
-				AttackType: attackType,
-				LastID:     lastID,
+		pageRows := 0
+		var pageMinID int64 = upper + 1
+		scanFailed := false
+		for rows.Next() {
+			var ip, action, ruleTriggered, ruleMsg string
+			var durationUS float64
+			var id int64
+			if err := rows.Scan(&ip, &action, &ruleTriggered, &ruleMsg, &durationUS, &id); err != nil {
+				scanFailed = true
+				break
 			}
-			merged[key] = cur
+			pageRows++
+			if id < pageMinID {
+				pageMinID = id
+			}
+			if isMissingOrReservedIP(ip) {
+				continue
+			}
+			attackType := categorizeAttack(ruleTriggered, ruleMsg)
+			key := ip + "\x00" + action + "\x00" + attackType
+			cur := merged[key]
+			if cur == nil {
+				cur = &summary{
+					ClientIP:   ip,
+					IPLocation: enrichIPLocation(ip),
+					Action:     action,
+					AttackType: attackType,
+				}
+				merged[key] = cur
+			}
+			if cur.LastID < id {
+				cur.LastID = id
+			}
+			cur.AvgDurationUS = (cur.AvgDurationUS*float64(cur.Count) + durationUS) / float64(cur.Count+1)
+			cur.Count++
+			validEvents++
 		}
-		if cur.LastID < lastID {
-			cur.LastID = lastID
+		iterErr := rows.Err()
+		_ = rows.Close()
+		if scanFailed || iterErr != nil {
+			services.Logf("error", "security event toast summary: scan failed: %v", iterErr)
+			c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.eventsQueryFailed"))
+			return
 		}
-		total := cur.Count + count
-		cur.AvgDurationUS = (cur.AvgDurationUS*float64(cur.Count) + avgDuration*float64(count)) / float64(total)
-		cur.Count = total
-	}
-	if err := rows.Err(); err != nil {
-		services.Logf("error", "security event toast summary: rows iteration failed: %v", err)
-		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.eventsQueryFailed"))
-		return
+		if pageRows == 0 || pageMinID-1 < sinceID {
+			nextCursor = maxID
+			break
+		}
+		// 已消费到 pageMinID（含）：id >= pageMinID 的本批行均已扫描，下一页只扫更小 id。
+		upper = pageMinID - 1
+		if pageRows < toastSummaryPageSize || upper < sinceID {
+			nextCursor = maxID
+			break
+		}
+		if validEvents >= toastSummaryMaxEvents {
+			// 1200 条预算作用于过滤后的有效攻击：凑满即推进至 maxID（私网噪声不占预算）。
+			nextCursor = maxID
+			break
+		}
+		if page == toastSummaryMaxPages-1 {
+			// 纯保留地址噪声超过单轮原始扫描硬上限仍未凑满：停在已扫边界，下轮续扫不漏公网。
+			nextCursor = upper
+		}
 	}
 	groups := make([]*summary, 0, len(merged))
 	for _, item := range merged {
@@ -2611,7 +2638,7 @@ func (h *Handlers) GetSecurityEventToastSummary(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{
 		"groups":  groups,
-		"next_id": maxID,
+		"next_id": nextCursor,
 	}})
 }
 

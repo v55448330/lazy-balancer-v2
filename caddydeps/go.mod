@@ -22,8 +22,9 @@ go 1.26.0
 //     模块维持原版本（与新 sdk 编译兼容已实测）。otlp*grpc/http 导出器会经 MVS
 //     把构建图 grpc 从 floor 1.83.2 进一步抬至 1.85.0（满足下限断言）。
 //     维护 floor 时五个 otel 子模块必须同代次一起改，漏改其一即族内版本分裂。
-//  2. 构建期断言：Dockerfile 的 `go version -m` 检查（阈值与下方 require 同值）
-//     才是实际门禁——不达标直接失败。断言另含 github.com/corazawaf/coraza/v3
+//  2. 构建期断言：Dockerfile 的 `go version -m` 检查（阈值是最低版本下限 floor，
+//     下方 require 及 MVS 解析出的实际版本均不得低于该阈值，允许高于阈值）才是
+//     实际门禁——低于阈值直接失败。断言另含 github.com/corazawaf/coraza/v3
 //     的区间 [v3.8.1, v3.9)：安全拦截判定依赖 coraza tx.ID 长度=16，该 pin 在
 //     各 go.mod（根模块/caddygeoip/wafiplist），不是本模块的 floor。
 // go.step.sm/crypto **不得**抬到 v0.92.x：v0.92.1 的 jose 包改用 go-jose/v4，但 Caddy 2.11.9

@@ -989,7 +989,8 @@ const deploymentWindowNullSettle = 10 * time.Minute
 // 本轮仍报「补扫完成」，而该行实际上没有回到调度器——任务监控看不到仍有证书
 // 工作未恢复（补建/滞留/续期/补扫四条恢复路径必须同口径聚合）。
 func (s *CertificateService) rescanDroppedDeploymentRetries(gates ...func() error) (rescheduled int, err error) {
-	if db.DB == nil {
+	database := db.GetDB()
+	if database == nil {
 		return 0, nil
 	}
 	// 在途守卫与 requeueLostMaterialCertJob 同口径：签发执行仍在途（含
@@ -998,7 +999,7 @@ func (s *CertificateService) rescanDroppedDeploymentRetries(gates ...func() erro
 	// 静默丢弃。队列未就绪（nil）时不拦，维持既有恢复语义。
 	qm := GetCAQueueManager()
 	settleMinutes := int(deploymentWindowNullSettle / time.Minute)
-	rows, err := db.DB.Query(`
+	rows, err := database.Query(`
 		SELECT j.id, COALESCE(j.rule_id,''), COALESCE(j.domain,''), COALESCE(j.ca_provider_id,0), COALESCE(j.deployment_attempts,0),
 		       COALESCE(r.domain,''), j.status,
 		       CASE WHEN r.caddy_id IS NOT NULL AND r.enabled=1 AND r.enable_tls=1 AND r.tls_source='acme_dns' THEN 1 ELSE 0 END,
@@ -1309,13 +1310,14 @@ func certScanDatabaseReady() bool {
 // 配置下调后超限行不再被任何自动通道消费，计入活跃只会让 30s 补扫永续空转
 // 且调度永不自停（StopLoop 判据同源）。
 func certJobsActive() bool {
-	if db.DB == nil {
+	database := db.GetDB()
+	if database == nil {
 		// 启动/测试装配窗口没有可执行的数据库工作；与查询错误的「宁扫勿漏」
 		// 不同，nil DB 必须静默跳过而不是触发 nil dereference。
 		return false
 	}
 	var active int
-	if err := db.DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM cert_jobs
+	if err := database.QueryRow(`SELECT EXISTS(SELECT 1 FROM cert_jobs
 		WHERE status NOT IN ('issued','failed','disabled')
 		   OR (status = 'failed' AND ca_available_after IS NOT NULL
 		       AND COALESCE(renewal_attempts,0) < ?))`, getCertRenewalAttempts()).Scan(&active); err != nil {
@@ -1411,7 +1413,9 @@ var certReconcileRoleRecheckHook func()
 //   - 调度取消（降级/导入排空/停机）：返回包装后的 ctx 错误——终态
 //     cancelled，与降级跳过区分；
 //   - 节点已切从：返回 ErrTaskSkipped——从节点不得改写证书态（扫描开始时的
-//     角色判定在长轮次内会过期，逐项复核才是写侧的唯一事实）。
+//     角色判定在长轮次内会过期，逐项复核才是写侧的唯一事实）；
+//   - 配置导入屏障持有：返回 ErrTaskSkipped——导入事务期间及排空未清窗口内
+//     外部补扫/对账/续期写点零写入（写入前逐项复核，覆盖测试缝之后的窗口）。
 //
 // 角色读取失败不猜测：上抛为失败轮（下一周期重试）。
 func certWriteGate(ctx context.Context, scope string, hook func()) error {
@@ -1422,6 +1426,11 @@ func certWriteGate(ctx context.Context, scope string, hook func()) error {
 	}
 	if hook != nil {
 		hook()
+	}
+	// 配置导入屏障持有期间拒绝证书子步骤写入：在途补扫/对账即便未在排空窗口内
+	// 退出，也不得在导入事务期间或之后按旧快照改写 cert_jobs（孤儿 disabled 分支等）。
+	if configImportHoldActive() {
+		return taskengine.ErrTaskSkipped
 	}
 	roleCtx := ctx
 	if roleCtx == nil {
@@ -2435,10 +2444,11 @@ func CreateOrRequeueCertJobWithChange(ruleID, domains string, caProviderID int, 
 // 由 Resume 的 requeueLifecycleStrandedJobs / cert-waiting-ca 补扫接管。
 // 返回新建/复活的规则数。
 func BackfillMissingACMECertJobs(ctx context.Context, qm *CAQueueManager) (int, error) {
-	if db.DB == nil {
+	database := db.GetDB()
+	if database == nil {
 		return 0, errors.New("数据库未初始化")
 	}
-	rows, err := db.DB.QueryContext(ctx, `
+	rows, err := database.QueryContext(ctx, `
 		SELECT r.caddy_id, COALESCE(r.domain,''), COALESCE(r.ca_provider_id,0)
 		FROM lb_rules r
 		WHERE r.enabled=1 AND r.enable_tls=1 AND r.tls_source='acme_dns'
@@ -2715,6 +2725,8 @@ var manualCertExpiryFallbackGate = newManualCertExpiryAlertGate()
 // 手动证书并用告警门去重，与 CA 队列/证书服务实例无关。生产入口是
 // CertManualCheckOnce；实例方法形态仅存在于测试夹具（certificates_test.go）。
 // ctx 必传：候选查询走 QueryContext，取消后在锁内立即返回 ctx 错误。
+var certManualExpiryPublish = notify.Publish
+
 func runManualCertExpiryCheck(ctx context.Context, gate *manualCertExpiryAlertGate) error {
 	if ctx == nil {
 		ctx = context.Background()
@@ -2813,7 +2825,7 @@ func runManualCertExpiryCheck(ctx context.Context, gate *manualCertExpiryAlertGa
 			if remDays < 0 {
 				remDays = 0
 			}
-			notify.Publish(notify.Event{
+			certManualExpiryPublish(notify.Event{
 				Type: notify.EvtCertExpiryWarning, Level: notify.LevelWarn,
 				Fields: map[string]string{
 					"1": label,
@@ -2832,7 +2844,13 @@ func runManualCertExpiryCheck(ctx context.Context, gate *manualCertExpiryAlertGa
 				alerted = true
 				Logf("error", "⚠️ 问题: TLS certificate expired for rule '%s' (domain: %s, caddy_id: %s). Expired on %s",
 					c.name, c.domain, c.caddyID, cert.NotAfter.Format("2006-01-02"))
-				publishWarning()
+				// 已过期发 critical 级别并使用过去时正文（共用 notify 构造器）：
+				// 使订阅 cert.expiry_warning 且 min_level=critical 的用户能收到，且不出现未来时矛盾文案。
+				label := c.domain
+				if label == "" {
+					label = c.name
+				}
+				certManualExpiryPublish(notify.ExpiredCertWarningEvent(label, cert.NotAfter.Format("2006-01-02")))
 			}
 			expiredCount++
 		case "expiring":

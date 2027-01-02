@@ -133,9 +133,9 @@ type backupPlanFields struct {
 }
 
 // bindBackupPlanRequest 读取并校验一份备份计划（体积上限、必填、频率、时刻、保留份数、
-// 日期、备份范围）。本地自动备份与云备份的两个页签是同一份表单，校验口径与稳定键同源。
-// 任一项不合格时已写好应答，返回 ok=false。
-func bindBackupPlanRequest(c *gin.Context) (backupPlanFields, bool) {
+// 日期、备份范围）。本地自动备份与云备份共用表单结构与其余校验键；保留份数上下界
+// 由调用方传入（本地 1–30、云备份 1–90）。任一项不合格时已写好应答，返回 ok=false。
+func bindBackupPlanRequest(c *gin.Context, keepMin, keepMax int) (backupPlanFields, bool) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, autoBackupSettingsBodyLimit)
 	var req backupPlanFields
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -163,8 +163,8 @@ func bindBackupPlanRequest(c *gin.Context) (backupPlanFields, bool) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "backup.autoBackupTimeInvalid"))
 		return req, false
 	}
-	if !autoBackupKeepValid(*req.Keep) {
-		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "backup.autoBackupKeepOutOfRange", autoBackupKeepMin, autoBackupKeepMax))
+	if *req.Keep < keepMin || *req.Keep > keepMax {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "backup.autoBackupKeepOutOfRange", keepMin, keepMax))
 		return req, false
 	}
 	dayHigh := autoBackupDayHigh(*req.Frequency)
@@ -885,7 +885,7 @@ func (h *Handlers) UpdateAutoBackupSettings(c *gin.Context) {
 	if !h.requireAutoBackupMaster(c) {
 		return
 	}
-	req, ok := bindBackupPlanRequest(c)
+	req, ok := bindBackupPlanRequest(c, autoBackupKeepMin, autoBackupKeepMax)
 	if !ok {
 		return
 	}

@@ -78,6 +78,9 @@ var (
 	l4SpoolMaxBytes    = int64(64 << 20)
 	l4SpoolMaxEntries  = int64(100_000)
 	l4SpoolIdleSeal    = 2 * time.Second
+	// l4SpoolMaxActiveAge 与 HTTP auditSpoolMaxActiveAge 对齐：即使写入间隔始终小于 idle，
+	// active 自首次写入满该存活上限也必须封存，避免面板只消费 sealed 导致行长期滞留。
+	l4SpoolMaxActiveAge = 500 * time.Millisecond
 	// l4SpoolBudgetRefreshInterval 预算核算节流窗口：窗口内连续 append 批次
 	// 复用上次目录扫描结果（每批全量 ReadDir+lstat 在高频批次下是纯开销）。
 	// 首批与预算临界（含窗口内陈旧核算超限）强制实测——正确性优先于节流。
@@ -193,6 +196,7 @@ type l4Spool struct {
 	// 同构。
 	pendingSeal []string
 	lastWrite   time.Time
+	activeSince time.Time
 	closed      bool
 	// now 时钟注入缝（生产 time.Now，测试推进节流窗口）；budgetRefreshedAt
 	// 上次预算核算时刻——节流窗口内复用上次结果，不逐批扫目录。
@@ -300,6 +304,7 @@ func (s *l4Spool) openActiveLocked() error {
 		s.activePath = path
 		s.bw = bufio.NewWriterSize(fd, 32*1024)
 		s.activeBytes = 0
+		s.activeSince = time.Now()
 		return nil
 	}
 	return fmt.Errorf("l4sec: security-events spool exhausted active names in %s", s.dir)
@@ -544,15 +549,16 @@ func (s *l4Spool) rotateLocked() error {
 	return s.openActiveLocked()
 }
 
-// sealIfIdle 把静默超窗的 active 封存：低失败量下 active 达不到轮转阈值，
-// 而补采端只消费 sealed——不按时间封存则兜底条目滞留到进程退出。
+// sealIfIdle 把静默超窗或存活已达最长存活上限的 active 封存：低失败量或持续亚 idle
+// 失败间隔下 active 可能达不到字节轮转阈值，而补采端只消费 sealed——不按时间封存则兜底条目滞留。
 func (s *l4Spool) sealIfIdle(now time.Time, idle time.Duration) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed || s.active == nil || s.activePath == "" || s.lastWrite.IsZero() {
 		return nil
 	}
-	if now.Sub(s.lastWrite) < idle {
+	ageExceeded := !s.activeSince.IsZero() && now.Sub(s.activeSince) >= l4SpoolMaxActiveAge
+	if now.Sub(s.lastWrite) < idle && !ageExceeded {
 		return nil
 	}
 	if err := s.flushLocked(); err != nil {
@@ -569,6 +575,7 @@ func (s *l4Spool) sealIfIdle(now time.Time, idle time.Duration) error {
 	}
 	s.noteActiveRenameLocked(oldPath, newPath)
 	s.activePath = ""
+	s.activeSince = time.Time{}
 	s.bw = nil
 	if s.active != nil {
 		if err := s.active.Close(); err != nil {

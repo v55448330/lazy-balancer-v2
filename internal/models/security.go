@@ -593,8 +593,18 @@ type SecurityEvent struct {
 	RequestBody    string `json:"request_body"`
 	// CCEvidence 仅在 CC 触发时持久化的窗口证据；旧事件缺省，前端明确显示不可用。
 	CCEvidence json.RawMessage `json:"cc_evidence,omitempty"`
+	// Hits 是本事件的全部命中规则明细（子表批量填充，主表分页无 JOIN）。
+	Hits []SecurityEventHit `json:"hits,omitempty"`
 	// TriggerType 触发类型显示语义（爬虫Bot/地域拦截/CC 防护/IP 访问控制/WAF/请求体异常）
 	TriggerType string `json:"trigger_type"`
+}
+
+// SecurityEventHit 是一种规则在一次事件中的命中汇总。
+type SecurityEventHit struct {
+	RuleID     string `json:"rule_id"`
+	RuleMsg    string `json:"rule_msg"`
+	SampleData string `json:"sample_data"`
+	HitCount   int    `json:"hit_count"`
 }
 
 type SecurityOverview struct {

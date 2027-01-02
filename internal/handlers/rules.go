@@ -2913,7 +2913,26 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 		// 启用态门控收敛为仅启用方向（*req.Enabled &&!existingRule.Enabled）——
 		// 禁用方向不渲染、无冲突可言，存量冲突组合（同域名同端口双启用）的禁用操作
 		// 不应被 400 误拦（DisableRule 端点本就不查，口径对齐）。
-		if req.Domain != existingDomain || req.ListenPort != existingRule.ListenPort || (*req.Enabled && !existingRule.Enabled) {
+		// 域名占用事实 = enabled=1 且合并后启用上游数 ≥1（与渲染主循环跳过零启用上游
+		// 规则及 enabledRuleDomainConflict 的 EXISTS 启用上游谓词同口径）。导入遗留
+		// enabled=1 零启用上游规则在启用其上游从 0→正时同样是从「不占域名」变为
+		// 「占域名」，必须纳入冲突门（存量启用上游数也用于避免零上游占位改域名误拦）。
+		countEnabled := func(list []models.Upstream) int {
+			n := 0
+			for _, u := range list {
+				if u.Enabled {
+					n++
+				}
+			}
+			return n
+		}
+		existingEnabledCount := countEnabled(oldUpstreams)
+		mergedUpstreams := req.Upstreams
+		if mergedUpstreams == nil {
+			mergedUpstreams = oldUpstreams
+		}
+		mergedEnabledCount := countEnabled(mergedUpstreams)
+		if req.Domain != existingDomain || req.ListenPort != existingRule.ListenPort || (*req.Enabled && !existingRule.Enabled) || (*req.Enabled && existingEnabledCount == 0 && mergedEnabledCount > 0) {
 			existing, err := enabledRuleDomainConflict(req.Domain, req.ListenPort, caddyID)
 			if err != nil {
 				services.Logf("error", "UpdateRule domain conflict query failed for caddy_id=%s domain=%s: %v", caddyID, req.Domain, err)
@@ -2944,7 +2963,8 @@ func (h *Handlers) UpdateRule(c *gin.Context) {
 			req.ListenPort != existingRule.ListenPort ||
 			*req.EnableTLS != existingRule.EnableTLS ||
 			*req.TLSHTTPRedirect != existingRule.TLSHTTPRedirect ||
-			(*req.Enabled && !existingRule.Enabled)
+			(*req.Enabled && !existingRule.Enabled) ||
+			(*req.Enabled && existingEnabledCount == 0 && mergedEnabledCount > 0)
 		if shadowRelevantChanged && (*req.Enabled || existingRule.Enabled) {
 			shadowRule, shadowDomain, err := queryRedirectShadowConflict(req.Domain, req.ListenPort, *req.EnableTLS, *req.TLSHTTPRedirect, caddyID)
 			if err != nil {
@@ -4949,6 +4969,18 @@ func (h *Handlers) EnableRule(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "rule.loadFailed"))
 		return
 	}
+	// 有效启用上游数（与渲染「零启用上游规则不发布路由」同口径）：零启用上游占位
+	// 启用时经 data.warnings 下发语言中立标识 no_enabled_upstreams，由前端词条如实披露。
+	var enabledUpstreamCount int
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM upstreams u WHERE u.rule_id = ? AND `+services.UpstreamEnabledSQLPredicate, caddyID).Scan(&enabledUpstreamCount); err != nil {
+		recordRuleWriteFailure(c, "启用", "读取上游服务器失败", err)
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "rule.upstreamsLoadFailed"))
+		return
+	}
+	enableResponse := apimsg.Envelope(0, "rule.enabled")
+	if enabledUpstreamCount == 0 {
+		enableResponse = apimsg.Envelope(0, "rule.enabled").WithData(gin.H{"warnings": []string{"no_enabled_upstreams"}})
+	}
 	// 补偿需要恢复启用 UPDATE 改写前的原始域名/操作者——
 	// ruleDomain 随后被规范化，原值必须单独留存。
 	originalDomain := ruleDomain
@@ -4960,7 +4992,7 @@ func (h *Handlers) EnableRule(c *gin.Context) {
 		}
 	}
 	if originalEnabled {
-		c.JSON(http.StatusOK, apimsg.Envelope(0, "rule.enabled"))
+		c.JSON(http.StatusOK, enableResponse)
 		return
 	}
 	if err := validateStoredRuleConfig(c.Request.Context(), caddyID); err != nil {
@@ -5381,7 +5413,7 @@ func (h *Handlers) EnableRule(c *gin.Context) {
 	notify.Publish(notify.Event{Type: notify.EvtRuleToggled,
 		Fields: map[string]string{"1": c.GetString("username"), "2": "启用", "3": ruleDomain}})
 	reloadNote.finalize()
-	c.JSON(http.StatusOK, apimsg.Envelope(0, "rule.enabled"))
+	c.JSON(http.StatusOK, enableResponse)
 }
 
 // upstreamWeightPresenceProbe 区分「省略 weight」与「显式 0」

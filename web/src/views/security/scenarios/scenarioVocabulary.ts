@@ -496,6 +496,11 @@ const hasAutobanProfile = (level: ScenarioSummaryLevel | undefined): level is Se
   typeof level.autoban_threshold === 'number' && typeof level.autoban_duration === 'string' &&
   typeof level.autoban_escalation === 'string' && typeof level.autoban_counting === 'string'
 
+// 与后端 autobanDurationMinutesToString 白名单一一对应（0=permanent）。
+const AUTOBAN_DURATION_BY_MINUTES = new Map<number, string>([
+  [0, 'permanent'], [10, '10m'], [30, '30m'], [60, '1h'], [360, '6h'], [720, '12h'], [1440, '24h'],
+])
+
 /** 摘要段计算（导出便于逐段钉测；段序 = 通用参数段 → 地域段 → 强度段）。 */
 export const scenarioConfigSummaryParts = (key: string, params: Record<string, unknown> | undefined, level: ScenarioSummaryLevel | undefined, opts?: { hstsDays?: number; trustEntryCount?: number }): string[] => {
   const p = params ?? {}
@@ -801,16 +806,31 @@ export const scenarioHeroKvSummary = (
         [hkText('lHttpCode'), hkText('ruleActionLimit')]
       )
     case 'autoban': {
-      if (hasAutobanProfile(level)) {
-        const lRows = scenarioLevelParamRows('autoban', level as Parameters<typeof scenarioLevelParamRows>[1])
-        return pack(
-          hero(String(level.autoban_threshold), hkText('uBanHits'), opts.enabled ? hkText('onCap') : hkText('offCap'), lRows[1] ? lRows[1].text : '', hkText('lBanDur')),
-          [scenarioWord(lRows[1]?.labelKey || '', ''), lRows[1]?.text || ''],
-          [scenarioWord(lRows[2]?.labelKey || '', ''), lRows[2]?.text || ''],
-          [scenarioWord(lRows[3]?.labelKey || '', ''), lRows[3]?.text || '']
-        )
-      }
-      return pack(hero(num(p.autoban_threshold), hkText('uBanHits'), '', '', hkText('lBanDur')), ['—', '—'], ['—', '—'], ['—', '—'])
+      // 与后端 scenarioLevelParamsEffective 同口径：消费已合并档位默认与覆盖的 p
+      // （autoban_duration_minutes 优先于旧 autoban_duration 字符串），不读旧 profile 档位表。
+      const threshold = num(p.autoban_threshold, typeof level?.autoban_threshold === 'number' ? level.autoban_threshold : 0)
+      const durMin = typeof p.autoban_duration_minutes === 'number' ? p.autoban_duration_minutes : undefined
+      const durFallback = typeof p.autoban_duration === 'string' && p.autoban_duration
+        ? p.autoban_duration
+        : (typeof level?.autoban_duration === 'string' ? level.autoban_duration : '')
+      const durationText = durMin !== undefined
+        ? (AUTOBAN_DURATION_BY_MINUTES.has(durMin)
+          ? autobanDurationLabel(AUTOBAN_DURATION_BY_MINUTES.get(durMin) as string)
+          : tSafe(`${NS}.card.hk.winMinFmt`, { n: durMin }))
+        : autobanDurationLabel(durFallback)
+      const esc = typeof p.autoban_escalation === 'string' && p.autoban_escalation
+        ? p.autoban_escalation
+        : (typeof level?.autoban_escalation === 'string' ? level.autoban_escalation : '')
+      const cap = esc.charAt(0).toUpperCase() + esc.slice(1)
+      const escLabel = esc ? scenarioWord(`app.security.overview.autoban.escalation${cap}Short`, esc) : '—'
+      const durLabel = labelOfSetting('autoban_duration_minutes')
+      const winMin = typeof p.autoban_window_minutes === 'number' && Number.isFinite(p.autoban_window_minutes) ? p.autoban_window_minutes : 10
+      return pack(
+        hero(threshold, hkText('uBanHits'), opts.enabled ? hkText('onCap') : hkText('offCap'), durationText, durLabel),
+        [durLabel, durationText],
+        [labelOfSetting('autoban_escalation'), escLabel],
+        [labelOfSetting('autoban_window_minutes'), tSafe(`${NS}.card.hk.winMinFmt`, { n: winMin })]
+      )
     }
     case 'threatIntel':
       return pack(

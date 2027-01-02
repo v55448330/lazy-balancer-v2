@@ -16,7 +16,7 @@ test('自定义规则条件行各列与首行输入对齐（固定标签列网�
   assert.match(button, /margin:\s*0 0 0 auto/, '删除按钮在首行流内靠右（margin-left:auto）与输入框同行居中')
   assert.doesNotMatch(button, /position:\s*absolute/, '删除按钮不再脱离文档流')
   // 删除按钮模板位置在首行 .cond-grid-line 闭合之前
-  const firstLineEnd = page.indexOf('<div v-if="!isSetConditionTarget(cond.target)" class="cond-grid-line">')
+  const firstLineEnd = page.indexOf('class="ref-source-select"')
   const removeIdx = page.indexOf('class="cond-remove-btn"')
   assert.ok(removeIdx > 0 && removeIdx < firstLineEnd, '删除按钮须位于首行 cond-grid-line 内')
 })

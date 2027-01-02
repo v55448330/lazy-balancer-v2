@@ -1345,7 +1345,7 @@ export default {
         'title': '首个可用',
       },
       'ipHash': {
-        'desc': '按客户端 IP 固定分配',
+        'desc': '按客户端 IP 固定分配（开启受信代理时按已校验访客真实 IP 分配）',
         'title': 'IP 哈希',
       },
       'leastConn': {
@@ -1395,6 +1395,10 @@ export default {
     'windowHours': '{count} 小时',
   },
   'trigDetail': {
+    'hitsTitle': '命中规则明细',
+    'hitsSummary': '共 {types} 种规则，累计命中 {total} 次',
+    'hitCount': '命中 {count} 次',
+    'sampleLabel': '匹配样本',
     'actionBlock': '拦截',
     'actionLabel': '动作',
     'actionLog': '仅记录',

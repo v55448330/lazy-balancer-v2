@@ -1104,6 +1104,41 @@ func (h *Handlers) UpdateIPList(c *gin.Context) {
 		return
 	}
 	defer tx.Rollback()
+	out, ok := updateIPListTx(c, tx, listID, id, req)
+	if !ok {
+		return
+	}
+	applyData := gin.H(nil)
+	if req.Entries != nil {
+		applyData = gin.H{"entry_count": out.entryCount}
+		if out.prunedExpired > 0 {
+			applyData["pruned_expired"] = out.prunedExpired
+		}
+	}
+	finish := txApplyFinish{
+		Resource: "IP 地址列表", AuditAction: "更新",
+		Notify:      &notify.Event{Type: notify.EvtIPListChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "更新了", "3": out.name}},
+		AuditDetail: fmt.Sprintf("名称：%s（#%s，%d 条）", out.name, id, out.entryCount),
+		SuccessMsg:  apimsg.T("security.ipListUpdated"), MessageKey: "security.ipListUpdated",
+		Data: applyData,
+	}
+	if h.tryIPListHotPathApply(c, tx, listID, out.entriesChanged, finish) {
+		return
+	}
+	h.finishTxApply(c, tx, finish)
+}
+
+type ipListUpdateOutcome struct {
+	name           string
+	entryCount     int
+	prunedExpired  int
+	entriesChanged bool
+}
+
+// updateIPListTx 在调用方事务内执行名单行更新与业务守卫（含 allow 清空守卫），
+// 不自行提交也不下发 Caddy；供面板单名单入口与云控 sync_ip_lists 单事务批次复用。
+func updateIPListTx(c *gin.Context, tx *sql.Tx, listID int64, id string, req models.UpdateIPListRequest) (out ipListUpdateOutcome, ok bool) {
+	var err error
 	var name, description, category, entriesJSON string
 	var system int
 	if err := tx.QueryRowContext(caddyWriteCtx(c), "SELECT name, COALESCE(description,''), COALESCE(category,''), COALESCE(entries,'[]'), COALESCE(system,0) FROM security_ip_lists WHERE id=?", id).Scan(&name, &description, &category, &entriesJSON, &system); err != nil {
@@ -1287,31 +1322,12 @@ func (h *Handlers) UpdateIPList(c *gin.Context) {
 			services.AutobanForgetIPs(forget)
 		}
 	}
-	applyData := gin.H(nil)
-	if req.Entries != nil {
-		applyData = gin.H{"entry_count": len(entries)}
-		if prunedExpired > 0 {
-			applyData["pruned_expired"] = prunedExpired
-		}
-	}
-	if h.tryIPListHotPathApply(c, tx, listID, ipListEntriesChanged(oldEntriesJSON, entriesJSON), txApplyFinish{
-		Resource: "IP 地址列表", AuditAction: "更新",
-		Notify:      &notify.Event{Type: notify.EvtIPListChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "更新了", "3": name}},
-		AuditDetail: fmt.Sprintf("名称：%s（#%s，%d 条）", name, id, len(entries)),
-		SuccessMsg:  apimsg.T("security.ipListUpdated"), MessageKey: "security.ipListUpdated",
-		Data: applyData,
-	}) {
-		return
-	}
-	h.finishTxApply(c, tx, txApplyFinish{
-		Resource: "IP 地址列表", AuditAction: "更新",
-		// 全量链回退（未引用名单/热路径不接管）同样必须发事件——此前只有
-		// 热路径 txApplyFinish 带 Notify，回退分支静默零通知。
-		Notify:      &notify.Event{Type: notify.EvtIPListChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "更新了", "3": name}},
-		AuditDetail: fmt.Sprintf("名称：%s（#%s，%d 条）", name, id, len(entries)),
-		SuccessMsg:  apimsg.T("security.ipListUpdated"), MessageKey: "security.ipListUpdated",
-		Data: applyData,
-	})
+	return ipListUpdateOutcome{
+		name:           name,
+		entryCount:     len(entries),
+		prunedExpired:  prunedExpired,
+		entriesChanged: ipListEntriesChanged(oldEntriesJSON, entriesJSON),
+	}, true
 }
 
 func (h *Handlers) DeleteIPList(c *gin.Context) {

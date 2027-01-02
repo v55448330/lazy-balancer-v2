@@ -88,7 +88,7 @@ test('access_log_json=true 时服务端空格式与自定义格式均逐字保�
 test('视图消费单源：载荷经统一组装，清空语义进确认框且与开关提示同口径', () => {
   const card = code('src/views/settings/CaddyGlobalSettings.vue')
   const save = section(code('src/views/settings/CaddyGlobalSettings.vue'), 'const handleSave = async', 'const handleReloadCaddy')
-  assert.match(save, /buildCaddyConfigPayload\(settings\.value, CADDY_CONFIG_KEYS\)/)
+  assert.match(save, /buildCaddyConfigPayload\(settings\.value, CADDY_CONFIG_KEYS, savedAccessLogFormat\.value\)/, '载荷组装必须传入服务端已保存格式基线，与开关清空后的显示草稿解耦')
   assert.doesNotMatch(save, /Object\.fromEntries\(CADDY_CONFIG_KEYS/, '不得保留第二处白名单展开')
   assert.match(save, /accessLogFormatCleared/, '确认框必须消费清空标记')
   assert.match(save, /app\.settings\.caddy\.messages\.customJsonCleared/)

@@ -265,7 +265,7 @@ func TestProvider_businessMessageRedacted(t *testing.T) {
 			Request: request,
 		}, nil
 	})
-	_, err := provider.createRecord(t.Context(), "example.com", "9", "_acme-challenge", "value", 600)
+	_, _, err := provider.createRecord(t.Context(), "example.com", "9", "_acme-challenge", "value", 600)
 	if err == nil {
 		t.Fatal("业务码非 1 必须返回错误")
 	}

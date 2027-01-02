@@ -17,6 +17,14 @@
         @retry="fetchStatus"
       />
       <template v-else>
+        <el-alert v-if="resetPendingRetained" type="warning" show-icon :closable="false" class="reset-key-recovery-alert">
+          <template #title>
+            <div class="reset-key-recovery-row">
+              <span>{{ resetPendingNoteText }}</span>
+              <el-button size="small" type="primary" plain :loading="recoveryLoading" @click="recoverPendingResetKey">{{ resetRetryBtnText }}</el-button>
+            </div>
+          </template>
+        </el-alert>
         <DialogSectionHeader :title="t('app.settings.basic.autoBackup.planHeading')" />
         <BackupPlanForm
           v-model:plan="form"
@@ -156,7 +164,7 @@ const props = defineProps<{
   cloudServicesOff?: boolean
 }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 
 // 计划与本地自动备份同一组字段；备份范围至少选一类才能保存。
 const form = ref<BackupPlan>({ enabled: false, frequency: 'daily', time: '03:00', day: 1, keep: 14 })
@@ -337,14 +345,16 @@ onMounted(() => {
 
 const saveSettings = async (): Promise<void> => {
   if (!props.licensed || props.disabled || saving.value || !loaded.value || !sectionsValid.value) return
-  const wasEnabled = form.value.enabled
+  // 子表单 defineModel 已把开关改动写进 form.value.enabled，服务端已保存初值只能取 status。
+  const wasEnabled = status.value?.enabled === true
+  const willEnable = form.value.enabled === true
   saving.value = true
   try {
     await request.put('/settings/cloud-backup', { ...form.value, sections: formSections.value })
     mfaAwareSuccess(t('app.settings.cloudBackup.saved'))
     await fetchStatus()
-    // 首次从 enabled=false 切换为 enabled=true 并成功保存：引导离线保存恢复密钥。
-    if (!wasEnabled && form.value.enabled) await promptInitialRecoveryKey()
+    // 保存前服务端为关、本次提交为开且成功落库：引导离线保存恢复密钥。
+    if (!wasEnabled && willEnable) await promptInitialRecoveryKey()
   } catch {
     // 全局拦截器展示稳定消息键；表单保留用户已填值。
   } finally {
@@ -390,6 +400,7 @@ const runNow = async (): Promise<void> => {
 
 const openKeyWizard = (key: string): void => {
   if (!key) return
+  resetPendingRetained.value = false
   recoveryKeyValue.value = key
   keySavedAck.value = false
   downloaded.value = false
@@ -464,6 +475,45 @@ const downloadRecoveryKey = (): void => {
   downloaded.value = true
 }
 
+// 重置 502 响应 data.pending_retained=true（或网络中断无法确认服务端结果）时，
+// 本地仍持有与云端可能配对的 0600 pending 私钥——常驻横幅给出取回入口。
+const resetErrorPendingRetained = (error: unknown): boolean => {
+  if (!(error instanceof ApiRequestError)) return true
+  if (error.status !== undefined && error.status !== 502 && error.status !== 504) return false
+  const inner = (error.data as { data?: { pending_retained?: boolean } } | undefined)?.data
+  if (inner && typeof inner.pending_retained === 'boolean') return inner.pending_retained
+  return true
+}
+
+const resetPendingRetained = ref(false)
+const resetPendingNoteText = computed(() => {
+  const key = 'app.settings.cloudBackup.resetPendingRetainedNote'
+  return te(key) ? t(key) : t('app.settings.cloudBackup.recoveryKeyFetchFailed')
+})
+const resetRetryBtnText = computed(() => {
+  const key = 'app.settings.cloudBackup.resetRetryFetchBtn'
+  return te(key) ? t(key) : t('app.settings.basic.actions.retry')
+})
+
+const recoverPendingResetKey = async (): Promise<void> => {
+  if (recoveryLoading.value) return
+  recoveryLoading.value = true
+  try {
+    const res = await request.get<APIResponse<{ recovery_key: string }>>('/settings/cloud-backup/recovery-key', { silent: true })
+    const key = res.data?.recovery_key ?? ''
+    if (key) openKeyWizard(key)
+  } catch (error) {
+    if (isRecoveryKeyShownOnceError(error)) {
+      resetPendingRetained.value = false
+      keyExistsVisible.value = true
+    } else {
+      toast.warning(t('app.settings.cloudBackup.recoveryKeyFetchFailed'))
+    }
+  } finally {
+    recoveryLoading.value = false
+  }
+}
+
 const requestResetRecoveryKey = async (): Promise<void> => {
   if (!props.licensed || resettingKey.value) return
   try {
@@ -476,13 +526,17 @@ const requestResetRecoveryKey = async (): Promise<void> => {
     return
   }
   resettingKey.value = true
+  resetPendingRetained.value = false
   try {
     const res = await request.post<APIResponse<{ recovery_key: string }>>('/settings/cloud-backup/recovery-key/reset', { confirm: true })
     keyExistsVisible.value = false
+    resetPendingRetained.value = false
     openKeyWizard(res.data?.recovery_key ?? '')
     await fetchStatus()
-  } catch {
-    // 全局拦截器展示 400/409/502 等稳定消息键；本地公钥已由后端回滚保护。
+  } catch (error) {
+    // 全局拦截器展示 400/409/502 等稳定消息键。结果未知且 pending 私钥已保留时
+    // 显示常驻取回横幅（若回读确认云端已提交新公钥，GET recovery-key 直接交付配对密钥）。
+    resetPendingRetained.value = resetErrorPendingRetained(error)
   } finally {
     resettingKey.value = false
   }
@@ -574,4 +628,6 @@ defineExpose({ fetchStatus, saveSettings, runNow, showRecoveryKey, saving, runni
 .recovery-key-wizard-body { display: flex; flex-direction: column; gap: var(--sp-12); margin-top: var(--sp-12); }
 .recovery-key-text { font-size: var(--fs-body); overflow-wrap: anywhere; user-select: all; }
 .recovery-key-wizard-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8); }
+.reset-key-recovery-alert { margin-bottom: var(--sp-12); }
+.reset-key-recovery-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-12); }
 </style>

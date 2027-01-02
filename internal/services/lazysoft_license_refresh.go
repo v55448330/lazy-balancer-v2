@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"lazy-balancer-v2/internal/entitlement"
 )
@@ -17,7 +18,12 @@ import (
 // ErrLazySoftRefreshUnavailable 当前构建或授权状态不能刷新授权声明。
 var ErrLazySoftRefreshUnavailable = errors.New("当前授权状态不能刷新授权声明")
 
+// lazySoftRefreshRetryBackoffs 仅对网络错误/超时与 5xx 做有限退避重试；服务端 60 秒宽限窗
+// 会对同一旧 token 幂等返回同一个新凭据，因此重试始终沿用首次持久化前的同一凭据。
+var lazySoftRefreshRetryBackoffs = []time.Duration{150 * time.Millisecond, 400 * time.Millisecond}
+
 // RefreshLazySoftLicense 向云端取回本节点最新的签名声明并应用。
+// 只有拿到 2xx 完整响应后才调用 Activate 持久化新令牌；失败重试不会改动本地已持久化的令牌。
 func RefreshLazySoftLicense(ctx context.Context) error {
 	if strings.TrimSpace(entitlement.AgentToken()) == "" {
 		return ErrLazySoftRefreshUnavailable
@@ -26,9 +32,22 @@ func RefreshLazySoftLicense(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	raw, err := client.RefreshLicense(ctx)
-	if err != nil {
-		return err
+	var raw json.RawMessage
+	for attempt := 0; ; attempt++ {
+		raw, err = client.RefreshLicense(ctx)
+		if err == nil {
+			break
+		}
+		if ctx.Err() != nil || !lazySoftRefreshRetryable(err) || attempt >= len(lazySoftRefreshRetryBackoffs) {
+			return err
+		}
+		timer := time.NewTimer(lazySoftRefreshRetryBackoffs[attempt])
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
 	}
 	if _, err := entitlement.Activate(raw); err != nil {
 		return err
@@ -36,6 +55,16 @@ func RefreshLazySoftLicense(ctx context.Context) error {
 	WakeCloudAgent()
 	TaskLogf(CloudAgentTaskID, "license", "授权声明已按云端最新版本刷新")
 	return nil
+}
+
+// lazySoftRefreshRetryable 区分可恢复的网络/网关故障与明确的客户端凭据拒绝（4xx 不重试）。
+func lazySoftRefreshRetryable(err error) bool {
+	var cloudErr *LazySoftCloudError
+	if errors.As(err, &cloudErr) {
+		return cloudErr.Status >= http.StatusInternalServerError
+	}
+	// 非云端业务状态错误：连接断开、EOF、代理超时等传输层错误。
+	return true
 }
 
 // RefreshLicense 取回本节点最新的签名声明（需节点凭据）。

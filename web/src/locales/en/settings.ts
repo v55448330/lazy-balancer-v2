@@ -1106,6 +1106,8 @@ export default {
         "resetKeyBtn": "Reset backup recovery key",
         "resetKeyConfirm": "Reset the backup recovery key? This node can still decrypt and restore its own uploaded backups with its local device key. Other nodes restoring backups uploaded before the reset still need the previous recovery key. The new recovery key decrypts new backups for cross-node restore and is shown only once.",
         "recoveryKeyFetchFailed": "Could not fetch the recovery key right now. Retry later or review the reset option.",
+        "resetPendingRetainedNote": "Recovery key rotation outcome could not be confirmed (the cloud may already use the new public key). The private key is safely held on this node; retrieve and save it offline now.",
+        "resetRetryFetchBtn": "Retrieve recovery key now",
         "restoreEmpty": "No cloud backups yet",
         "restoreLoadFailed": "Cloud backup history failed to load; whether backups exist is unknown"
       },

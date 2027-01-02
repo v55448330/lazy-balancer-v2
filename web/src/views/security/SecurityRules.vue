@@ -93,7 +93,7 @@
               </div>
             </div>
           </div>
-          <el-table class="ds-table" :data="rulesFiltered" v-loading="loadingRules" stripe @row-click="openRuleContent" style="cursor: pointer">
+          <el-table class="ds-table" :data="rules" v-loading="loadingRules" stripe @row-click="openRuleContent" style="cursor: pointer">
             <template #empty><EmptyState :description="rulesLoadError ? t('common.app.views.secRules.rulesTab.loadFailRetry') : t('common.app.views.secRules.rulesTab.emptyRules')" :image-size="60" /></template>
             <el-table-column prop="filename" :label="t('common.app.views.secRules.rulesTab.colFilename')" min-width="320" show-overflow-tooltip />
             <el-table-column prop="category" :label="t('common.app.views.secRules.common.category')" min-width="210">
@@ -347,12 +347,12 @@
                 <el-select :model-value="operatorChoiceValue(cond)" class="cond-op-select" size="small" :disabled="isReadOnly || editingRuleScenarioManaged" @update:model-value="setConditionOperatorChoice(cond, $event)">
                   <el-option v-if="isSetConditionTarget(cond.target) && !cond.ref_target" :label="t('common.app.views.secRules.ruleDialog.opIn')" value="in" />
                   <el-option v-if="isSetConditionTarget(cond.target) && !cond.ref_target" :label="t('common.app.views.secRules.ruleDialog.opNotIn')" value="not_in" />
-                  <el-option v-if="!isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opContains')" value="contains" />
-                  <el-option v-if="!isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opNotContains')" value="not:contains" />
-                  <el-option v-if="!isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opEquals')" value="equals" />
-                  <el-option v-if="!isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opNotEquals')" value="not:equals" />
-                  <el-option v-if="!isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opStartsWith')" value="starts_with" />
-                  <el-option v-if="!isSetConditionTarget(cond.target)" :label="t('common.app.views.secRules.ruleDialog.opNotStartsWith')" value="not:starts_with" />
+                  <el-option v-if="!isSetConditionTarget(cond.target) || cond.ref_target" :label="t('common.app.views.secRules.ruleDialog.opContains')" value="contains" />
+                  <el-option v-if="!isSetConditionTarget(cond.target) && !cond.ref_target" :label="t('common.app.views.secRules.ruleDialog.opNotContains')" value="not:contains" />
+                  <el-option v-if="!isSetConditionTarget(cond.target) || cond.ref_target" :label="t('common.app.views.secRules.ruleDialog.opEquals')" value="equals" />
+                  <el-option v-if="!isSetConditionTarget(cond.target) && !cond.ref_target" :label="t('common.app.views.secRules.ruleDialog.opNotEquals')" value="not:equals" />
+                  <el-option v-if="!isSetConditionTarget(cond.target) || cond.ref_target" :label="t('common.app.views.secRules.ruleDialog.opStartsWith')" value="starts_with" />
+                  <el-option v-if="!isSetConditionTarget(cond.target) && !cond.ref_target" :label="t('common.app.views.secRules.ruleDialog.opNotStartsWith')" value="not:starts_with" />
                   <el-option v-if="!isSetConditionTarget(cond.target) && !cond.ref_target" :label="t('common.app.views.secRules.ruleDialog.opRegex')" value="regex" />
                   <el-option v-if="!isSetConditionTarget(cond.target) && !cond.ref_target" :label="t('common.app.views.secRules.ruleDialog.opNotRegex')" value="not:regex" />
                 </el-select>
@@ -368,12 +368,12 @@
                 />
                 <el-button v-if="!isReadOnly && !editingRuleScenarioManaged" class="cond-remove-btn" link type="danger" size="small" :disabled="isReadOnly || savingRule || editingRuleScenarioManaged" @click="removeCondition(idx)">{{ t('common.app.views.secRules.common.delete') }}</el-button>
               </div>
-              <div v-if="!isSetConditionTarget(cond.target)" class="cond-grid-line">
+              <div v-if="isCustomRuleRefLeftTargetAllowed(cond.target) || cond.ref_target" class="cond-grid-line">
                 <span class="cond-line-label">{{ t('common.app.views.secRules.ruleDialog.valueSourceLabel') }}</span>
                 <div class="cond-value-group">
                   <el-select :model-value="cond.ref_target ? 'field' : 'literal'" size="small" class="ref-source-select" :aria-label="t('common.app.views.secRules.ruleDialog.valueSourceLabel')" :disabled="isReadOnly || editingRuleScenarioManaged" @update:model-value="setConditionValueSource(cond, $event)">
                     <el-option :label="t('common.app.views.secRules.ruleDialog.valueSourceLiteral')" value="literal" />
-                    <el-option :label="t('common.app.views.secRules.ruleDialog.valueSourceField')" value="field" />
+                    <el-option v-if="isCustomRuleRefLeftTargetAllowed(cond.target)" :label="t('common.app.views.secRules.ruleDialog.valueSourceField')" value="field" />
                   </el-select>
                   <template v-if="cond.ref_target">
                     <el-select v-model="cond.ref_target" size="small" class="ref-target-select" :aria-label="t('common.app.views.secRules.ruleDialog.valueSourceField')" :disabled="isReadOnly || editingRuleScenarioManaged" @change="onConditionRefTargetChange(cond)">
@@ -841,13 +841,18 @@ import { defaultPresetLabel, defaultPresetRowLabel } from '@/utils/defaultPreset
 import { librarySourceLabel } from '@/utils/librarySources'
 import { activateOnce } from '@/utils/keyboardActivate'
 import {
+  CUSTOM_RULE_REF_OPERATORS,
   HTTP_METHOD_OPTIONS,
+  applyConditionTargetChange,
+  canCustomRuleRefHostOnly,
   conditionMethods,
   inlineIpText,
+  isCustomRuleRefLeftTargetAllowed,
   isSetConditionTarget,
   parseInlineIps,
   patternFromMethods,
   summarizeSetValue,
+  validateCustomRuleRefCondition,
   validateSetCondition,
 } from '@/utils/customRuleSetConditions'
 import { saveBlob } from '@/utils/download'
@@ -866,7 +871,7 @@ import SecurityRuleSets, { type SecurityLibraryRow } from '@/views/SecurityRuleS
 import { ip2regionSourceTone, libraryTone, logicTone, boolTone, customActionTone, type Tone } from '@/utils/statusTone'
 import { toast } from '@/utils/feedback'
 
-const { t, locale } = useI18n()
+const { t, tm, locale } = useI18n()
 const isEn = computed(() => locale.value.startsWith('en'))
 // —— 威胁情报库（v2.3.x 第二张规则来源卡）——
 interface ThreatSource {
@@ -1433,11 +1438,16 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = ref(10)
 const searchQuery = ref('')
-// 防护规则的类型筛选：选项从已加载清单的分类码推导（CRS 更新新增分类自动出现，
-// 不在前端硬编码清单）；只影响显示，不改服务端搜索。
+// 防护规则的类型筛选：分类变化重置第 1 页并走服务端 category 过滤（全库过滤、分页总数同步）；
+// 下拉候选取后端下发的全库 categories（不受当前页限制），未返回时以已登记分类词条的稳定码全集兜底。
 const crsCategoryFilter = ref('')
-const crsCategoryOptions = computed(() => [...new Set(rules.value.map((r) => r.category).filter((c): c is string => !!c))].sort())
-const rulesFiltered = computed(() => (crsCategoryFilter.value ? rules.value.filter((r) => r.category === crsCategoryFilter.value) : rules.value))
+const crsCategories = ref<string[]>([])
+const crsCategoryOptions = computed(() => {
+  void locale.value
+  const registered = Object.keys((tm('common.app.crsCategory') as unknown as Record<string, unknown>) || {}).map((k) => `ruleset.${k}`)
+  const source = crsCategories.value.length ? crsCategories.value : registered
+  return [...new Set(source)].sort((a, b) => crsCategoryLabel(a).localeCompare(crsCategoryLabel(b)))
+})
 const contentDialogVisible = ref(false)
 const loadingContent = ref(false)
 const currentFilename = ref('')
@@ -2077,26 +2087,10 @@ const fetchCRS = async () => {
 
 // 切走「请求头」后残留 header_name 会被后端拒收（header_name 仅 target=headers
 // 时支持），且 400 文案指向用户已不可见的字段——切换即清。
-const onConditionTargetChange = (cond: CustomRuleCondition) => {
-  if (cond.target !== 'headers') cond.header_name = undefined
-  if (cond.ref_target) {
-    cond.ip_list_ids = undefined
-    if (cond.operator !== 'equals' && cond.operator !== 'contains' && cond.operator !== 'starts_with') cond.operator = 'equals'
-    cond.pattern = ''
-    if (!canRefHostOnly(cond)) cond.ref_host_only = undefined
-    return
-  }
-  if (isSetConditionTarget(cond.target)) {
-    // 集合类目标只有「属于 / 不属于」；进入集合目标重置取反，避免与 not_in 叠出双重否定。
-    cond.operator = 'in'
-    cond.negate = false
-    cond.pattern = ''
-    if (cond.target === 'client_ip' && !cond.ip_list_ids) cond.ip_list_ids = []
-  } else {
-    // 文本目标携带 ip_list_ids 会被后端拒收（400 文案指向已不可见的字段）——切换即清。
-    cond.ip_list_ids = undefined
-    if (cond.operator === 'in' || cond.operator === 'not_in') { cond.operator = 'contains'; cond.negate = false; cond.pattern = '' }
-  }
+const onConditionTargetChange = (cond: CustomRuleCondition): void => {
+  // 白名单外目标（如 args/body）自动清 ref_target 回退固定值并提示；白名单内（含 method/client_ip）保留引用模式。
+  const res = applyConditionTargetChange(cond)
+  if (res.refFallback) toast.info(t('app.security.policies.refTargetFallback'))
 }
 
 // 匹配值来源 = 引用字段时的可选右值请求字段（与后端 customRuleRefTargets 白名单一致，词条映射多语言标签）。
@@ -2110,22 +2104,24 @@ const CONDITION_REF_TARGET_OPTIONS: ReadonlyArray<{ value: string; labelKey: str
   { value: 'user_agent', labelKey: 'common.app.views.secRules.ruleDialog.refTargetUserAgent' },
 ]
 const canRefHostOnly = (cond: CustomRuleCondition): boolean =>
-  cond.target === 'headers' && (cond.ref_target === 'request_host' || cond.ref_target === 'referer' || cond.ref_target === 'origin')
+  canCustomRuleRefHostOnly(cond.target, cond.ref_target)
 const onConditionRefTargetChange = (cond: CustomRuleCondition): void => {
   if (!canRefHostOnly(cond)) cond.ref_host_only = undefined
 }
 const setConditionValueSource = (cond: CustomRuleCondition, mode: unknown): void => {
   if (mode === 'field') {
+    if (!isCustomRuleRefLeftTargetAllowed(cond.target)) return
     cond.ref_target = cond.ref_target || 'request_host'
     cond.pattern = ''
     cond.ip_list_ids = undefined
-    if (cond.operator !== 'equals' && cond.operator !== 'contains' && cond.operator !== 'starts_with') { cond.operator = 'equals'; cond.negate = false }
+    cond.negate = false
+    if (!(CUSTOM_RULE_REF_OPERATORS as readonly string[]).includes(cond.operator)) cond.operator = 'equals'
     if (!canRefHostOnly(cond)) cond.ref_host_only = undefined
   } else {
     cond.ref_target = undefined
     cond.ref_header_name = undefined
     cond.ref_host_only = undefined
-    if (isSetConditionTarget(cond.target) && cond.operator !== 'in' && cond.operator !== 'not_in') cond.operator = 'in'
+    if (isSetConditionTarget(cond.target) && cond.operator !== 'in' && cond.operator !== 'not_in') { cond.operator = 'in'; cond.negate = false }
   }
 }
 const conditionRefTargetText = (cond: CustomRuleCondition): string => {
@@ -2214,10 +2210,12 @@ const fetchRules = async () => {
   try {
     const p = new URLSearchParams({ page: String(page.value), page_size: String(pageSize.value) })
     if (searchQuery.value) p.set('search', searchQuery.value)
-    const res = await request.get<APIResponse<{ rules: CRSRuleFile[]; total: number }>>(`/security/crs/rules?${p}`)
+    if (crsCategoryFilter.value) p.set('category', crsCategoryFilter.value)
+    const res = await request.get<APIResponse<{ rules: CRSRuleFile[]; total: number; categories?: string[] }>>(`/security/crs/rules?${p}`)
     if (requestSeq !== rulesRequestSeq) return
     rules.value = res.data?.rules || []
     total.value = res.data?.total || 0
+    if (Array.isArray(res.data?.categories)) crsCategories.value = res.data.categories
     rulesLoadError.value = false
   } catch {
     // 失败一律进入可见错误态（全局拦截器只 toast 一次）：已有数据时保留上一页
@@ -2229,6 +2227,7 @@ const fetchRules = async () => {
     if (requestSeq === rulesRequestSeq) loadingRules.value = false
   }
 }
+watch(crsCategoryFilter, () => { page.value = 1; fetchRules() })
 // 乱序响应守卫（同 fetchIpLists）：保存/删除后的快速重取不得被慢响应覆盖回旧数据。
 let customRulesRequestSeq = 0
 const fetchCustomRules = async () => {
@@ -2530,6 +2529,20 @@ const saveCustomRule = async () => {
     return
   }
   for (const cond of ruleForm.value.conditions) {
+    // 引用字段模式优先于集合目标判定：后端 validateConditions 对 ref 先走白名单/引用算子校验后 continue，
+    // 不走集合 pattern 校验；前端必须同序，否则 method/client_ip 引用条件被 validateSetCondition 恒拦。
+    if (cond.ref_target) {
+      const refInvalid = validateCustomRuleRefCondition(cond)
+      if (refInvalid) {
+        toast.error(t(refInvalid.error === 'refTargetUnsupported' ? 'app.security.policies.refTargetUnsupported' : 'app.security.policies.refOperatorInvalid'))
+        return
+      }
+      if (cond.target === 'headers' && !headerNameSaveAllowed(cond.header_name)) {
+        toast.error(t('common.app.views.secRules.msgs.headerNameInvalid'))
+        return
+      }
+      continue
+    }
     // 集合类条件（请求方法 / 来源 IP）：方法至少选一项；来源 IP 至少一项且每项合法。
     if (isSetConditionTarget(cond.target)) {
       const invalid = validateSetCondition(cond)

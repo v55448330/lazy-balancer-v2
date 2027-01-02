@@ -873,7 +873,7 @@
 
         <!-- Step 3: 自定义路由（仅 HTTP 且启用时显示） -->
         <div v-show="currentStep === WIZARD_STEP.CUSTOM_ROUTES" class="step-content">
-          <PathRulesEditor v-if="showCustomRoutesStep" v-model="wizardForm.path_rules" />
+          <PathRulesEditor v-if="showCustomRoutesStep" v-model="wizardForm.path_rules" :dynamic-dns="wizardForm.dynamic_dns" />
         </div>
 
         <!-- Step 4: 高级选项（2026-11-26 约定：单列纵向节奏，行距 12 / 分区 24；
@@ -1503,7 +1503,17 @@ import { autoColumnWidth } from '@/utils/autoColumnWidth'
 import { boolTone, certExpiryTone, certSourceTone, dynamicDnsTone, protocolTone, ruleHealthSummaryTone, tlsTone, upstreamProtocolTone } from '@/utils/statusTone'
 import { toast } from '@/utils/feedback'
 import { rulesTableColumnWidths, rulesTableTier } from '@/utils/rulesTableLayout'
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
+
+// 后端 data.warnings 的语言中立告警标识映射为本地词条；新词条登记前回落既有提示，
+// 绝不把标识串或英文键名直出给用户。
+const formatRuleWarning = (warning: string): string => {
+  if (warning === 'no_enabled_upstreams') {
+    const key = 'common.app.rules.msgs.enabledNoActiveUpstreams'
+    return te(key) ? t(key) : t('common.app.rules.msgs.upstreamEnabledRequired')
+  }
+  return warning
+}
 const isEn = computed(() => locale.value === 'en')
 
 // 规则表列宽三档（宽 / 中 / 紧凑，设计规范 §27.41 DS-TB-26）：预算表与断点单源在
@@ -3852,7 +3862,7 @@ const submitWizard = async () => {
       // 设计规范 §20：披露清单统一 .confirm-scope-list 逐条独立成行，用户必须
       // 确认后才消失（可用性变化/握手失败不是可忽略的提示条）；创建与更新同口径。
       await ElMessageBox.alert(
-        h('ul', { class: 'confirm-scope-list' }, submitWarnings.map((warning) => h('li', warning))),
+        h('ul', { class: 'confirm-scope-list' }, submitWarnings.map((warning) => h('li', formatRuleWarning(warning)))),
         t(wasEditing ? 'common.app.rules.msgs.ruleUpdatedNotice' : 'common.app.rules.msgs.ruleCreatedNotice'),
         { confirmButtonText: t('common.app.rules.common.gotIt'), type: 'warning' },
       ).catch(() => undefined)
@@ -4001,13 +4011,22 @@ const toggleRule = async (rule: Rule) => {
         ])
       : t('common.app.rules.msgs.ruleActionConfirm', { action, name: rule.name })
     await ElMessageBox.confirm(toggleBody, t('common.app.rules.msgs.actionConfirmTitle', { action: action }), { type: 'warning' })
+    let toggleWarnings: string[] = []
     if (rule.enabled) {
-      await request.post<APIResponse>(`/rules/${rule.caddy_id}/enable`)
+      const enableRes = await request.post<APIResponse<{ warnings?: string[] }>>(`/rules/${rule.caddy_id}/enable`)
+      toggleWarnings = (enableRes.data?.warnings ?? []).map(formatRuleWarning)
     } else {
       await request.post<APIResponse>(`/rules/${rule.caddy_id}/disable`)
     }
     mfaAwareSuccess(t('common.app.rules.msgs.actionSuccess', { action: action }))
     await fetchRules()
+    if (toggleWarnings.length > 0) {
+      await ElMessageBox.alert(
+        h('ul', { class: 'confirm-scope-list' }, toggleWarnings.map((warning) => h('li', formatRuleWarning(warning)))),
+        t('common.app.rules.msgs.ruleUpdatedNotice'),
+        { confirmButtonText: t('common.app.rules.common.gotIt'), type: 'warning' },
+      ).catch(() => undefined)
+    }
   } catch (e) {
     // 回滚开关后必须回读列表：写其实已生效但响应丢失（网关 5xx/超时）时，
     // 只拨回本地状态会让页面与服务端长期相反——规则列表没有轮询可以兜底，

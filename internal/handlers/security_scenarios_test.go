@@ -66,31 +66,43 @@ func newScenarioEndpointsEnv(t *testing.T) *scenarioEndpointsEnv {
 	e.router.PUT("/security/scenarios/apply", e.h.ApplySecurityScenarios)
 	e.router.POST("/security/scenarios/:key/reset", e.h.ResetSecurityScenario)
 
-	// 默认重载回调指向真实 CaddyService 走 /load（重载审计由重载方法内部自动落盘），
-	// 同时保留 e.reloadFn 字段供失败注入覆盖。
+	// 事务内下发与重载回调共用同一 fake Caddy admin：/load 走 e.reloadFn 失败注入并计 reloads。
 	reloadRunning := []byte("{}")
 	reloadSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		e.mu.Lock()
+		defer e.mu.Unlock()
 		if r.Method == http.MethodGet && r.URL.Path == "/config/" {
 			_, _ = w.Write(reloadRunning)
 			return
 		}
 		if r.Method == http.MethodPost && r.URL.Path == "/load" {
 			b, _ := io.ReadAll(r.Body)
+			if e.reloadFn != nil {
+				if err := e.reloadFn(); err != nil {
+					w.WriteHeader(http.StatusServiceUnavailable)
+					_, _ = w.Write([]byte(err.Error()))
+					return
+				}
+			}
+			e.reloads++
 			reloadRunning = b
 		}
 		w.WriteHeader(http.StatusOK)
 	}))
 	t.Cleanup(reloadSrv.Close)
-	reloadCS := services.NewCaddyService(reloadSrv.URL)
-	e.reloadFn = func() error { return reloadCS.GenerateAndApplyConfigForce() }
+	e.reloadFn = func() error { return nil }
+	e.h.caddyService = services.NewCaddyService(reloadSrv.URL)
+	e.h.caddyService.SetCLIValidatorForTest(func([]byte) error { return nil })
 	oldReloader := func() error {
 		e.mu.Lock()
 		defer e.mu.Unlock()
-		e.reloads++
 		return e.reloadFn()
 	}
 	services.SetSecurityScenarioReloader(oldReloader)
-	t.Cleanup(func() { services.SetSecurityScenarioReloader(nil) })
+	t.Cleanup(func() {
+		services.SetSecurityScenarioReloader(nil)
+		services.SetSecurityScenarioTxHooks(nil)
+	})
 
 	oldPublish := notifyPublish
 	notifyPublish = func(evt notify.Event) {

@@ -37,7 +37,7 @@ var cloudMasterCapabilityList = []string{
 
 // cloudSlaveCapabilityList 从节点只执行本机服务运维与只读诊断指令（规则与配置变更只许主节点执行后同步）。
 var cloudSlaveCapabilityList = []string{
-	"collect_diagnostics", "restart_service", "service_control", "app_upgrade",
+	"collect_diagnostics", "restart_service", "service_control",
 }
 
 // CloudCommandCapabilities 返回角色过滤后的云端指令能力列表（每次返回独立切片）：

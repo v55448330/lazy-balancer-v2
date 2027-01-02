@@ -398,6 +398,9 @@ func legacyBackupShared(t *testing.T, mutate func(tables map[string][]map[string
 		}
 	}
 	tables["users"] = []map[string]any{{"id": 1, "username": "legacy-admin", "password_hash": "hash", "role": "admin", "is_enabled": 1}}
+	if _, carried := tables["security_scenario_state"]; carried {
+		tables["security_scenario_state"] = []map[string]any{{"id": 1, "state": "{}", "updated_by": 0, "updated_at": ""}}
+	}
 	if mutate != nil {
 		mutate(tables)
 	}
@@ -680,13 +683,20 @@ func TestImportConfigBackup_appliesLogLevelAndAdminTLSTip(t *testing.T) {
 		services.ResetRuntimeAdminTLSForTest()
 	})
 
-	body := legacyBackupJSON(t, nil, map[string]any{"log_level": "debug", "admin_tls_enabled": 1, "admin_tls_mode": "selfsigned"}, nil)
+	// 本用例钉的是「仅导入系统数据 Config、不替换场景意图」契约：sections 显式选
+	// users（系统数据，携带 global_config），避免夹具 FillAll 顺带塞入的空场景行
+	// 触发跨机面板守卫本地保留合并（该合并链由四点一致性用例单独覆盖）。
+	body := legacyBackupJSON(t, nil, map[string]any{"log_level": "debug", "admin_tls_enabled": 1, "admin_tls_mode": "selfsigned"}, []string{"users"})
 	rec := importBackupShared(h, t, body)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
 	if got := services.CurrentLogLevel(); got != "debug" {
 		t.Fatalf("CurrentLogLevel()=%q, want debug（导入后立即生效）", got)
+	}
+	var tlsEnabled int
+	if err := db.DB.QueryRow(`SELECT COALESCE(admin_tls_enabled,0) FROM global_config WHERE id=1`).Scan(&tlsEnabled); err != nil || tlsEnabled != 1 {
+		t.Fatalf("admin_tls_enabled=%d err=%v, want 1（纯 Config 导入落库）", tlsEnabled, err)
 	}
 	if !strings.Contains(rec.Body.String(), "重启后生效") {
 		t.Fatalf("admin TLS 变更必须提示重启: %s", rec.Body.String())

@@ -378,18 +378,15 @@ func stopCaddy(adminURL string) error {
 
 func (h *Handlers) GetConfig(c *gin.Context) {
 	var cfg models.GlobalConfig
-	// 治理默认值列的读路径 SQL 字面量是默认值的第三次复制
-	//（DDL DEFAULT+启动回填+此处）——改参数绑定 db.Default* 常量单源化，
-	// 常量变更不再需要三处同步。日志体量/保留期/JWT、威胁大屏与安全事件
-	// 默认值同样走参数绑定；log 级别两列（面板/运行日志）同属治理默认，
-	// 面板列直读、运行日志列兜底绑定；非治理列（布尔/空串占位等）字面量原状。
+	// 治理默认值列绑定 db.Default* 常量单源；log 级别两列与 caddy_config/sync_interval
+	// 以 COALESCE 兜底默认（防御历史 NULL 导致 Scan 失败），非治理布尔列用字面量 COALESCE。
 	err := db.DB.QueryRowContext(c.Request.Context(), `
-		SELECT id, caddy_config,
+		SELECT id, COALESCE(caddy_config,'{}'),
 		       COALESCE(acme_email,'') as acme_email, COALESCE(cert_expiry_days,?) as cert_expiry_days,
 		       COALESCE(cert_renewal_days,?) as cert_renewal_days,
 		       COALESCE(cert_renewal_attempts,?) as cert_renewal_attempts,
 		       COALESCE(default_ca_provider_id,0) as default_ca_provider_id,
-		       log_level,
+		       COALESCE(log_level,?),
 
 		       COALESCE(caddy_log_level,?) as caddy_log_level,
 		       COALESCE(caddy_log_size_mb,?) as caddy_log_size_mb,
@@ -430,7 +427,7 @@ func (h *Handlers) GetConfig(c *gin.Context) {
 	       COALESCE(security_events_retention_days,?) as security_events_retention_days,
 	       COALESCE(security_events_row_cap,?) as security_events_row_cap,
 	       COALESCE(notification_delivery_retention_days,?) as notification_delivery_retention_days,
-	       COALESCE(is_master,1) as is_master, COALESCE(master_url, '') as master_url, sync_interval,
+	       COALESCE(is_master,1) as is_master, COALESCE(master_url, '') as master_url, COALESCE(sync_interval,?),
 	       last_sync, updated_at
 		FROM global_config WHERE id = 1
 	`,
@@ -438,13 +435,14 @@ func (h *Handlers) GetConfig(c *gin.Context) {
 		// caddy_log_level/caddy_log_size_mb/request_body_max_size_mb/http_read_timeout/
 		// http_write_timeout/http_idle_timeout、日志体量/保留期/JWT 五列；追加大屏/安全事件四列。
 		db.DefaultCertExpiryDays, db.DefaultCertRenewalDays, db.DefaultCertRenewalAttempts,
+		db.DefaultLogLevel,
 		db.DefaultCaddyLogLevel, db.DefaultCaddyLogSizeMB, db.DefaultRequestBodyMaxSizeMB,
 		db.DefaultHTTPReadTimeout, db.DefaultHTTPWriteTimeout, db.DefaultHTTPIdleTimeout,
 		db.DefaultTaskLogSizeMB, db.DefaultAuditLogSizeMB, db.DefaultRuntimeLogSizeMB,
 		db.DefaultAuditRetentionMonths, db.DefaultJWTExpireMinutes, db.DefaultTimezone,
 		db.DefaultThreatScreenMode, db.DefaultThreatTrafficSampleN,
 		db.DefaultSecurityEventsRetentionDays, db.DefaultSecurityEventsRowCap,
-		db.DefaultNotificationDeliveryRetentionDays,
+		db.DefaultNotificationDeliveryRetentionDays, db.DefaultSyncInterval,
 	).Scan(
 		&cfg.ID, &cfg.CaddyConfig,
 		&cfg.ACMEEmail, &cfg.CertExpiryDays, &cfg.CertRenewalDays, &cfg.CertRenewalAttempts, &cfg.DefaultCAProviderID,

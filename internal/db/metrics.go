@@ -533,6 +533,16 @@ func initMetricsSchema(db *sql.DB) error {
 		cc_evidence TEXT DEFAULT ''
 	);
 
+	CREATE TABLE IF NOT EXISTS security_event_hits (
+		event_id INTEGER NOT NULL,
+		rule_id TEXT NOT NULL,
+		rule_msg TEXT NOT NULL DEFAULT '',
+		sample_data TEXT NOT NULL DEFAULT '',
+		hit_count INTEGER NOT NULL DEFAULT 1,
+		first_seen_order INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (event_id, rule_id)
+	);
+
 	-- 规则命中统计（节点本地）：商业规则「日期 × 规则号」的拦截次数与误报反馈数，
 	-- 随云端代理心跳上报；不含来源 IP、域名或 URI。
 	CREATE TABLE IF NOT EXISTS lazysoft_rule_hit_stats (

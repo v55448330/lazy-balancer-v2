@@ -432,15 +432,17 @@ func snapshotWaitRooms() humanQueueLive {
 	return out
 }
 
-// gcWaitRooms 回收不再配置的站点房间：lastSeen 超过 roomGCIdle 未刷新即整体
-// 移除（配置重载后可回收；Provision 与每请求 roomFor 都刷新 lastSeen）。
+// gcWaitRooms 回收不再配置的站点房间：先回收过期会话与超活跃窗队列项，
+// lastSeen 超过 roomGCIdle 未刷新且会话与队列均空才移除（持未过期准入会话的
+// 长 TTL 房间保留名额账目直到自然到期；Provision 与 roomFor 刷新 lastSeen）。
 func gcWaitRooms() {
 	now := timeNow()
 	waitRoomsMu.Lock()
 	defer waitRoomsMu.Unlock()
 	for id, rm := range waitRooms {
 		rm.mu.Lock()
-		stale := now.Sub(rm.lastSeen) > roomGCIdle
+		rm.pruneLocked(now)
+		stale := now.Sub(rm.lastSeen) > roomGCIdle && len(rm.sessions) == 0 && len(rm.queue) == 0
 		rm.mu.Unlock()
 		if stale {
 			delete(waitRooms, id)

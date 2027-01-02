@@ -122,6 +122,7 @@ func TestSecurityEventRecord_rowBytes_countsAllTextFields(t *testing.T) {
 		"RuleMsg":        securityEventsRuleMsgCap + len(securityEventsTruncatedMarker),
 	}
 	nonBudgetFields := map[string]bool{
+		"Hits":                    true,
 		"TransactionID":           true,
 		"EventTime":               true,
 		"Host":                    true,

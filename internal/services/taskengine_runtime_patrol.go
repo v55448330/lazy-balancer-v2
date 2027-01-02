@@ -152,15 +152,15 @@ func runtimePatrolTick(ctx context.Context) error {
 	now := runtimePatrolClock()
 	runtimePatrolCaddyRestartStep(ctx)
 	if runtimePatrolDue(&runtimePatrolRefreshNextDue, now, runtimePatrolRefreshInterval) {
-		runWithStepTimeout(ctx, "refresh", func() { runtimePatrolRefresh() })
+		runWithStepTimeout(ctx, "refresh", func(context.Context) { runtimePatrolRefresh() })
 		runtimePatrolRefreshRuns.Add(1)
 	}
 	var watchErr, watchResult error
 	if runtimePatrolDue(&runtimePatrolWatchdogNextDue, now, runtimePatrolWatchdogInterval) {
 		// 看门狗可能被超时放行后仍在收尾：结果经互斥量交接，放行后的读取不与它并发。
 		var watchMu sync.Mutex
-		runWithStepTimeout(ctx, "watchdog", func() {
-			err := runtimePatrolWatchdog(ctx)
+		runWithStepTimeout(ctx, "watchdog", func(stepCtx context.Context) {
+			err := runtimePatrolWatchdog(stepCtx)
 			watchMu.Lock()
 			watchErr = err
 			watchMu.Unlock()
@@ -175,11 +175,11 @@ func runtimePatrolTick(ctx context.Context) error {
 	}
 	if runtimePatrolDue(&runtimePatrolExpiryStepsNextDue, now, runtimePatrolExpiryStepsInterval) {
 		// 授权到期检查先于密钥预警：失权收敛要先落定，预警再按当前授权态发出。
-		runWithStepTimeout(ctx, "license", func() { runtimePatrolLicenseStep(ctx) })
-		runWithStepTimeout(ctx, "apikey-expiry", func() { runtimePatrolAPIKeyStep(ctx) })
+		runWithStepTimeout(ctx, "license", func(stepCtx context.Context) { runtimePatrolLicenseStep(stepCtx) })
+		runWithStepTimeout(ctx, "apikey-expiry", func(stepCtx context.Context) { runtimePatrolAPIKeyStep(stepCtx) })
 	}
 	if runtimePatrolDue(&runtimePatrolAutotuneNextDue, now, scenarioScaleEstimateInterval) {
-		runWithStepTimeout(ctx, "traffic-autotune", func() { runtimePatrolAutotuneStep(ctx) })
+		runWithStepTimeout(ctx, "traffic-autotune", func(stepCtx context.Context) { runtimePatrolAutotuneStep(stepCtx) })
 	}
 	runtimePatrolHeartbeat(now)
 	return watchResult
@@ -251,39 +251,51 @@ func runtimePatrolCaddyRestartStuck(warned *atomic.Bool) {
 // 未接线（测试 / 极早窗口）时只跳过它，不阻塞同一节拍里的落库。
 func runtimePatrolSweepStep(ctx context.Context) {
 	sweep := currentRateLimitBucketSweep()
-	runWithStepTimeout(ctx, "surface-sweep", func() {
+	runWithStepTimeout(ctx, "surface-sweep", func(stepCtx context.Context) {
 		if sweep != nil {
 			runtimePatrolSweptBuckets.Add(int64(sweep()))
 		}
-		runtimePatrolSweepFlush(ctx)
+		runtimePatrolSweepFlush(stepCtx)
 	})
 }
 
-// runWithStepTimeout 在独立的时间上限内跑一个子步骤：到点放行，并留一行说明（子步骤本身
-// 仍会继续跑完自己内部的超时，只是不再阻塞节拍）。
-func runWithStepTimeout(ctx context.Context, step string, fn func()) {
+// runtimePatrolStepRunning 按子步骤名持有在途单飞标记：超时放行后标记保留到子 goroutine
+// 真正退出才清零（与 Caddy 重启探测 runCertIssuanceRescanAsync 同口径），防止慢轮叠加新执行。
+var runtimePatrolStepRunning sync.Map // map[string]*atomic.Bool
+
+// runWithStepTimeout 在独立的时间上限内跑一个子步骤：把工作体执行放在派生 stepCtx 下（超时或宿主
+// 取消都会关闭 stepCtx 供内部 DB/HTTP I/O 中止）；到点放行不阻塞节拍，但单飞标记保留到工作体
+// 真实退出；上一轮仍在途时后续到期拍直接跳过不叠加。
+func runWithStepTimeout(ctx context.Context, step string, fn func(context.Context)) {
 	if ctx.Err() != nil {
 		return
 	}
+	actual, _ := runtimePatrolStepRunning.LoadOrStore(step, &atomic.Bool{})
+	running := actual.(*atomic.Bool)
+	if !running.CompareAndSwap(false, true) {
+		return
+	}
 	stepCtx, cancel := context.WithTimeout(ctx, runtimePatrolTimeout)
-	defer cancel()
 	done := make(chan struct{})
 	go func() {
 		defer func() {
+			cancel()
 			// 子步骤 panic 不得拖垮整个常驻任务（看门狗自己已拦，这里是兜底）。
 			_ = recover()
+			running.Store(false)
 			close(done)
 		}()
 		if stepCtx.Err() != nil {
 			return
 		}
-		fn()
+		fn(stepCtx)
 	}()
 	select {
 	case <-done:
-	case <-time.After(runtimePatrolTimeout):
-		TaskLogfWarn(RuntimeConfigRefreshTaskID, step, "子步骤超过 %s 未结束，本节拍放行（不阻塞其余子步骤）", runtimePatrolTimeout)
-	case <-ctx.Done():
+	case <-stepCtx.Done():
+		if ctx.Err() == nil {
+			TaskLogfWarn(RuntimeConfigRefreshTaskID, step, "子步骤超过 %s 未结束，本节拍放行（已取消子步骤上下文，在途轮收尾完成前不叠加新轮）", runtimePatrolTimeout)
+		}
 	}
 }
 

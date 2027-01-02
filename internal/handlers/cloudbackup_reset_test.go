@@ -17,6 +17,7 @@ import (
 )
 
 func TestCloudBackupRecoveryKeyReset_RotatesAndRollsBackOnCloudFailure(t *testing.T) {
+	preserveCloudBackupLastResetState(t)
 	router, h, rec := setupLicenseTest(t)
 	rec.token = "tok-reset-1"
 	if err := services.ConsentCloudOptIn(services.CloudConsentTextVersion, "zh-CN"); err != nil {

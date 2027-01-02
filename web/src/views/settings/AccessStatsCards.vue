@@ -64,7 +64,7 @@
         <SectionCard class="chart-card" :title="t('app.notification.keysAccess.restTrendTitle')">
           <template #icon><el-icon><TrendCharts /></el-icon></template>
           <div class="chart-body chart-body--sm">
-            <v-chart v-if="restTrend.length" :option="restTrendOption" autoresize />
+            <v-chart v-if="restHasTrendCalls" :option="restTrendOption" autoresize />
             <EmptyState v-else :description="t('app.notification.keysAccess.trendEmpty')" :image-size="60" />
           </div>
         </SectionCard>
@@ -73,7 +73,7 @@
         <SectionCard class="chart-card" :title="t('app.notification.keysAccess.mcpTrendTitle')">
           <template #icon><el-icon><TrendCharts /></el-icon></template>
           <div class="chart-body chart-body--sm">
-            <v-chart v-if="mcpTrend.length" :option="mcpTrendOption" autoresize />
+            <v-chart v-if="mcpHasTrendCalls" :option="mcpTrendOption" autoresize />
             <EmptyState v-else :description="t('app.notification.keysAccess.trendEmpty')" :image-size="60" />
           </div>
         </SectionCard>
@@ -134,13 +134,16 @@ import { codeTone } from '@/utils/statusTone'
 const props = defineProps<{
   apiKeyStats: { total: number; enabled: number; active7d: number }
   mcpStats: McpStats | null
-  restStats: { today_calls: number; error_rate: number; recent_calls: { time: string; key_name: string; method: string; path: string; ip: string; status: number }[]; trend: { date: string; calls: number }[] } | null
+  restStats: { today_calls: number; error_rate: number; trend_note?: string; recent_calls: { time: string; key_name: string; method: string; path: string; ip: string; status: number }[]; trend: { date: string; calls: number }[] } | null
 }>()
 
 const { t } = useI18n()
 
 const restTrend = computed(() => props.restStats?.trend ?? [])
 const mcpTrend = computed(() => props.mcpStats?.trend ?? [])
+// 趋势后端固定补零输出 7 个日期桶：仅当窗口内至少一天有真实调用才画图，全 0 显示空态。
+const restHasTrendCalls = computed(() => restTrend.value.some((p) => p.calls > 0))
+const mcpHasTrendCalls = computed(() => mcpTrend.value.some((p) => p.calls > 0))
 const fmtRate = (rate: number): string => `${(rate * 100).toFixed(1)}%`
 
 const trendOption = (rows: { date: string; calls: number }[], color: string): EChartsOption => {

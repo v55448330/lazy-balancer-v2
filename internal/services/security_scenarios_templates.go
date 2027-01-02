@@ -655,13 +655,19 @@ func scenarioWebAttackTemplate(intent models.SecurityScenarioIntent, strength Se
 	p := scenarioBasePolicy(db.SecurityScenarioPolicyNameWebAttack, models.PolicyTypeStage3)
 	p.Mode = scenarioEffectiveModeFor(intent, models.SecurityScenarioWebAttack)
 	p.AnomalyThreshold = lvWeb["anomaly_threshold"].(int)
-	p.CRSDirection = models.CRSDirectionRequest
 	p.BlockPageID = models.BlockPageDefaultID
 	chkResp, errCR := scenarioBoolParamDefault(intent, models.SecurityScenarioWebAttack, "waf_check_response", false)
 	if errCR != nil {
 		return nil, errCR
 	}
 	p.WAFCheckResponse = chkResp
+	// 响应检查开关与 CRS 方向同生共死：开启时必须 both（加载响应方向规则），
+	// 关闭时 request（与策略 API 的「request 与响应检查互斥」不变量一致）。
+	if chkResp {
+		p.CRSDirection = models.CRSDirectionBoth
+	} else {
+		p.CRSDirection = models.CRSDirectionRequest
+	}
 	bsc, errBSC := scenarioBlockStatusCodeParam(intent, models.SecurityScenarioWebAttack)
 	if errBSC != nil {
 		return nil, errBSC
@@ -1931,6 +1937,37 @@ func scenarioErrorRateLimitRules(intent models.SecurityScenarioIntent) ([]scenar
 	}}, nil
 }
 
+// waitingRoomReferenceScale 等待室档位默认参数参照规模档：取意图 sites 显式规模覆盖的众数
+// （按 personal/business/heavy/api 固定序破平局），无显式规模覆盖时回落 business（与 scenarioSiteScale
+// 在 manual/off/未开智能预估时的默认规模档一致）。纯函数只读 intent，不查库。
+func waitingRoomReferenceScale(intent models.SecurityScenarioIntent) string {
+	counts := map[string]int{}
+	for _, raw := range intent.Sites {
+		if len(raw) == 0 {
+			continue
+		}
+		var p struct {
+			Scale string `json:"scale"`
+		}
+		if json.Unmarshal(raw, &p) == nil && p.Scale != "" {
+			if _, ok := scenarioScaleProfiles[p.Scale]; ok {
+				counts[p.Scale]++
+			}
+		}
+	}
+	best := ""
+	bestN := 0
+	for _, sk := range scenarioScaleOrder {
+		if counts[sk] > bestN {
+			best, bestN = sk, counts[sk]
+		}
+	}
+	if best != "" {
+		return best
+	}
+	return models.SecurityScenarioScaleBusiness
+}
+
 // scenarioInjectWaitingRoom 等待室：名额 = 规模档基准 × 强度倍率；容量/有效期
 // 取基准（容量是队列上限不是灵敏度旋钮）。意图参数可整组覆盖名额与容量。
 func scenarioInjectWaitingRoom(family []models.SecurityPolicy, strength SecurityScenarioStrength, intent models.SecurityScenarioIntent) ([]models.SecurityPolicy, error) {
@@ -3171,7 +3208,7 @@ func scenarioLevelParamsEffective(intent models.SecurityScenarioIntent, key stri
 		if err != nil {
 			return nil, err
 		}
-		base := scenarioScaleProfiles[models.SecurityScenarioScaleBusiness]
+		base := scenarioScaleProfiles[waitingRoomReferenceScale(intent)]
 		maxActive := int(math.Ceil(float64(base.MaxActive) * strength.WaitingRoomMultiplier))
 		capacity := base.QueueCapacity
 		if rawM, hasM := m["max_active"]; hasM && len(rawM) > 0 && string(rawM) != "null" {

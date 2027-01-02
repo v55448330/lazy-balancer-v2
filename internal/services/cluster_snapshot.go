@@ -229,7 +229,7 @@ func (s *ClusterService) cachedSnapshot(ctx context.Context) (models.ClusterSnap
 	if err != nil {
 		return models.ClusterSnapshot{}, nil, "", fmt.Errorf("读取同步开关: %w", err)
 	}
-	switchesKey := fmt.Sprintf("%t%t%t", switches.Users, switches.Rules, switches.Security)
+	switchesKey := fmt.Sprintf("%t%t%t|%s", switches.Users, switches.Rules, switches.Security, rulePackDirSignature())
 	// 双检：读字段用 mu（构建已在 buildMu 内串行化，此处只防并发读的撕裂）。
 	cache.mu.Lock()
 	hit := cache.initialized && cache.version == version && cache.ownership == ownershipHash && cache.switches == switchesKey && (cache.expiresAt.IsZero() || now.Before(cache.expiresAt))
@@ -281,6 +281,7 @@ func (s *ClusterService) buildFullSnapshot(ctx context.Context, store snapshotSt
 		return models.ClusterSnapshot{}, err
 	}
 	snapshot.WafFiles = BuildWafFileRef(store)
+	snapshot.RulePacks = buildClusterRulePackRefs(snapshot.SecurityPolicies)
 	// 与缓存键侧同口径——读不到权威开关时不得发布 nil 开关快照。
 	// 走调用方 store（cachedSnapshot 的 tx），与快照内容同事务视图。
 	switches, err := readSyncSwitches(ctx, store)

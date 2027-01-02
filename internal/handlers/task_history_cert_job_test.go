@@ -185,12 +185,13 @@ func TestGetSystemTaskHistory_certJobFlatUTCLayout(t *testing.T) {
 // Given 覆盖 cert_jobs 业务态代表形态的证书任务行。
 // When 请求 cert-job 历史。
 // Then status 落引擎结果词表（与列表 last_run.result 同一单源
-// services.CertJobTaskResult）——业务态直通会让前端结果列恒显「未知」。
+// services.CertJobTaskResult）——业务态直通会让前端结果列恒显「未知」；
+// 非终态 running 行不得伪造终态完成时间/耗时。
 func TestGetSystemTaskHistory_certJobStatusUsesEngineVocabulary(t *testing.T) {
 	h := newBackupTestHandlers(t)
 	cases := []struct{ status, want string }{
 		{"issued", "success"},
-		{"downloaded", "success"},
+		{"downloaded", "running"},
 		{"failed", "failed"},
 		{"disabled", "skipped"},
 		{"queued", "running"},
@@ -198,7 +199,7 @@ func TestGetSystemTaskHistory_certJobStatusUsesEngineVocabulary(t *testing.T) {
 		{"creating_order", "running"},
 	}
 	for i, tc := range cases {
-		result, err := db.DB.Exec(`INSERT INTO cert_jobs (rule_id, domain, status) VALUES (?,?,?)`,
+		result, err := db.DB.Exec(`INSERT INTO cert_jobs (rule_id, domain, status, created_at, updated_at) VALUES (?,?,?,'2026-10-20T04:00:00Z','2026-10-20T04:00:05Z')`,
 			"lb_vocab", fmt.Sprintf("vocab-%d.example.test", i), tc.status)
 		if err != nil {
 			t.Fatalf("seed %s: %v", tc.status, err)
@@ -211,8 +212,14 @@ func TestGetSystemTaskHistory_certJobStatusUsesEngineVocabulary(t *testing.T) {
 		if recorder.Code != http.StatusOK || len(response.Data.Runs) != 1 {
 			t.Fatalf("%s: status=%d runs=%d, want 200/1", tc.status, recorder.Code, len(response.Data.Runs))
 		}
-		if got := response.Data.Runs[0].Status; got != tc.want {
-			t.Fatalf("%s 历史 status=%q, want %q（引擎词表映射）", tc.status, got, tc.want)
+		run := response.Data.Runs[0]
+		if run.Status != tc.want {
+			t.Fatalf("%s 历史 status=%q, want %q（引擎词表映射）", tc.status, run.Status, tc.want)
+		}
+		if tc.want == "running" {
+			if run.FinishedAt != "" || run.DurationMs != 0 {
+				t.Fatalf("%s 非终态历史行 finished_at=%q duration_ms=%d, want 空/0（在途行不得伪装已完成）", tc.status, run.FinishedAt, run.DurationMs)
+			}
 		}
 	}
 }

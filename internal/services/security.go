@@ -1346,12 +1346,13 @@ func (e *ValidationError) Error() string {
 // conditionPrefixedKeys 集合类条件的失败原因 → 带条件序号的形态（「条件 N：<原因>」）。
 // 响应只带一层键 + 参数，序号要进模板就得各有一个键；中文母本与外层包裹逐字一致。
 var conditionPrefixedKeys = map[string]string{
-	"security.customRuleMethodRequired":    "security.customRuleCondMethodRequired",
-	"security.customRuleIpListIdInvalid":   "security.customRuleCondIpListIdInvalid",
-	"security.customRuleIpRequired":        "security.customRuleCondIpRequired",
-	"security.customRuleMethodNotAllowed":  "security.customRuleCondMethodNotAllowed",
-	"security.customRuleIpInvalid":         "security.customRuleCondIpInvalid",
-	"security.customRulePatternRegexMacro": "security.customRuleCondPatternRegexMacro",
+	"security.customRuleMethodRequired":     "security.customRuleCondMethodRequired",
+	"security.customRuleIpListIdInvalid":    "security.customRuleCondIpListIdInvalid",
+	"security.customRuleIpRequired":         "security.customRuleCondIpRequired",
+	"security.customRuleMethodNotAllowed":   "security.customRuleCondMethodNotAllowed",
+	"security.customRuleIpInvalid":          "security.customRuleCondIpInvalid",
+	"security.customRulePatternRegexMacro":  "security.customRuleCondPatternRegexMacro",
+	"security.customRulePatternEmptyBranch": "security.customRuleCondPatternEmptyBranch",
 }
 
 // conditionKeyed 把第 index 条条件的校验失败包成带条件序号的错误：原因是键化错误时换成
@@ -4347,38 +4348,131 @@ func validateCustomRulePattern(operator, pattern string) error {
 		return fmt.Errorf("该运算符不支持以反斜杠结尾的匹配内容，请改用正则运算符（如 `\\$`）表达")
 	}
 	if operator == "regex" && hasEmptyRegexAlternative(pattern) {
-		return fmt.Errorf("正则包含空分支（连续 ||），会匹配任意请求；请使用单个 | 或移除空分支")
+		return &ValidationError{Key: "security.customRulePatternEmptyBranch", Args: []any{pattern}}
 	}
 	return nil
 }
 
-// hasEmptyRegexAlternative 只识别未转义且不在字符类内的连续 ||。
-// 该形态会产生一个永真空分支，等价于无条件下发拒绝/检测，几乎所有情况都是误写。
+// hasEmptyRegexAlternative 识别未转义且不在字符类、不在 \Q...\E 引用块内的空分支：
+// 连续 ||、开头 |、结尾 |（如 ^/admin$|）以及组内 (|a) / (a|)。
+// 空组 (?:) / () 本身不是分支笔误且现有帮助文案推荐用 (?:) 收尾，故不误伤；
+// 同时修复旧版把 \Q||\E（字面 ||）误判为 || 空分支的问题。
 func hasEmptyRegexAlternative(pattern string) bool {
-	escaped, inClass := false, false
-	for i := 0; i+1 < len(pattern); i++ {
+	type altLevel struct{ hasContent, lastPipe bool }
+	stack := []altLevel{{}}
+	escaped, inClass, inQuote := false, false, false
+	for i := 0; i < len(pattern); i++ {
 		c := pattern[i]
+		if inQuote {
+			if c == '\\' && i+1 < len(pattern) && pattern[i+1] == 'E' {
+				inQuote = false
+				i++
+			}
+			top := &stack[len(stack)-1]
+			top.hasContent, top.lastPipe = true, false
+			continue
+		}
 		if escaped {
 			escaped = false
+			top := &stack[len(stack)-1]
+			top.hasContent, top.lastPipe = true, false
 			continue
 		}
 		if c == '\\' {
+			if !inClass && i+1 < len(pattern) && pattern[i+1] == 'Q' {
+				inQuote = true
+				i++
+				top := &stack[len(stack)-1]
+				top.hasContent, top.lastPipe = true, false
+				continue
+			}
 			escaped = true
+			continue
+		}
+		if inClass {
+			if c == ']' {
+				inClass = false
+				top := &stack[len(stack)-1]
+				top.hasContent, top.lastPipe = true, false
+			}
 			continue
 		}
 		if c == '[' {
 			inClass = true
 			continue
 		}
-		if c == ']' {
-			inClass = false
-			continue
+		top := &stack[len(stack)-1]
+		switch c {
+		case '(':
+			next, selfClosed := skipRegexGroupHeader(pattern, i)
+			if selfClosed {
+				top.hasContent, top.lastPipe = true, false
+			} else {
+				stack = append(stack, altLevel{})
+			}
+			i = next
+		case ')':
+			if len(stack) > 1 {
+				if top.lastPipe {
+					return true
+				}
+				stack = stack[:len(stack)-1]
+				parent := &stack[len(stack)-1]
+				parent.hasContent, parent.lastPipe = true, false
+			}
+		case '|':
+			if !top.hasContent || top.lastPipe {
+				return true
+			}
+			top.lastPipe = true
+		default:
+			top.hasContent, top.lastPipe = true, false
 		}
-		if c == '|' && pattern[i+1] == '|' && !inClass {
+	}
+	for _, lv := range stack {
+		if lv.lastPipe {
 			return true
 		}
 	}
 	return false
+}
+
+// skipRegexGroupHeader 返回组头最后一个字符的下标（调用循环自增后落在组正文首字符）：
+// (?i) 等纯旗标组 selfClosed=true（自身即一个完整原子），(?: / (?P<n> / (?i: 等返回 false。
+func skipRegexGroupHeader(pattern string, openIdx int) (next int, selfClosed bool) {
+	n := len(pattern)
+	if openIdx+1 >= n || pattern[openIdx+1] != '?' {
+		return openIdx, false
+	}
+	j := openIdx + 2
+	if j >= n {
+		return openIdx, false
+	}
+	switch {
+	case pattern[j] == ':':
+		return j, false
+	case pattern[j] == 'P' && j+1 < n && pattern[j+1] == '<':
+		if end := strings.IndexByte(pattern[j+2:], '>'); end >= 0 {
+			return j + 2 + end, false
+		}
+		return openIdx, false
+	case pattern[j] == '<' && j+1 < n && pattern[j+1] != '=' && pattern[j+1] != '!':
+		if end := strings.IndexByte(pattern[j+1:], '>'); end >= 0 {
+			return j + 1 + end, false
+		}
+		return openIdx, false
+	default:
+		for j < n && (pattern[j] == 'i' || pattern[j] == 'm' || pattern[j] == 's' || pattern[j] == 'U' || pattern[j] == '-') {
+			j++
+		}
+		if j < n && pattern[j] == ':' {
+			return j, false
+		}
+		if j < n && pattern[j] == ')' {
+			return j, true
+		}
+		return openIdx, false
+	}
 }
 
 func escapeCorazaPattern(pattern string) string {

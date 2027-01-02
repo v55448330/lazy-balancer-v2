@@ -59,6 +59,54 @@ type LazySoftRulePack struct {
 	CategoryCount int      `json:"category_count"`
 	SHA256        string   `json:"sha256"`
 	DeliveryModes []string `json:"delivery_modes"`
+	MinLBVersion  string   `json:"min_lb_version,omitempty"`
+}
+
+// CheckRulePackMinLBVersion verifies lbVersion satisfies minLBVersion.
+func CheckRulePackMinLBVersion(minLBVersion, lbVersion string) error {
+	minLBVersion = strings.TrimSpace(minLBVersion)
+	if minLBVersion == "" {
+		return nil
+	}
+	lbVersion = strings.TrimSpace(lbVersion)
+	if lbVersion == "" || strings.EqualFold(lbVersion, "unknown") || compareLibraryVersion(lbVersion, minLBVersion) < 0 {
+		return fmt.Errorf("min_lb_version_required: 规则包要求 lb_version >= %s（当前 %q）", minLBVersion, lbVersion)
+	}
+	return nil
+}
+
+// FilterLBVersionCompatibleRulePacks splits catalog packs by min_lb_version compatibility.
+func FilterLBVersionCompatibleRulePacks(packs []LazySoftRulePack, lbVersion string) (kept, skipped []LazySoftRulePack) {
+	kept = make([]LazySoftRulePack, 0, len(packs))
+	for _, p := range packs {
+		if CheckRulePackMinLBVersion(p.MinLBVersion, lbVersion) == nil {
+			kept = append(kept, p)
+		} else {
+			skipped = append(skipped, p)
+		}
+	}
+	return kept, skipped
+}
+
+// ValidateOfflineRulePacksMinLBVersion checks rule_packs in a .lboffline JSON archive against lbVersion.
+func ValidateOfflineRulePacksMinLBVersion(archiveJSON []byte, lbVersion string) error {
+	var archive struct {
+		RulePacks []struct {
+			Manifest struct {
+				PackID       string `json:"pack_id"`
+				MinLBVersion string `json:"min_lb_version"`
+			} `json:"manifest"`
+		} `json:"rule_packs"`
+	}
+	if err := json.Unmarshal(archiveJSON, &archive); err != nil {
+		return fmt.Errorf("解析离线授权包规则包清单失败: %w", err)
+	}
+	for _, rp := range archive.RulePacks {
+		if err := CheckRulePackMinLBVersion(rp.Manifest.MinLBVersion, lbVersion); err != nil {
+			return fmt.Errorf("离线规则包 %s 最低版本不兼容: %w", rp.Manifest.PackID, err)
+		}
+	}
+	return nil
 }
 
 // LazySoftCloudClient 访问一个云端源的客户端。token 返回节点凭据，可为 nil。

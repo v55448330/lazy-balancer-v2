@@ -710,10 +710,15 @@ func (m *ThreatUpdateManager) updateOneSource(ctx context.Context, source threat
 	if gerr := updateRunWriteGate(ctx); gerr != nil {
 		return threatWriteGateAbort(source.name, gerr)
 	}
-	if _, err := db.DB.Exec(`UPDATE security_threat_sources SET update_status='running', message='', trigger=?, started_at=?, last_checked=?, updated_at=datetime('now') WHERE id=?`,
-		trigger, runStartedAt, runStartedAt, source.id); err != nil {
-		Logf("error", "威胁情报库: 标记源 %s 运行中失败: %v", source.name, err)
+	runningRes, rerr := db.DB.Exec(`UPDATE security_threat_sources SET update_status='running', message='', trigger=?, started_at=?, last_checked=?, updated_at=datetime('now') WHERE id=? AND update_enabled=1`,
+		trigger, runStartedAt, runStartedAt, source.id)
+	if rerr != nil {
+		Logf("error", "威胁情报库: 标记源 %s 运行中失败: %v", source.name, rerr)
 		return false, true, threatSourceAbortNone
+	}
+	if n, _ := runningRes.RowsAffected(); n == 0 {
+		Logf("info", "威胁情报库: 源 %s 已关闭自动更新，本轮跳过（不置 running、不下载）", source.name)
+		return false, false, threatSourceAbortNone
 	}
 	AppendThreatUpdateLog("INFO", "downloading", fmt.Sprintf("下载 %s（%s）", source.name, source.url))
 
@@ -735,6 +740,13 @@ func (m *ThreatUpdateManager) updateOneSource(ctx context.Context, source threat
 	var entries []string
 	var rawHash string
 	healed := false
+	if healAllowed {
+		var stillEnabled int
+		if serr := db.DB.QueryRow(`SELECT update_enabled FROM security_threat_sources WHERE id=?`, source.id).Scan(&stillEnabled); serr == nil && stillEnabled != 1 {
+			Logf("info", "威胁情报库: 源 %s 已关闭自动更新，跳过自愈与抓取", source.name)
+			return false, false, threatSourceAbortNone
+		}
+	}
 	if healAllowed && !threatIplistMissing(source.name) && threatFastUnusable(source.name) {
 		if e, ok := healThreatFastFromText(source.name); ok {
 			// heal 的文本 sha256 不是上游原始字节哈希：留空使慢路径不写
@@ -817,6 +829,10 @@ func (m *ThreatUpdateManager) updateOneSource(ctx context.Context, source threat
 			// 内容未变化不得用本次原始解析条数覆盖源行（源行口径=
 			// 上次聚合后条数，与内置名单行数一致）。
 			if err := markSourceSuccess(source.id, -1, finished, trigger); err != nil {
+				if errors.Is(err, errThreatSourceDisabled) {
+					Logf("info", "威胁情报库: 源 %s 已关闭自动更新，跳过成功状态写", source.name)
+					return false, false, threatSourceAbortNone
+				}
 				return false, true, threatSourceAbortNone
 			}
 			return false, false, threatSourceAbortNone
@@ -838,7 +854,11 @@ func (m *ThreatUpdateManager) updateOneSource(ctx context.Context, source threat
 		AppendThreatUpdateLog("ERROR", "failed", fmt.Sprintf("源 %s 更新失败: %v", source.name, gerr))
 		return false, true, threatSourceAbortNone
 	}
-	changed, werr := writeThreatSystemList(source.name, merged)
+	changed, werr := writeThreatSystemListIfEnabled(source.id, source.name, merged)
+	if errors.Is(werr, errThreatSourceDisabled) {
+		Logf("info", "威胁情报库: 源 %s 下载完成前已关闭自动更新，丢弃本次名单结果", source.name)
+		return false, false, threatSourceAbortNone
+	}
 	if werr != nil {
 		failSourceRow(source.id, finished, fmt.Errorf("写入内置名单失败: %w", werr), trigger)
 		AppendThreatUpdateLog("ERROR", "failed", fmt.Sprintf("源 %s 写入名单失败: %v", source.name, werr))
@@ -858,6 +878,10 @@ func (m *ThreatUpdateManager) updateOneSource(ctx context.Context, source threat
 		return markSourceSuccess(source.id, len(merged), finished, trigger)
 	}()
 	if markErr != nil {
+		if errors.Is(markErr, errThreatSourceDisabled) {
+			Logf("info", "威胁情报库: 源 %s 已关闭自动更新，跳过成功状态写", source.name)
+			return changed, false, threatSourceAbortNone
+		}
 		// 排程不可读（槽未推进）与落库失败同按本源失败收口：源状态已 success
 		// 但本轮必须让引擎按失败退避重投，否则过期槽会被引擎消费（静默停摆）。
 		if errors.Is(markErr, errScheduleSlotNotAdvanced) {
@@ -912,18 +936,26 @@ func markSourceSuccess(id int, entryCount int, finished string, trigger string, 
 	baseArgs := append(append([]any{}, entryArgs...), version, finished)
 	if len(rawHash) > 0 {
 		args := append(append(append([]any{}, baseArgs...), slotArgs...), rawHash[0], id)
-		if _, err := db.DB.Exec(`UPDATE security_threat_sources SET update_status='success', message='', `+entrySet+`version=?, finished_at=?, `+slotSQL+`, consecutive_failures=0, raw_hash=?, updated_at=datetime('now') WHERE id=?`,
-			args...); err != nil {
+		res, err := db.DB.Exec(`UPDATE security_threat_sources SET update_status='success', message='', `+entrySet+`version=?, finished_at=?, `+slotSQL+`, consecutive_failures=0, raw_hash=?, updated_at=datetime('now') WHERE id=? AND update_enabled=1`,
+			args...)
+		if err != nil {
 			Logf("error", "威胁情报库: 更新源成功状态失败: %v", err)
 			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return errThreatSourceDisabled
 		}
 	} else {
 		// raw_hash 缺省（快路径内容未变）不覆写该列。
 		args := append(append(append([]any{}, baseArgs...), slotArgs...), id)
-		if _, err := db.DB.Exec(`UPDATE security_threat_sources SET update_status='success', message='', `+entrySet+`version=?, finished_at=?, `+slotSQL+`, consecutive_failures=0, updated_at=datetime('now') WHERE id=?`,
-			args...); err != nil {
+		res, err := db.DB.Exec(`UPDATE security_threat_sources SET update_status='success', message='', `+entrySet+`version=?, finished_at=?, `+slotSQL+`, consecutive_failures=0, updated_at=datetime('now') WHERE id=? AND update_enabled=1`,
+			args...)
+		if err != nil {
 			Logf("error", "威胁情报库: 更新源成功状态失败: %v", err)
 			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return errThreatSourceDisabled
 		}
 	}
 	// 成功留痕（尾部共享，两分支同达，修法）：rawHash 分支=内容
@@ -977,6 +1009,44 @@ func threatEntryShrinkGuard(sourceID int, newCount int) error {
 // 版本）；升级存量空哈希首跑按变化处理一次（自愈写哈希）。
 // 返回 changed=内容真实变化。
 func writeThreatSystemList(source string, entries []string) (bool, error) {
+	return writeThreatSystemListWith(db.DB, source, entries)
+}
+
+// errThreatSourceDisabled 源 update_enabled=0（或行已删除）导致条件写未命中：
+// 调用方据此丢弃在途结果，不写 failed/success 覆盖关闭态。
+var errThreatSourceDisabled = errors.New("威胁情报源自动更新已关闭")
+
+type threatListStore interface {
+	Exec(query string, args ...any) (sql.Result, error)
+	QueryRow(query string, args ...any) *sql.Row
+}
+
+// writeThreatSystemListIfEnabled 在同一事务内先以 update_enabled=1 条件更新取得 SQLite
+// 写锁并复核源仍启用（关闭写须等本事务提交），再写名单文件与 DB 元数据；已关闭则回滚丢弃。
+func writeThreatSystemListIfEnabled(id int, source string, entries []string) (bool, error) {
+	tx, err := db.DB.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.Exec(`UPDATE security_threat_sources SET update_enabled=update_enabled WHERE id=? AND update_enabled=1`, id)
+	if err != nil {
+		return false, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, errThreatSourceDisabled
+	}
+	changed, err := writeThreatSystemListWith(tx, source, entries)
+	if err != nil {
+		return changed, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return changed, nil
+}
+
+func writeThreatSystemListWith(q threatListStore, source string, entries []string) (bool, error) {
 	name := db.ThreatListNameBySource(source)
 	if name == "" {
 		return false, fmt.Errorf("源 %s 未登记内置名单", source)
@@ -990,26 +1060,17 @@ func writeThreatSystemList(source string, entries []string) (bool, error) {
 		return false, fmt.Errorf("编码名单条目失败: %w", err)
 	}
 	hash := fmt.Sprintf("%x", sha256.Sum256(encoded))
-	// 名单行存在（system=1）+ 哈希一致 → 未变化（名单行缺失即使哈希命中也须
-	// 补建）。存在性判定按 system=1 限定——同名用户自建列表
-	// （system=0）不得抑制内置行创建，否则威胁文件更新后无名单 ID 可引用。
 	var listExists int
-	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM security_ip_lists WHERE name=? AND system=1`, name).Scan(&listExists); err != nil {
+	if err := q.QueryRow(`SELECT COUNT(*) FROM security_ip_lists WHERE name=? AND system=1`, name).Scan(&listExists); err != nil {
 		return false, fmt.Errorf("读内置名单失败: %w", err)
 	}
 	var storedHash string
-	if err := db.DB.QueryRow(`SELECT COALESCE(content_hash,'') FROM security_threat_sources WHERE name=?`, source).Scan(&storedHash); err != nil {
+	if err := q.QueryRow(`SELECT COALESCE(content_hash,'') FROM security_threat_sources WHERE name=?`, source).Scan(&storedHash); err != nil {
 		return false, fmt.Errorf("读源哈希失败: %w", err)
 	}
-	// RDB 文件化：文件缺失时哈希命中不得跳过（升级引导——v2.3.3 升上来
-	// 内容未变，但.iplist/.fast 尚未落地，须照常写盘）。.fast
-	// 存在但损坏同样不得跳过——照常写盘完成重编译修复。
 	if listExists > 0 && storedHash == hash && storedHash != "" && !threatFilesUnusable(source) {
 		return false, nil
 	}
-	// RDB 文件化：条目写 .iplist 文件 + 编译 .fast，DB entries 恒空
-	// 写+编译为 wafFileMu 互斥的原子文件相位（撕裂.iplist 会让
-	// lbbak 内静默残缺名单——manifest 自洽不可检）。
 	iplistPath := filepath.Join(wafDir, fmt.Sprintf("threat-%s.iplist", source))
 	entryStrs := make([]string, len(payload))
 	for i, e := range payload {
@@ -1019,33 +1080,32 @@ func writeThreatSystemList(source string, entries []string) (bool, error) {
 		return false, err
 	}
 	if listExists == 0 {
-		// 行缺失自愈补建——统一走 db.EnsureSystemIPList（OR IGNORE 幂等 +
-		// 描述归一 + 同名用户列表留痕），不再手写 INSERT（三条播种路径的
-		// category/描述/幂等性曾漂移）。
-		created, cerr := db.EnsureSystemIPList(db.DB, name, threatListDescription(source), "恶意 IP")
-		if cerr != nil {
-			return false, fmt.Errorf("补建内置名单失败: %w", cerr)
+		desc := threatListDescription(source)
+		res, ierr := q.Exec(`INSERT OR IGNORE INTO security_ip_lists (name, description, category, entries, system, created_at, updated_at)
+			SELECT ?, ?, ?, '[]', 1, datetime('now'), datetime('now')
+			WHERE NOT EXISTS (SELECT 1 FROM security_ip_lists WHERE name=? AND system=1)`, name, desc, "恶意 IP", name)
+		if ierr != nil {
+			return false, fmt.Errorf("补建内置名单失败: %w", ierr)
 		}
-		if created {
-			// 同名用户自建列表与内置行并存时显式留痕（不静默双名）。
+		createdN, _ := res.RowsAffected()
+		if _, derr := q.Exec(`UPDATE security_ip_lists SET description=?, updated_at=datetime('now') WHERE name=? AND system=1 AND COALESCE(description,'')<>?`, desc, name, desc); derr != nil {
+			return false, fmt.Errorf("归一内置名单描述失败: %w", derr)
+		}
+		if createdN > 0 {
 			var userOwned int
-			if uerr := db.DB.QueryRow(`SELECT COUNT(*) FROM security_ip_lists WHERE name=? AND COALESCE(system,0)=0`, name).Scan(&userOwned); uerr == nil && userOwned > 0 {
+			if uerr := q.QueryRow(`SELECT COUNT(*) FROM security_ip_lists WHERE name=? AND COALESCE(system,0)=0`, name).Scan(&userOwned); uerr == nil && userOwned > 0 {
 				Logf("warn", "威胁情报库: 内置名单 %q 已补建，但存在同名用户自建列表——请重命名用户列表以消除选择器歧义", name)
 				RecordAuditLog("system", "重建", "威胁情报库", AuditRawDetail(fmt.Sprintf("内置名单 %s 已补建（存在同名用户列表，建议重命名用户列表）", name)) /* audit-detail raw */, "")
 			}
-			// 补建产生新 id
 			Logf("warn", "威胁情报库: 内置名单 %q 已重建为新 id，原策略引用已失效，需重新绑定", name)
 			RecordAuditLog("system", "重建", "威胁情报库", AuditRawDetail(fmt.Sprintf("内置名单 %s 重建为新 id，原策略引用已失效，需重新绑定", name)) /* audit-detail raw */, "")
 		}
 	} else {
-		if _, err := db.DB.Exec(`UPDATE security_ip_lists SET entries='', updated_at=datetime('now') WHERE name=? AND system=1`, name); err != nil {
+		if _, err := q.Exec(`UPDATE security_ip_lists SET entries='', updated_at=datetime('now') WHERE name=? AND system=1`, name); err != nil {
 			return false, fmt.Errorf("更新内置名单元数据失败: %w", err)
 		}
 	}
-	// entry_count 单源=markSourceSuccess（聚合后条数）：本函数只写内容哈希，
-	// 不再同轮重复写条数（此前两条 UPDATE 各写一次 entry_count，后写者胜，
-	// 双份事实源掩盖口径漂移）。
-	if _, err := db.DB.Exec(`UPDATE security_threat_sources SET content_hash=? WHERE name=?`, hash, source); err != nil {
+	if _, err := q.Exec(`UPDATE security_threat_sources SET content_hash=? WHERE name=?`, hash, source); err != nil {
 		return false, fmt.Errorf("写源哈希失败: %w", err)
 	}
 	return true, nil
@@ -1065,7 +1125,7 @@ func threatListDescription(source string) string {
 // （advanceSourceSlotsAfterUserCancel，见 runWithContext），demote/导入排空/
 // 进程停止的取消则两者都不推进（引擎侧同样不消费槽，恢复后补跑）。
 func cancelSourceRow(id int, finished string, cause error) {
-	if _, err := db.DB.Exec(`UPDATE security_threat_sources SET update_status='cancelled', message=?, finished_at=?, updated_at=datetime('now') WHERE id=?`,
+	if _, err := db.DB.Exec(`UPDATE security_threat_sources SET update_status='cancelled', message=?, finished_at=?, updated_at=datetime('now') WHERE id=? AND update_enabled=1`,
 		cause.Error(), finished, id); err != nil {
 		Logf("error", "威胁情报库: 取消状态落库失败: %v", err)
 	}
@@ -1077,12 +1137,12 @@ func cancelSourceRow(id int, finished string, cause error) {
 // 排程槽生命周期（2026-10-11 约定）：仅 auto 且现存槽空/过期才推进——
 // 手动触发不动预约槽、未来槽不回拨。
 func failSourceRow(id int, finished string, cause error, trigger string) {
-	if _, err := db.DB.Exec(`UPDATE security_threat_sources SET consecutive_failures=consecutive_failures+1 WHERE id=?`, id); err != nil {
+	if _, err := db.DB.Exec(`UPDATE security_threat_sources SET consecutive_failures=consecutive_failures+1 WHERE id=? AND update_enabled=1`, id); err != nil {
 		Logf("error", "威胁情报库: 失败计数更新失败: %v", err)
 	}
 	slotSQL, slotArgs := threatSlotAdvanceAssign(trigger)
 	args := append(append([]any{cause.Error(), finished}, slotArgs...), id)
-	if _, err := db.DB.Exec(`UPDATE security_threat_sources SET update_status='failed', message=?, finished_at=?, `+slotSQL+`, updated_at=datetime('now') WHERE id=?`,
+	if _, err := db.DB.Exec(`UPDATE security_threat_sources SET update_status='failed', message=?, finished_at=?, `+slotSQL+`, updated_at=datetime('now') WHERE id=? AND update_enabled=1`,
 		args...); err != nil {
 		Logf("error", "威胁情报库: 失败状态落库失败: %v", err)
 	}

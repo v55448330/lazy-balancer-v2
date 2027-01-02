@@ -66,8 +66,10 @@ test('切走 target 清残留 header_name（非 headers 携带头名后端恒 40
   assert.ok(selectTag, 'target 下拉必须存在')
   assert.match(selectTag ?? '', /@change="onConditionTargetChange\(cond\)"/, 'target 切换必须挂清理回调')
   const helper = section(page, 'const onConditionTargetChange', 'const removeCondition')
-  assert.match(helper, /cond\.target !== 'headers'/)
-  assert.match(helper, /cond\.header_name = undefined/, '切走 headers 必须清残留头名')
+  assert.match(helper, /applyConditionTargetChange\(cond\)/, 'onConditionTargetChange 必须委托单源 applyConditionTargetChange')
+  const targetModule = code('src/utils/customRuleSetConditions.ts')
+  assert.match(targetModule, /cond\.target !== 'headers'/)
+  assert.match(targetModule, /cond\.header_name = undefined/, '切走 headers 必须在单源清理函数里清残留头名')
 })
 
 test('弹框与头名输入宽度钉（960px/180px）', () => {

@@ -160,13 +160,18 @@ func (p *Provider) Present(ctx context.Context, zone, tokenFQDN, value string, t
 	zone = dnsname.NormalizeName(zone)
 	subDomain := dnsname.RelativeTo(tokenFQDN, zone)
 
-	recordID, err := p.createRecord(ctx, zone, subDomain, value, ttl)
+	recordID, created, err := p.createRecord(ctx, zone, subDomain, value, ttl)
 	if err != nil {
 		return err
 	}
 	if p.ownership != nil {
 		record := ownership.Record{Provider: "aliyun", Zone: zone, FQDN: tokenFQDN, Value: value, RecordID: strconv.FormatUint(recordID, 10), Account: p.account}
 		if err := p.ownership.Add(record); err != nil {
+			if !created {
+				// 复用的既有 TXT 仍被并发在途签发共享：不删远端记录、不填内存
+				// 兜底表（避免后续 cleanUp 误删共享 TXT），只上报本地账本错误。
+				return err
+			}
 			rollbackErr := p.deleteRecord(ctx, zone, recordID)
 			if rollbackErr != nil {
 				// ownership.Add 失败且回滚删除亦失败——TXT 已落 DNS，而
@@ -505,13 +510,14 @@ func (p *Provider) deleteRecord(ctx context.Context, zone string, recordID uint6
 // createRecord 创建一条挑战 TXT 记录（幂等：同名同值已存在则复用既有记录
 // ID——并发/重试双签发不再产生重复 TXT。复用与创建共用 Present 的登记路径，
 // 与 dnspod/tencent/cloudflare 侧 createRecord 同构）。
-func (p *Provider) createRecord(ctx context.Context, zone, subDomain, value string, ttl int) (uint64, error) {
+// 第二返回值 created=true 表示本次新建、false 表示复用既有同名同值记录（供回滚区分）。
+func (p *Provider) createRecord(ctx context.Context, zone, subDomain, value string, ttl int) (uint64, bool, error) {
 	// 复用扫描：DescribeDomainRecords 按 DomainName+KeyWord+Type 服务端
 	// 过滤，客户端按 RR 精确匹配收窄；域名不存在等错误原样上抛（Present
 	// 不做 zone 解析自愈，与既有创建路径口径一致）。
 	existing, err := p.listChallengeRecords(ctx, zone, subDomain)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	for _, record := range existing {
 		// 内容精确匹配；空/无法解析的畸形记录 ID 不参与复用（登记无效 ID
@@ -521,7 +527,7 @@ func (p *Provider) createRecord(ctx context.Context, zone, subDomain, value stri
 			if parseErr != nil {
 				continue
 			}
-			return id, nil
+			return id, false, nil
 		}
 	}
 	body, err := p.apiCall(ctx, "AddDomainRecord", map[string]string{
@@ -537,19 +543,19 @@ func (p *Provider) createRecord(ctx context.Context, zone, subDomain, value stri
 			// 原因（诊断信息归零），errors.Join 保留两者。
 			err = errors.Join(err, ctx.Err())
 		}
-		return 0, fmt.Errorf("AddDomainRecord failed: %w", p.sanitizeAPIError(err))
+		return 0, false, fmt.Errorf("AddDomainRecord failed: %w", p.sanitizeAPIError(err))
 	}
 	var result struct {
 		RecordId string `json:"RecordId"`
 	}
 	if err := json.Unmarshal(body, &result); err != nil {
-		return 0, fmt.Errorf("AddDomainRecord response decode: %w", err)
+		return 0, false, fmt.Errorf("AddDomainRecord response decode: %w", err)
 	}
 	recordID, err := strconv.ParseUint(strings.TrimSpace(result.RecordId), 10, 64)
 	if err != nil {
-		return 0, fmt.Errorf("AddDomainRecord returned invalid record ID %q", result.RecordId)
+		return 0, false, fmt.Errorf("AddDomainRecord returned invalid record ID %q", result.RecordId)
 	}
-	return recordID, nil
+	return recordID, true, nil
 }
 
 // apiError 是 Alidns 错误响应的解析形态（Code/Message/RequestId 用于文案与

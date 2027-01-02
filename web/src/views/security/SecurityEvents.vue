@@ -648,7 +648,8 @@ import { toast } from '@/utils/feedback'
 
 const { t, locale } = useI18n()
 
-interface SecurityEvent { id: number; event_time: string; rule_caddy_id: string; rule_name: string; policy_id: number; policy_name: string; pack_name_zh?: string; pack_name_en?: string; rule_title_zh?: string; rule_title_en?: string; rule_severity?: string; client_ip: string; ip_location: string; method: string; uri: string; event_type: string; rule_triggered: string; rule_msg: string; trigger_type?: string; action: string; anomaly_score: number; duration_us: number; precheck_us: number; request_headers: string; request_body: string }
+interface SecurityEventHit { rule_id: string; rule_msg: string; sample_data: string; hit_count: number }
+interface SecurityEvent { id: number; event_time: string; rule_caddy_id: string; rule_name: string; policy_id: number; policy_name: string; pack_name_zh?: string; pack_name_en?: string; rule_title_zh?: string; rule_title_en?: string; rule_severity?: string; client_ip: string; ip_location: string; method: string; uri: string; event_type: string; rule_triggered: string; rule_msg: string; trigger_type?: string; action: string; anomaly_score: number; duration_us: number; precheck_us: number; request_headers: string; request_body: string; hits?: SecurityEventHit[] }
 
 // 自动封禁：状态卡/配置弹框 ——（状态契约 AutobanStatus/AutobanSuggestion 单源
 // composables/useAutobanStatus，总览/事件页共用）

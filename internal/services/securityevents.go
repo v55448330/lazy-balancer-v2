@@ -77,7 +77,10 @@ type securityEventRecord struct {
 	// （同一请求的全部引擎事务共享）。为空（旧版本审计行/注入失败）表示该行
 	// 没有请求级自然键，按原样逐条入库、不参与归并。不落库，仅用于摄取期去重。
 	requestKey string
+	Hits       []models.SecurityEventHit
 }
+
+const securityEventsHitSampleCap = 1024
 
 // rowBytes 是单行大文本字段的保留字节合计——批次字节门（batchByteCap）与
 // 单轮字节上限（securityEventsPassMaxBytes）的唯一口径。头/体/URI/rule_msg
@@ -91,10 +94,12 @@ func (rec *securityEventRecord) rowBytes() int {
 // securityEventsAuditMessage 是一条审计消息：message 为宏展开后的规则 msg，
 // data.id 是规则 ID（数字），data.raw 是发射的 SecRule 原文。
 type securityEventsAuditMessage struct {
-	Message string `json:"message"`
-	Data    struct {
-		ID  json.Number `json:"id"`
-		Raw string      `json:"raw"`
+	Message  string `json:"message"`
+	HitCount int    `json:"hit_count"`
+	Data     struct {
+		ID     json.Number `json:"id"`
+		Raw    string      `json:"raw"`
+		Sample string      `json:"data"`
 	} `json:"data"`
 }
 
@@ -124,7 +129,8 @@ type securityEventsAuditTransaction struct {
 		} `json:"request"`
 		IsInterrupted bool `json:"is_interrupted"`
 	} `json:"transaction"`
-	Messages []securityEventsAuditMessage `json:"messages"`
+	Messages   []securityEventsAuditMessage `json:"messages"`
+	ScoreTotal *int                         `json:"score_total"`
 	// MessagesDropped 是写侧单行 messages 上限（条数/估算字节双门）触发的截断量
 	// （caddygeoip auditwriter 顶层字段，omitempty——未截断时不出现）：本行在库，
 	// 但被省略的规则命中永不可回填，摄取侧累计后作为一等披露位上抛。
@@ -156,21 +162,65 @@ var securityEventsSetvarScoreRe = regexp.MustCompile(`setvar:tx\.(?:inbound|outb
 // 两信号并存时取 max：949 文本报告的本身就是含自定义贡献的累计值，正常两者
 // 相等；不等时（评估规则被排除等边缘）宁大勿小。无可提取信号返回 0（IP ACL
 // 拒绝等非评分事件）。
+//
+// setvar 求和按规则 ID 去重：链式规则在 K 段按 MatchedData 逐变量输出多条消息，
+// 每条 data.id 都是起始规则 id、data.raw 都是同一整段链文本（含链尾 setvar），
+// 不去重会把多条件 AND 链的分数乘以命中变量数。OR 各分支/评分点各有独立规则 id，
+// 正常累加不受影响。
 func securityEventsExtractAnomalyScore(messages []securityEventsAuditMessage) int {
 	totalFromMsg, setvarSum := 0, 0
+	setvarRuleSeen := make(map[string]bool, len(messages))
 	for _, msg := range messages {
 		for _, m := range securityEventsTotalScoreRe.FindAllStringSubmatch(msg.Message, -1) {
 			if v, err := strconv.Atoi(m[1]); err == nil && v > totalFromMsg {
 				totalFromMsg = v
 			}
 		}
-		for _, m := range securityEventsSetvarScoreRe.FindAllStringSubmatch(msg.Data.Raw, -1) {
+		matches := securityEventsSetvarScoreRe.FindAllStringSubmatch(msg.Data.Raw, -1)
+		if len(matches) == 0 {
+			continue
+		}
+		if ruleID := msg.Data.ID.String(); ruleID != "" {
+			if setvarRuleSeen[ruleID] {
+				continue
+			}
+			setvarRuleSeen[ruleID] = true
+		}
+		for _, m := range matches {
 			if v, err := strconv.Atoi(m[1]); err == nil {
 				setvarSum += v
 			}
 		}
 	}
 	return max(totalFromMsg, setvarSum)
+}
+
+// securityEventsCollectHits 按规则 ID 归并本事务的命中明细。
+func securityEventsCollectHits(messages []securityEventsAuditMessage) []models.SecurityEventHit {
+	var out []models.SecurityEventHit
+	pos := make(map[string]int, len(messages))
+	for _, m := range messages {
+		ruleID := m.Data.ID.String()
+		if ruleID == "" {
+			continue
+		}
+		hc := m.HitCount
+		if hc <= 0 {
+			hc = 1
+		}
+		if idx, ok := pos[ruleID]; ok {
+			out[idx].HitCount += hc
+			continue
+		}
+		pos[ruleID] = len(out)
+		out = append(out, models.SecurityEventHit{
+			RuleID:     ruleID,
+			RuleMsg:    securityEventsClipTextField(m.Message, securityEventsRuleMsgCap),
+			SampleData: securityEventsClipTextField(m.Data.Sample, securityEventsHitSampleCap),
+			HitCount:   hc,
+		})
+	}
+	return out
 }
 
 // securityEventsRawIsChainStarter 报告审计 raw 是否为链式规则的起始条：
@@ -309,16 +359,13 @@ func securityEventsParseTransaction(raw json.RawMessage) (*securityEventRecord, 
 		rec.RuleMsg = securityEventsClipTextField(doc.Messages[0].Message, securityEventsRuleMsgCap)
 		rec.customRuleScoreFallback = securityEventsRawNeedsRuleScore(doc.Messages[0].Data.Raw)
 	}
-	// 写侧 messages 上限截断（messages_dropped）必须在事件行上可见：被省略的
-	// 规则命中消息无法回填，详情页只会看到已采集的那部分——行内标记与写侧
-	// 计数、进程级健康位三处同源披露，缺任一处都等于「丢失不可见」。
-	if doc.MessagesDropped > 0 && rec.RuleMsg != "" {
-		rec.RuleMsg = securityEventsRuleMsgWithDroppedNote(rec.RuleMsg, doc.MessagesDropped)
-	}
-	// URI 与 rule_msg 同门裁剪（头/体在构造期已裁剪）：单行体积契约为
-	// 「解析后的记录」自身属性，插入与改判 UPDATE 两条写路径共享。
+	rec.Hits = securityEventsCollectHits(doc.Messages)
 	rec.URI = securityEventsClipTextField(rec.URI, securityEventsURICap)
-	rec.AnomalyScore = securityEventsExtractAnomalyScore(doc.Messages)
+	if doc.ScoreTotal != nil {
+		rec.AnomalyScore = max(0, *doc.ScoreTotal)
+	} else {
+		rec.AnomalyScore = securityEventsExtractAnomalyScore(doc.Messages)
+	}
 	// v2.3.8（约定 2026-10-17）：阶段 1 事件（IP 名单/预检/GeoIP）审计消息
 	// 不含 coraza 评分段——入库时补固定语义分，全管线统一评分驱动
 	// （事件日志评分列与威胁大屏危险等级同源）：IP 名单/预检=12（高危），
@@ -651,19 +698,6 @@ func SecurityEventsClipURIField(value string) string {
 
 func SecurityEventsClipRuleMsgField(value string) string {
 	return securityEventsClipTextField(value, securityEventsRuleMsgCap)
-}
-
-// securityEventsRuleMsgWithDroppedNote 在本行命中明细被写侧上限截断时给
-// rule_msg（= 首条消息文本）追加披露后缀：先按「上限 − 后缀」裁正文再拼接，
-// 后缀永远不被裁剪吃掉；拼好的字段仍不超过 securityEventsRuleMsgCap（行体积
-// 披露 securityEventsRowMaxBytes 的口径因此不变）。
-func securityEventsRuleMsgWithDroppedNote(msg string, dropped int) string {
-	note := fmt.Sprintf("\n（另有 %d 条规则命中消息未采集）", dropped)
-	budget := securityEventsRuleMsgCap - len(note)
-	if budget <= len(securityEventsTruncatedMarker) {
-		return note
-	}
-	return securityEventsClipTextField(msg, budget-len(securityEventsTruncatedMarker)) + note
 }
 
 // securityEventsRuleRef is an lb_rules identity resolved for one event:
@@ -2970,6 +3004,11 @@ func (t *securityEventsTailer) securityEventsProcessPass(ctx context.Context, f 
 					prev.autobanAction = rec.Action
 					pendingDedupe[dedupeKey] = prev
 				}
+				if herr := mergeSecurityEventHitsByTransaction(tx, prev.transactionID, rec.Hits); herr != nil {
+					_ = stmt.Close()
+					_ = tx.Rollback()
+					return committedOffset, herr
+				}
 			} else {
 				res, ierr := stmt.Exec(rec.EventTime, rule.caddyID, policyID, rec.ClientIP, rec.Method, rec.URI,
 					rec.EventType, rec.RuleTriggered, rec.RuleMsg, rec.Action, rec.AnomalyScore,
@@ -2989,6 +3028,25 @@ func (t *securityEventsTailer) securityEventsProcessPass(ctx context.Context, f 
 					_ = stmt.Close()
 					_ = tx.Rollback()
 					return committedOffset, fmt.Errorf("security events: insert result: %w", aerr)
+				}
+				if affected == 1 && len(rec.Hits) > 0 {
+					newEventID, idErr := res.LastInsertId()
+					if idErr != nil {
+						_ = stmt.Close()
+						_ = tx.Rollback()
+						return committedOffset, fmt.Errorf("security events: inserted event id: %w", idErr)
+					}
+					if herr := upsertSecurityEventHitsTx(tx, newEventID, rec.Hits); herr != nil {
+						_ = stmt.Close()
+						_ = tx.Rollback()
+						return committedOffset, herr
+					}
+				} else if affected != 1 {
+					if herr := mergeSecurityEventHitsByTransaction(tx, rec.TransactionID, rec.Hits); herr != nil {
+						_ = stmt.Close()
+						_ = tx.Rollback()
+						return committedOffset, herr
+					}
 				}
 				// entryAutobanAction 记录本行实际喂入的动作（跨 pass 改判决策依据）。
 				entryAutobanAction := autobanFedUnknown

@@ -559,13 +559,13 @@ func TestAuditPipeline_IPC400RejectsWithoutSpooling(t *testing.T) {
 	}
 }
 
-// —— messages 动态预算 ——
+// —— messages 剩余空间预算（按规则折叠后的轻量包装）——
 //
-// 旧形态是固定 32KiB/64 条；新形态以 1MiB 行预算扣除固定段后 clamp 到
-// [32KiB/64, 128KiB/256]。以下钉测覆盖三段语义：旧值不回归（小集合原样保留）、
-// 小请求高命中放得下 >64、大 body 自动收缩且整行仍 ≤1MiB。
+// 新口径以 1MiB 行预算扣除固定段与固定余量后的全部剩余空间作为 messages 预算，
+// 不再设 128KiB/256 条专属硬顶；条目数上限仅为 1024 种规则护栏。以下钉测覆盖：
+// 高命中不丢种类、大固定段收缩预算且整行 ≤1MiB、固定段吃满预算归零。
 
-// 小请求 + 150 条小消息：必须全部保留（>旧上限 64），零丢弃。
+// 小请求 + 150 种规则消息：必须全部保留（>旧上限 64），零丢弃。
 func TestSnapshotAuditMessages_smallRequestKeepsMoreThanLegacyCap(t *testing.T) {
 	raw := make([]plugintypes.AuditLogMessage, 0, 150)
 	for i := range 150 {
@@ -581,8 +581,8 @@ func TestSnapshotAuditMessages_smallRequestKeepsMoreThanLegacyCap(t *testing.T) 
 	if got := len(snap.Messages_); got != 150 {
 		t.Fatalf("保留 %d 条, want 150（旧固定上限 64 会丢一半以上）", got)
 	}
-	if got := len(snap.Messages_); got <= auditMessagesMinEntries {
-		t.Fatalf("保留 %d 条未超过旧上限 %d，钉测失去区分力", got, auditMessagesMinEntries)
+	if got := len(snap.Messages_); got <= 64 {
+		t.Fatalf("保留 %d 条未超过旧上限 64，钉测失去区分力", got)
 	}
 	if size := estimateAuditSnapshotBytes(snap); size > auditItemMaxBytes {
 		t.Fatalf("估算 %d > 单条上限 %d", size, auditItemMaxBytes)
@@ -607,7 +607,7 @@ func TestSnapshotAuditMessages_largeFixedPartShrinksBudgetUnderItemCap(t *testin
 	raw := make([]plugintypes.AuditLogMessage, 0, 400)
 	for i := range 400 {
 		raw = append(raw, estimateTestMessage{
-			Message_: "attack " + strings.Repeat("m", 100),
+			Message_: "attack " + strings.Repeat("m", 4096),
 			Data_:    &estimateTestMessageData{ID_: 942000 + i, Msg_: "attack"},
 		})
 	}
@@ -624,16 +624,13 @@ func TestSnapshotAuditMessages_largeFixedPartShrinksBudgetUnderItemCap(t *testin
 		msgs: raw,
 	})
 	fixed := estimateAuditSnapshotFixedBytes(snap)
-	if fixed <= auditItemMaxBytes-auditMessagesMaxBytesCeiling-auditMessagesBudgetReserve {
-		t.Fatalf("夹具未强制预算收缩：固定段 %d 字节仍容得下 messages 上界", fixed)
+	wantBudget := auditItemMaxBytes - fixed - auditMessagesBudgetReserve
+	if wantBudget <= 0 || wantBudget >= 128*1024 {
+		t.Fatalf("夹具固定段 %d 未把 messages 预算压到旧 128KiB 以下（剩余 %d）", fixed, wantBudget)
 	}
 	maxBytes, maxEntries := auditMessagesBudget(fixed)
-	if maxBytes >= auditMessagesMaxBytesCeiling {
-		t.Fatalf("大固定段（%d 字节）下 messages 预算 %d 未收缩到 clamp 上界 %d 以下",
-			fixed, maxBytes, auditMessagesMaxBytesCeiling)
-	}
-	if maxBytes < auditMessagesMinBytes {
-		t.Fatalf("messages 预算 %d 低于兼容下限 %d", maxBytes, auditMessagesMinBytes)
+	if maxBytes != wantBudget {
+		t.Fatalf("大固定段（%d 字节）下 messages 预算 %d != 剩余空间 %d", fixed, maxBytes, wantBudget)
 	}
 	var used int64
 	for _, m := range snap.Messages_ {
@@ -661,39 +658,35 @@ func TestSnapshotAuditMessages_largeFixedPartShrinksBudgetUnderItemCap(t *testin
 	}
 }
 
-// 预算两端的 clamp：固定段极小 → 上界（128KiB/256 条）；固定段吃满 1MiB →
-// 预算必须归零（不能用旧下限把整行重新推过 auditItemMaxBytes）。
+// 预算两端：固定段极小 → 1MiB 扣除固定余量后的全部空间（远超旧 128KiB 顶）；
+// 固定段吃满 1MiB → 预算归零，不把整行推过 auditItemMaxBytes。
 func TestAuditMessagesBudget_clampsToFloorAndCeiling(t *testing.T) {
 	maxBytes, maxEntries := auditMessagesBudget(0)
-	if maxBytes != auditMessagesMaxBytesCeiling || maxEntries != auditMessagesMaxEntriesCeiling {
-		t.Fatalf("小固定段预算 = %d/%d, want 上界 %d/%d",
-			maxBytes, maxEntries, auditMessagesMaxBytesCeiling, auditMessagesMaxEntriesCeiling)
+	wantFull := auditItemMaxBytes - auditMessagesBudgetReserve
+	if maxBytes != wantFull || maxEntries != 1024 {
+		t.Fatalf("小固定段预算 = %d/%d, want %d/1024（不再有 128KiB/256 专属顶）",
+			maxBytes, maxEntries, wantFull)
 	}
 	maxBytes, maxEntries = auditMessagesBudget(auditItemMaxBytes)
 	if maxBytes != 0 || maxEntries != 0 {
-		t.Fatalf("固定段吃满预算 = %d/%d, want 0/0（不得推过单条上限）",
-			maxBytes, maxEntries)
+		t.Fatalf("固定段吃满预算 = %d/%d, want 0/0（不得推过单条上限）", maxBytes, maxEntries)
 	}
-	// 中间形态：预算随固定段单调收缩，且不小于下限。
-	prev := int64(auditMessagesMaxBytesCeiling)
+	prev := auditItemMaxBytes
 	for _, fixed := range []int64{0, 100 << 10, 300 << 10, 600 << 10, 800 << 10} {
 		got, entries := auditMessagesBudget(fixed)
 		if got > prev {
 			t.Fatalf("固定段 %d 时预算 %d 反而变大（prev=%d）", fixed, got, prev)
 		}
-		if got < auditMessagesMinBytes || entries < auditMessagesMinEntries {
-			t.Fatalf("固定段 %d 时预算 %d/%d 低于下限", fixed, got, entries)
+		if entries != 1024 {
+			t.Fatalf("固定段 %d 时种类护栏 = %d, want 1024", fixed, entries)
 		}
 		prev = got
 	}
 }
 
-// 零预算/次下限边界的机械真值表：固定段把字节预算压到上界、旧下限两侧与 0
-// 时，字节与条目预算必须逐格符合「1MiB − 固定段 − 余量，夹到 [0, 上界]，
-// 条目按 512B/条换算；仅当字节仍达旧下限才抬到旧条目下限」——条目下限不得
-// 反向吃掉固定段空间（那会把整行推回单条上限之外）。
+// 零预算/边界真值表：字节预算 = max(0, 1MiB − 固定段 − 余量)，条目预算在正预算时
+// 恒为 1024 种规则上限，零预算时为 0。
 func TestAuditMessagesBudget_zeroAndSubFloorBoundaries(t *testing.T) {
-	// 基数 = 1MiB 行预算 − 动态预算余量：字节预算随固定段从该处开始收缩。
 	base := auditItemMaxBytes - auditMessagesBudgetReserve
 	cases := []struct {
 		name        string
@@ -701,10 +694,8 @@ func TestAuditMessagesBudget_zeroAndSubFloorBoundaries(t *testing.T) {
 		wantBytes   int64
 		wantEntries int
 	}{
-		{"字节上界命中", base - 128*1024, 128 * 1024, 256},
-		{"字节上界下方 1B", base - 128*1024 + 1, 128*1024 - 1, 255},
-		{"旧下限命中", base - 32*1024, 32 * 1024, 64},
-		{"旧下限下方 1B", base - 32*1024 + 1, 32*1024 - 1, 63},
+		{"剩余空间大于旧128KiB顶", base - 300*1024, 300 * 1024, 1024},
+		{"剩余空间1B", base - 1, 1, 1024},
 		{"零预算", base, 0, 0},
 		{"负预算夹到零", base + 1, 0, 0},
 		{"固定段等于单条上限", auditItemMaxBytes, 0, 0},

@@ -1736,21 +1736,26 @@ func apiKeyAuth(database *sql.DB) gin.HandlerFunc {
 		c.Set("api_key_mcp_enabled", mcpEnabled)
 		c.Set("api_key_api_enabled", identity.APIEnabled)
 		c.Set("api_key_read_only", readOnly)
-		// 双协议只读：REST 路径看 api_read_only，/mcp 路径看 mcp_read_only
+		// 只有 /api/v1/mcp 精确传输端点（POST /mcp）属 MCP 协议通道；
+		// /api/v1/mcp/tools、/api/v1/mcp/ops-playbook 等 business 路由是普通 REST。
+		isMCPTransport := c.FullPath() == "/api/v1/mcp"
+		// 双协议只读：REST 路径看 api_read_only，MCP 传输端点看 mcp_read_only
 		//（legacy read_only 保留供 MCP 可见性合并口径）。内部 MCP 工具转发
 		//（trustedInternalMCP）是 MCP 调用的执行回合——必须沿用 MCP 轴：
 		// 否则 mcp_read_only=1、api_read_only=0 的 Key 经 tools/call 转发到
 		// REST 后按 API 轴放行，写工具绕过只读。
-		if strings.HasPrefix(c.FullPath(), "/api/v1/mcp") || trustedInternalMCP {
+		if isMCPTransport || trustedInternalMCP {
 			c.Set("api_key_read_only", identity.MCPReadOnly)
 		} else {
 			c.Set("api_key_read_only", identity.APIReadOnly)
 		}
 
 		// REST API 全局开关（与 MCP 全局开关对称）：停用时 API Key 认证的
-		// REST 请求 503；/mcp 路径不受影响（其开关=mcpGlobalSwitchGuard），
-		// JWT 面板会话不经本分支。内部回环（MCP 工具转发）豁免。
-		if !strings.HasPrefix(c.FullPath(), "/api/v1/mcp") && !trustedInternalMCP {
+		// REST 请求 503；MCP 传输端点不受影响（其开关=mcpGlobalSwitchGuard，
+		// 且仅挂在 POST /api/v1/mcp），JWT 面板会话不经本分支。内部回环（MCP
+		// 工具转发）豁免。/api/v1/mcp/tools 与 /api/v1/mcp/ops-playbook 按普通
+		// REST 端点受本开关约束。
+		if !isMCPTransport && !trustedInternalMCP {
 			if !notify.APIEnabled() {
 				c.AbortWithStatusJSON(http.StatusServiceUnavailable, apimsg.Envelope(http.StatusServiceUnavailable, "apikey.restApiDisabled"))
 				return
@@ -1763,12 +1768,12 @@ func apiKeyAuth(database *sql.DB) gin.HandlerFunc {
 			}
 		}
 
-		// REST 调用采集（API 接入页接入统计 REST 列数据源；MCP 路径
+		// REST 调用采集（API 接入页接入统计 REST 列数据源；MCP 传输端点
 		// 排除——已有专属统计；内部回环（MCP 工具转发到 REST 的请求）同样
 		// 排除：它是 MCP 调用的实现内 hops，计入会与 mcp_tool_stats 双记
 		// 且污染「外部 REST 接入」口径；JWT-only 请求不计入，与「密钥资产」
 		// 口径一致）。
-		if !strings.HasPrefix(c.FullPath(), "/api/v1/mcp") && !trustedInternalMCP {
+		if !isMCPTransport && !trustedInternalMCP {
 			instrumentRESTAPICall(c, keyName)
 			return
 		}

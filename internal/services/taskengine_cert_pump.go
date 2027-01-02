@@ -11,15 +11,19 @@ package services
 // 的派发工作——RunTicker 单线程，节拍不等补扫（子步骤异步收尾），单飞标记保证
 // 不叠加并发补扫（与原任务的单飞语义同口径）；certIssuanceRescanTimeout 是
 // watchdog 留痕阈值（补扫停摆可见，不强制清标记）。配置导入屏障持有期间补扫
-// 不启动，导入 begin 有界等待在途补扫落定（WaitCertIssuanceRescanIdle）——其
+// 不启动，导入 begin 先建立屏障再有界等待在途补扫落定（WaitCertIssuanceRescanIdle）——其
 // 写点不得落在导入事务之后。补扫的业务结论行写进宿主任务日志 tasks/cert-issuance.log
 //（并入的子步骤不得再写已退役任务的日志——任务监控只读各注册任务自己的文件）。
 
 import (
 	"context"
+	"errors"
 	"runtime/debug"
+	"sync"
 	"sync/atomic"
 	"time"
+
+	"lazy-balancer-v2/internal/taskengine"
 )
 
 var (
@@ -42,6 +46,10 @@ var (
 	// certIssuanceRescanRunning 在途补扫单飞标记：超时放行后补扫仍在跑时，
 	// 后续节拍不叠加新的补扫（原任务的单飞 CAS 语义）。
 	certIssuanceRescanRunning atomic.Bool
+	// certIssuanceRescanCancelMu / certIssuanceRescanCancel 保护当前在途补扫的
+	// 取消句柄（每轮派生可取消子 ctx）：导入排空超时据此取消旧轮写循环。
+	certIssuanceRescanCancelMu sync.Mutex
+	certIssuanceRescanCancel   context.CancelFunc
 
 	// certIssuanceHeartbeatInterval 签发泵的心跳间隔：泵 100ms 一拍，健康节点上派发
 	// 与 CA 补扫都只在有事时留痕，宿主日志只剩启停行；无事件时每小时一条心跳行
@@ -70,6 +78,9 @@ func CertWaitingCARescanRequestedForTest() bool {
 // 供跨包测试隔离（进程级标记不复位会串用例）。
 // testseam: certIssuanceRescanRequested
 func ResetCertIssuanceRescanStateForTest() {
+	certIssuanceRescanCancelMu.Lock()
+	certIssuanceRescanCancel = nil
+	certIssuanceRescanCancelMu.Unlock()
 	certIssuanceRescanRequested.Store(false)
 	certIssuanceRescanLastTick.Store(0)
 	certIssuanceRescanRunning.Store(false)
@@ -78,18 +89,29 @@ func ResetCertIssuanceRescanStateForTest() {
 // WaitCertIssuanceRescanIdle 有界等待在途补扫落定（导入排空用：补扫不是引擎
 // 在途 Run，WaitInFlightRuns 覆盖不到；其写点若落在导入事务之后=last-writer-wins
 // ——导入重插 cert_jobs 保留原 id 时可把导入后已绑定规则的同行误置 disabled）。
-// 超时留痕后返回 false（调用方继续：BeginConfigImportHold 粘性屏障会拦住下一拍
-// 补扫启动，见 certIssuanceRescanStep 的 hold 门）。
+// 超时先取消在途补扫派生 ctx 再留痕返回 false：调用方须按排空未完成中止导入
+// （或确保持有屏障期间在途补扫写点零生效），不得无保护放行进入导入事务。
 func WaitCertIssuanceRescanIdle(timeout time.Duration) bool {
 	deadline := time.Now().Add(timeout)
 	for certIssuanceRescanRunning.Load() {
 		if time.Now().After(deadline) {
-			Logf("warn", "导入排空：在途 CA 补扫未在 %s 内落定（继续导入；粘性屏障将拦住后续补扫写入）", timeout)
+			cancelInFlightCertIssuanceRescan()
+			Logf("warn", "导入排空：在途 CA 补扫未在 %s 内落定（已请求取消在途补扫）", timeout)
 			return false
 		}
 		time.Sleep(2 * time.Millisecond)
 	}
 	return true
+}
+
+// cancelInFlightCertIssuanceRescan 取消当前在途补扫的派生 ctx（未在途时 no-op）。
+func cancelInFlightCertIssuanceRescan() {
+	certIssuanceRescanCancelMu.Lock()
+	cancel := certIssuanceRescanCancel
+	certIssuanceRescanCancelMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 }
 
 // certIssuanceRescanStep 泵节拍的补扫子步骤：调用方先派发（DispatchOnce）再调
@@ -134,10 +156,14 @@ func certIssuanceRescanDue() bool {
 
 // runCertIssuanceRescanAsync 启动在途补扫（异步收尾——节拍立即返回）：单飞标记
 // 同步置位（调用方返回后即可观测在途，导入排空经 WaitCertIssuanceRescanIdle
-// 等它落定）；补扫 goroutine 自行收尾并留痕。certIssuanceRescanTimeout 降级为
-// watchdog 留痕阈值：超过即留一行说明（补扫停摆可见），但不清单飞标记——清除
-// 会让卡住的补扫与下一拍叠加并发写 cert_jobs。
+// 等它落定）；补扫工作体消费派生的可取消子 ctx（排空超时或本轮收尾即取消）；
+// certIssuanceRescanTimeout 降级为 watchdog 留痕阈值：超过即留一行说明（补扫停摆
+// 可见），但不清单飞标记——清除会让卡住的补扫与下一拍叠加并发写 cert_jobs。
 func runCertIssuanceRescanAsync(ctx context.Context) {
+	runCtx, cancel := context.WithCancel(ctx)
+	certIssuanceRescanCancelMu.Lock()
+	certIssuanceRescanCancel = cancel
+	certIssuanceRescanCancelMu.Unlock()
 	certIssuanceRescanRunning.Store(true)
 	certIssuanceRescanRounds.Add(1)
 	warned := &atomic.Bool{}
@@ -156,13 +182,18 @@ func runCertIssuanceRescanAsync(ctx context.Context) {
 			if r := recover(); r != nil {
 				TaskLogfWarn("cert-issuance", "rescan", "CA 补扫子步骤 panic（已隔离，泵节拍继续）: %v\n%s", r, debug.Stack())
 			}
+			certIssuanceRescanCancelMu.Lock()
+			certIssuanceRescanCancel = nil
+			certIssuanceRescanCancelMu.Unlock()
+			cancel()
 			certIssuanceRescanRunning.Store(false)
 		}()
-		rescanErr := certIssuanceRescan(ctx)
-		if rescanErr != nil {
+		rescanErr := certIssuanceRescan(runCtx)
+		if rescanErr != nil && !errors.Is(rescanErr, taskengine.ErrTaskSkipped) {
 			// 原独立任务的 task_runs 失败行随合并退役（约定接受）；失败可见性
 			// 由两层留痕承担：工作体的失败摘要行（同一任务日志的补扫行）+ 泵日志
-			// 本行——证书恢复停摆不得无信号。
+			// 本行——证书恢复停摆不得无信号。主动跳过（导入屏障拦截/角色切换）
+			// 工作体已写「补扫中止」结论行，不重复报 WARN。
 			TaskLogfWarn("cert-issuance", "rescan", "CA 补扫未完成（分项摘要见上方补扫行）: %v", rescanErr)
 		}
 	}()

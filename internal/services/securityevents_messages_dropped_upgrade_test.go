@@ -78,8 +78,8 @@ func TestSecurityEventsMessagesDropped_upgradeBranchCountsDropped(t *testing.T) 
 	if transactionID != "tx-drop-a" || action != "blocked" {
 		t.Fatalf("row=(%s,%s), want (tx-drop-a,blocked)（改判原地 UPDATE 首行）", transactionID, action)
 	}
-	if !strings.Contains(ruleMsg, "另有 4 条") {
-		t.Fatalf("rule_msg=%q, want 含「另有 4 条」截断标记", ruleMsg)
+	if strings.Contains(ruleMsg, "另有 4 条") {
+		t.Fatalf("rule_msg=%q, want 纯规则文本不含截断后缀", ruleMsg)
 	}
 	if n := countSecurityEventsRows(t); n != 1 {
 		t.Fatalf("rows=%d, want 1（归并不产生第二行）", n)
@@ -233,7 +233,7 @@ func TestSecurityEventsMessagesDropped_upgradeCommitFailureNotPublished(t *testi
 	if n := countSecurityEventsRows(t); n != 1 {
 		t.Fatalf("rows=%d, want 1", n)
 	}
-	if _, action, ruleMsg := readSecurityEventsUpgradeRow(t); action != "blocked" || !strings.Contains(ruleMsg, "另有 4 条") {
-		t.Fatalf("recovered row action=%q rule_msg=%q, want blocked/含截断标记", action, ruleMsg)
+	if _, action, ruleMsg := readSecurityEventsUpgradeRow(t); action != "blocked" || strings.Contains(ruleMsg, "另有 4 条") {
+		t.Fatalf("recovered row action=%q rule_msg=%q, want blocked/纯规则文本", action, ruleMsg)
 	}
 }

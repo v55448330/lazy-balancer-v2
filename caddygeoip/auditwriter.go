@@ -65,6 +65,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -779,13 +780,11 @@ func balancedSingleLineObject(b []byte) bool {
 // （transaction 恒在场、messages omitempty、parts 不入 JSON），注册 formatter
 // （内置 JSON=json.Marshal 直出）的输出信封与同步格式化时代逐字段一致。
 type auditSnapshot struct {
-	Parts_       types.AuditLogParts           `json:"-"`
-	Transaction_ auditSnapshotTransaction      `json:"transaction"`
-	Messages_    []plugintypes.AuditLogMessage `json:"messages,omitempty"`
-	// MessagesDropped_ 是写侧 messages 上限截断时丢弃的条数（0 不发射）：
-	// 整行不再因命中规则过多被 auditItemMaxBytes 丢弃，丢失量显性可见。
-	// 丢弃只发生在中间段——头部与尾部（CRS 评估汇总）都保留。
-	MessagesDropped_ int `json:"messages_dropped,omitempty"`
+	Parts_           types.AuditLogParts           `json:"-"`
+	Transaction_     auditSnapshotTransaction      `json:"transaction"`
+	Messages_        []plugintypes.AuditLogMessage `json:"messages,omitempty"`
+	MessagesDropped_ int                           `json:"messages_dropped,omitempty"`
+	ScoreTotal_      *int                          `json:"score_total,omitempty"`
 }
 
 func (s *auditSnapshot) Parts() types.AuditLogParts { return s.Parts_ }
@@ -1344,85 +1343,160 @@ func snapshotAuditLog(al plugintypes.AuditLog) *auditSnapshot {
 	// body 请求自动收缩到剩余空间——两种形态都不越过 auditItemMaxBytes 整行
 	// 上限。超限部分按「掐中间、保两头」截断，丢弃条数显性记入
 	// messages_dropped。
+	scoreTotal := auditCompactScoreTotal(al.Messages())
+	s.ScoreTotal_ = &scoreTotal
 	maxBytes, maxEntries := auditMessagesBudget(estimateAuditSnapshotFixedBytes(s))
 	s.Messages_, s.MessagesDropped_ = snapshotAuditMessages(al.Messages(), maxBytes, maxEntries)
 	return s
 }
 
-// snapshotAuditMessages 按「掐中间、保两头」截断 messages：丢弃只发生在中间
-// 段，头部（攻击特征命中序列的前若干条）与尾部（CRS 评估汇总）都保留。
-//
-// 尾部固定保留不是可选优化：CRS 的 949xxx/959xxx 评估规则在 phase 4/5 运行，
-// 其 msg 携带事务累计总分（"Total Score: N"），异常分只从那里读；只保开头
-// 会把汇总消息丢掉，使命中规则多的请求分数归零（与 severityScale 分档冲突），
-// 且这类请求恰是审计价值最高的。尾部估算字节独立预算，评估消息（数十字节）
-// 不会挤压头部条目。
-//
-// maxBytes/maxEntries 是调用方按 1MiB 行预算算出的**动态**预算（见
-// auditMessagesBudget），不是固定常量：旧固定 32KiB/64 条在小请求上浪费空间、
-// 在大 body 请求上又会把整行推过单条上限。
-func snapshotAuditMessages(msgs []plugintypes.AuditLogMessage, maxBytes int64, maxEntries int) ([]plugintypes.AuditLogMessage, int) {
-	if len(msgs) == 0 {
-		return nil, 0
-	}
-	// 尾段：从末尾向前保留至多 auditMessagesTailEntries 条 / auditMessagesTailBytes
-	// 估算；评估汇总消息超出条数上限也继续收集（有上限，防单行串成条）。
-	tailStart := len(msgs)
-	var tailBytes int64
-	tailEntries := 0
-	if maxBytes <= 0 || maxEntries <= 0 {
-		return nil, len(msgs)
-	}
-	for tailStart > 0 && tailEntries < auditMessagesTailEntries*2 {
-		m := msgs[tailStart-1]
-		eval := auditMessageIsEvaluation(m)
-		if !eval && tailEntries >= auditMessagesTailEntries {
-			break
+var (
+	auditCompactScoreRe  = regexp.MustCompile(`Total Score:\s*(\d+)`)
+	auditCompactSetvarRe = regexp.MustCompile(`setvar:tx\.(?:inbound|outbound)_anomaly_score_pl\d+=\+(\d+)`)
+)
+
+func auditCompactClipUTF8(s string, maxBytes int) string {
+	if maxBytes <= 0 || len(s) <= maxBytes {
+		if maxBytes <= 0 {
+			return ""
 		}
-		size := estimateAuditMessageBytes(m)
-		if tailBytes+size > maxBytes {
-			break
-		}
-		if !eval && tailEntries > 0 && tailBytes+size > auditMessagesTailBytes {
-			break
-		}
-		tailBytes += size
-		tailEntries++
-		tailStart--
+		return s
 	}
-	// 头段：填满剩余条目/字节预算（总字节 = 头 + 尾 ≤ 动态预算 maxBytes）。
-	headEntries := 0
-	var headBytes int64
-	headLimit := maxEntries - tailEntries
-	if headLimit < 0 {
-		headLimit = 0
+	cut := maxBytes
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
 	}
-	for headEntries < tailStart && headEntries < headLimit {
-		size := estimateAuditMessageBytes(msgs[headEntries])
-		if headBytes+size > maxBytes-tailBytes {
-			break
-		}
-		headBytes += size
-		headEntries++
-	}
-	out := make([]plugintypes.AuditLogMessage, 0, headEntries+(len(msgs)-tailStart))
-	out = append(out, msgs[:headEntries]...)
-	out = append(out, msgs[tailStart:]...)
-	return out, tailStart - headEntries
+	return strings.Clone(s[:cut])
 }
 
-// auditMessageIsEvaluation 判定 CRS 评估汇总消息（949xxx 入站/959xxx 出站）：
-// 异常分只从这类消息的 msg 文本里读，截断必须优先收纳在尾段。
-func auditMessageIsEvaluation(m plugintypes.AuditLogMessage) bool {
-	if isNilInterface(m) {
-		return false
+func auditCompactScoreTotal(msgs []plugintypes.AuditLogMessage) int {
+	totalFromMsg, setvarSum := 0, 0
+	for _, m := range msgs {
+		if isNilInterface(m) {
+			continue
+		}
+		for _, match := range auditCompactScoreRe.FindAllStringSubmatch(m.Message(), -1) {
+			if v, err := strconv.Atoi(match[1]); err == nil && v > totalFromMsg {
+				totalFromMsg = v
+			}
+		}
+		if d := m.Data(); !isNilInterface(d) {
+			for _, match := range auditCompactSetvarRe.FindAllStringSubmatch(d.Raw(), -1) {
+				if v, err := strconv.Atoi(match[1]); err == nil {
+					setvarSum += v
+				}
+			}
+		}
 	}
-	data := m.Data()
-	if isNilInterface(data) {
-		return false
+	return max(totalFromMsg, setvarSum)
+}
+
+// 轻量折叠消息：按规则 ID 合并计数，样本取 data.data 前 256B；首条额外
+// 保留原始 raw（≤16KiB）供摄取侧 customRuleScoreFallback 判定链起始条。
+type auditCompactDataJSON struct {
+	ID   int    `json:"id"`
+	Data string `json:"data"`
+	Raw  string `json:"raw,omitempty"`
+}
+
+type auditCompactMessageJSON struct {
+	Message  string               `json:"message"`
+	HitCount int                  `json:"hit_count"`
+	Data     auditCompactDataJSON `json:"data"`
+}
+
+type auditCompactMessage struct {
+	id     int
+	msg    string
+	sample string
+	raw    string
+	hits   int
+}
+
+func (m auditCompactMessage) Actionset() string { return "" }
+func (m auditCompactMessage) Message() string   { return m.msg }
+func (m auditCompactMessage) Data() plugintypes.AuditLogMessageData {
+	return &auditCompactMessageData{id: m.id, msg: m.msg, sample: m.sample, raw: m.raw}
+}
+func (m auditCompactMessage) MarshalJSON() ([]byte, error) {
+	return json.Marshal(auditCompactMessageJSON{
+		Message: m.msg, HitCount: m.hits,
+		Data: auditCompactDataJSON{ID: m.id, Data: m.sample, Raw: m.raw},
+	})
+}
+
+type auditCompactMessageData struct {
+	id     int
+	msg    string
+	sample string
+	raw    string
+}
+
+func (d *auditCompactMessageData) File() string                 { return "" }
+func (d *auditCompactMessageData) Line() int                    { return 0 }
+func (d *auditCompactMessageData) ID() int                      { return d.id }
+func (d *auditCompactMessageData) Rev() string                  { return "" }
+func (d *auditCompactMessageData) Msg() string                  { return d.msg }
+func (d *auditCompactMessageData) Data() string                 { return d.sample }
+func (d *auditCompactMessageData) Severity() types.RuleSeverity { return 0 }
+func (d *auditCompactMessageData) Ver() string                  { return "" }
+func (d *auditCompactMessageData) Maturity() int                { return 0 }
+func (d *auditCompactMessageData) Accuracy() int                { return 0 }
+func (d *auditCompactMessageData) Tags() []string               { return nil }
+func (d *auditCompactMessageData) Raw() string                  { return d.raw }
+
+func snapshotAuditMessages(msgs []plugintypes.AuditLogMessage, maxBytes int64, maxEntries int) ([]plugintypes.AuditLogMessage, int) {
+	type agg struct {
+		msg    string
+		sample string
+		raw    string
+		hits   int
 	}
-	id := data.ID()
-	return (id >= 949000 && id <= 949999) || (id >= 959000 && id <= 959999)
+	order := make([]int, 0, len(msgs))
+	byID := make(map[int]*agg, len(msgs))
+	for _, m := range msgs {
+		if isNilInterface(m) {
+			continue
+		}
+		d := m.Data()
+		if isNilInterface(d) {
+			continue
+		}
+		id := d.ID()
+		a, ok := byID[id]
+		if !ok {
+			a = &agg{msg: m.Message(), sample: auditCompactClipUTF8(d.Data(), 256), raw: d.Raw()}
+			byID[id] = a
+			order = append(order, id)
+		}
+		a.hits++
+	}
+	if len(order) == 0 {
+		return nil, 0
+	}
+	if maxBytes <= 0 || maxEntries <= 0 {
+		return nil, len(order)
+	}
+	out := make([]plugintypes.AuditLogMessage, 0, min(len(order), maxEntries))
+	var used int64
+	dropped := 0
+	for i, id := range order {
+		a := byID[id]
+		rawOut := ""
+		if i == 0 {
+			rawOut = auditCompactClipUTF8(a.raw, 16*1024)
+		}
+		cand := auditCompactMessage{id: id, msg: a.msg, sample: a.sample, raw: rawOut, hits: a.hits}
+		sz := estimateAuditMessageBytes(cand)
+		// 单条超限或已达条目上限时只跳过该条并累计丢弃数，避免连带丢掉后面仍能装入预算的小规则。
+		if len(out) >= maxEntries || used+sz > maxBytes {
+			dropped++
+			continue
+		}
+		out = append(out, cand)
+		used += sz
+	}
+	return out, dropped
 }
 
 func snapshotTransaction(tx plugintypes.AuditLogTransaction) *auditSnapshotTransaction {
@@ -1893,41 +1967,11 @@ const (
 	auditMessagesDroppedOverhead = 40
 	// 每条 message：键名/数字字段/tags 语法 + slice 元素与 RuleMatch 驻留；
 	// 内容串（actionset/message/error_message/data 各字段）另按 len 计入。
-	auditMessageOverhead = 512
-	// messages 预算的三段口径（动态预算，见 auditMessagesBudget）：
-	//
-	//   - 下限 auditMessagesMin*：旧固定上限（64 条 / 32KiB），作为**兼容下限**
-	//     保留——旧形态能完整装下的消息集合在新形态下必须原样保留（旧小消息
-	//     输出逐字节不变）；
-	//   - 上界 auditMessagesMax*Ceiling：小请求（固定段仅几 KiB）时 messages 可
-	//     吃到 128KiB/256 条。旧固定 32KiB/64 条在「命中 200 条」的请求上丢掉
-	//     三分之二命中序列，而规则命中序列正是审计价值最高的证据；
-	//   - 实际值 = 1MiB 行预算 − 固定段实际字节 − auditMessagesBudgetReserve，
-	//     再夹到 [下限, 上界]。不改总行上限（auditItemMaxBytes）：固定上限要么
-	//     在小请求上浪费空间，要么在大 body 请求上把整行推过单条上限被丢弃。
-	//
-	// 截断方向仍是「掐中间、保两头」（见 snapshotAuditMessages）：尾部承载 CRS
-	// 评估汇总（949xxx/959xxx，异常分的唯一来源），只保开头会让高分请求的分数
-	// 归零。
-	auditMessagesMinEntries        = 64
-	auditMessagesMinBytes          = 32 * 1024
-	auditMessagesMaxEntriesCeiling = 256
-	auditMessagesMaxBytesCeiling   = 128 * 1024
-	// auditMessagesBudgetReserve 是动态预算为「未被逐字段声明的空间」保留的
-	// 固定余量（插件/栈侧字符串、producer 段、条目容器开销、评估族溢出、
-	// 手工构造快照的估算误差）。与 auditItemMaxBytes 的 48KiB 余量同一量级。
+	auditMessageOverhead     = 512
+	auditMessageRuleKindsCap = 1024
+	// auditMessagesBudgetReserve 是 messages 预算之外的固定余量（覆盖
+	// score_total、messages_dropped、score/timing 注入与 JSON 容器语法）。
 	auditMessagesBudgetReserve = 48 * 1024
-	// auditMessageBudgetBytesPerEntry 是字节预算换算条目预算的比例：一条命中/
-	// 评估消息的实测估算 ≈200-600B，取 512B。两口径同源缩放——32KiB→64 条
-	// （与旧下限同值）、128KiB→256 条（与上界同值），不会出现「字节还够但
-	// 条数先撞顶」的荒谬形态。
-	auditMessageBudgetBytesPerEntry = 512
-	// auditMessagesTailEntries / auditMessagesTailBytes 是尾段保留预算：
-	// 评估汇总消息位于消息序列末尾，条数按「4 条评估 × 相位数 + 余量」取 8，
-	// 字节预算独立（评估消息仅数十字节），避免尾段挤压头部攻击特征条目。
-	// 评估族消息超出条数上限仍继续收纳，硬上限为条数的 2 倍。
-	auditMessagesTailEntries = 8
-	auditMessagesTailBytes   = 8 * 1024
 	// 快照骨架：transaction/request/response/producer 的固定键名与 envelope。
 	auditSnapshotFixedBytes = 512
 )
@@ -1943,27 +1987,10 @@ const (
 // auditItemMaxBytes——这是「不改总行上限」的前提。
 func auditMessagesBudget(fixedBytes int64) (maxBytes int64, maxEntries int) {
 	maxBytes = auditItemMaxBytes - fixedBytes - auditMessagesBudgetReserve
-	if maxBytes > auditMessagesMaxBytesCeiling {
-		maxBytes = auditMessagesMaxBytesCeiling
-	}
-	// 不能用最小预算把固定段已接近上限的行重新推过 auditItemMaxBytes：
-	// 固定段足够大时按实际剩余空间收缩（可为 0），宁可丢命中明细也保住事件行。
-	if maxBytes < 0 {
-		maxBytes = 0
-	}
-	// 零字节预算 = 零条目：兼容下限不得反向吃掉固定段空间。
-	if maxBytes == 0 {
+	if maxBytes <= 0 {
 		return 0, 0
 	}
-	maxEntries = int(maxBytes / auditMessageBudgetBytesPerEntry)
-	// 旧条目下限仅在字节预算仍达旧下限时应用（两条口径同源缩放：32KiB↔64 条）。
-	if maxEntries < auditMessagesMinEntries && maxBytes >= auditMessagesMinBytes {
-		maxEntries = auditMessagesMinEntries
-	}
-	if maxEntries > auditMessagesMaxEntriesCeiling {
-		maxEntries = auditMessagesMaxEntriesCeiling
-	}
-	return maxBytes, maxEntries
+	return maxBytes, auditMessageRuleKindsCap
 }
 
 // estimateAuditMessageBytes 单条 message 的驻留/序列化字节估算（内容 +
@@ -1971,6 +1998,11 @@ func auditMessagesBudget(fixedBytes int64) (maxBytes int64, maxEntries int) {
 func estimateAuditMessageBytes(m plugintypes.AuditLogMessage) int64 {
 	if isNilInterface(m) {
 		return 0
+	}
+	if compact, ok := m.(auditCompactMessage); ok {
+		if b, err := compact.MarshalJSON(); err == nil {
+			return int64(len(b)) + 1
+		}
 	}
 	// 全部字符串段按 JSON 转义后字节计（jsonStringEscapedLen 与 json.Marshal
 	// 逐字节一致）：原始 len 会低估 <>&/控制字符（至多 6×），而本估算同时是

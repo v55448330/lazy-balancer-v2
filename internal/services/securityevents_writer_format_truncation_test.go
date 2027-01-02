@@ -96,9 +96,9 @@ func TestIngestionHealth_messagesDroppedSurfacesAsDataLoss(t *testing.T) {
 	}
 }
 
-// 逐行披露：写侧 messages 上限截断后，事件行自身必须说明「另有 N 条命中消息
-// 未采集」——进程级健康位只告诉运维「有截断」，看不到是哪条事件、缺了多少。
-func TestSecurityEventsParseTransaction_ruleMsgMarksDroppedMessages(t *testing.T) {
+// 命中明细子表完整保存各规则命中后，主表 rule_msg 保持纯首条规则文本：
+// messages_dropped 仅走摄取健康计数，不再往 rule_msg 拼展示后缀。
+func TestSecurityEventsParseTransaction_ruleMsgPureWhenMessagesDropped(t *testing.T) {
 	parse := func(msg string, dropped int) string {
 		t.Helper()
 		raw, err := json.Marshal(map[string]any{
@@ -113,31 +113,26 @@ func TestSecurityEventsParseTransaction_ruleMsgMarksDroppedMessages(t *testing.T
 		if err != nil {
 			t.Fatalf("parse: %v", err)
 		}
+		if dropped > 0 && rec.messagesDropped != dropped {
+			t.Fatalf("messagesDropped = %d, want %d（健康计数仍需保留）", rec.messagesDropped, dropped)
+		}
 		return rec.RuleMsg
 	}
 
 	if got := parse("SQL Injection Attack", 0); got != "SQL Injection Attack" {
 		t.Fatalf("未截断行被改写: %q", got)
 	}
-	got := parse("SQL Injection Attack", 9)
-	want := "\n（另有 9 条规则命中消息未采集）"
-	if !strings.HasSuffix(got, want) {
-		t.Fatalf("截断行缺少逐行披露后缀: %q", got)
-	}
-	if !strings.HasPrefix(got, "SQL Injection Attack") {
-		t.Fatalf("正文被破坏: %q", got)
+	if got := parse("SQL Injection Attack", 9); got != "SQL Injection Attack" {
+		t.Fatalf("dropped=9 时 rule_msg 必须保持纯首条文本, got %q", got)
 	}
 
-	// 超长正文 + 截断标记并存：总长仍受 rule_msg 上限约束（行体积披露口径
-	// 不变），且披露后缀不得被裁剪吃掉（先留后缀再裁正文）。
 	long := strings.Repeat("m", securityEventsRuleMsgCap*2)
-	got = parse(long, 128)
-	longWant := "\n（另有 128 条规则命中消息未采集）"
-	if len(got) > securityEventsRuleMsgCap {
-		t.Fatalf("rule_msg 长度 %d > 上限 %d", len(got), securityEventsRuleMsgCap)
+	got := parse(long, 128)
+	if len(got) > securityEventsRuleMsgCap+len(securityEventsTruncatedMarker) {
+		t.Fatalf("rule_msg 长度 %d > 上限 %d", len(got), securityEventsRuleMsgCap+len(securityEventsTruncatedMarker))
 	}
-	if !strings.HasSuffix(got, longWant) {
-		t.Fatalf("超长形态披露后缀丢失: tail=%q", got[max(0, len(got)-40):])
+	if strings.Contains(got, "未采集") {
+		t.Fatalf("超长形态不得再拼未采集后缀: %q", got[max(0, len(got)-60):])
 	}
 	if !strings.Contains(got, securityEventsTruncatedMarker) {
 		t.Fatal("超长形态必须同时保留文本裁剪标记")
@@ -159,7 +154,7 @@ func TestSecurityEventsParseTransaction_truncatedRowKeepsAnomalyScore(t *testing
 	if rec.AnomalyScore != 42 {
 		t.Fatalf("截断行异常分 = %d, want 42（评估汇总消息必须被采集，分数不得因截断归零）", rec.AnomalyScore)
 	}
-	if !strings.Contains(rec.RuleMsg, "另有 145 条规则命中消息未采集") {
-		t.Fatalf("截断行未披露丢失条数: %q", rec.RuleMsg)
+	if rec.RuleMsg != "SQL Injection Attack" {
+		t.Fatalf("rule_msg 必须保持纯首条规则文本, got %q", rec.RuleMsg)
 	}
 }

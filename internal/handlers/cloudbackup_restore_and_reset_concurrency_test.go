@@ -200,6 +200,7 @@ func TestCloudBackupRestore_FailureLeavesNoUnmarkedRestoreRecord(t *testing.T) {
 // TestCloudBackupRecoveryKeyReset_ConcurrentResetsKeepSingleEffectiveKey 验证并发确认重置恢复密钥时
 // 不会出现两个请求都拿 200 与新密钥但本地与云端公钥分裂的状态。
 func TestCloudBackupRecoveryKeyReset_ConcurrentResetsKeepSingleEffectiveKey(t *testing.T) {
+	preserveCloudBackupLastResetState(t)
 	router, h, rec := setupLicenseTest(t)
 	rec.token = "tok-reset-concurrent"
 	if err := services.ConsentCloudOptIn(services.CloudConsentTextVersion, "zh-CN"); err != nil {

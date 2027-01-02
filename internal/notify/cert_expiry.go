@@ -36,7 +36,12 @@ func PublishCertExpiryWarning(jobID int, domain string, expiresAt time.Time, now
 	if expiresAt.IsZero() {
 		return
 	}
+	expired := !expiresAt.After(now)
 	key := certExpiryWarnKey(jobID, expiresAt)
+	if expired {
+		// 临期 warn 与过期 critical 使用独立去重键：证书跨过到期点进入过期态时必须立即补发严重告警，不被 24h 临期窗吞掉。
+		key += "|expired"
+	}
 	certExpiryWarnMu.Lock()
 	last, seen := certExpiryWarnSeen[key]
 	if seen && now.Sub(last) < certExpiryWarnWindow {
@@ -55,14 +60,33 @@ func PublishCertExpiryWarning(jobID int, domain string, expiresAt time.Time, now
 	if days < 0 {
 		days = 0
 	}
-	certExpiryPublisher(Event{
+	evt := Event{
 		Type: EvtCertExpiryWarning, Level: LevelWarn,
 		Fields: map[string]string{
 			"1": label,
 			"2": expiresAt.In(dailyLocation()).Format("2006-01-02"),
 			"3": strconv.Itoa(days),
 		},
-	})
+	}
+	if expired {
+		certExpiryPublisher(ExpiredCertWarningEvent(label, evt.Fields["2"]))
+		return
+	}
+	certExpiryPublisher(evt)
+}
+
+// ExpiredCertWarningEvent 构造已过期证书的严重告警事件：沿用 EvtCertExpiryWarning 使既有订阅命中，
+// 显式覆盖标题与过去时正文避免「将于过去日期到期」措辞，Fields 保留槽位供自定义模板引用。
+func ExpiredCertWarningEvent(label, notAfterDate string) Event {
+	return Event{
+		Type: EvtCertExpiryWarning, Level: LevelCritical,
+		Title: "证书已过期", Body: "证书 " + label + " 已于 " + notAfterDate + " 过期",
+		Fields: map[string]string{
+			"1": label,
+			"2": notAfterDate,
+			"3": "0",
+		},
+	}
 }
 
 // pruneCertExpiryWarnLocked 回收过期去重键（无界增长防御：证书任务有界，

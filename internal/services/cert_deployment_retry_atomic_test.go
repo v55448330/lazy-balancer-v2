@@ -38,14 +38,15 @@ func TestScheduleDeploymentRetry_refusesBlockedRuleAtomic(t *testing.T) {
 }
 
 func TestResumeDeploymentRetries_logsRescanFailure(t *testing.T) {
-	oldDB := db.DB
+	oldDB, oldCur := db.DB, db.GetDB()
 	closed, err := sql.Open("sqlite", t.TempDir()+"/closed.db")
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = closed.Close()
 	db.DB = closed
-	t.Cleanup(func() { db.DB = oldDB })
+	db.SetDB(closed)
+	t.Cleanup(func() { db.DB = oldDB; db.SetDB(oldCur) })
 
 	service := NewCertificateService()
 	resetCertificateServiceForTest(t)

@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { code, section } from './_helpers.ts'
+import { code, repoCode, section } from './_helpers.ts'
 import zhSettings from '../src/locales/zh/settings.ts'
 import enSettings from '../src/locales/en/settings.ts'
 import { cloudServiceTone } from '../src/utils/statusTone.ts'
@@ -129,13 +129,23 @@ test('隐私文本升版（DS-LIC-7）：版本号不写死；确认记录落后
   assert.equal(cloudServiceTone(false, true, true), 'info')
 })
 
-test('隐私明细与真实心跳字段一致（运行与纳管一节）：不列并不上报的字段，实际发送的身份字段必须列出', () => {
+test('隐私明细与真实心跳字段一致（运行与纳管一节）：CloudNodeMetrics 全部键与节点子键双向对账，不列未上报字段', () => {
+  const wireSrc = repoCode('internal/services/taskengine_wire_lazysoft.go')
+  const metricsStruct = section(wireSrc, 'type CloudNodeMetrics struct {', '\n}\n')
+  const metricTags = [...metricsStruct.matchAll(/json:"([^",]+)/g)].map((m) => m[1]).filter((t) => t && t !== '-')
+  assert.ok(metricTags.length >= 30, `CloudNodeMetrics json tags should be complete, got ${metricTags.length}`)
+  const nodeStruct = section(wireSrc, 'type CloudHeartbeatNode struct {', '\n}\n')
+  const nodeTags = [...nodeStruct.matchAll(/json:"([^",]+)/g)].map((m) => m[1]).filter((t) => t && t !== '-')
+
   for (const file of ['src/locales/zh/privacy.ts', 'src/locales/en/privacy.ts']) {
     const telemetry = section(code(file), "telemetry: {", "backup: {")
     const fields = telemetry.match(/fields: '([^']*)'/)?.[1].split(',').map((f) => f.trim()) ?? []
-    // 线上格式（pro 覆盖层 cloudagent.NodeMetrics / WireMessage）实际携带的字段。
-    for (const sent of ['node_name', 'cluster_role', 'lb_version', 'cluster_id', 'node_key', 'ip_feed_version', 'rule_hits', 'backup_last_at']) assert.ok(fields.includes(sent), `${file}: 心跳会发送 ${sent}，明细必须列出`)
+    for (const sent of metricTags) assert.ok(fields.includes(sent), `${file}: 心跳 metrics 会发送 ${sent}，明细必须列出`)
+    const detail = section(telemetry, "detail: '", "\n")
+    for (const sub of nodeTags) assert.ok(detail.includes(sub), `${file}: nodes 明细说明须列出子键 ${sub}`)
     // 心跳里不存在的字段不得出现在明细里（多披露同样是失实）。
     for (const absent of ['uptime_seconds', 'node_mode', 'tasks', 'ip_feed', 'release']) assert.ok(!fields.includes(absent), `${file}: 心跳不发送 ${absent}`)
+    const diag = section(code(file), 'diagnostics: {', 'security: {')
+    assert.doesNotMatch(diag, /回执不含 IP|contains no IPs/, `${file}: 不得再声称诊断回执不含 IP`)
   }
 })

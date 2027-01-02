@@ -3,7 +3,7 @@
 import { ref } from 'vue'
 import { i18n } from '../i18n/index.ts'
 import { hasOwn } from './hasOwn.ts'
-import { CRS_RULE_MSG_ZH } from '../locales/zh/crsRuleMsg.ts'
+import { CRS_RULE_MSG_ZH, CRS_RULE_MSG_FALLBACK_ZH } from '../locales/zh/crsRuleMsg.ts'
 
 export const cleanCrsRuleMsg = (msg: string): string => msg.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim()
 
@@ -46,11 +46,60 @@ export const refreshCrsRuleMsgZh = (force = false): Promise<void> => {
   return refreshInflight
 }
 
-/** 按当前（或指定）语言返回规则标题：中文优先查同步快照、再查内置翻译表；其余回落清洗后原文。 */
+const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+// 预编译含宏英文模板键的正则：目录未展开模板与运行时展开后的 msg 都能命中对应中文规则标题。
+const macroTemplatesZh: { key: string; re: RegExp; zh: string }[] = Object.entries(CRS_RULE_MSG_ZH)
+  .filter(([k]) => k.includes('%{'))
+  .map(([k, zh]) => {
+    const parts = k.split(/%\{[^}]+\}/)
+    return { key: k, re: new RegExp('^' + parts.map(escapeRegExp).join('(.+?)') + '$'), zh }
+  })
+
+/** 渲染含宏中文模板：捕获值为具体运行时值（非宏）时代入；否则剥离参数槽，保证永不输出裸 %{ 宏。 */
+const renderMacroTemplateZh = (enKey: string, zhTpl: string, caps: string[] | null): string => {
+  if (caps && caps.length > 0 && caps.every((c) => { const s = c.trim(); return s !== '' && s.indexOf('%{') === -1 })) {
+    let i = 0
+    const filled = cleanCrsRuleMsg(zhTpl.replace(/%\{[^}]+\}/g, () => cleanCrsRuleMsg(caps[i++] ?? '')))
+    if (!filled.includes('%{') && !/（\s*）|\(\s*\)/.test(filled)) return filled
+  }
+  if (enKey.startsWith('Anomaly Scores:')) return CRS_RULE_MSG_FALLBACK_ZH.anomalyDetail
+  const stripped = zhTpl
+    .replace(/（[^（）]*%\{[^}]*\}[^（）]*）/g, '')
+    .replace(/\([^()]*%\{[^}]*\}[^()]*\)/g, '')
+    .replace(/%\{[^}]*\}/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/([一-龥])\s+([一-龥])/g, '$1$2')
+    .replace(/[\s:：\-—]+$/g, '')
+    .trim()
+  return stripped || CRS_RULE_MSG_FALLBACK_ZH.generic
+}
+
+/** 按当前（或指定）语言返回规则标题：中文优先查同步快照、再查内置翻译表与宏模板；其余回落清洗后原文。 */
 export const crsRuleMsgDisplay = (msg: string, locale?: string): string => {
   const cleaned = cleanCrsRuleMsg(msg ?? '')
   const loc = locale ?? String(i18n.global.locale.value ?? '')
   if (!loc.startsWith('zh') || cleaned === '') return cleaned
-  if (hasOwn(remoteCrsMsgZh.value, cleaned)) return remoteCrsMsgZh.value[cleaned]
-  return hasOwn(CRS_RULE_MSG_ZH, cleaned) ? CRS_RULE_MSG_ZH[cleaned] : cleaned
+  if (hasOwn(remoteCrsMsgZh.value, cleaned)) {
+    const remote = remoteCrsMsgZh.value[cleaned]
+    if (!remote.includes('%{')) return remote
+  }
+  const zh = hasOwn(CRS_RULE_MSG_ZH, cleaned) ? CRS_RULE_MSG_ZH[cleaned] : ''
+  if (zh !== '') {
+    if (!zh.includes('%{')) return zh
+    return renderMacroTemplateZh(cleaned, zh, null)
+  }
+  for (const entry of macroTemplatesZh) {
+    const m = entry.re.exec(cleaned)
+    if (m) return renderMacroTemplateZh(entry.key, entry.zh, m.slice(1))
+  }
+  if (cleaned.includes('%{')) {
+    return cleaned
+      .replace(/（[^（）]*%\{[^}]*\}[^（）]*）/g, '')
+      .replace(/\([^()]*%\{[^}]*\}[^()]*\)/g, '')
+      .replace(/%\{[^}]*\}/g, '')
+      .replace(/[\s:：\-—]+$/g, '')
+      .trim() || CRS_RULE_MSG_FALLBACK_ZH.generic
+  }
+  return cleaned
 }

@@ -1,19 +1,22 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 
+	"lazy-balancer-v2/internal/apimsg"
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
 	"lazy-balancer-v2/internal/services"
@@ -124,6 +127,14 @@ func buildPolicyPrecheck(req cloudPolicyDeployRequest) (*policyPrecheckOutcome, 
 
 	if !cloudDeployPolicyTypes[req.PolicyType] {
 		addCheck(precheckCheck("policy_mode_valid", "block", "precheck.invalidPolicyType", map[string]any{"policy_type": req.PolicyType}))
+	} else if req.PolicyType != "stage3" {
+		// 与 sync_policy 契约一致：mode（detection/blocking 等 WAF 模式）只属于阶段 3；
+		// 阶段 0/1/2/response_headers 名单命中即生效，非空非 off 的 mode 一律预检拦截。
+		if req.Mode != "" && req.Mode != "off" {
+			addCheck(precheckCheck("policy_mode_valid", "block", "precheck.invalidMode", map[string]any{"mode": req.Mode, "policy_type": req.PolicyType}))
+		} else {
+			addCheck(precheckCheck("policy_mode_valid", "pass", "precheck.ok", nil))
+		}
 	} else if !cloudDeployPolicyModes[req.Mode] {
 		addCheck(precheckCheck("policy_mode_valid", "block", "precheck.invalidMode", map[string]any{"mode": req.Mode}))
 	} else {
@@ -386,9 +397,6 @@ func (host cloudCommandHost) PrecheckSecurityPolicy(payload json.RawMessage) (an
 // 只落本步 DB 事务而推迟 Caddy 下发到整批成功之后。
 type cloudPolicyBatchCtxKey struct{}
 
-// cloudPolicyBatchMu 串行云控策略批量下发，保证快照回滚不与另一批次交错。
-var cloudPolicyBatchMu sync.Mutex
-
 func isCloudPolicyBatchDeferredApply(ctx context.Context) bool {
 	if ctx == nil {
 		return false
@@ -397,138 +405,140 @@ func isCloudPolicyBatchDeferredApply(ctx context.Context) bool {
 	return v
 }
 
-type cloudPolicyTableSnapshot struct {
-	columns []string
-	rows    [][]any
+// newCloudBatchGinContext 构造云控单事务批次内共享面板写逻辑所用的内部上下文（不经过
+// 外层会自取 caddyOpMu / 自建事务的 HTTP handler 包装）。
+func newCloudBatchGinContext(ctx context.Context, body any) (*gin.Context, *capturedResponse) {
+	var reader io.Reader = strings.NewReader("")
+	if body != nil {
+		if raw, err := json.Marshal(body); err == nil {
+			reader = bytes.NewReader(raw)
+		}
+	}
+	request := &http.Request{
+		Method: http.MethodPost,
+		URL:    &url.URL{Path: "/internal/cloud-batch"},
+		Header: http.Header{"Content-Type": []string{"application/json"}},
+		Body:   io.NopCloser(reader),
+	}
+	request = request.WithContext(ctx)
+	response := newCapturedResponse()
+	c, _ := gin.CreateTestContext(response)
+	c.Request = request
+	c.Set("username", cloudOperatorName)
+	c.Set("role", "admin")
+	return c, response
 }
 
-func captureCloudPolicyTableSnapshot(table string) (*cloudPolicyTableSnapshot, error) {
-	rows, err := db.DB.Query(`SELECT * FROM ` + table)
-	if err != nil {
-		return nil, err
+func cloudStepError(resp *capturedResponse) error {
+	var env cloudEnvelope
+	_ = json.Unmarshal(resp.body.Bytes(), &env)
+	if env.MessageKey != "" {
+		return errors.New(env.MessageKey)
 	}
-	defer rows.Close()
-	cols, err := rows.Columns()
-	if err != nil {
-		return nil, err
+	if strings.TrimSpace(env.Message) != "" {
+		return errors.New(env.Message)
 	}
-	snap := &cloudPolicyTableSnapshot{columns: cols}
-	for rows.Next() {
-		vals := make([]any, len(cols))
-		dest := make([]any, len(cols))
-		for i := range vals {
-			dest[i] = &vals[i]
-		}
-		if err := rows.Scan(dest...); err != nil {
-			return nil, err
-		}
-		snap.rows = append(snap.rows, vals)
-	}
-	return snap, rows.Err()
+	return errors.New("common.serverInternalError")
 }
 
-func insertCloudPolicySnapshotRowsTx(tx *sql.Tx, table string, cols []string, rows [][]any) error {
-	if len(rows) == 0 {
-		return nil
+// applyCloudRulePacksTx 与 replacePolicyRulePacks 同一套校验与写入，在调用方外层事务内执行。
+func applyCloudRulePacksTx(c *gin.Context, tx *sql.Tx, policyID int64, packs []any) error {
+	rawPacks, err := json.Marshal(packs)
+	if err != nil {
+		return errors.New("security.rulePackRefsInvalid")
 	}
-	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(cols)), ",")
-	q := `INSERT INTO ` + table + ` (` + strings.Join(cols, ",") + `) VALUES (` + placeholders + `)`
-	for _, row := range rows {
-		if _, err := tx.Exec(q, row...); err != nil {
-			return err
+	selections, err := services.ParseRulePackSelections(string(rawPacks))
+	if err != nil {
+		return errors.New("security.rulePackRefsInvalid")
+	}
+	if len(selections) > 0 && !services.RulePackFeatureEnabled() {
+		if !services.CloudServicesUsable() {
+			return errors.New("license.cloudServicesOff")
 		}
+		return errors.New("security.rulePackProFeatureRequired")
+	}
+	ctx := caddyWriteCtx(c)
+	var exists int
+	var policyType, scenarioKey string
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*), COALESCE(MAX(policy_type),''), COALESCE(MAX(scenario_key),'') FROM security_policies WHERE id=?", policyID).Scan(&exists, &policyType, &scenarioKey); err != nil {
+		return errors.New("common.serverInternalError")
+	}
+	if exists == 0 {
+		return errors.New("security.policyNotFound")
+	}
+	if scenarioKey != "" && !scenarioCustomizeAllowed(scenarioKey) {
+		return errors.New("security.scenarioPolicyLocked")
+	}
+	if !rulePackPolicyTypeAllowed(policyType) {
+		return errors.New("security.rulePackNeedWafPolicy")
+	}
+	if message, err := validateRulePackIPListRefs(tx, selections); err != nil {
+		return errors.New("common.serverInternalError")
+	} else if message != "" {
+		return errors.New("security.rulePackRefsInvalid: " + message)
+	}
+	normalized, err := json.Marshal(selections)
+	if err != nil {
+		return errors.New("common.serverInternalError")
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE security_policies SET rule_pack_refs=?, updated_at=datetime('now'), updated_by=? WHERE id=?`,
+		string(normalized), int(contextUserID(c)), policyID); err != nil {
+		return errors.New("common.serverInternalError")
+	}
+	if err := services.BumpClusterVersion(ctx, tx); err != nil {
+		return errors.New("common.serverInternalError")
 	}
 	return nil
 }
 
-func restoreCloudPolicyPolicyRowsTx(tx *sql.Tx, snap *cloudPolicyTableSnapshot) error {
-	idIdx := -1
-	for i, c := range snap.columns {
-		if c == "id" {
-			idIdx = i
-			break
-		}
+// setRuleSecurityPoliciesTx 与 SetRuleSecurityPolicies 同一套事务内校验与写入单源
+// （loadRuleBindingTarget / scenarioUnbindTargetTx / responseHeaderRuleReplacementGate /
+// setRulePoliciesInTx），供云控单事务批次在调用方外层事务内执行绑定而不自行提交或下发。
+func setRuleSecurityPoliciesTx(c *gin.Context, tx *sql.Tx, ruleCaddyID string, rawPolicyIDs []int) (ok bool) {
+	policyIDs := normalizePolicyIDs(rawPolicyIDs)
+	ctx := caddyWriteCtx(c)
+	target, targetErr := loadRuleBindingTarget(ctx, tx, ruleCaddyID)
+	if targetErr != nil {
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.policyBindingsReadWriteFailed"))
+		return false
 	}
-	if idIdx < 0 {
-		return errors.New("security_policies snapshot missing id column")
+	if scenarioKey, managedID, hit, gateErr := scenarioUnbindTargetTx(ctx, tx, []string{ruleCaddyID}, policyIDs); gateErr != nil {
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", gateErr))
+		return false
+	} else if hit {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "security.scenarioPolicyLocked", scenarioKey, managedID))
+		return false
 	}
-	existing := map[string]bool{}
-	rows, err := tx.Query(`SELECT id FROM security_policies`)
-	if err != nil {
-		return err
+	conflict, hstsTLSConflict, gateErr := responseHeaderRuleReplacementGate(ctx, tx, ruleCaddyID, target, policyIDs)
+	if gateErr != nil {
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.policyBindingsReadWriteFailed"))
+		return false
 	}
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return err
-		}
-		existing[strconv.FormatInt(id, 10)] = true
+	if conflict != nil {
+		writeResponseHeaderBindingConflict(c, conflict)
+		return false
 	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return err
+	if hstsTLSConflict {
+		writeResponseHeaderHSTSTLSError(c, ruleCaddyID)
+		return false
 	}
-	rows.Close()
-
-	setCols := make([]string, 0, len(snap.columns)-1)
-	for _, c := range snap.columns {
-		if c != "id" {
-			setCols = append(setCols, c+"=?")
-		}
+	if msg, rej, err := setRulePoliciesInTx(ctx, tx, ruleCaddyID, policyIDs); err != nil {
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.policyBindingsReadWriteFailed"))
+		return false
+	} else if rej != nil {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "security.tcpPolicyCapabilityUnsupported", rej.PolicyName, rej.PolicyID))
+		return false
+	} else if msg != "" {
+		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: msg})
+		return false
 	}
-	updateQ := `UPDATE security_policies SET ` + strings.Join(setCols, ",") + ` WHERE id=?`
-	for _, row := range snap.rows {
-		key := fmt.Sprint(row[idIdx])
-		if existing[key] {
-			args := make([]any, 0, len(snap.columns))
-			for i, v := range row {
-				if i != idIdx {
-					args = append(args, v)
-				}
-			}
-			args = append(args, row[idIdx])
-			if _, err := tx.Exec(updateQ, args...); err != nil {
-				return err
-			}
-			delete(existing, key)
-		} else {
-			ph := strings.TrimSuffix(strings.Repeat("?,", len(snap.columns)), ",")
-			if _, err := tx.Exec(`INSERT INTO security_policies (`+strings.Join(snap.columns, ",")+`) VALUES (`+ph+`)`, row...); err != nil {
-				return err
-			}
-		}
-	}
-	for id := range existing {
-		if _, err := tx.Exec(`DELETE FROM security_policies WHERE id=?`, id); err != nil {
-			return err
-		}
-	}
-	return nil
+	return true
 }
 
-func restoreCloudPolicyTableSnapshots(polSnap, bindSnap *cloudPolicyTableSnapshot) error {
-	tx, err := db.DB.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	// 先清绑定再回写/清理策略行，避免外键约束阻挡批次新建策略删除。
-	if _, err := tx.Exec(`DELETE FROM security_policy_bindings`); err != nil {
-		return err
-	}
-	if err := restoreCloudPolicyPolicyRowsTx(tx, polSnap); err != nil {
-		return err
-	}
-	if err := insertCloudPolicySnapshotRowsTx(tx, "security_policy_bindings", bindSnap.columns, bindSnap.rows); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
-// ApplySecurityPolicy 云控原子下发防护策略：先全量预检（有 block 一行 DB 都不写），再经本地 handler
-// 落策略/规则包/绑定。子步骤只提交 DB 不触发 Caddy /load；全部步骤成功后统一渲染下发一次；任一步
-// 失败则整体回滚策略与绑定快照并保持 Caddy 零下发。
+// ApplySecurityPolicy 云控原子下发防护策略：先全量预检（有 block 一行 DB 都不写），随后
+// 全程持 caddyOpMu（与面板策略/绑定写互斥）把策略本体、规则包与站点绑定全部写入同一个
+// SQL 事务，最后经 finishTxApply 统一渲染下发一次并提交。任一步失败或渲染被拒直接回滚
+// 本事务——不抓全表快照、不回写/删除批次外并发已提交的无关策略，也不触发半套 Caddy 下发。
 func (host cloudCommandHost) ApplySecurityPolicy(payload json.RawMessage) (any, error) {
 	if err := cloudOpsWriteAllowed(); err != nil {
 		return nil, err
@@ -558,58 +568,78 @@ func (host cloudCommandHost) ApplySecurityPolicy(payload json.RawMessage) (any, 
 		return nil, err
 	}
 
-	cloudPolicyBatchMu.Lock()
-	defer cloudPolicyBatchMu.Unlock()
-	polSnap, err := captureCloudPolicyTableSnapshot("security_policies")
-	if err != nil {
+	host.h.caddyOpMu.Lock()
+	defer host.h.caddyOpMu.Unlock()
+
+	var existingID int64
+	err = db.DB.QueryRow(`SELECT id FROM security_policies WHERE name=? ORDER BY id LIMIT 1`, req.Name).Scan(&existingID)
+	exists := err == nil
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
-	}
-	bindSnap, err := captureCloudPolicyTableSnapshot("security_policy_bindings")
-	if err != nil {
-		return nil, err
-	}
-	rollbackBatch := func(cause error) (any, error) {
-		host.h.caddyOpMu.Lock()
-		rerr := restoreCloudPolicyTableSnapshots(polSnap, bindSnap)
-		host.h.caddyOpMu.Unlock()
-		if rerr != nil {
-			return nil, errors.Join(cause, fmt.Errorf("回滚云控策略批量下发失败: %w", rerr))
-		}
-		return nil, cause
 	}
 
-	ctx := context.WithValue(context.Background(), cloudPolicyBatchCtxKey{}, true)
-	var policyID int64
-	err = db.DB.QueryRow(`SELECT id FROM security_policies WHERE name=? ORDER BY id LIMIT 1`, req.Name).Scan(&policyID)
-	if errors.Is(err, sql.ErrNoRows) {
-		status, env := host.h.cloudCall(ctx, http.MethodPost, "/api/v1/security/policies", nil, body, host.h.CreateSecurityPolicy)
-		if status >= http.StatusBadRequest {
-			return rollbackBatch(cloudOpsEnvelopeError(env, "common.serverInternalError"))
-		}
-		policyID = envelopeID(env.Data)
-		if policyID == 0 {
-			return rollbackBatch(errors.New("policy_create_no_id"))
-		}
-	} else if err != nil {
+	c, resp := newCloudBatchGinContext(context.Background(), body)
+	tx, err := beginCaddyWriteTx(c)
+	if err != nil {
 		return nil, err
+	}
+	defer tx.Rollback()
+
+	var policyID int64
+	var auditParts []string
+	if !exists {
+		if _, ok := body["description"]; !ok {
+			if pk := strings.TrimSpace(req.PolicyKey); pk != "" {
+				body["description"] = "[cloud:" + pk + "]"
+			}
+		}
+		rawBody, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		var createReq models.CreateSecurityPolicyRequest
+		if err := json.Unmarshal(rawBody, &createReq); err != nil {
+			return nil, err
+		}
+		validated, ok := validateSecurityPolicyCreate(c, createReq)
+		if !ok {
+			return nil, cloudStepError(resp)
+		}
+		id, _, ok := insertSecurityPolicyTx(c, tx, validated, false)
+		if !ok {
+			return nil, cloudStepError(resp)
+		}
+		policyID = id
+		auditParts = append(auditParts, fmt.Sprintf("名称：%s（#%d）", req.Name, id))
 	} else {
+		policyID = existingID
 		idValue := strconv.FormatInt(policyID, 10)
-		status, env := host.h.cloudCall(ctx, http.MethodPut, "/api/v1/security/policies/"+idValue,
-			gin.Params{{Key: "id", Value: idValue}}, body, host.h.UpdateSecurityPolicy)
-		if status >= http.StatusBadRequest {
-			return rollbackBatch(cloudOpsEnvelopeError(env, "common.serverInternalError"))
+		rawBody, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		var updateReq models.UpdateSecurityPolicyRequest
+		if err := json.Unmarshal(rawBody, &updateReq); err != nil {
+			return nil, err
+		}
+		uReq, snap, ok := validateSecurityPolicyUpdate(c, updateReq)
+		if !ok {
+			return nil, cloudStepError(resp)
+		}
+		finish, ok := updateSecurityPolicyTx(c, tx, idValue, uReq, snap)
+		if !ok {
+			return nil, cloudStepError(resp)
+		}
+		if strings.TrimSpace(finish.AuditDetail) != "" {
+			auditParts = append(auditParts, finish.AuditDetail)
 		}
 	}
 
 	// 规则包选择：非 nil 即提交（空数组 [] 用于清空选择）。
 	if req.PolicyType == "stage3" {
 		if _, hasPacks := req.Settings["rule_packs"]; hasPacks || req.Settings["rule_pack_refs"] != nil {
-			packs := extractRulePackSelections(req.Settings)
-			idValue := strconv.FormatInt(policyID, 10)
-			status, env := host.h.cloudCall(ctx, http.MethodPut, "/api/v1/security/policies/"+idValue+"/rule-packs",
-				gin.Params{{Key: "id", Value: idValue}}, map[string]any{"rule_pack_refs": packs}, host.h.UpdateSecurityPolicyRulePacks)
-			if status >= http.StatusBadRequest {
-				return rollbackBatch(cloudOpsEnvelopeError(env, "security.rulePackRefsInvalid"))
+			if err := applyCloudRulePacksTx(c, tx, policyID, extractRulePackSelections(req.Settings)); err != nil {
+				return nil, err
 			}
 		}
 	}
@@ -618,28 +648,37 @@ func (host cloudCommandHost) ApplySecurityPolicy(payload json.RawMessage) (any, 
 	unboundPrevious := 0
 	if req.BindMode != "none" {
 		for _, caddyID := range out.TargetCaddyIDs {
-			nextIDs, removed := reconcileSitePolicyIDs(caddyID, policyID, req.PolicyType, req.BindMode)
-			unboundPrevious += removed
-			cid := caddyID
-			status, env := host.h.cloudCall(ctx, http.MethodPut, "/api/v1/security/rules/"+cid+"/policies",
-				gin.Params{{Key: "caddy_id", Value: cid}}, map[string]any{"policy_ids": nextIDs}, host.h.SetRuleSecurityPolicies)
-			if status >= http.StatusBadRequest {
-				return rollbackBatch(cloudOpsEnvelopeError(env, "security.policyBindingsReadWriteFailed"))
+			nextIDs, removed := reconcileSitePolicyIDs(tx, caddyID, policyID, req.PolicyType, req.BindMode)
+			if !setRuleSecurityPoliciesTx(c, tx, caddyID, nextIDs) {
+				return nil, cloudStepError(resp)
 			}
+			unboundPrevious += removed
 			boundSites++
 		}
 	}
 
-	host.h.caddyOpMu.Lock()
-	applyErr := host.h.caddyService.GenerateAndApplyConfig()
-	host.h.caddyOpMu.Unlock()
-	if applyErr != nil {
-		res, rerr := rollbackBatch(applyErr)
-		host.h.caddyOpMu.Lock()
-		_ = host.h.caddyService.GenerateAndApplyConfigForceInLock()
-		host.h.caddyOpMu.Unlock()
-		return res, rerr
+	auditDetail := strings.Join(auditParts, "；")
+	if auditDetail == "" {
+		auditDetail = req.Name
 	}
+	resp.body.Reset()
+	resp.status = 0
+	resp.header = http.Header{}
+	host.h.finishTxApply(c, tx, txApplyFinish{
+		Resource:    "安全策略",
+		AuditAction: "更新",
+		AuditDetail: auditDetail,
+		SuccessMsg:  apimsg.T("security.policyUpdated"),
+		MessageKey:  "security.policyUpdated",
+	})
+	if resp.status >= http.StatusBadRequest {
+		return nil, cloudStepError(resp)
+	}
+
+	// 回执 mode/enabled 从已提交的库内行回读真实值，不回显可能已被阶段归零或 mode=off 覆盖的请求值。
+	var storedMode string
+	var storedEnabled int
+	_ = db.DB.QueryRow(`SELECT COALESCE(mode,''), COALESCE(enabled,0) FROM security_policies WHERE id=?`, policyID).Scan(&storedMode, &storedEnabled)
 
 	warnings := []string{}
 	for _, s := range out.Sites {
@@ -653,7 +692,8 @@ func (host cloudCommandHost) ApplySecurityPolicy(payload json.RawMessage) (any, 
 	return map[string]any{
 		"policy_id":        policyID,
 		"policy_type":      req.PolicyType,
-		"mode":             req.Mode,
+		"mode":             storedMode,
+		"enabled":          storedEnabled != 0,
 		"bound_sites":      boundSites,
 		"unbound_previous": unboundPrevious,
 		"caddy_applied":    true,
@@ -664,8 +704,8 @@ func (host cloudCommandHost) ApplySecurityPolicy(payload json.RawMessage) (any, 
 
 // reconcileSitePolicyIDs 计算单站点 SetRuleSecurityPolicies 的目标 policy_ids：
 // replace_stage 只替换同阶段非场景锁定策略（保留其它阶段与全部场景锁定绑定）；append 保留全部并追加末尾。
-func reconcileSitePolicyIDs(caddyID string, policyID int64, policyType, bindMode string) ([]int, int) {
-	rows, err := db.DB.Query(`SELECT p.id, COALESCE(p.policy_type,''), COALESCE(p.scenario_key,'')
+func reconcileSitePolicyIDs(tx *sql.Tx, caddyID string, policyID int64, policyType, bindMode string) ([]int, int) {
+	rows, err := tx.Query(`SELECT p.id, COALESCE(p.policy_type,''), COALESCE(p.scenario_key,'')
 		FROM security_policy_bindings b JOIN security_policies p ON p.id=b.policy_id WHERE b.rule_caddy_id=? ORDER BY b.rank, p.id`, caddyID)
 	if err != nil {
 		return []int{int(policyID)}, 0
@@ -710,24 +750,30 @@ func policyBodyFromSettings(req cloudPolicyDeployRequest) (map[string]any, error
 		"name":        req.Name,
 		"policy_type": req.PolicyType,
 	}
-	enabled := true
+	// 部分更新语义（与 SyncPolicy 一致）：enabled / description 省略即不动存量；
+	// 新建分支由 CreateSecurityPolicy 在省略 enabled 时默认 true、ApplySecurityPolicy 按 policy_key 补描述。
 	if req.Enabled != nil {
-		enabled = *req.Enabled
+		body["enabled"] = *req.Enabled
 	}
-	body["enabled"] = enabled
-	desc := strings.TrimSpace(req.Description)
-	if pk := strings.TrimSpace(req.PolicyKey); pk != "" {
-		prefix := "[cloud:" + pk + "] "
-		if strings.HasPrefix(desc, prefix) {
-			desc = desc[len(prefix):]
+	// 阶段 0/1 无观察执行语义，mode=off 即关闭该策略：本地写侧会把 mode 列归零为 off，
+	// 若不显式落 enabled=false，白名单直通或 IP 黑名单仍会在 enabled=true 下真实执行。
+	if (req.PolicyType == "stage0" || req.PolicyType == "stage1") && req.Mode == "off" {
+		body["enabled"] = false
+	}
+	if desc := strings.TrimSpace(req.Description); desc != "" {
+		if pk := strings.TrimSpace(req.PolicyKey); pk != "" {
+			prefix := "[cloud:" + pk + "] "
+			if strings.HasPrefix(desc, prefix) {
+				desc = desc[len(prefix):]
+			}
+			desc = prefix + desc
 		}
-		desc = prefix + desc
+		if utf8.RuneCountInString(desc) > securityDescriptionMaxRunes {
+			runes := []rune(desc)
+			desc = string(runes[:securityDescriptionMaxRunes])
+		}
+		body["description"] = desc
 	}
-	if utf8.RuneCountInString(desc) > securityDescriptionMaxRunes {
-		runes := []rune(desc)
-		desc = string(runes[:securityDescriptionMaxRunes])
-	}
-	body["description"] = desc
 	if req.PolicyType == "stage3" {
 		body["mode"] = req.Mode
 	}
@@ -786,6 +832,8 @@ func policyBodyFromSettings(req cloudPolicyDeployRequest) (map[string]any, error
 	case "stage2":
 		if v, ok := s["human_verify_mode"]; ok {
 			body["human_verify_mode"] = settingString(v)
+		} else if req.Mode == "off" {
+			body["human_verify_mode"] = "off"
 		} else if settingBool(s["cc_detect_enabled"]) {
 			// 本地写侧会把 human_verify_mode=off 的 cc_detect_enabled 归零：未指定时补 auto 保持语义。
 			body["human_verify_mode"] = "auto"
@@ -833,24 +881,64 @@ func policyBodyFromSettings(req cloudPolicyDeployRequest) (map[string]any, error
 				hmap[k] = v
 			}
 		}
-		if v, ok := headerEnumValue(hmap, "nosniff", "response_headers_x_content_type_options", "x_content_type_options"); ok {
-			body["response_headers_x_content_type_options"] = v
+		if v, ok := headerEnumValue(hmap, "nosniff", "response_headers_x_content_type_options", "x_content_type_options", "X-Content-Type-Options"); ok {
+			body["response_headers_x_content_type_options"] = strings.ToLower(v)
 		}
-		if v, ok := headerEnumValue(hmap, "SAMEORIGIN", "response_headers_x_frame_options", "x_frame_options", "frame_options"); ok {
-			body["response_headers_x_frame_options"] = strings.ToUpper(v)
+		if v, ok := headerEnumValue(hmap, "SAMEORIGIN", "response_headers_x_frame_options", "x_frame_options", "frame_options", "X-Frame-Options"); ok {
+			if strings.EqualFold(strings.TrimSpace(v), "off") {
+				body["response_headers_x_frame_options"] = "off"
+			} else {
+				body["response_headers_x_frame_options"] = strings.ToUpper(strings.TrimSpace(v))
+			}
 		}
-		if v, ok := headerEnumValue(hmap, "strict-origin-when-cross-origin", "response_headers_referrer_policy", "referrer_policy"); ok {
-			body["response_headers_referrer_policy"] = v
+		if v, ok := headerEnumValue(hmap, "strict-origin-when-cross-origin", "response_headers_referrer_policy", "referrer_policy", "Referrer-Policy"); ok {
+			body["response_headers_referrer_policy"] = strings.ToLower(v)
 		}
+		hstsEnabledSet := false
+		hstsEnabled := false
 		if v, ok := firstNonNilKey(hmap, "response_headers_hsts_enabled", "hsts_enabled", "hsts"); ok {
-			body["response_headers_hsts_enabled"] = settingBool(v)
+			hstsEnabled = settingBool(v)
+			body["response_headers_hsts_enabled"] = hstsEnabled
+			hstsEnabledSet = true
 		}
-		copyIntSetting(hmap, body, "response_headers_hsts_max_age")
-		if hmap["response_headers_hsts_max_age"] == nil {
-			copyIntSettingAs(hmap, body, "hsts_max_age", "response_headers_hsts_max_age")
+		if !hstsEnabledSet {
+			// 与 XFO/nosniff/referrer 一致：仅传 headers 子表规范头名时同样驱动 HSTS 开关与参数。
+			if raw, ok := firstNonNilKey(hmap, "Strict-Transport-Security"); ok {
+				rawVal := strings.TrimSpace(settingString(raw))
+				if rawVal == "" || strings.EqualFold(rawVal, "off") {
+					body["response_headers_hsts_enabled"] = false
+				} else {
+					hstsEnabled = true
+					hstsEnabledSet = true
+					body["response_headers_hsts_enabled"] = true
+					for _, part := range strings.Split(rawVal, ";") {
+						token := strings.TrimSpace(part)
+						if strings.EqualFold(token, "includesubdomains") {
+							body["response_headers_hsts_include_subdomains"] = true
+						} else if len(token) > 8 && strings.EqualFold(token[:8], "max-age=") {
+							if sec, err := strconv.Atoi(strings.TrimSpace(token[8:])); err == nil {
+								body["response_headers_hsts_max_age"] = sec
+							}
+						}
+					}
+				}
+			}
+		}
+		if v, ok := firstNonNilKey(hmap, "response_headers_hsts_max_age", "hsts_max_age"); ok {
+			body["response_headers_hsts_max_age"] = settingInt(v)
 		}
 		if v, ok := firstNonNilKey(hmap, "response_headers_hsts_include_subdomains", "hsts_include_subdomains"); ok {
 			body["response_headers_hsts_include_subdomains"] = settingBool(v)
+		}
+		// HSTS 开启而未显式给 max-age / includeSubDomains 时落云控加固预览的 1 年默认值，
+		// 绝不把隐式 max-age=0（清除浏览器 HSTS 缓存）下发到节点。
+		if hstsEnabledSet && hstsEnabled {
+			if _, ok := body["response_headers_hsts_max_age"]; !ok {
+				body["response_headers_hsts_max_age"] = 31536000
+			}
+			if _, ok := body["response_headers_hsts_include_subdomains"]; !ok {
+				body["response_headers_hsts_include_subdomains"] = true
+			}
 		}
 		for _, pair := range [][2]string{
 			{"response_headers_csp_mode", "csp_mode"},

@@ -1354,6 +1354,7 @@ func v2FullTables() map[string][]map[string]any {
 		tables[table] = []map[string]any{}
 	}
 	tables["users"] = []map[string]any{{"id": 1, "username": "backup-admin", "password_hash": "hash", "role": "admin", "is_enabled": 1}}
+	tables["security_scenario_state"] = []map[string]any{{"id": 1, "state": "{}", "updated_by": 0, "updated_at": ""}}
 	return tables
 }
 
@@ -3364,7 +3365,8 @@ type backupFixtureOptions struct {
 	// Tables 显式表行（覆盖 FillAll 回填的空表集）。
 	Tables map[string][]map[string]any
 	// FillAll 回填 configBackupTables 全键为空表，并为 users 补一个启用管理员
-	// 行（过导入侧管理员门）。
+	// 行（过导入侧管理员门）、为单行表 security_scenario_state 补真实导出恒有的
+	// id=1 种子行（过单行表不变量门）。
 	FillAll bool
 	// Omit FillAll 时不回填（缺席）的表集合。
 	Omit map[string]struct{}
@@ -3399,6 +3401,7 @@ func buildBackupStruct(t *testing.T, options backupFixtureOptions) configBackup 
 			tables[table] = []map[string]any{}
 		}
 		tables["users"] = []map[string]any{{"id": 1, "username": "backup-admin", "password_hash": "hash", "role": "admin", "is_enabled": 1}}
+		tables["security_scenario_state"] = []map[string]any{{"id": 1, "state": "{}", "updated_by": 0, "updated_at": ""}}
 	}
 	for table, rows := range options.Tables {
 		if options.DropNil && rows == nil {

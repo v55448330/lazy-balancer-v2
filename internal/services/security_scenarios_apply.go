@@ -33,6 +33,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"lazy-balancer-v2/internal/db"
@@ -115,6 +116,53 @@ var securityScenarioReloader func() error
 
 // SetSecurityScenarioReloader 注册场景应用重载回调（nil=清除）。
 func SetSecurityScenarioReloader(fn func() error) { securityScenarioReloader = fn }
+
+// ScenarioTxApplyNote 事务内 Caddy 下发成功句柄：Finalize 在 tx.Commit 成功后调用
+// （补落 LKG、落挂起重载审计、清既往失败横幅）。
+type ScenarioTxApplyNote struct {
+	Reloaded bool
+	Finalize func()
+}
+
+// ScenarioTxApplyHooks 事务内 Caddy 级合法性保障（由 handlers 注入其 caddyService 能力）：
+//   - ApplyTx：在 tx 提交前执行 CLI 预检 + ApplyConfigFromTx；错误分类与普通写路径一致
+//     （IsConfigRejected=配置被拒、ErrUnvalidatedApply=未经任何 Caddy 级校验的应用失败、
+//     其余非 nil 传输错误且 CLI 已校验通过=允许退化提交）。
+//   - RecoverCommitted：提交失败或未验证应用失败时回滚事务并恢复已提交运行配置/LKG/投影。
+//   - CleanupRejected：配置被拒回滚后恢复已提交 IP 名单投影并丢弃挂起审计（不触碰运行配置）。
+type ScenarioTxApplyHooks struct {
+	ApplyTx          func(tx *sql.Tx) (*ScenarioTxApplyNote, error)
+	RecoverCommitted func(tx *sql.Tx) error
+	CleanupRejected  func(tx *sql.Tx)
+}
+
+var (
+	securityScenarioTxHooksMu sync.Mutex
+	securityScenarioTxHooks   *ScenarioTxApplyHooks
+)
+
+// SetSecurityScenarioTxHooks 注册场景事务内 Caddy 下发钩子（传 nil 清除）。
+func SetSecurityScenarioTxHooks(hooks *ScenarioTxApplyHooks) {
+	securityScenarioTxHooksMu.Lock()
+	securityScenarioTxHooks = hooks
+	securityScenarioTxHooksMu.Unlock()
+}
+
+func currentScenarioTxHooks() *ScenarioTxApplyHooks {
+	securityScenarioTxHooksMu.Lock()
+	defer securityScenarioTxHooksMu.Unlock()
+	return securityScenarioTxHooks
+}
+
+// ScenarioApplyUnvalidatedError 标记「应用失败且未经 CLI 校验，事务已回滚」：
+// RecoveryFailed=true 表示已提交运行配置恢复同时失败（调用方映射对应两态提示键）。
+type ScenarioApplyUnvalidatedError struct {
+	Err            error
+	RecoveryFailed bool
+}
+
+func (e *ScenarioApplyUnvalidatedError) Error() string { return e.Err.Error() }
+func (e *ScenarioApplyUnvalidatedError) Unwrap() error { return e.Err }
 
 // securityScenarioAdminProtectListName 托管名单「管理后台允许地址」的名单名
 // （场景应用链持有；scenario_key=adminProtect 是名单的托管身份）。
@@ -217,11 +265,8 @@ func (s *scenarioCurrentState) siteEstimate(caddyID string) scenarioTrafficEstim
 
 // loadScenarioCurrentState 一次装载全部现状事实。
 func loadScenarioCurrentState() (*scenarioCurrentState, error) {
-	estimates, statsAvailable := securityScenarioTrafficEstimates(time.Now())
 	state := &scenarioCurrentState{
-		bindings:       map[string][]scenarioBindingRow{},
-		estimates:      estimates,
-		statsAvailable: statsAvailable,
+		bindings: map[string][]scenarioBindingRow{},
 	}
 	if db.DB == nil {
 		return nil, fmt.Errorf("场景防护: 数据库未装配")
@@ -310,6 +355,15 @@ func loadScenarioCurrentState() (*scenarioCurrentState, error) {
 	}
 	state.neverWrittenIntent = neverWritten
 	state.intent = state.resolveIntent(intent, neverWritten)
+	siteRuleIDs := make([]string, 0, len(state.sites))
+	for i := range state.sites {
+		if state.sites[i].CaddyID != "" {
+			siteRuleIDs = append(siteRuleIDs, state.sites[i].CaddyID)
+		}
+	}
+	estimates, statsAvailable := securityScenarioTrafficEstimatesForSites(time.Now(), siteRuleIDs)
+	state.estimates = estimates
+	state.statsAvailable = statsAvailable
 	applyTrafficAutotuneRuntimeEstimates(state)
 	return state, nil
 }
@@ -1087,7 +1141,6 @@ func normalizeScenarioIntent(input models.SecurityScenarioIntent) (models.Securi
 			}
 		}
 	}
-	normalizeLegacyCSRFMethods(&intent)
 	// 虚拟补丁需要专业版授权：无授权不得新打开（与规则包写路径同一判定
 	// 单源）。不拦的后果=开关显示「已启用」而模板静默产零策略。只拦「本次
 	// 提交把它从关变成开」：存量已开的意图原样提交不报错——否则社区版部署
@@ -1107,6 +1160,7 @@ func normalizeScenarioIntent(input models.SecurityScenarioIntent) (models.Securi
 
 // normalizeLegacyCSRFMethods 存量 CSRF 方法迁移：仅把从未自定义过的旧默认 ["GET","HEAD"]
 // （顺序不限）升级为当前默认 POST/PUT/PATCH/DELETE；用户改过的其它方法组合原样保留。
+// 仅供读侧旧版本 JSON 迁移调用（loadSecurityScenarioIntent），运行时归一化不得调用。
 func normalizeLegacyCSRFMethods(intent *models.SecurityScenarioIntent) {
 	raw, ok := intent.Params[models.SecurityScenarioCSRF]
 	if !ok || len(raw) == 0 {
@@ -3213,9 +3267,95 @@ func finishScenarioApply(plan *scenarioPlan, result *SecurityScenarioApplyResult
 	result.Reloaded = true
 }
 
+// applyScenarioPlanTxLocked 在已持 CaddyOpLock 下执行场景写库、事务内 Caddy 校验下发与提交；
+// 返回前必释放 CaddyOpLock。未注入事务下发钩子（纯服务测试）时走提交后 securityScenarioReloader。
+func applyScenarioPlanTxLocked(plan *scenarioPlan, updatedBy int64, result *SecurityScenarioApplyResult) error {
+	tx, err := db.DB.Begin()
+	if err != nil {
+		CaddyOpLock.Unlock()
+		return fmt.Errorf("开启场景防护应用事务: %w", err)
+	}
+	if err := executeScenarioPlan(tx, plan, updatedBy); err != nil {
+		_ = tx.Rollback()
+		CaddyOpLock.Unlock()
+		return err
+	}
+	hooks := currentScenarioTxHooks()
+	if hooks == nil {
+		if err := tx.Commit(); err != nil {
+			CaddyOpLock.Unlock()
+			return fmt.Errorf("提交场景防护应用事务: %w", err)
+		}
+		CaddyOpLock.Unlock()
+		result.Applied = true
+		finishScenarioApply(plan, result)
+		return nil
+	}
+	note, applyErr := hooks.ApplyTx(tx)
+	if applyErr != nil {
+		if IsConfigRejected(applyErr) {
+			_ = tx.Rollback()
+			if hooks.CleanupRejected != nil {
+				hooks.CleanupRejected(tx)
+			}
+			CaddyOpLock.Unlock()
+			return applyErr
+		}
+		if errors.Is(applyErr, ErrUnvalidatedApply) {
+			var recErr error
+			if hooks.RecoverCommitted != nil {
+				recErr = hooks.RecoverCommitted(tx)
+			} else {
+				_ = tx.Rollback()
+			}
+			CaddyOpLock.Unlock()
+			return &ScenarioApplyUnvalidatedError{Err: applyErr, RecoveryFailed: recErr != nil}
+		}
+		// CLI 已校验通过后的纯传输失败：退化提交（DB 落库、运行配置未生效，由响应层写横幅）。
+		if err := tx.Commit(); err != nil {
+			var recErr error
+			if hooks.RecoverCommitted != nil {
+				recErr = hooks.RecoverCommitted(tx)
+			}
+			CaddyOpLock.Unlock()
+			return fmt.Errorf("提交场景防护应用事务: %w", errors.Join(err, recErr))
+		}
+		CaddyOpLock.Unlock()
+		result.Applied = true
+		result.Reloaded = false
+		result.Notices = append(result.Notices, SecurityScenarioNotice{Code: ScenarioNoticeReloadFailed, Detail: applyErr.Error()})
+		if plan.autoban != nil && plan.autobanPrev != nil {
+			ReconcileAutobanRuntimeAfterConfigReplace(*plan.autobanPrev, *plan.autoban)
+		}
+		return nil
+	}
+	if err := tx.Commit(); err != nil {
+		var recErr error
+		if hooks.RecoverCommitted != nil {
+			recErr = hooks.RecoverCommitted(tx)
+		}
+		CaddyOpLock.Unlock()
+		return fmt.Errorf("提交场景防护应用事务: %w", errors.Join(err, recErr))
+	}
+	CaddyOpLock.Unlock()
+	result.Applied = true
+	if note != nil {
+		result.Reloaded = note.Reloaded
+		if note.Finalize != nil {
+			note.Finalize()
+		}
+	} else {
+		result.Reloaded = true
+	}
+	if plan.autoban != nil && plan.autobanPrev != nil {
+		ReconcileAutobanRuntimeAfterConfigReplace(*plan.autobanPrev, *plan.autoban)
+	}
+	return nil
+}
+
 // ApplySecurityScenarios 应用场景意图（计划第 4 节 PUT /security/scenarios/apply
-// 的服务层）：dry_run=true 只计算不写库、不重载；实做为单事务（策略/名单/
-// 绑定/自动封禁/意图）+ 提交后强制重载。
+// 的服务层）：dry_run=true 只计算不写库、不重载；实做为单事务写库并在提交前完成
+// Caddy 校验下发（注入事务下发钩子时），配置被拒/未验证失败回滚 DB 不落坏配置。
 func ApplySecurityScenarios(input models.SecurityScenarioIntent, dryRun bool, updatedBy int64) (*SecurityScenarioApplyResult, error) {
 	intent, err := normalizeScenarioIntent(input)
 	if err != nil {
@@ -3238,221 +3378,142 @@ func ApplySecurityScenarios(input models.SecurityScenarioIntent, dryRun bool, up
 		return result, nil
 	}
 	CaddyOpLock.Lock()
-	tx, err := db.DB.Begin()
-	if err != nil {
-		CaddyOpLock.Unlock()
-		return nil, fmt.Errorf("开启场景防护应用事务: %w", err)
-	}
-	if err := executeScenarioPlan(tx, plan, updatedBy); err != nil {
-		_ = tx.Rollback()
-		CaddyOpLock.Unlock()
+	if err := applyScenarioPlanTxLocked(plan, updatedBy, result); err != nil {
 		return nil, err
 	}
-	if err := tx.Commit(); err != nil {
-		CaddyOpLock.Unlock()
-		return nil, fmt.Errorf("提交场景防护应用事务: %w", err)
-	}
-	CaddyOpLock.Unlock()
-	result.Applied = true
-	finishScenarioApply(plan, result)
 	result.AuditDetail = buildScenarioApplyAuditDetail(state.intent, intent, result)
 	InvalidatePanelGuardCache()
 	return result, nil
 }
 
-// ResetSecurityScenario 恢复标准（计划第 4 节 POST /security/scenarios/:key/reset
-// 的服务层）：该场景的托管策略回到「当前意图」的模板值并重算 managed_hash
-// （已自定义消失）；不改场景开关、不改绑定。
+// ResetSecurityScenario 恢复标准（POST /security/scenarios/:key/reset 服务层）：
+// 在内存中清除本场景 params / LevelOverrides / ModeOverrides 后复用 planScenarioApply
+// 主链计算完整投影（跨场景误报排除、威胁名单 refs、CC 家族合并行、autoban 行与名单引用
+// 等全部与正常 Apply 同源），只执行本场景既有启用行的策略写入与对应原生全局配置，
+// 不新建策略行、不改站点绑定；意图写入 plan.saveIntent 与策略事务同生共死（失败整体回滚）。
 func ResetSecurityScenario(key string, updatedBy int64) (*SecurityScenarioApplyResult, error) {
-	entry, ok := SecurityScenarioCatalogByKey(key)
-	if !ok {
+	if _, ok := SecurityScenarioCatalogByKey(key); !ok {
 		return nil, &ValidationError{Key: "security.scenarioKeyUnknown", Args: []any{key}}
-	}
-	intent, err := LoadSecurityScenarioIntent()
-	if err != nil {
-		return nil, err
-	}
-	delete(intent.Params, key)
-	delete(intent.LevelOverrides, key)
-	delete(intent.ModeOverrides, key)
-	normalizeScenarioLevelParamOverrides(&intent)
-	if err := SaveSecurityScenarioIntent(intent, updatedBy); err != nil {
-		return nil, err
-	}
-	strength, err := SecurityScenarioResolveStrength(intent)
-	if err != nil {
-		return nil, err
 	}
 	state, err := loadScenarioCurrentState()
 	if err != nil {
 		return nil, err
 	}
-	plan := &scenarioPlan{bindKeys: map[string]bool{}}
+	cleared := state.intent
+	cleared.Params = copyIntentParamsMap(state.intent.Params)
+	cleared.Enabled = make(map[string]bool, len(state.intent.Enabled)+1)
+	for k, v := range state.intent.Enabled {
+		cleared.Enabled[k] = v
+	}
+	cleared.LevelOverrides = make(map[string]string, len(state.intent.LevelOverrides))
+	for k, v := range state.intent.LevelOverrides {
+		cleared.LevelOverrides[k] = v
+	}
+	cleared.ModeOverrides = make(map[string]string, len(state.intent.ModeOverrides))
+	for k, v := range state.intent.ModeOverrides {
+		cleared.ModeOverrides[k] = v
+	}
+	delete(cleared.Params, key)
+	delete(cleared.LevelOverrides, key)
+	delete(cleared.ModeOverrides, key)
+	// 管理后台保护恢复标准后默认 allowed_addresses 为空（守卫不生效）：同步关闭场景总开关，
+	// 使保存的 enabled、卡片 enabled、mfa 子开关与守卫真实放行行为四点一致。
+	if key == models.SecurityScenarioAdminProtect {
+		cleared.Enabled[models.SecurityScenarioAdminProtect] = false
+	}
+	normalized, err := normalizeScenarioIntent(cleared)
+	if err != nil {
+		return nil, err
+	}
+	fullPlan, err := planScenarioApply(normalized, state)
+	if err != nil {
+		return nil, err
+	}
 
+	plan := &scenarioPlan{
+		bindKeys:          map[string]bool{},
+		intentNow:         fullPlan.intentNow,
+		intentPrev:        state.intent,
+		neverSaved:        state.neverWrittenIntent,
+		trustListNeeded:   fullPlan.trustListNeeded,
+		manualListID:      fullPlan.manualListID,
+		autobanListID:     fullPlan.autobanListID,
+		threatExtraListID: fullPlan.threatExtraListID,
+		saveIntent:        fullPlan.saveIntent,
+	}
+
+	// 目标托管策略行归属键：误报优化落在 webAttack 行；CC 家族成员落在共享 cc 行。
+	rowKey := key
 	switch {
-	case key == models.SecurityScenarioAutoban:
-		// 全局配置回模板：enabled 保留现值（不改开关），观察档按生效档。
-		cfg, err := SecurityScenarioAutobanConfigForIntent(intent)
+	case key == models.SecurityScenarioFalsePositive:
+		rowKey = models.SecurityScenarioWebAttack
+	case key == models.SecurityScenarioCC || key == models.SecurityScenarioErrorRateLimit || scenarioOwnedRowKeys(key)[0] == models.SecurityScenarioCC:
+		rowKey = models.SecurityScenarioCC
+	}
+	if key != models.SecurityScenarioAdminProtect && key != models.SecurityScenarioTrustedProxy {
+		for _, w := range fullPlan.policyWrites {
+			if w.row == nil || w.scenarioKey != rowKey {
+				continue // 只恢复既有启用行，不新建行、不改绑定
+			}
+			cp := *w
+			plan.policyWrites = append(plan.policyWrites, &cp)
+		}
+	}
+
+	switch key {
+	case models.SecurityScenarioAutoban:
+		// 自动封禁：global_config 十列回默认模板值，enabled 开关保留现值，观察档按生效档。
+		cfg, err := SecurityScenarioAutobanConfigForIntent(normalized)
 		if err != nil {
 			return nil, err
 		}
-		cfg.DryRun = scenarioObservationModeFor(intent, models.SecurityScenarioAutoban)
+		cfg.DryRun = scenarioObservationModeFor(normalized, models.SecurityScenarioAutoban)
 		cfg.Enabled = state.autoban.Enabled
 		if scenarioAutobanConfigChanged(state.autoban, cfg) {
 			prev := state.autoban
 			plan.autobanPrev = &prev
 			plan.autoban = &cfg
 		}
-	case key == models.SecurityScenarioFalsePositive:
-		// 误报优化的落地面=webAttack 策略的规则排除。
-		templates, err := SecurityScenarioPolicyTemplates(models.SecurityScenarioWebAttack, intent)
-		if err != nil {
-			return nil, err
-		}
-		plan.resetScenarioRows(models.SecurityScenarioWebAttack, templates, state)
-	case key == models.SecurityScenarioCC || scenarioOwnedRowKeys(key)[0] == models.SecurityScenarioCC:
-		// CC 家族：与 planScenarioApply 同口径按「全局 ∪ 各范围内站点有效开关」求并集，
-		// 并按各规模档写子场景 hosts（无人开启的成员规则剔除）；恢复标准不改开关。
-		effective := scenarioEffectiveEnabled(intent)
-		ccUnionEff := map[string]bool{}
-		for k, v := range effective {
-			ccUnionEff[k] = v
-		}
-		hostsByScale := map[string]map[string][]string{}
-		hasSiteInScale := map[string]bool{}
-		for i := range state.sites {
-			s := &state.sites[i]
-			if scenarioSiteIsTCP(s) || !state.inScope(*s, intent) {
-				continue
+	case models.SecurityScenarioTrustedProxy:
+		// 受信代理：strict / tp_headers 恢复目录默认参数（而非继承 global_config 旧值），开关保留。
+		base := state.trustedProxy
+		if rawDef, okDef := SecurityScenarioDefaultParams(models.SecurityScenarioTrustedProxy); okDef {
+			var defP struct {
+				Strict    *bool     `json:"strict"`
+				TPHeaders *[]string `json:"tp_headers"`
 			}
-			se := scenarioSiteEnabledFor(intent, s.CaddyID, effective)
-			if se[models.SecurityScenarioCC] {
-				ccUnionEff[models.SecurityScenarioCC] = true
-			}
-			scale, _, _, errScale := scenarioSiteScale(*s, intent, state.siteEstimate(s.CaddyID))
-			if errScale != nil {
-				return nil, errScale
-			}
-			if hostsByScale[scale] == nil {
-				hostsByScale[scale] = map[string][]string{}
-			}
-			hasSiteInScale[scale] = true
-			if se[models.SecurityScenarioCC] {
-				hostsByScale[scale][models.SecurityScenarioCC] = appendUniqueStrings(hostsByScale[scale][models.SecurityScenarioCC], scenarioSiteDomainList(s)...)
-			}
-			for _, mk := range []string{models.SecurityScenarioPathRateLimit, models.SecurityScenarioLoginProtect, models.SecurityScenarioWaitingRoom} {
-				if se[mk] {
-					ccUnionEff[mk] = true
-					hostsByScale[scale][mk] = appendUniqueStrings(hostsByScale[scale][mk], scenarioSiteDomainList(s)...)
+			if json.Unmarshal(rawDef, &defP) == nil {
+				if defP.Strict != nil {
+					base.Strict = *defP.Strict
+				}
+				if defP.TPHeaders != nil {
+					if b, errM := json.Marshal(*defP.TPHeaders); errM == nil {
+						base.HeadersJSON = string(b)
+					}
 				}
 			}
 		}
-		unionTemplates, err := scenarioCCFamilyMerged(intent, strength, ccUnionEff)
-		if err != nil {
-			return nil, err
+		want := TrustedProxyConfigForIntent(normalized, base)
+		plan.trustedProxy = &want
+	case models.SecurityScenarioAdminProtect:
+		// 托管名单同步为空地址清单（与意图和守卫一致），面板开关已随总开关关闭计算。
+		if _, errList := plan.planAdminProtectIPList(normalized); errList != nil {
+			return nil, errList
 		}
-		templates, err := scenarioApplyCCHostScopes(unionTemplates, hostsByScale, hasSiteInScale)
-		if err != nil {
-			return nil, err
-		}
-		plan.resetScenarioRows(models.SecurityScenarioCC, templates, state)
-	case key == models.SecurityScenarioTrustSources:
-		templates, err := SecurityScenarioPolicyTemplates(key, intent)
-		if err != nil {
-			return nil, err
-		}
-		trustID, err := plan.planTrustList()
-		if err != nil {
-			return nil, err
-		}
-		if trustID != 0 && len(templates) > 0 {
-			raw, err := injectTrustListID(&templates[0], trustID)
-			if err != nil {
-				return nil, err
-			}
-			templates[0].IPWhitelistRefs = string(raw)
-		} else {
-			plan.trustListNeeded = trustID == 0
-		}
-		plan.resetScenarioRows(key, templates, state)
-		if trustID == 0 {
-			for _, w := range plan.policyWrites {
-				if w.scenarioKey == key {
-					w.trustInject = true
-				}
-			}
-		}
-	case key == models.SecurityScenarioHotlink || key == models.SecurityScenarioCSRF:
-		templates, err := SecurityScenarioPolicyTemplates(key, intent)
-		if err != nil {
-			return nil, err
-		}
-		plan.resetScenarioRows(key, templates, state)
-	case key == models.SecurityScenarioAdminProtect:
-		if _, err := plan.planAdminProtectIPList(intent); err != nil {
-			return nil, err
-		}
-	default:
-		templates, err := SecurityScenarioPolicyTemplates(key, intent)
-		if err != nil {
-			return nil, err
-		}
-		plan.resetScenarioRows(key, templates, state)
+		plan.panelGuard = fullPlan.panelGuard
 	}
-	_ = entry
 
 	plan.finalizeActions()
-	result := &SecurityScenarioApplyResult{Actions: plan.actions}
+	result := &SecurityScenarioApplyResult{Actions: plan.actions, Notices: plan.applyNotices()}
 	if len(plan.actions) == 0 {
 		return result, nil
 	}
 	CaddyOpLock.Lock()
-	tx, err := db.DB.Begin()
-	if err != nil {
-		CaddyOpLock.Unlock()
-		return nil, fmt.Errorf("开启场景防护恢复事务: %w", err)
-	}
-	if err := executeScenarioPlan(tx, plan, updatedBy); err != nil {
-		_ = tx.Rollback()
-		CaddyOpLock.Unlock()
+	if err := applyScenarioPlanTxLocked(plan, updatedBy, result); err != nil {
 		return nil, err
 	}
-	if err := tx.Commit(); err != nil {
-		CaddyOpLock.Unlock()
-		return nil, fmt.Errorf("提交场景防护恢复事务: %w", err)
-	}
-	CaddyOpLock.Unlock()
-	result.Applied = true
-	finishScenarioApply(plan, result)
 	InvalidatePanelGuardCache()
 	return result, nil
-}
-
-// resetScenarioRows 恢复标准的一组行（只更新既有行，不新建、不动绑定与开关）。
-func (p *scenarioPlan) resetScenarioRows(scenarioKey string, templates []models.SecurityPolicy, state *scenarioCurrentState) {
-	matched := matchScenarioRows(templates, state.rowsByScenario(scenarioKey))
-	for i, template := range templates {
-		row := matched[i]
-		if row == nil || !row.Enabled {
-			continue
-		}
-		p.resetRow(scenarioKey, template, row)
-	}
-}
-
-// resetRow 单行恢复：模板值原地写回并重算托管哈希。
-func (p *scenarioPlan) resetRow(scenarioKey string, template models.SecurityPolicy, row *models.SecurityPolicy) {
-	if !scenarioPolicyChanged(scenarioKey, &template, row) {
-		return
-	}
-	write := &scenarioPlanPolicyWrite{scenarioKey: scenarioKey, policy: template, row: row, id: int64(row.ID)}
-	if row.ManagedHash == "" {
-		write.op = ScenarioActionRetemplatePolicy
-	} else {
-		write.op = ScenarioActionUpdatePolicy
-	}
-	write.managedHash = SecurityScenarioManagedHash(scenarioKey, template)
-	p.addWrite(write)
 }
 
 // scenarioSiteForRuleRow 定位站点规则行所属站点：绑定优先，其次按名称内嵌

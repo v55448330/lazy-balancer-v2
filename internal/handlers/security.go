@@ -1616,6 +1616,40 @@ func securityPolicyDuplicateRequest(p *models.SecurityPolicy) models.CreateSecur
 // 端点与复制为自建（DuplicateSecurityPolicy）共用同一校验、事务、审计与渲染
 // 推进。withDetail=true 时响应 Data 携带新行详情（形态同 GET 详情）。
 func (h *Handlers) createSecurityPolicyInLock(c *gin.Context, req models.CreateSecurityPolicyRequest, withDetail bool, duplicateFromID ...int) {
+	validated, ok := validateSecurityPolicyCreate(c, req)
+	if !ok {
+		return
+	}
+	tx, err := beginCaddyWriteTx(c)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.dbTransactionBeginFailed"))
+		return
+	}
+	defer tx.Rollback()
+	id, data, ok := insertSecurityPolicyTx(c, tx, validated, withDetail, duplicateFromID...)
+	if !ok {
+		return
+	}
+	h.finishTxApply(c, tx, txApplyFinish{
+		Resource: "安全策略", AuditAction: "创建",
+		Notify:      &notify.Event{Type: notify.EvtPolicyChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "创建了", "3": validated.req.Name}},
+		AuditDetail: fmt.Sprintf("名称：%s（#%d）", validated.req.Name, id),
+		SuccessMsg:  apimsg.T("security.policyCreated"),
+		MessageKey:  "security.policyCreated",
+		Data:        data,
+	})
+}
+
+type validatedCreatePolicy struct {
+	req          models.CreateSecurityPolicyRequest
+	policyType   string
+	typeInferred bool
+	respHeaders  models.ResponseHeaderPolicyValues
+}
+
+// validateSecurityPolicyCreate 策略创建校验与归一（纯校验，不开事务）；云控单事务
+// 批次与面板创建共用同一份校验，保证两条入口契约不分叉。
+func validateSecurityPolicyCreate(c *gin.Context, req models.CreateSecurityPolicyRequest) (ret validatedCreatePolicy, ok bool) {
 	if strings.TrimSpace(req.Name) == "" {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.policyNameRequired"))
 		return
@@ -1752,28 +1786,32 @@ func (h *Handlers) createSecurityPolicyInLock(c *gin.Context, req models.CreateS
 		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
 		return
 	}
-	aclRefsIDs, err := parseIPListRefsPayload("ip_acl_list_refs", &req.IPACLListRefs)
-	if err != nil {
+	if _, err := parseIPListRefsPayload("ip_acl_list_refs", &req.IPACLListRefs); err != nil {
 		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
 		return
 	}
-	wlRefsIDs, err := parseIPListRefsPayload("ip_whitelist_refs", &req.IPWhitelistRefs)
-	if err != nil {
+	if _, err := parseIPListRefsPayload("ip_whitelist_refs", &req.IPWhitelistRefs); err != nil {
 		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
 		return
 	}
+	return validatedCreatePolicy{req: req, policyType: policyType, typeInferred: typeInferred, respHeaders: responseHeaders}, true
+}
+
+// insertSecurityPolicyTx 在调用方给定的事务与写锁内执行创建写入（不自建/提交事务、
+// 不触发 Caddy 下发）；返回 false 时已写出错误响应，调用方回滚外层事务即可。
+func insertSecurityPolicyTx(c *gin.Context, tx *sql.Tx, v validatedCreatePolicy, withDetail bool, duplicateFromID ...int) (retID int64, retData any, ok bool) {
+	req := v.req
+	policyType := v.policyType
+	typeInferred := v.typeInferred
+	responseHeaders := v.respHeaders
+	aclRefsIDs, _ := parseIPListRefsPayload("ip_acl_list_refs", &req.IPACLListRefs)
+	wlRefsIDs, _ := parseIPListRefsPayload("ip_whitelist_refs", &req.IPWhitelistRefs)
 	// 引用校验与写入必须同事务：校验通过后、
 	// INSERT 之前并发的 DeleteSecurityCustomRule/DeleteSecurityBlockPage 提交（此时
 	// 尚无启用策略引用，删除合法）会让写入的启用策略携带悬空引用，发射端仅日志
 	// 跳过、WAF 规则静默丢失。写锁来自 DSN 的 _txlock=immediate（glebarez 驱动
 	// 忽略 TxOptions.Isolation，非只读 BeginTx 一律 BEGIN IMMEDIATE）：校验 SELECT
 	// 即持写锁，并发的删除无法在校验与 INSERT 之间提交。
-	tx, err := beginCaddyWriteTx(c)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.dbTransactionBeginFailed"))
-		return
-	}
-	defer tx.Rollback()
 	// 全局数量上限（与自定义规则/IP 名单 200 同族双限额口径）：计数与插入
 	// 同事务同锁（BEGIN IMMEDIATE），查询失败 fail-closed——无上限时导入/API
 	// 可无界增长，列表按策略逐行消费（每策略 N 次查询 + 事件归因扫描）。
@@ -1866,14 +1904,7 @@ func (h *Handlers) createSecurityPolicyInLock(c *gin.Context, req models.CreateS
 			data = gin.H{"policy": newSecurityPolicyDetail(&row), "bindings": []string{}}
 		}
 	}
-	h.finishTxApply(c, tx, txApplyFinish{
-		Resource: "安全策略", AuditAction: "创建",
-		Notify:      &notify.Event{Type: notify.EvtPolicyChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "创建了", "3": req.Name}},
-		AuditDetail: fmt.Sprintf("名称：%s（#%d）", req.Name, id),
-		SuccessMsg:  apimsg.T("security.policyCreated"),
-		MessageKey:  "security.policyCreated",
-		Data:        data,
-	})
+	return id, data, true
 }
 
 // securityPolicyInsertColumns 是 security_policies 业务列写入投影的单一清单：
@@ -2322,6 +2353,24 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 	}
 	h.caddyOpMu.Lock()
 	defer h.caddyOpMu.Unlock()
+	req, snap, ok := validateSecurityPolicyUpdate(c, req)
+	if !ok {
+		return
+	}
+	tx, err := beginCaddyWriteTx(c)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.dbTransactionBeginFailed"))
+		return
+	}
+	defer tx.Rollback()
+	finish, ok := updateSecurityPolicyTx(c, tx, id, req, snap)
+	if !ok {
+		return
+	}
+	h.finishTxApply(c, tx, finish)
+}
+
+func validateSecurityPolicyUpdate(c *gin.Context, req models.UpdateSecurityPolicyRequest) (retReq models.UpdateSecurityPolicyRequest, retSnap *models.UpdateSecurityPolicyRequest, ok bool) {
 	if req.Name != nil && strings.TrimSpace(*req.Name) == "" {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.policyNameRequired"))
 		return
@@ -2470,17 +2519,23 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.invalidCcTriggerAction"))
 		return
 	}
+	return req, outOfStageSnapshot, true
+}
+
+// updateSecurityPolicyTx 在调用方给定事务内执行策略更新（提交与 Caddy 下发交由
+// 调用方通过 finish 句柄统一收口）。
+func updateSecurityPolicyTx(c *gin.Context, tx *sql.Tx, id string, req models.UpdateSecurityPolicyRequest, outOfStageSnapshot *models.UpdateSecurityPolicyRequest) (finishOut txApplyFinish, ok bool) {
+	aclRefsIDs, _ := parseIPListRefsPayload("ip_acl_list_refs", req.IPACLListRefs)
+	wlRefsIDs, _ := parseIPListRefsPayload("ip_whitelist_refs", req.IPWhitelistRefs)
+	ipACLMode := ""
+	if req.IPACLMode != nil {
+		ipACLMode = *req.IPACLMode
+	}
 	// 下方三处门控读(CC 防护/ allow/GeoIP)原以裸连接
 	// db.DB 读取,位于 BeginTx 之前——与同函数事务内读的标准漂移;
 	// ImportConfigBackup 不持 caddyOpMu,构成并发写者, 窗口可落
 	// allow+启用+空名单。三读移入 BEGIN IMMEDIATE 事务内,
 	// 校验 SELECT 即持写锁,消除 TOCTOU(同三-3 镜像方向)。
-	tx, err := beginCaddyWriteTx(c)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.dbTransactionBeginFailed"))
-		return
-	}
-	defer tx.Rollback()
 	// 存量行单次读取：本端点在写锁内要拿同一策略行的六组字段（CC 防护 / ACL /
 	// GeoIP / 引用 / 类型 / 审计 delta 基准），此前按门逐列各读一遍——同一行
 	// 读 10 次（含 3 次全列扫描），整段都在 BEGIN IMMEDIATE 写锁内。收敛为
@@ -3304,7 +3359,7 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 	} else {
 		auditDetail += "（无字段变化）"
 	}
-	h.finishTxApply(c, tx, txApplyFinish{
+	return txApplyFinish{
 		Resource: "安全策略", AuditAction: "更新",
 		AuditDetail: auditDetail,
 		// 解除条数随响应披露：REST/MCP 调用方不必翻审计日志就知道绑定被收口。
@@ -3312,7 +3367,7 @@ func (h *Handlers) UpdateSecurityPolicy(c *gin.Context) {
 		Notify:     &notify.Event{Type: notify.EvtPolicyChanged, Fields: map[string]string{"1": c.GetString("username"), "2": "更新了", "3": policyName}},
 		SuccessMsg: apimsg.T("security.policyUpdated"),
 		MessageKey: "security.policyUpdated",
-	})
+	}, true
 }
 
 func (h *Handlers) DeleteSecurityPolicy(c *gin.Context) {
@@ -6217,6 +6272,11 @@ func (h *Handlers) ListSecurityEvents(c *gin.Context) {
 	if events == nil {
 		events = []models.SecurityEvent{}
 	}
+	if err := services.AttachSecurityEventHits(db.MetricsDB, events); err != nil {
+		services.Logf("error", "security events: attach hits failed: %v", err)
+		c.JSON(http.StatusInternalServerError, apimsg.Envelope(500, "security.eventsQueryFailed"))
+		return
+	}
 	// includes_reserved 披露口径：事件列表 total/events 含私网/保留地址
 	//（与安全总览同键披露；威胁大屏 rollup 排除——三面口径对称可见，
 	// 跨面比数不等时该字段即解释）。
@@ -8565,6 +8625,7 @@ func (h *Handlers) ListCRSRules(c *gin.Context) {
 	}
 
 	search := strings.ToLower(c.DefaultQuery("search", ""))
+	category := c.DefaultQuery("category", "")
 	// 分页参数与事件列表共用严格解析（非整数 400）：旧实现丢弃 fmt.Sscanf
 	// 错误静默回落第 1 页/50 条，同面板两类列表对错误输入行为不一致。
 	page, ok := parsePaginationParam(c, "page", 1, 100000)
@@ -8584,6 +8645,7 @@ func (h *Handlers) ListCRSRules(c *gin.Context) {
 		UpdatedAt string `json:"updated_at"`
 	}
 	var allRules []CRSRule
+	categorySet := make(map[string]bool)
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".conf") {
 			continue
@@ -8600,7 +8662,11 @@ func (h *Handlers) ListCRSRules(c *gin.Context) {
 		// 因此搜索面收敛为文件名——按「分类中文」搜索的旧行为随枚举键化取消
 		// （前端 placeholder 同步改为「搜索规则文件名」）。
 		cat := services.CategorizeCRSFile(entry.Name())
+		categorySet[cat] = true
 		if search != "" && !strings.Contains(strings.ToLower(entry.Name()), search) {
+			continue
+		}
+		if category != "" && cat != category {
 			continue
 		}
 		allRules = append(allRules, CRSRule{
@@ -8625,7 +8691,12 @@ func (h *Handlers) ListCRSRules(c *gin.Context) {
 	if paged == nil {
 		paged = []CRSRule{}
 	}
-	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"rules": paged, "total": total, "page": page, "page_size": pageSize}})
+	categories := make([]string, 0, len(categorySet))
+	for code := range categorySet {
+		categories = append(categories, code)
+	}
+	sort.Strings(categories)
+	c.JSON(http.StatusOK, models.APIResponse{Code: 0, Data: gin.H{"rules": paged, "total": total, "page": page, "page_size": pageSize, "categories": categories}})
 }
 
 // GetCRSRuleIndex 返回结构化 CRS 规则索引（id/msg/file/category，按 id 升序）。

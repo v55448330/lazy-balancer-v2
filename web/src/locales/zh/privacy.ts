@@ -41,9 +41,9 @@ export default {
           },
           telemetry: {
             title: '运行与纳管',
-            summary: '定期上报运行指标、节点身份与版本、集群节点状态、规则包与地址库版本、规则命中统计与最近一次云备份时间，供云端集中查看。',
-            fields: 'node_name, cluster_role, lb_version, cluster_id, node_key, cpu_percent, nodes, slave_count, slave_nodes, active_rules, requests_24h, blocked_24h, rule_pack_version, rule_packs, ip_feed_version, rule_hits, backup_last_at, crowd_opt_in, consent_version',
-            detail: 'nodes 含 name / role / state / last_seen / lb_version / health；slave_nodes 含 name / version；rule_hits 含 day / rule_id / hits / false_positives / action，不含 IP、域名与 URI。',
+            summary: '定期（约每 15 秒）上报运行指标、节点与集群状态、版本、规则命中统计与资产摘要，供云端集中监控、拓扑展示与远程管理。',
+            fields: 'node_name, cluster_role, command_caps, cluster_id, node_key, nodes, slave_count, slave_nodes, lb_version, cpu_percent, memory_percent, cpu_cores, arch, hostname, os_version, caddy_version, local_ips, active_connections, rps, bytes_in, bytes_out, active_rules, requests_24h, blocked_24h, rule_pack_version, rule_packs, ip_feed_version, rule_hits, cert_summary, proxy_summary, ip_lists, certs, proxy_rules, cloud_backup_plan, backup_last_at, sync_status, last_sync_at, applied_version, cluster_version, crowd_opt_in, consent_version',
+            detail: 'nodes 含 node_key / name / role / state / last_seen / lb_version / health / ip_address；slave_nodes 含 name / version；cloud_backup_plan 含 enabled / frequency / time / day / keep / sections；rule_hits 含 day / rule_id / hits / false_positives / action。按保存方式分三类说明：① 随每次心跳覆盖更新、保存在云端节点记录且不保留历史状态轨迹的数据：IP 地址（含本机 IP local_ips）、CPU 与内存等运行指标、证书与反代数量汇总（cert_summary / proxy_summary）以及 ip_lists 名单标签；② 按日累计落库保存的数据：规则命中计数（rule_hits）按日写入独立规则统计表用于规则效果分析，保留按日汇总而非单次覆盖；③ 仅上传供实时查看、不写入数据库的数据：证书明细（certs）与反代业务明细（proxy_rules，含业务域名 domain 与关联策略名）仅供云端界面实时查看和下发选择，仅暂存于云端运行内存，绝不写入数据库持久保存，服务重启后不再保留，下一次心跳到达后自动恢复。心跳不上传证书 PEM、私钥、DNS 凭据或上游服务器地址明文（反代仅上报上游数量）。',
           },
           backup: {
             title: '云备份',
@@ -61,13 +61,13 @@ export default {
             title: '云端诊断回执',
             summary: '云端下发的诊断指令会返回一次运行状态快照，用于远程排障；只在收到该指令时发送一次。',
             fields: 'version, node_name, uptime_seconds, node_mode, edition, features, license_active, rule_packs, ip_feed, ip_feed.version, ip_feed.generated_at, ip_feed.tier1_count, ip_feed.tier2_count, ip_feed.synced_at, metrics, tasks, tasks.total, tasks.running, tasks.stopped_by_engine, command_caps, go_version, goroutines, mem_alloc_mb, load_avg, disk_free_mb, caddy_version, cluster_sync, cluster_sync.status, cluster_sync.last_sync_at, cluster_sync.slaves, cloud_link, cloud_link.connected, cloud_link.last_error, cloud_link.last_heartbeat_at, cert_summary, cert_summary.total, cert_summary.expiring_14d, cert_summary.expired, recent_errors',
-            detail: 'metrics 与 ip_feed 的子项含义同“运行与纳管”要点里的心跳字段；回执不含 IP、域名与 URI。',
+            detail: 'metrics 与 ip_feed 的子项含义同“运行与纳管”要点（metrics 内嵌运行指标，因此含本机 IP、版本与各类计数）；其中证书明细（certs）与反代业务明细（proxy_rules）虽随回执传输，但云端在写入指令记录前即予剥离，不写入数据库。指令数值结果与状态摘要作为回执记录在云端保存 30 天，到期自动清除回执详情。',
           },
           security: {
             title: '传输与保留',
-            summary: '云端交互使用 HTTPS，下发的授权与内容验签；云端保留连接、指令与回执的运行记录。',
+            summary: '云端交互使用 HTTPS，下发的授权与内容经签名校验；运行指标与节点状态在云端覆盖更新保存，业务域名与证书明细仅作内存暂存、不写入数据库。',
             fields: '',
-            detail: '云备份按你设置的份数保留并滚动删除最旧密文；关闭云服务不会自动删除既有云端记录。',
+            detail: '心跳与诊断回执中的证书明细、反代业务明细均不写入数据库；诊断回执的数值与状态结果保留 30 天。云备份按你设置的份数保留并滚动删除最旧密文；关闭云服务不会自动删除已保存在云端的节点运行记录。',
           },
           withdraw: {
             title: '撤回',

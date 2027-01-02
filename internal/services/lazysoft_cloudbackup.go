@@ -529,6 +529,96 @@ func EnsureTenantKey(ctx context.Context) (recoveryKey string, created bool, err
 	return "", false, putErr
 }
 
+// RotateTenantRecoveryKey 轮换云备份恢复密钥（云端已有公钥时替换为新密钥对）。
+// 与 EnsureTenantKey 同一安全契约：
+//  1. 新私钥先落 0600 tenant_key_pending，再写本地新公钥并请求云端轮换；
+//  2. rotate 返回错误时用脱离请求取消的上下文回读云端公钥对账：云端已是本次
+//     新公钥 → 云端已提交，清理 pending 并按成功交付恢复密钥；回读确认云端
+//     仍为旧公钥（或未初始化且原本就无）→ 回滚本地公钥并清理 pending（回滚
+//     自身失败则保留 pending 绝不丢私钥）；回读也失败 → 结果未知，保留 pending
+//     供后续 EnsureTenantKey 按云端公钥配对找回交付。
+func RotateTenantRecoveryKey(ctx context.Context) (string, bool, error) {
+	if cloudBackupDataDir == "" {
+		return "", false, ErrCloudBackupKeys
+	}
+	tenantKeyEnsureMu.Lock()
+	defer tenantKeyEnsureMu.Unlock()
+	dataDir := cloudBackupDataDir
+	client, err := lazySoftNodeClient()
+	if err != nil {
+		return "", false, err
+	}
+	pubPath := filepath.Join(dataDir, "license", "tenant_pub")
+	oldRaw, oldErr := os.ReadFile(pubPath)
+	oldExists := oldErr == nil
+	oldPubB64 := strings.TrimSpace(string(oldRaw))
+
+	priv, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		return "", false, err
+	}
+	seed := priv.Bytes()
+	if len(seed) == 64 {
+		seed = seed[:32]
+	}
+	pubB64 := base64.StdEncoding.EncodeToString(priv.PublicKey().Bytes())
+	if err := writeSecretFile(tenantPendingPrivPath(dataDir), []byte(base64.StdEncoding.EncodeToString(seed)+"\n")); err != nil {
+		return "", false, err
+	}
+	if err := writeSecretFile(pubPath, []byte(pubB64+"\n")); err != nil {
+		clearPendingTenantPriv(dataDir)
+		return "", false, err
+	}
+	deliver := func() (string, bool, error) {
+		// 防并发心跳同步在轮换途中把本地公钥写回旧值：交付前确保本地公钥与云端一致。
+		if err := writeSecretFile(pubPath, []byte(pubB64+"\n")); err != nil {
+			Logf("error", "重置云备份恢复密钥：刷新本地租户公钥失败（保留 pending 私钥供找回）: %v", err)
+			return "", true, err
+		}
+		clearPendingTenantPriv(dataDir)
+		return FormatRecoveryKey(priv), false, nil
+	}
+
+	putErr := client.CloudBackupRotateTenantKey(ctx, pubB64)
+	if putErr == nil {
+		return deliver()
+	}
+	reconcileCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
+	defer cancel()
+	remotePub, found, syncErr := client.CloudBackupTenantKey(reconcileCtx)
+	switch {
+	case syncErr == nil && found && strings.TrimSpace(remotePub) == pubB64:
+		Logf("warn", "重置云备份恢复密钥：云端轮换响应异常但回读确认新公钥已生效，按成功交付恢复密钥")
+		return deliver()
+	case syncErr == nil && ((!found && oldPubB64 == "") || (found && oldPubB64 != "" && strings.TrimSpace(remotePub) == oldPubB64)):
+		var rbErr error
+		if oldExists {
+			rbErr = writeSecretFile(pubPath, oldRaw)
+		} else if rmErr := os.Remove(pubPath); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+			rbErr = rmErr
+		}
+		if rbErr == nil {
+			clearPendingTenantPriv(dataDir)
+			Logf("warn", "重置云备份恢复密钥：回读确认云端未提交新公钥，已回滚本地公钥: %v", putErr)
+			return "", false, putErr
+		}
+		Logf("error", "重置云备份恢复密钥：云端未提交且本地公钥回滚失败（保留 pending 私钥，rollbackErr=%v）: %v", rbErr, putErr)
+		return "", true, putErr
+	case syncErr == nil && found:
+		// 云端公钥属于并发他端轮换的第三把密钥：本地公钥对齐云端，本次 pending 不再匹配云端。
+		if syncLocalErr := writeSecretFile(pubPath, []byte(strings.TrimSpace(remotePub)+"\n")); syncLocalErr != nil {
+			Logf("error", "重置云备份恢复密钥：对齐云端并发轮换公钥失败（保留 pending 待对账）: %v", syncLocalErr)
+			return "", true, putErr
+		}
+		clearPendingTenantPriv(dataDir)
+		Logf("warn", "重置云备份恢复密钥：回读发现云端公钥已被并发变更，本次轮换未生效: %v", putErr)
+		return "", false, putErr
+	default:
+		Logf("error", "重置云备份恢复密钥：云端轮换结果未确认（保留 0600 pending 私钥，回读错误=%v）: %v", syncErr, putErr)
+		return "", true, putErr
+	}
+}
+
 // FormatRecoveryKey 恢复密钥的呈现形式：32 字节种子 base32，13 组、组间连字符。
 func FormatRecoveryKey(priv *ecdh.PrivateKey) string {
 	seed := priv.Bytes()
@@ -1078,6 +1168,12 @@ func (c *LazySoftCloudClient) CloudBackupTenantKey(ctx context.Context) (publicK
 // CloudBackupPutTenantKey 上传租户恢复密钥公钥。
 func (c *LazySoftCloudClient) CloudBackupPutTenantKey(ctx context.Context, publicKeyB64 string) error {
 	_, err := c.do(ctx, http.MethodPost, "/api/v1/edge/backups/tenant-key", map[string]string{"public_key_b64": publicKeyB64}, true)
+	return err
+}
+
+// CloudBackupRotateTenantKey 请求云端轮换本租户恢复密钥公钥（云端先落库提交再写响应）。
+func (c *LazySoftCloudClient) CloudBackupRotateTenantKey(ctx context.Context, publicKeyB64 string) error {
+	_, err := c.do(ctx, http.MethodPost, "/api/v1/edge/backups/tenant-key/rotate", map[string]string{"public_key_b64": publicKeyB64}, true)
 	return err
 }
 

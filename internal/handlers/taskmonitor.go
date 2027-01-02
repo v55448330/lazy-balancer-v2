@@ -540,7 +540,13 @@ func (h *Handlers) certJobRunHistory(c *gin.Context, taskID string) {
 	// 时间口径与任务监控列表同源（services.CertJobRunTimes）：started=created_at、
 	// finished=updated_at、duration=两者差；缺失或不可解析保持零值（不得在
 	// 本层另写一份映射——列表与历史曾各自映射导致同一行时间语义冲突）。
+	// 非终态 running 行仍在在途/退避重试中：完成时间与耗时置空，不伪装已完成的终态记录。
 	startedAt, finishedAt, durationMs := services.CertJobRunTimes(createdAt.String, updatedAt.String)
+	runStatus := services.CertJobTaskResult(status)
+	if runStatus == "running" {
+		finishedAt = ""
+		durationMs = 0
+	}
 	// 键化三元组随历史行下发（与列表 last_run 同形；任务消息键化契约
 	// certjob_message.go「后端只下发稳定键 + 参数」）：详情面板与历史表走
 	// 同一 storedMessageText 渲染，英文界面同一弹框语言一致。无键行 omitempty
@@ -555,7 +561,7 @@ func (h *Handlers) certJobRunHistory(c *gin.Context, taskID string) {
 			TaskID:     taskID,
 			Family:     "cert-job",
 			Trigger:    "queue",
-			Status:     services.CertJobTaskResult(status),
+			Status:     runStatus,
 			Message:    message,
 			StartedAt:  startedAt,
 			FinishedAt: finishedAt,

@@ -154,6 +154,8 @@ func captureHandlerGlobalState() map[string]any {
 // 一致性），而 seam 未复位必然是写侧漏了清理。
 func captureHandlerGlobalSeams() map[string]any {
 	return map[string]any{
+		"cloudBackupLastResetKey":         cloudBackupLastResetKey,
+		"cloudBackupLastResetPub":         cloudBackupLastResetPub,
 		"systemMetricsReadFile":           handlerGlobalPointer(systemMetricsReadFile),
 		"systemMetricsDFCommand":          handlerGlobalPointer(systemMetricsDFCommand),
 		"netstatCommand":                  handlerGlobalPointer(netstatCommand),

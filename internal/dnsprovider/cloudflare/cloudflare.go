@@ -165,7 +165,7 @@ func (p *Provider) Present(ctx context.Context, zone, tokenFQDN, value string, t
 	if err != nil {
 		return err
 	}
-	recordID, err := p.createRecord(ctx, zoneID, recordName, value)
+	recordID, created, err := p.createRecord(ctx, zoneID, recordName, value)
 	if errors.Is(err, errStaleZoneID) {
 		// 缓存的 zone→id 可能陈旧（zone 删除后重建，新 id 与缓存不符），
 		// zone 侧调用报 404/7003——作废缓存重解析一次并重试一次；重解析或
@@ -176,7 +176,7 @@ func (p *Provider) Present(ctx context.Context, zone, tokenFQDN, value string, t
 		if resolveErr != nil {
 			return resolveErr
 		}
-		recordID, err = p.createRecord(ctx, freshID, recordName, value)
+		recordID, created, err = p.createRecord(ctx, freshID, recordName, value)
 		if err == nil {
 			// 自愈重试成功后回写 zoneID=freshID（与 dnspod 侧 domain-id 自愈
 			// 的回写对称）——否则兜底表键仍打向陈旧 zone id（删除必败/TXT
@@ -190,6 +190,11 @@ func (p *Provider) Present(ctx context.Context, zone, tokenFQDN, value string, t
 	if p.ownership != nil {
 		record := ownership.Record{Provider: "cloudflare", Zone: zone, FQDN: tokenFQDN, Value: value, RecordID: recordID, Account: p.account}
 		if err := p.ownership.Add(record); err != nil {
+			if !created {
+				// 复用的既有 TXT 仍被并发在途签发共享：不删远端记录、不填内存
+				// 兜底表（避免后续 cleanUp 误删共享 TXT），只上报本地账本错误。
+				return err
+			}
 			rollbackErr := p.deleteRecord(ctx, zoneID, recordID)
 			if rollbackErr != nil {
 				// ownership.Add 失败且回滚删除亦失败——TXT 已落
@@ -474,16 +479,17 @@ func isStaleZoneError(err error) bool {
 // createRecord 创建一条挑战 TXT 记录（幂等：同名同值已存在则复用既有记录
 // ID——并发/重试安全。重复创建会让同名多值记录越积越多，且重试路径的重复
 // 创建会在 ownership 之外留下无追踪 TXT）。
-func (p *Provider) createRecord(ctx context.Context, zoneID, recordName, value string) (string, error) {
+// 返回值第二项 created：true=本次新建；false=复用既有同名同值记录。
+func (p *Provider) createRecord(ctx context.Context, zoneID, recordName, value string) (string, bool, error) {
 	existing, err := p.listRecordsByName(ctx, zoneID, recordName)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	for _, record := range existing {
 		// 空记录 ID 的畸形条目不参与复用（登记空 ID 会让后续清理永久
 		// 失败）——与 dnspod/tencent/aliyun 侧复用循环同构。
 		if record.value == value && record.recordID != "" {
-			return record.recordID, nil
+			return record.recordID, false, nil
 		}
 	}
 	payload := map[string]any{"type": "TXT", "name": recordName, "content": value, "ttl": challengeRecordTTL}
@@ -495,12 +501,12 @@ func (p *Provider) createRecord(ctx context.Context, zoneID, recordName, value s
 			// 标记「zone 路由不存在」类错误，供 Present 作废缓存重试。
 			err = errors.Join(err, errStaleZoneID)
 		}
-		return "", err
+		return "", false, err
 	}
 	if result.ID == "" {
-		return "", fmt.Errorf("cloudflare: 创建 TXT 记录成功但响应缺少记录 ID")
+		return "", false, fmt.Errorf("cloudflare: 创建 TXT 记录成功但响应缺少记录 ID")
 	}
-	return result.ID, nil
+	return result.ID, true, nil
 }
 
 // listRecordsByName 枚举 zone 下指定记录名的 TXT 记录：name/type 由服务端

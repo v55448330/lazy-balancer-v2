@@ -59,10 +59,19 @@ test('S2 来源 IP 值区=名单多选 + 直接填写多行框；运算符只有
   assert.deepEqual(values, ['in', 'not_in'])
 })
 
-test('S3 切换目标清残留并把集合类目标落到 in', () => {
+test('S3 切换目标清残留并把集合类目标落到 in（真实纯函数行为）', async () => {
+  const { applyConditionTargetChange } = await import('../src/utils/customRuleSetConditions.ts')
   const fn = section(page, 'const onConditionTargetChange', 'const clientIpErrorText = (')
-  assert.ok(fn.includes('cond.ip_list_ids = undefined'), '离开来源 IP 应清 ip_list_ids')
-  assert.ok(fn.includes(`cond.operator = 'in'`), '进入集合类目标应把运算符落到 in')
+  assert.ok(fn.includes('applyConditionTargetChange(cond)'), '组件 onConditionTargetChange 必须消费纯函数单源 applyConditionTargetChange')
+  const leavingIp: { target: string; operator: string; pattern: string; ip_list_ids?: number[] } = { target: 'client_ip', operator: 'in', pattern: '10.0.0.1', ip_list_ids: [1, 2] }
+  leavingIp.target = 'uri'
+  applyConditionTargetChange(leavingIp)
+  assert.equal(leavingIp.ip_list_ids, undefined, '离开来源 IP 应清 ip_list_ids')
+  const enteringMethod: { target: string; operator: string; pattern: string } = { target: 'uri', operator: 'regex', pattern: 'abc' }
+  enteringMethod.target = 'method'
+  applyConditionTargetChange(enteringMethod)
+  assert.equal(enteringMethod.operator, 'in', '进入集合类目标应把运算符落到 in')
+  assert.equal(enteringMethod.pattern, '', '进入集合类目标清空旧 pattern')
 })
 
 test('S4 保存门对集合类条件走 validateSetCondition', () => {

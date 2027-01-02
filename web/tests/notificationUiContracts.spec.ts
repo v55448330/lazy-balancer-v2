@@ -157,7 +157,7 @@ test('通道 DTO 写入必须位于规则读取会话 onSuccess（晚到旧会�
   assert.doesNotMatch(fc, /dailyFullChannels\.value =/, 'fetchChannels 不得直接写 dailyFullChannels（必须由会话 onSuccess 消费）')
   assert.doesNotMatch(fc, /allChannels\.value =/, 'fetchChannels 不得直接写 allChannels')
   const fetchRules = section(center, 'const fetchRules = (reseedDrafts: boolean)', 'const ruleWriteUrl')
-  assert.match(fetchRules, /const channels = await fetchChannels\(\)/, 'load 闭包必须取回通道列表')
+  assert.match(fetchRules, /const channels = await fetchChannels\(targetOwner\)/, 'load 闭包必须按本次规则请求捕获的同一目标属主取回通道列表')
   assert.match(fetchRules, /return \{ res, channels \}/, '通道列表必须随响应交回会话（不得旁路写入）')
   const success = section(center, 'onSuccess: (payload) => {', '\n      onError:')
   assert.match(success, /dailyFullChannels\.value = payload\.channels/, 'dailyFullChannels 写入必须由会话 onSuccess 消费')

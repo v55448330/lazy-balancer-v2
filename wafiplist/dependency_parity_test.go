@@ -5,6 +5,7 @@ import (
 	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -62,10 +63,11 @@ func TestCaddyDepsFloors_matchDockerfileAssertions(t *testing.T) {
 }
 
 func TestDependencyFloorDrift_detectsVersionMismatch(t *testing.T) {
-	goMod := "require (\n\tgolang.org/x/net v0.59.0\n)\n"
+	// 低于 Dockerfile floor 的 require 是回退漂移，必须拦下。
+	below := "require (\n\tgolang.org/x/net v0.57.0\n)\n"
 	dockerfile := `awk 'BEGIN { n = split("golang.org/x/net v0.58.0", spec, ";") }'`
-	if drift := dependencyFloorDrift(goMod, dockerfile); len(drift) == 0 {
-		t.Fatal("mismatched caddydeps and Dockerfile floors must be detected")
+	if drift := dependencyFloorDrift(below, dockerfile); len(drift) == 0 {
+		t.Fatal("caddydeps floor below Dockerfile floor must be detected")
 	}
 }
 
@@ -74,6 +76,32 @@ func TestDependencyFloorDrift_detectsMissingGoModFloor(t *testing.T) {
 	dockerfile := `awk 'BEGIN { n = split("golang.org/x/net v0.58.0;golang.org/x/crypto v0.56.0", spec, ";") }'`
 	if drift := dependencyFloorDrift(goMod, dockerfile); len(drift) == 0 {
 		t.Fatal("a Docker floor removed from caddydeps must be detected as drift")
+	}
+}
+
+func TestDependencyFloorDrift_semverFloorBoundaries(t *testing.T) {
+	cases := []struct {
+		name      string
+		require   string
+		floor     string
+		wantDrift bool
+	}{
+		{"equal to floor is allowed", "google.golang.org/grpc v1.83.2", "google.golang.org/grpc v1.83.2", false},
+		{"MVS higher than floor is allowed", "google.golang.org/grpc v1.85.0", "google.golang.org/grpc v1.83.2", false},
+		{"major higher than floor is allowed", "google.golang.org/grpc v2.1.0", "google.golang.org/grpc v1.83.2", false},
+		{"below floor is drift", "google.golang.org/grpc v1.82.0", "google.golang.org/grpc v1.83.2", true},
+		{"patch below floor is drift", "google.golang.org/grpc v1.83.1", "google.golang.org/grpc v1.83.2", true},
+		{"omitted patch equals zero", "go.opentelemetry.io/otel v1.48", "go.opentelemetry.io/otel v1.48.0", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			goMod := "require (\n\t" + tc.require + "\n)\n"
+			dockerfile := `awk 'BEGIN { n = split("` + tc.floor + `", spec, ";") }'`
+			drift := dependencyFloorDrift(goMod, dockerfile)
+			if (len(drift) > 0) != tc.wantDrift {
+				t.Fatalf("dependencyFloorDrift(require=%s, floor=%s) = %v, wantDrift=%v", tc.require, tc.floor, drift, tc.wantDrift)
+			}
+		})
 	}
 }
 
@@ -105,8 +133,11 @@ func dependencyFloorDrift(goMod, dockerfile string) []string {
 			drift = append(drift, fmt.Sprintf("%s %s missing from Dockerfile", module, version))
 			continue
 		}
-		if dockerVersion != version {
-			drift = append(drift, fmt.Sprintf("%s go.mod=%s Dockerfile=%s", module, version, dockerVersion))
+		// Dockerfile 声明的是最低版本下限（构建断言 awk ge(v,f) 为 >= 三段数值比较），
+		// 允许 caddydeps require / MVS 解析版本高于 floor（如 grpc v1.85.0 >= v1.83.2）；
+		// 只有 require 低于 Dockerfile floor 或版本无法解析（fail-closed）才判漂移。
+		if !semverAtLeast(version, dockerVersion) {
+			drift = append(drift, fmt.Sprintf("%s go.mod=%s below Dockerfile floor=%s", module, version, dockerVersion))
 		}
 	}
 	// Docker 另有两项有意的独立约束：coraza 是带次版本上限的兼容区间，
@@ -125,4 +156,43 @@ func dependencyFloorDrift(goMod, dockerfile string) []string {
 	}
 	sort.Strings(drift)
 	return drift
+}
+
+// semverAtLeast 按语义版本核心 major.minor.patch 比较 v >= floor（缺补丁位按 0，
+// 忽略 -pre 与 +build 后缀）；任一侧非合法版本时 fail-closed 返回 false。
+func semverAtLeast(v, floor string) bool {
+	ver, okV := semverCoreNums(v)
+	fv, okF := semverCoreNums(floor)
+	if !okV || !okF {
+		return false
+	}
+	for i := range 3 {
+		if ver[i] != fv[i] {
+			return ver[i] > fv[i]
+		}
+	}
+	return true
+}
+
+func semverCoreNums(v string) ([3]int, bool) {
+	var out [3]int
+	s := strings.TrimPrefix(v, "v")
+	if i := strings.IndexAny(s, "-+"); i >= 0 {
+		s = s[:i]
+	}
+	parts := strings.Split(s, ".")
+	if len(parts) == 0 || len(parts) > 3 {
+		return out, false
+	}
+	for i, p := range parts {
+		if p == "" {
+			return out, false
+		}
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 0 {
+			return out, false
+		}
+		out[i] = n
+	}
+	return out, true
 }

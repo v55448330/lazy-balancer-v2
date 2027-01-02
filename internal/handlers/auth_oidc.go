@@ -391,15 +391,14 @@ func (cfg OIDCConfig) hasRestriction() bool {
 //   - 允许全体与限制并存 → 拒绝（限制会被全体放行架空）；
 //   - 既未显式允许全体、也没有任何限制 → 拒绝。
 //
-// 存量兼容只认一种情形：升级前**已启用**的配置（没有 allow_all_users 键、名单为空）。
-// 由调用方用 before.Enabled 判定后传 legacyEnabled——未启用的 OIDC 不保留配置（停用即
-// 清空），所以「填好但从未启用」的配置不存在；库里若出现（导入 / 带外写入）同样按
-// 「须显式选择」拒绝。
-func (cfg OIDCConfig) loginRestrictionErrorKey(legacyEnabled bool) (key string, args []any) {
+// 只校验最终 cfg 状态（调用方先执行 materialiseLegacyAllowAll 物化存量 nil 配置）：
+// 已启用配置局部 PUT 显式关闭 allow_all_users 或清空最后名单一律拒绝，不能因 before.Enabled
+// 豁免而落库「全员拒登」形态。
+func (cfg OIDCConfig) loginRestrictionErrorKey() (key string, args []any) {
 	if cfg.allowAll() && cfg.hasRestriction() {
 		return "auth.oidcAllowAllWithRestriction", nil
 	}
-	if !cfg.allowAll() && !cfg.hasRestriction() && !legacyEnabled {
+	if !cfg.allowAll() && !cfg.hasRestriction() {
 		return "auth.oidcAllowAllRequired", nil
 	}
 	return "", nil
@@ -1867,13 +1866,14 @@ func (h *Handlers) OIDCSettingsUpdate(c *gin.Context) {
 		cfg = OIDCConfig{}
 	}
 	// 启用时登录限制必须成立：显式允许全体，或至少一项限制；二者不得并存。
+	// 存量 nil 配置先物化再统一校验（显式 false 不被物化，落入 400 分支）。
 	if cfg.Enabled {
-		if key, args := cfg.loginRestrictionErrorKey(before.Enabled); key != "" {
+		cfg.materialiseLegacyAllowAll(before)
+		if key, args := cfg.loginRestrictionErrorKey(); key != "" {
 			c.JSON(http.StatusBadRequest, apimsg.Envelope(400, key, args...))
 			return
 		}
 	}
-	cfg.materialiseLegacyAllowAll(before)
 	// 启用前置门与公开状态共用 usable：issuer 合规且 client_id/secret 齐备。
 	if cfg.Enabled {
 		if err := cfg.usable(); err != nil {

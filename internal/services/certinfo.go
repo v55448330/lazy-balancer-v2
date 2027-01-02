@@ -187,11 +187,12 @@ func GetCertRenewalDays() int {
 // 留痕（此前 <=0 静默返回 5，排障无法区分「配置为 0」与「读失败」）。
 func getCertRenewalAttempts() int {
 	// 未初始化库回退默认 5 次（同 GetCertExpiryThreshold）。
-	if db.DB == nil {
+	database := db.GetDB()
+	if database == nil {
 		return db.DefaultCertRenewalAttempts
 	}
 	var attempts int
-	err := db.DB.QueryRow("SELECT cert_renewal_attempts FROM global_config WHERE id = 1").Scan(&attempts)
+	err := database.QueryRow("SELECT cert_renewal_attempts FROM global_config WHERE id = 1").Scan(&attempts)
 	if err != nil {
 		Logf("error", "getCertRenewalAttempts: failed to read global_config, using default %d: %v", db.DefaultCertRenewalAttempts, err)
 		return db.DefaultCertRenewalAttempts

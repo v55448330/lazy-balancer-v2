@@ -4,9 +4,9 @@ package services
 //   - 占位 200→按请求 token 回写状态码（IsError 补记当日错误计数；
 //     并发/交错完成时不得把状态码写到别的请求记录上）
 //   - 当日聚合 today_calls/error_rate
-//   - 趋势按内存窗口按日聚合（7 天升序）
+//   - 趋势取按日聚合（与今日调用同源，7 天升序）
 //   - 最近调用倒序上限 50、环形裁剪丢弃最旧
-//   - 当日聚合日期键按天清理（保留今日+昨日）
+//   - 当日聚合日期键按天清理（保留近 7 个自然日）
 
 import (
 	"fmt"
@@ -126,21 +126,23 @@ func TestRESTCallOverview_trendSevenDays(t *testing.T) {
 	}
 }
 
-// 当日聚合日期键只保留今日+昨日（长期运行下日期键按天累积，无界增长）。
-func TestAPICallDay_prunesBeyondYesterday(t *testing.T) {
+// 当日聚合日期键只保留近 7 个自然日（长期运行下日期键按天累积，无界增长）。
+func TestAPICallDay_prunesBeyondSevenDays(t *testing.T) {
 	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
 	today := now.Format("2006-01-02")
 	yesterday := now.AddDate(0, 0, -1).Format("2006-01-02")
-	twoDaysAgo := now.AddDate(0, 0, -2).Format("2006-01-02")
+	sixDaysAgo := now.AddDate(0, 0, -6).Format("2006-01-02")
+	sevenDaysAgo := now.AddDate(0, 0, -7).Format("2006-01-02")
 	monthAgo := now.AddDate(0, 0, -30).Format("2006-01-02")
 
 	apiCallMu.Lock()
 	saved := apiCallDay
 	apiCallDay = map[string][2]int64{
-		today:      {5, 1},
-		yesterday:  {3, 0},
-		twoDaysAgo: {9, 9},
-		monthAgo:   {100, 50},
+		today:        {5, 1},
+		yesterday:    {3, 0},
+		sixDaysAgo:   {2, 0},
+		sevenDaysAgo: {9, 9},
+		monthAgo:     {100, 50},
 	}
 	apiCallMu.Unlock()
 	t.Cleanup(func() {
@@ -155,14 +157,13 @@ func TestAPICallDay_prunesBeyondYesterday(t *testing.T) {
 
 	apiCallMu.Lock()
 	defer apiCallMu.Unlock()
-	if len(apiCallDay) != 2 {
-		t.Fatalf("保留日期数=%d, want 2（今日+昨日）: %v", len(apiCallDay), apiCallDay)
+	if len(apiCallDay) != 3 {
+		t.Fatalf("保留日期数=%d, want 3（近 7 个自然日内已出现的键）: %v", len(apiCallDay), apiCallDay)
 	}
-	if _, ok := apiCallDay[today]; !ok {
-		t.Fatalf("今日键被清: %v", apiCallDay)
-	}
-	if _, ok := apiCallDay[yesterday]; !ok {
-		t.Fatalf("昨日键被清: %v", apiCallDay)
+	for _, d := range []string{today, yesterday, sixDaysAgo} {
+		if _, ok := apiCallDay[d]; !ok {
+			t.Fatalf("近 7 日键 %s 被清: %v", d, apiCallDay)
+		}
 	}
 }
 

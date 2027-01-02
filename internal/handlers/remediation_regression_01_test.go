@@ -141,7 +141,7 @@ func securityPolicyUpdateAndDeltaColumns(t *testing.T) (updateCols, deltaCols ma
 	var updateFn *ast.FuncDecl
 	for _, decl := range file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
-		if ok && fn.Name.Name == "UpdateSecurityPolicy" {
+		if ok && fn.Name.Name == "updateSecurityPolicyTx" {
 			updateFn = fn
 			break
 		}

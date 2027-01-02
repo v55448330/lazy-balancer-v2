@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,7 +33,7 @@ var ErrCloudConsentRequired = errors.New("cloud privacy consent is required")
 // v3：补列云端诊断指令（collect_diagnostics）回执的完整字段清单（uptime_seconds / version /
 // node_mode / tasks 及其子项 / metrics / ip_feed 及其子项）——回执是真实存在的传输路径，
 // 披露必须逐字覆盖，属多披露，已同意 v2 的节点需重新确认。
-const CloudConsentTextVersion = "v3"
+const CloudConsentTextVersion = "v4"
 
 // CloudConsentRecord 记录一次明确确认；关闭后保留该历史记录，但不据此自动重开。
 type CloudConsentRecord struct {
@@ -229,6 +230,11 @@ func disableCloudServices() error {
 	if database == nil {
 		return errors.New("database is not initialized")
 	}
+	// 本地管理员显式关闭（WithdrawCloudOptIn）必须先清掉「主节点联动暂停」标记：否则标记仍为 1 时
+	// 主节点后续重新开启会误把本机已显式关闭的云服务擅自重开。标记写失败则不落关闭事务并如实返回错误。
+	if err := saveMasterCloudPausedByFollow(false); err != nil {
+		return fmt.Errorf("clear master cloud follow pause marker: %w", err)
+	}
 	renderableBefore := lazyContentRenderable()
 	tx, err := database.Begin()
 	if err != nil {
@@ -405,7 +411,9 @@ func convergeSlaveCloudServicesWithMaster(sw *models.ClusterSyncSwitchesPayload)
 				Logf("warn", "从节点跟随主节点恢复云服务失败: %v", err)
 				return
 			}
-			_ = saveMasterCloudPausedByFollow(false)
+			if err := saveMasterCloudPausedByFollow(false); err != nil {
+				Logf("warn", "从节点云服务恢复后清除联动暂停标记失败（保留下轮收敛重试）: %v", err)
+			}
 		}
 		return
 	}

@@ -83,6 +83,7 @@ var configBackupRuntimeTables = map[string]string{
 	"metrics_counter_checkpoint":   "指标计数检查点（独立数据库）",
 	"lb_l4_conn_history":           "四层连接历史（指标库运行数据）",
 	"security_events":              "安全事件事实（指标库，随保留期管理）",
+	"security_event_hits":          "安全事件规则命中明细子表（指标库，随主表保留期同步清理）",
 	"security_event_rollup":        "安全事件分钟聚合（指标库）",
 	"security_event_ip_rollup":     "安全事件 IP 聚合（指标库）",
 	"security_event_rule_rollup":   "安全事件规则聚合（指标库）",
@@ -2389,10 +2390,22 @@ func validateV2BackupRows(ctx context.Context, database *sql.DB, backup configBa
 			return err
 		}
 	}
-	// security_scenario_state 行级门：state 必须是合法场景意图 JSON 对象且键/模式/参数过保存侧同源校验。
-	for _, row := range backup.Tables["security_scenario_state"] {
-		if _, err := services.ValidateImportedSecurityScenarioState(backupString(row["state"])); err != nil {
-			return err
+	// security_scenario_state 是 id=1 单行表：携带该表时导入为 DELETE+INSERT，
+	// 空数组会抹掉单行、id≠1 或超 1 行会破坏单行不变量，须在写入前整包拒绝。
+	if rows, carried := backup.Tables["security_scenario_state"]; carried {
+		if len(rows) != 1 {
+			return fmt.Errorf("备份校验失败：security_scenario_state 为单行配置表，携带该表时必须恰有 1 行（id=1），实际 %d 行", len(rows))
+		}
+		if rawID, exists := rows[0]["id"]; exists {
+			if id, ok := backupInteger(rawID); !ok || id != 1 {
+				return fmt.Errorf("备份校验失败：security_scenario_state 主键 id 必须为 1")
+			}
+		}
+		// state 必须是合法场景意图 JSON 对象且键/模式/参数过保存侧同源校验。
+		for _, row := range rows {
+			if _, err := services.ValidateImportedSecurityScenarioState(backupString(row["state"])); err != nil {
+				return err
+			}
 		}
 	}
 	// 布尔列类型门须在 normalizeBackupBooleanNulls 之后（NULL 已归一
@@ -3204,6 +3217,29 @@ func loadLiveCertJobShapes(ctx context.Context, q certJobRowQueryer) ([]map[stri
 	return out, rows.Err()
 }
 
+// loadLiveRuleACMECheckRows 读取本地 lb_rules 供「携带 cert_jobs 而省略 lb_rules」
+// 时按导入后规则集（=live 规则）跑同一证书任务不变量。字段类型与原备份行一致。
+func loadLiveRuleACMECheckRows(ctx context.Context, q certJobRowQueryer) ([]map[string]any, error) {
+	rows, err := q.QueryContext(ctx, `SELECT caddy_id, COALESCE(name,''), COALESCE(domain,''), COALESCE(protocol,'http'), COALESCE(enabled,1), COALESCE(enable_tls,0), COALESCE(tls_source,'manual') FROM lb_rules`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []map[string]any
+	for rows.Next() {
+		var id, name, domain, protocol, tlsSource string
+		var enabled, enableTLS any
+		if err := rows.Scan(&id, &name, &domain, &protocol, &enabled, &enableTLS, &tlsSource); err != nil {
+			return nil, err
+		}
+		out = append(out, map[string]any{
+			"caddy_id": id, "name": name, "domain": domain, "protocol": protocol,
+			"enabled": enabled, "enable_tls": enableTLS, "tls_source": tlsSource,
+		})
+	}
+	return out, rows.Err()
+}
+
 // certJobRowQueryer 是证书任务统计的查询面：导入锁内传 *sql.Tx，预览传
 // *sql.DB——同一判据两条路径共用，避免预览与导入对同一备份给出不同告警。
 // QueryRowContext 是 CA 提供商存在性/启用态读取面：必须走同一 querier（此
@@ -3375,7 +3411,20 @@ func validateV2BackupCertJobsWithQuerier(ctx context.Context, tables map[string]
 		jobRows = liveRows
 	}
 	jobsByRule := certJobShapesByRule(jobRows, carried)
-	for index, rule := range tables["lb_rules"] {
+	ruleRows := tables["lb_rules"]
+	if _, rulesCarried := tables["lb_rules"]; !rulesCarried {
+		// lb_rules 缺席时导入后规则集=live lb_rules：携带 cert_jobs 就必须按 live 规则
+		// 校验导入后的任务行（否则坏行/空表会顶掉 live 任务并触发磁盘证书清理）。
+		// 两张表都缺席则任务与规则数据面均不动，无需校验。
+		if _, certJobsCarried := tables["cert_jobs"]; certJobsCarried {
+			liveRules, err := loadLiveRuleACMECheckRows(ctx, q)
+			if err != nil {
+				return nil, importInfraReadFailure(fmt.Errorf("读取本地规则用于证书任务校验: %w", err))
+			}
+			ruleRows = liveRules
+		}
+	}
+	for index, rule := range ruleRows {
 		protocol, _ := rule["protocol"].(string)
 		if !backupRuleEnabled(rule) || protocol != "http" ||
 			!backupBooleanEnabled(rule["enable_tls"]) || backupString(rule["tls_source"]) != "acme_dns" {
@@ -4301,16 +4350,17 @@ func mergeAndValidateV2BackupAdminTLS(config map[string]any, loadLive func() (se
 		// 反复更换备份文件，并回显底层驱动文本）。
 		return importInfraReadFailure(fmt.Errorf("读取当前管理面板 HTTPS 配置失败，无法校验备份：%w", err))
 	}
-	if value, exists := config["admin_tls_enabled"]; exists {
+	// 显式 null 与通用 UPDATE 跳过分支同口径：null=保留库内存量值，不参与合并改动。
+	if value, exists := config["admin_tls_enabled"]; exists && value != nil {
 		merged.Enabled = backupBooleanEnabled(value)
 	}
-	if value, exists := config["admin_tls_mode"]; exists {
+	if value, exists := config["admin_tls_mode"]; exists && value != nil {
 		merged.Mode = backupString(value)
 	}
-	if value, exists := config["admin_tls_cert"]; exists {
+	if value, exists := config["admin_tls_cert"]; exists && value != nil {
 		merged.Cert = backupString(value)
 	}
-	if value, exists := config["admin_tls_key"]; exists {
+	if value, exists := config["admin_tls_key"]; exists && value != nil {
 		merged.Key = backupString(value)
 	}
 	if err := validateAdminTLSConfigValues(merged); err != nil {
@@ -4521,6 +4571,11 @@ func validateV2BackupTrustedProxyConfig(config map[string]any, tables map[string
 func validateV2BackupRuntimeSettings(config map[string]any, tables map[string][]map[string]any) error {
 	if config == nil {
 		return nil
+	}
+	if raw, exists := config["caddy_config"]; exists && raw != nil {
+		if _, ok := raw.(string); !ok {
+			return fmt.Errorf("备份的全局配置 caddy_config 需为字符串，实际类型 %T", raw)
+		}
 	}
 	if raw, exists := config["acme_email"]; exists && raw != nil {
 		text, ok := raw.(string)
@@ -4916,11 +4971,11 @@ func revalidateImportLiveDependencies(ctx context.Context, tx *sql.Tx, backup *c
 			}
 		}
 	}
-	// 4) 证书任务不变量：备份未携带 cert_jobs 时任务行保持 live，初检按锁外
-	// 本地行放行；窗口内并发删除某条启用 ACME 规则的任务行会让「规则启用但
-	// 无续签行」的断链状态静默落库（续签扫描只遍历已存在的任务行，不补建，
-	// 证书到期后 TLS 端口无证书可用）。锁内按事务视图重跑同一不变量。
-	if _, certJobsCarried := backup.Tables["cert_jobs"]; !certJobsCarried && len(backup.Tables["lb_rules"]) > 0 {
+	// 4) 证书任务不变量：按导入后「规则集 × 任务集」最终视图在锁内以事务视图重跑
+	// （lb_rules 或 cert_jobs 任一随包替换都可能改变另一侧不变量；两者都缺席则不动）。
+	_, certJobsCarried := backup.Tables["cert_jobs"]
+	_, lbRulesCarried := backup.Tables["lb_rules"]
+	if certJobsCarried || lbRulesCarried {
 		if _, err := validateV2BackupCertJobsWithQuerier(ctx, backup.Tables, tx); err != nil {
 			return err
 		}
@@ -6793,8 +6848,12 @@ func configImportBeginBusy() bool {
 }
 
 // preserveLocalPanelGuardIntentTx 在导入事务内把本地 adminProtect 面板守卫字段合并回待写入的
-// security_scenario_state 行（须在 DELETE 之前读取本地行；调用方已保证 rows 已过参数校验）。
-func preserveLocalPanelGuardIntentTx(ctx context.Context, tx *sql.Tx, rows []map[string]any) error {
+// security_scenario_state 行（须在 DELETE 之前读取本地行；调用方已保证 rows 已过参数校验），
+// 并按主链 ApplySecurityScenarios 同一规则把 global_config 的 mfa_write_guard /
+// mfa_lockout_enabled / admin_tls_enabled 三列对齐到合并后的终态意图（总开关关=三项 0；
+// 开=本地显式子参数优先、缺省回退本地 global_config 现值），杜绝四点分裂。cfg 非 nil 时
+// 同步写进 backup.Config 供随后的通用 UPDATE 落库；cfg==nil（纯安全防护分类）时直写三列。
+func preserveLocalPanelGuardIntentTx(ctx context.Context, tx *sql.Tx, rows []map[string]any, cfg map[string]any) error {
 	local := models.DefaultSecurityScenarioIntent()
 	var localRaw string
 	err := tx.QueryRowContext(ctx, `SELECT COALESCE(state,'') FROM security_scenario_state WHERE id=1`).Scan(&localRaw)
@@ -6807,10 +6866,24 @@ func preserveLocalPanelGuardIntentTx(ctx context.Context, tx *sql.Tx, rows []map
 			local = parsed.Normalized()
 		}
 	}
+	var curMW, curML, curTLS int
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(mfa_write_guard,0), COALESCE(mfa_lockout_enabled,0), COALESCE(admin_tls_enabled,0) FROM global_config WHERE id=1`).Scan(&curMW, &curML, &curTLS); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	wantMW, wantML, wantTLS := false, false, false
+	alignGlobalColumns := false
 	for _, row := range rows {
 		remote, vErr := services.ValidateImportedSecurityScenarioState(backupString(row["state"]))
 		if vErr != nil {
 			return vErr
+		}
+		// 仅当备份场景行显式携带 adminProtect 开关或参数时才属于「跨机面板保护配置导入」；
+		// 历史/夹具里的 "{}" 占位行不携带该意图，不借此改写本地独立开关三列。
+		_, hasExplicitAP := remote.Enabled[models.SecurityScenarioAdminProtect]
+		rawAP, hasAPParams := remote.Params[models.SecurityScenarioAdminProtect]
+		apParamsText := strings.TrimSpace(string(rawAP))
+		if hasExplicitAP || (hasAPParams && apParamsText != "" && apParamsText != "null") {
+			alignGlobalColumns = true
 		}
 		remote.Enabled[models.SecurityScenarioAdminProtect] = local.Enabled[models.SecurityScenarioAdminProtect]
 		if v, ok := local.ModeOverrides[models.SecurityScenarioAdminProtect]; ok {
@@ -6824,7 +6897,7 @@ func preserveLocalPanelGuardIntentTx(ctx context.Context, tx *sql.Tx, rows []map
 		if remoteParams == nil {
 			remoteParams = map[string]json.RawMessage{}
 		}
-		for _, field := range []string{"allowed_addresses", "panel_tls_enabled"} {
+		for _, field := range []string{"allowed_addresses", "panel_tls_enabled", "mfa_write_guard", "mfa_lockout_enabled"} {
 			if v, ok := localParams[field]; ok {
 				remoteParams[field] = v
 			} else {
@@ -6836,11 +6909,51 @@ func preserveLocalPanelGuardIntentTx(ctx context.Context, tx *sql.Tx, rows []map
 			return mErr
 		}
 		remote.Params[models.SecurityScenarioAdminProtect] = encodedParams
+		// 与 security_scenarios_apply.go 面板开关推导规则逐字一致。
+		wantMW, wantML, wantTLS = false, false, false
+		if remote.Enabled[models.SecurityScenarioAdminProtect] {
+			wantMW, wantML, wantTLS = curMW == 1, curML == 1, curTLS == 1
+			var p struct {
+				MFAWriteGuard     *bool `json:"mfa_write_guard"`
+				MFALockoutEnabled *bool `json:"mfa_lockout_enabled"`
+				PanelTLSEnabled   *bool `json:"panel_tls_enabled"`
+			}
+			if json.Unmarshal(encodedParams, &p) == nil {
+				if p.MFAWriteGuard != nil {
+					wantMW = *p.MFAWriteGuard
+				}
+				if p.MFALockoutEnabled != nil {
+					wantML = *p.MFALockoutEnabled
+				}
+				if p.PanelTLSEnabled != nil {
+					wantTLS = *p.PanelTLSEnabled
+				}
+			}
+		}
 		encodedState, mErr := json.Marshal(remote)
 		if mErr != nil {
 			return mErr
 		}
 		row["state"] = string(encodedState)
+	}
+	if len(rows) > 0 && alignGlobalColumns {
+		mwInt, mlInt, tlsInt := 0, 0, 0
+		if wantMW {
+			mwInt = 1
+		}
+		if wantML {
+			mlInt = 1
+		}
+		if wantTLS {
+			tlsInt = 1
+		}
+		if cfg != nil {
+			cfg["mfa_write_guard"] = wantMW
+			cfg["mfa_lockout_enabled"] = wantML
+			cfg["admin_tls_enabled"] = wantTLS
+		} else if _, err := tx.ExecContext(ctx, `UPDATE global_config SET mfa_write_guard=?, mfa_lockout_enabled=?, admin_tls_enabled=?, updated_at=datetime('now') WHERE id=1`, mwInt, mlInt, tlsInt); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -7211,7 +7324,7 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 	// security_scenario_state 替换前保留本机面板守卫（adminProtect 开关/档位与允许地址），
 	// 防源机白名单把当前操作者锁死；其余场景意图照常导入。
 	if scenarioRows, carried := backup.Tables["security_scenario_state"]; carried && len(scenarioRows) > 0 {
-		if err := preserveLocalPanelGuardIntentTx(ctx, tx, scenarioRows); err != nil {
+		if err := preserveLocalPanelGuardIntentTx(ctx, tx, scenarioRows, backup.Config); err != nil {
 			err = failImportTx(c, session, action, "保留本机面板守卫意图失败", err, http.StatusInternalServerError, importActionKeyed(action, "backup.importFailedRolledBack", "backup.restoreFailedRolledBack"))
 			return
 		}
@@ -7455,7 +7568,9 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 	// 与失效任务（users-only 等分类导入对 live 数据零触碰）。cert_jobs 两条
 	// DELETE 与到期回填统一收敛在 coordinator 单点
 	// （collectPostCommitCleanup，提交前事务视图内执行）——v1/v2 共用，
-	// 此处不再维护第二份同语句。
+	// 此处不再维护第二份同语句。rulesReplaced 单列供「无材料规则文件」清理区分
+	// 规则是否真被替换——仅替换 cert_jobs 且保留 live 规则时不动规则既有磁盘文件。
+	session.rulesReplaced = rulesReplaced
 	session.replaceRuleArtifacts = rulesReplaced || certJobsReplaced
 	// 冲突矩阵置禁用的规则与 DisableRule 端点
 	// 同口径暂停证书任务——否则导入提交后队列恢复（RequeueNonTerminalCertJobs）
@@ -7510,6 +7625,11 @@ func (h *Handlers) importConfigBackupCore(c *gin.Context, data []byte, filename,
 		for _, column := range configColumns {
 			value := backup.Config[column]
 			if configBackupProtectedConfigKeys[column] || !valid[column] {
+				continue
+			}
+			// 显式 null 与 PUT /config 的 COALESCE 语义一致：视为不覆盖该键（保留库内现值），
+			// 不把 NULL 绑进 NOT NULL 布尔列或 GetConfig 直扫非空列（log_level/sync_interval/caddy_config）。
+			if value == nil {
 				continue
 			}
 			// 布尔配置键写入前归一（与 restoreTable 同口径）——

@@ -477,6 +477,7 @@ export default {
      "trigger4xx": "4xx激增",
      "trigger4xxCount": "4xx次数",
      "triggerSession": "多 UA",
+     "triggerPathRule": "路径规则 {id}",
      "liveButton": "实时挑战",
      "liveTitle": "实时挑战监控",
      "liveAuto": "自动刷新",
@@ -755,6 +756,7 @@ export default {
         "lMinReq": "最小触发请求",
         "lWinSec": "统计窗口",
         "winSecFmt": "{n} 秒",
+        "winMinFmt": "{n} 分钟",
         "timesUnit": "次",
         "followBase": "随规模基准",
         "uaOnShort": "多 UA 开",
@@ -989,7 +991,7 @@ export default {
      "fpNote": "勾选的类别不再拦截：对应的规则从 Web 攻击防护里排除。只在你确认这些流量是正常业务时勾选。",
      "sfNote": "勾选的类别会被拦截：命中这些路径的请求直接拒绝。默认全部勾选。",
       "attack_types": "不勾选 = 启用全部攻击类型检测；勾选后只检测所选类型。",
-      "protected_extensions": "留空保护常见静态资源类型。",
+      "protected_extensions": "留空时使用默认保护全集。",
       "allowed_origins": "允许的外部来源域名（支持 *. 通配），对所有已启用防盗链的站点生效；各站自身域名自动放行。",
       "csrf_allowed_origins": "允许的外部来源 Origin（支持 *. 通配），对所有已启用站点生效；各站自身 Origin 自动放行。",
       "csrf_exempt_paths": "按前缀豁免路径的 CSRF 校验（供无 Origin 的外部回调接口使用），必须以 / 开头，最多 8 条。",
@@ -1004,7 +1006,7 @@ export default {
       "entries": "每条 = 路径前缀（1-8 个以 / 开头）+ 方法（不选为全部）+ 窗口秒数与次数 + 动作；触发状态码留空统计全部状态码，最多 50 条。",
       "entriesPrefixInvalid": "每条限流规则需填写 1-8 个以 / 开头的路径前缀",
       "entriesCodesInvalid": "触发状态码仅支持 400-499 的整数",
-      "login_paths": "留空保护 /login；最多 8 个前缀。",
+      "login_paths": "留空时使用默认保护全集；最多 8 个前缀。",
       "status_codes": "监控的 4xx 状态码（400–499，至少选择 1 个；各档推荐状态码集合不同）。",
       "window_sec": "统计窗口时长（秒）。",
       "max_requests": "窗口内允许的最大请求/次数。",
@@ -1486,6 +1488,9 @@ export default {
      }
    },
    "policies": {
+    "refTargetFallback": "该匹配目标不支持引用字段，已切回固定值来源",
+    "refTargetUnsupported": "当前匹配目标不支持引用字段",
+    "refOperatorInvalid": "引用字段仅支持等于、包含、开头是运算",
     "action": {
      "bindRules": "绑定规则",
      "disable": "禁用",

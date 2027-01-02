@@ -277,6 +277,9 @@ func (r TaskLogHousekeepingResult) Summary() string {
 	return summary
 }
 
+// logCleanupNow 日志清理时钟缝（生产恒为 time.Now，测试可固定月末时刻验证日历保留边界）。
+var logCleanupNow = time.Now
+
 // RuntimeLogCleanupOnce 单轮清理：应用日志过期副本删除 + 任务日志统一
 // 清理轮转（taskLogsHousekeeping）+ 规则访问日志孤儿兜底。由任务引擎 maintenance-retention
 // 族驱动（自此无独立启动器）。所有失败聚合进 RuntimeCleanupResult（Err()），
@@ -303,7 +306,7 @@ func RuntimeLogCleanupOnce(ctx context.Context, logFile string) RuntimeCleanupRe
 		result.RetentionError = monthsErr.Error()
 		return result
 	}
-	cutoff := time.Now().AddDate(0, -months, 0)
+	cutoff := auditRetentionCutoff(logCleanupNow(), months)
 
 	dir := filepath.Dir(logFile)
 	base := filepath.Base(logFile) + "."
@@ -459,7 +462,7 @@ func taskLogsHousekeepingWithRetention(logFile string, months int, monthsErr err
 	if monthsErr != nil {
 		return result
 	}
-	cutoff := time.Now().AddDate(0, -months, 0)
+	cutoff := auditRetentionCutoff(logCleanupNow(), months)
 	// 尺寸滚动已统一归 taskengine 写入前检查（tasks/*.log 与 certjobs/ 同一
 	// RotateTaskLogBeforeWrite）；本清理任务只处理保留期，不再二次滚动。
 	for _, f := range all {

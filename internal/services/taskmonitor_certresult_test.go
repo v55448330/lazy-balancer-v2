@@ -14,8 +14,8 @@ import (
 
 // Given 覆盖 cert_jobs 状态枚举的代表形态（活动各阶段/停车/终态/退役）。
 // When 收集任务监控行。
-// Then 每行 last_run.result ⊆ 引擎六态词表：终态成功=success、失败=failed、
-// 退役=skipped（非故障放弃）、其余（含限流停车）=running。
+// Then 每行 last_run.result ⊆ 引擎六态词表：终态成功（issued）=success、失败=failed、
+// 退役=skipped（非故障放弃）、其余非终态（含 downloaded 待部署/部署退避重试、限流停车）=running。
 func TestCollectCertJobRows_resultUsesEngineVocabulary(t *testing.T) {
 	setupIsolatedDB(t)
 
@@ -27,7 +27,7 @@ func TestCollectCertJobRows_resultUsesEngineVocabulary(t *testing.T) {
 		{"creating_order", "running"},
 		{"validating", "running"},
 		{"downloading", "running"},
-		{"downloaded", "success"},
+		{"downloaded", "running"},
 		{"issued", "success"},
 		{"failed", "failed"},
 		{"disabled", "skipped"},

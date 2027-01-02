@@ -7,9 +7,23 @@ import (
 )
 
 // subscribersFor 返回订阅了 eventType 且级别达标、并至少启用了一条通道的用户
-// ID 集合（升序去重）。默认订阅语义：无显式订阅行的用户按目录 DefaultSub 兜底
-// （critical+warn 默认开）——仅当其有启用通道时才投递（无通道=无处投递，跳过）。
+// ID 集合（升序去重），供外发通道投递落 pending 使用。默认订阅语义：无显式
+// 订阅行的用户按目录 DefaultSub 兜底（critical+warn 默认开）——仅当其有启用
+// 通道时才投递（无通道=无处投递，跳过）。
 func subscribersFor(eventType string, level Level) ([]int64, error) {
+	return subscribersMatching(eventType, level, true)
+}
+
+// subscribersForPush 返回 MCP 实时推送的订阅候选用户（升序去重）：
+// 显式订阅行（enabled=1、级别达标）不要求有启用通知通道（MCP 会话本身不是
+// notification_channels 行；停用账号仍排除，显式空选 channel_ids='[]' 由
+// dispatch 按选择面剔除）；无显式行的 DefaultSub 默认兜底仍要求有启用通道
+// （保留 §8.5 裁定：默认没有通知通道就不投递，MCP 推送也不凭空放大默认集）。
+func subscribersForPush(eventType string, level Level) ([]int64, error) {
+	return subscribersMatching(eventType, level, false)
+}
+
+func subscribersMatching(eventType string, level Level, requireChannel bool) ([]int64, error) {
 	entry, ok := catalogByID(eventType)
 	if !ok {
 		return nil, nil
@@ -58,6 +72,27 @@ func subscribersFor(eventType string, level Level) ([]int64, error) {
 		return nil, err
 	}
 
+	// 推送候选无需启用通道，但仍须排除停用账号（AccountDeliverableSQL 同口径：
+	// users 行缺失视为未停用）。
+	disabledAccount := map[int64]bool{}
+	if !requireChannel {
+		accRows, err := db.DB.Query(`SELECT u.id FROM users u WHERE NOT (` + AccountDeliverableSQL("u.id") + `)`)
+		if err != nil {
+			return nil, err
+		}
+		defer accRows.Close()
+		for accRows.Next() {
+			var uid int64
+			if err := accRows.Scan(&uid); err != nil {
+				return nil, err
+			}
+			disabledAccount[uid] = true
+		}
+		if err := accRows.Err(); err != nil {
+			return nil, err
+		}
+	}
+
 	// 合并语义：显式订阅行是用户意志的唯一表达——凡有显式行的用户只按其
 	// min_level 评估，绝不落入默认集（否则「显式订阅 min_level=critical」
 	// 的用户会被 info 事件的默认兜底二次纳入，显式过滤形同虚设）。
@@ -65,7 +100,10 @@ func subscribersFor(eventType string, level Level) ([]int64, error) {
 	// 启用通道且事件级别达标。
 	out := make([]int64, 0, len(byEvent))
 	for uid, minLevel := range byEvent {
-		if !hasChannel[uid] {
+		if requireChannel && !hasChannel[uid] {
+			continue
+		}
+		if !requireChannel && disabledAccount[uid] {
 			continue
 		}
 		if AtLeast(level, Level(minLevel)) {

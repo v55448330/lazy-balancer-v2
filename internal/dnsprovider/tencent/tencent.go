@@ -140,13 +140,18 @@ func (p *Provider) Present(ctx context.Context, zone, tokenFQDN, value string, t
 	zone = dnsname.NormalizeName(zone)
 	subDomain := dnsname.RelativeTo(tokenFQDN, zone)
 
-	recordID, err := p.createRecord(ctx, zone, subDomain, value, ttl)
+	recordID, created, err := p.createRecord(ctx, zone, subDomain, value, ttl)
 	if err != nil {
 		return err
 	}
 	if p.ownership != nil {
 		record := ownership.Record{Provider: "tencent", Zone: zone, FQDN: tokenFQDN, Value: value, RecordID: strconv.FormatUint(recordID, 10), Account: p.account}
 		if err := p.ownership.Add(record); err != nil {
+			if !created {
+				// 复用的既有 TXT 仍被并发在途签发共享：不删远端记录、不填内存
+				// 兜底表（避免后续 cleanUp 误删共享 TXT），只上报本地账本错误。
+				return err
+			}
 			rollbackErr := p.deleteRecord(ctx, zone, recordID)
 			if rollbackErr != nil {
 				// ownership.Add 失败且回滚删除亦失败——TXT 已落
@@ -562,19 +567,20 @@ func isRecordNotFound(err error) bool {
 // createRecord 创建一条挑战 TXT 记录（幂等：同名同值已存在则复用既有记录
 // ID——并发/重试双签发不再产生重复 TXT。复用与创建共用 Present 的登记路径，
 // 与 dnspod/cloudflare 侧 createRecord 同构）。
-func (p *Provider) createRecord(ctx context.Context, zone, subDomain, value string, ttl int) (uint64, error) {
+// 返回值第二项 created：true=本次新建；false=复用既有同名同值记录。
+func (p *Provider) createRecord(ctx context.Context, zone, subDomain, value string, ttl int) (uint64, bool, error) {
 	// 复用扫描：DescribeRecordList 按 Domain+SubDomain+RecordType 服务端
 	// 过滤，客户端按 RR 精确匹配收窄；域名不存在等错误原样上抛（Present
 	// 不做 domain-id 自愈，与既有创建路径口径一致）。
 	existing, err := p.listChallengeRecords(ctx, zone, subDomain)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	for _, record := range existing {
 		// 内容精确匹配；零值记录 ID 不参与复用（登记 0 会让后续清理
 		// 永久失败）。
 		if record.value == value && record.recordID != 0 {
-			return record.recordID, nil
+			return record.recordID, false, nil
 		}
 	}
 	req := dnspod.NewCreateRecordRequest()
@@ -593,10 +599,10 @@ func (p *Provider) createRecord(ctx context.Context, zone, subDomain, value stri
 			// errors.Join 保留两者。
 			err = errors.Join(err, ctx.Err())
 		}
-		return 0, fmt.Errorf("CreateRecord failed: %w", p.sanitizeSDKError(err))
+		return 0, false, fmt.Errorf("CreateRecord failed: %w", p.sanitizeSDKError(err))
 	}
 	if resp.Response == nil || resp.Response.RecordId == nil {
-		return 0, fmt.Errorf("CreateRecord returned no record ID")
+		return 0, false, fmt.Errorf("CreateRecord returned no record ID")
 	}
-	return *resp.Response.RecordId, nil
+	return *resp.Response.RecordId, true, nil
 }

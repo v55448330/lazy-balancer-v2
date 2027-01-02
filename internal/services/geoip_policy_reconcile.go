@@ -16,8 +16,8 @@ import (
 
 // StaleGeoIPEntry 一条已不在当前地址库里的地域条目，及引用它的策略名（升序）。
 type StaleGeoIPEntry struct {
-	Entry    string
-	Policies []string
+	Entry    string   `json:"entry"`
+	Policies []string `json:"policies"`
 }
 
 // geoPolicyRef 一条启用地域策略的引用行；按行收集而非以 name 为 map 键，

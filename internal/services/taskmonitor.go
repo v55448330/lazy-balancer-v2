@@ -406,14 +406,15 @@ func collectCertJobRows() ([]TaskInfo, bool) {
 // failed/cancelled/skipped/interrupted）——任务监控结果列与历史端点
 // （handlers.certJobRunHistory）共用单源。此前直通业务态（issued/queued/
 // disabled…），前端结果词表只认引擎六态，cert-job 动态行结果恒显「未知」。
-// 口径与状态列三态约定同向：终态成功（issued/downloaded）=success；
+// 口径与状态列三态及 jobstate 终态判定同向：仅终态成功 issued=success；
 // failed=failed；退役（disabled）=skipped（非故障放弃，与 ErrTaskSkipped
-// 语义同族）；其余（含 queued/pending/waiting_ca 限流停车）=未完成工作项
-// =running。业务生命周期细节由 message 与免费证书页承载，不进结果词表。
+// 语义同族）；其余非终态（含 downloaded 待部署/部署退避重试、queued/pending/
+// waiting_ca 限流停车）=未完成工作项=running。业务生命周期细节由 message 与
+// 免费证书页承载，不进结果词表。
 // 枚举外/空值保守按 failed（与 JobLifecycle 的未知态兜底同口径）。
 func CertJobTaskResult(status string) string {
 	switch status {
-	case "issued", "downloaded":
+	case "issued":
 		return "success"
 	case "failed":
 		return "failed"

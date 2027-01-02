@@ -9,7 +9,7 @@ import { hasOwn } from './hasOwn.ts'
 import { conditionTargetLabel, CUSTOM_RULE_MAX_CONDITIONS } from './customRuleLimits.ts'
 import { normalizeCrsGroups } from './crsGroups.ts'
 import { crsCategoryLabel } from './crsCategories.ts'
-import { toV4Long, toV6BigInt } from './ipAddress.ts'
+import { sameBareIpAddress, toV4Long, toV6BigInt } from './ipAddress.ts'
 import { tSafe as t } from '../i18n/tSafe.ts'
 import { defaultPresetRowLabel } from './defaultPresets.ts'
 import { responseHeadersHaveNonDefault } from './responseHeadersPolicy.ts'
@@ -1251,7 +1251,7 @@ export const createIpMatcher = (ip: string): ((entry: string) => boolean) => {
   }
   return (entry) => {
     if (entry === trimmed || entry.toLowerCase() === trimmed.toLowerCase()) return true
-    if (!entry.includes('/')) return false
+    if (!entry.includes('/')) return sameBareIpAddress(entry, trimmed)
     const parsed = parseCidr(entry)
     if (parsed === null) return false
     if (parsed.family === 4) {
@@ -1270,7 +1270,7 @@ export const createIpMatcher = (ip: string): ((entry: string) => boolean) => {
 export const entryMatchesIp = (entry: string, ip: string): boolean => {
   if (entry === ip || entry.toLowerCase() === ip.toLowerCase()) return true
   if (entry.includes('/')) return ipInCidr(ip, entry)
-  return false
+  return sameBareIpAddress(entry, ip)
 }
 
 // —— 跨组件共享条目缓存：IPLocationAction 与 TriggerDetailDialog

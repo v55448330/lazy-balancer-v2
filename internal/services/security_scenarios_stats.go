@@ -12,6 +12,7 @@ package services
 import (
 	"log"
 	"sort"
+	"strings"
 	"time"
 
 	"lazy-balancer-v2/internal/db"
@@ -97,12 +98,31 @@ func scenarioHourlyP95RPS(samples []scenarioMetricSample, loc *time.Location) (f
 	return rates[lo]*(1-frac) + rates[hi]*frac, true
 }
 
-// securityScenarioTrafficEstimates 汇总各站点近 7 天流量与预估规模。
-// 返回第二个值表示统计通道整体可用（false 时调用方不得把站点流量当 0）。
+// securityScenarioTrafficEstimates 汇总各站点近 7 天流量与预估规模（不过滤规则白名单的
+// 直接调用入口；场景现状装载走 securityScenarioTrafficEstimatesForSites）。
 func securityScenarioTrafficEstimates(now time.Time) (map[string]scenarioTrafficEstimate, bool) {
+	return securityScenarioTrafficEstimatesForSites(now, nil)
+}
+
+// securityScenarioTrafficEstimatesForSites 汇总站点白名单近 7 天流量与预估规模。
+// siteRuleIDs 非 nil 时把 rule_id 白名单下推 SQL（metrics_daily_agg 与 metrics_history 都只读
+// 站点 caddy_id 对应行，不再把全库规则分钟快照拉进内存）；非 nil 空切片=无站点，零查询返回空集。
+// 返回第二个值表示统计通道整体可用（false 时调用方不得把站点流量当 0）。
+func securityScenarioTrafficEstimatesForSites(now time.Time, siteRuleIDs []string) (map[string]scenarioTrafficEstimate, bool) {
 	out := map[string]scenarioTrafficEstimate{}
 	if db.MetricsDB == nil {
 		return out, false
+	}
+	var filterSQL string
+	var filterArgs []any
+	if siteRuleIDs != nil {
+		if len(siteRuleIDs) == 0 {
+			return out, true
+		}
+		filterSQL = " AND rule_id IN (" + strings.TrimSuffix(strings.Repeat("?,", len(siteRuleIDs)), ",") + ")"
+		for _, id := range siteRuleIDs {
+			filterArgs = append(filterArgs, id)
+		}
 	}
 	loc := CurrentLocation()
 	nowInLoc := now.In(loc)
@@ -111,7 +131,7 @@ func securityScenarioTrafficEstimates(now time.Time) (map[string]scenarioTraffic
 
 	rows, err := db.MetricsDB.Query(`SELECT rule_id, SUM(CASE WHEN COALESCE(requests_delta,0) > COALESCE(blocked_delta,0)
 		THEN requests_delta - COALESCE(blocked_delta,0) ELSE 0 END), MIN(local_date) FROM metrics_daily_agg
-		WHERE local_date >= ? AND rule_id <> '' GROUP BY rule_id`, fromDate)
+		WHERE local_date >= ? AND rule_id <> ''`+filterSQL+` GROUP BY rule_id`, append([]any{fromDate}, filterArgs...)...)
 	if err != nil {
 		log.Printf("WARN: 场景防护读取近 %d 天站点请求统计失败，标记统计不可用: %v", scenarioStatsWindowDays, err)
 		return out, false
@@ -152,10 +172,13 @@ func securityScenarioTrafficEstimates(now time.Time) (map[string]scenarioTraffic
 		return map[string]scenarioTrafficEstimate{}, false
 	}
 
+	if len(out) == 0 {
+		return out, true
+	}
 	// 小时 P95 增强：metrics_history 不可读时保留日均结果，不影响整体可用性。
 	cutoffUnix := now.UTC().Add(-time.Duration(scenarioStatsWindowDays) * 24 * time.Hour).Unix()
 	hRows, err := db.MetricsDB.Query(`SELECT rule_id, CAST(strftime('%s', timestamp) AS INTEGER) AS ts_unix, COALESCE(requests_total,0), COALESCE(requests_blocked,0) FROM metrics_history
-		WHERE timestamp >= datetime(?, 'unixepoch') AND rule_id <> '' ORDER BY rule_id ASC, ts_unix ASC`, cutoffUnix)
+		WHERE timestamp >= datetime(?, 'unixepoch') AND rule_id <> ''`+filterSQL+` ORDER BY rule_id ASC, ts_unix ASC`, append([]any{cutoffUnix}, filterArgs...)...)
 	if err != nil {
 		log.Printf("WARN: 场景防护读取分钟级指标快照失败，回退日均速率口径: %v", err)
 		return out, true

@@ -147,7 +147,7 @@ func TestRuntimePatrolActiveContextRunsSteps(t *testing.T) {
 		t.Fatalf("存活 ctx 节拍返回错误: %v", err)
 	}
 	directCalls := 0
-	runWithStepTimeout(context.Background(), "probe", func() { directCalls++ })
+	runWithStepTimeout(context.Background(), "probe", func(context.Context) { directCalls++ })
 	if counts.refresh.Load() != 1 || counts.flush.Load() != 1 || directCalls != 1 {
 		t.Fatalf("存活 ctx 子步骤执行次数异常: refresh=%d flush=%d direct=%d, want 1/1/1",
 			counts.refresh.Load(), counts.flush.Load(), directCalls)
@@ -165,7 +165,7 @@ func TestRuntimePatrolCanceledContextSkipsSteps(t *testing.T) {
 
 	_ = runtimePatrolTick(ctx)
 	var directCalls atomic.Int32
-	runWithStepTimeout(ctx, "canceled-probe", func() { directCalls.Add(1) })
+	runWithStepTimeout(ctx, "canceled-probe", func(context.Context) { directCalls.Add(1) })
 	time.Sleep(100 * time.Millisecond)
 
 	if r, f, d := counts.refresh.Load(), counts.flush.Load(), directCalls.Load(); r != 0 || f != 0 || d != 0 {

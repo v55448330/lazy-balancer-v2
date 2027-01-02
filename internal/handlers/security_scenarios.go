@@ -15,6 +15,7 @@ package handlers
 // 守卫的既有口径：审计与通知正文是内容层，响应面走键化信封）。
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -122,19 +123,12 @@ func (h *Handlers) UpdateSecurityScenarioAutotune(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "common.invalidRequestParams"))
 		return
 	}
+	h.registerScenarioTxApplyHooks()
 	view, err := services.UpdateTrafficAutotuneMode(req.Mode, contextUserID(c))
 	if err != nil {
-		var ve *services.ValidationError
-		if errors.As(err, &ve) {
-			status := http.StatusBadRequest
-			if ve.Key == "security.trafficAutotuneLicenseRequired" {
-				status = http.StatusForbidden
-			}
-			c.JSON(status, serviceErrResponse(status, err))
-			return
-		}
-		recordAudit(c, "更新失败", "场景防护", services.AuditTextDetail("audit.scenarioFallbackOps"))
-		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
+		h.respondScenarioWriteError(c, err, func() {
+			recordAudit(c, "更新失败", "场景防护", services.AuditTextDetail("audit.scenarioFallbackOps"))
+		})
 		return
 	}
 	recordAudit(c, "更新", "场景防护", services.AuditTextDetail("audit.scenarioFallbackOps"))
@@ -157,6 +151,7 @@ func (h *Handlers) ApplySecurityScenarioAutotune(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "common.invalidRequestParams"))
 		return
 	}
+	h.registerScenarioTxApplyHooks()
 	view, err := services.ApplyTrafficAutotuneAction(req.Action, req.CaddyID, contextUserID(c))
 	if err != nil {
 		var ve *services.ValidationError
@@ -166,6 +161,13 @@ func (h *Handlers) ApplySecurityScenarioAutotune(c *gin.Context) {
 				status = http.StatusForbidden
 			}
 			c.JSON(status, serviceErrResponse(status, err))
+			return
+		}
+		var unvalidated *services.ScenarioApplyUnvalidatedError
+		if services.IsConfigRejected(err) || errors.As(err, &unvalidated) {
+			h.respondScenarioWriteError(c, err, func() {
+				recordAudit(c, "更新失败", "场景防护", services.AuditTextDetail("audit.scenarioFallbackOps"))
+			})
 			return
 		}
 		recordAudit(c, "更新失败", "场景防护", services.AuditTextDetail("audit.scenarioFallbackOps"))
@@ -223,18 +225,16 @@ func (h *Handlers) ApplySecurityScenarios(c *gin.Context) {
 			return
 		}
 	}
+	if !dryRun {
+		h.registerScenarioTxApplyHooks()
+	}
 	result, err := services.ApplySecurityScenarios(req.Intent, dryRun, contextUserID(c))
 	if err != nil {
-		var keyed *services.ValidationError
-		if errors.As(err, &keyed) {
-			// 校验失败=请求未生效（4xx 不进操作审计）。
-			c.JSON(http.StatusBadRequest, serviceErrResponse(http.StatusBadRequest, err))
-			return
-		}
-		// 服务层单事务整体回滚=零写入：失败留痕（动作词直写字面量——
-		// audit_vocabulary 守卫禁动态表达式）。
-		recordAudit(c, "更新失败", "场景防护", services.FormatAuditDetail(services.AuditRawPart("应用场景防护：失败") /* audit-detail manual */, services.AuditResultPart("tx_rolled_back")))
-		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
+		h.respondScenarioWriteError(c, err, func() {
+			// 服务层单事务整体回滚=零写入：失败留痕（动作词直写字面量——
+			// audit_vocabulary 守卫禁动态表达式）。
+			recordAudit(c, "更新失败", "场景防护", services.FormatAuditDetail(services.AuditRawPart("应用场景防护：失败") /* audit-detail manual */, services.AuditResultPart("tx_rolled_back")))
+		})
 		return
 	}
 	if !dryRun {
@@ -297,24 +297,105 @@ func (h *Handlers) ResetSecurityScenario(c *gin.Context) {
 	if rejectWriteDuringImport(c, "backup.importInProgressScenarioReset") {
 		return
 	}
+	h.registerScenarioTxApplyHooks()
 	result, err := services.ResetSecurityScenario(c.Param("key"), contextUserID(c))
 	if err != nil {
-		var keyed *services.ValidationError
-		if errors.As(err, &keyed) {
-			if keyed.Key == scenarioKeyUnknownStableKey {
-				c.JSON(http.StatusNotFound, serviceErrResponse(http.StatusNotFound, err))
-				return
-			}
-			c.JSON(http.StatusBadRequest, serviceErrResponse(http.StatusBadRequest, err))
-			return
-		}
-		recordAudit(c, "恢复失败", "场景防护", services.FormatAuditDetail(services.AuditRawPart("恢复场景标准：失败") /* audit-detail manual */, services.AuditResultPart("tx_rolled_back")))
-		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
+		h.respondScenarioWriteError(c, err, func() {
+			recordAudit(c, "恢复失败", "场景防护", services.FormatAuditDetail(services.AuditRawPart("恢复场景标准：失败") /* audit-detail manual */, services.AuditResultPart("tx_rolled_back")))
+		})
 		return
 	}
 	recordAudit(c, "恢复", "场景防护", services.AuditRawDetail(fmt.Sprintf("恢复场景标准：%s", scenarioActionSummary(result))) /* audit-detail raw */)
 	h.publishScenarioEvents(c, result, true)
 	h.respondScenarioResult(c, result)
+}
+
+// registerScenarioTxApplyHooks 把当前 Handlers 的 caddyService 能力注入服务层事务：
+// 提交前 CLI validate + ApplyConfigFromTx（未启用 CLI 校验的测试环境由事务内 /load 兜底），
+// 提交失败或 ErrUnvalidatedApply 时经统一恢复函数回滚并还原已提交运行配置。
+// 闭包只捕获进程内共享的 h（不捕获请求级 *gin.Context），供后台巡检与后续请求安全复用。
+func (h *Handlers) registerScenarioTxApplyHooks() {
+	if h == nil || h.caddyService == nil {
+		return
+	}
+	services.SetSecurityScenarioTxHooks(&services.ScenarioTxApplyHooks{
+		ApplyTx: func(tx *sql.Tx) (*services.ScenarioTxApplyNote, error) {
+			meta := services.ReloadAuditMeta{Source: "manual", Detail: services.AuditTextDetail("audit.scenarioAutoReload")}
+			cliValidated := true
+			if err := h.caddyService.ValidateTxRenderViaCLI(tx, false); err != nil {
+				if errors.Is(err, services.ErrProjectionSnapshot) {
+					return nil, fmt.Errorf("%w: %w", services.ErrUnvalidatedApply, err)
+				}
+				if !errors.Is(err, services.ErrCLIValidatorUnavailable) {
+					return nil, err
+				}
+				cliValidated = false
+				services.Logf("warn", "caddy CLI 校验器不可用，场景应用跳过预检（事务内应用仍门控）: %v", err)
+			}
+			appliedConfig, err := h.caddyService.ApplyConfigFromTx(tx, false, meta)
+			if err != nil {
+				h.caddyService.ForgetPendingReloadAudit(tx)
+				if services.IsSameConfig(err) {
+					return &services.ScenarioTxApplyNote{Reloaded: true, Finalize: func() {
+						h.caddyService.RecordPendingReloadAudit(tx)
+						h.recordCaddyApplyResult(nil)
+					}}, nil
+				}
+				if !cliValidated && !services.IsConfigRejected(err) {
+					return nil, fmt.Errorf("%w: %v", services.ErrUnvalidatedApply, err)
+				}
+				return nil, err
+			}
+			return &services.ScenarioTxApplyNote{Reloaded: appliedConfig != nil, Finalize: func() {
+				h.caddyService.RecordPendingReloadAudit(tx)
+				h.caddyService.PersistLastGoodBytesInLock(appliedConfig)
+				h.recordCaddyApplyResult(nil)
+			}}, nil
+		},
+		RecoverCommitted: func(tx *sql.Tx) error {
+			rec := h.recoverCommittedViewAfterCommitFailure(tx)
+			return rec.err()
+		},
+		CleanupRejected: func(tx *sql.Tx) {
+			h.caddyService.RollbackIPListProjectionsToCommittedInLock()
+			h.caddyService.ForgetPendingReloadAudit(tx)
+		},
+	})
+}
+
+// respondScenarioWriteError 统一写场景写路径错误信封：入参/权限校验失败直接写 4xx（不触发 onFailure）；
+// 配置被拒回滚（400）、未验证应用回滚（500 两态键）与普通 5xx 在写响应前先调 onFailure 落失败审计。
+func (h *Handlers) respondScenarioWriteError(c *gin.Context, err error, onFailure func()) {
+	var keyed *services.ValidationError
+	if errors.As(err, &keyed) {
+		status := http.StatusBadRequest
+		switch keyed.Key {
+		case scenarioKeyUnknownStableKey:
+			status = http.StatusNotFound
+		case "security.trafficAutotuneLicenseRequired":
+			status = http.StatusForbidden
+		}
+		c.JSON(status, serviceErrResponse(status, err))
+		return
+	}
+	if onFailure != nil {
+		onFailure()
+	}
+	resource := "场景防护"
+	if services.IsConfigRejected(err) {
+		c.JSON(http.StatusBadRequest, apimsg.Envelope(http.StatusBadRequest, "security.caddyValidationFailedNotSaved", resource, services.RedactCaddyAdminEndpoint(err.Error())))
+		return
+	}
+	var unvalidated *services.ScenarioApplyUnvalidatedError
+	if errors.As(err, &unvalidated) {
+		if unvalidated.RecoveryFailed {
+			c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "security.caddyUnvalidatedApplyRollbackFailed", err, resource))
+			return
+		}
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "security.caddyUnvalidatedApplyRolledBack", err, resource))
+		return
+	}
+	c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "common.serverInternalError", err))
 }
 
 // respondScenarioResult 成功响应：退化重载（已保存未生效）与其它写路径同口径

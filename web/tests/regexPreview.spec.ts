@@ -40,3 +40,22 @@ test('SecurityRules 预览编译委托 utils 单源（不再内联第二份剥�
   assert.match(page, /import \{ compileJSRegex \} from '@\/utils\/regexPreview'/, '预览编译必须走共享 util')
   assert.doesNotMatch(page, /const midFlagStripped = src\.replace/, '内联编译实现不得残留（双源会再次漂移）')
 })
+
+test('RE2 合法字面与转义形态不误判 lookaround 或反向引用：词法扫描跳过字符类、引用块与转义对', () => {
+  const valid = ['[(?=]', '\\\\1', '\\(?=', '\\Q(?=\\E', '\\Q\\1\\E', '\\\\k<', '\\Q||\\E', '[\\|]', '(?:)', '^/admin$|/login$', '\\|']
+  for (const pattern of valid) {
+    assert.equal(compileJSRegex(pattern).valid, true, `${pattern} 是 RE2 合法形态，词法预检不得误判`)
+  }
+  for (const pattern of ['(?=x)', '(?!x)', '(?<=x)', '(?<!x)', '\\1', '\\k<n>']) {
+    assert.equal(compileJSRegex(pattern).valid, false, `${pattern} 裸 lookaround 或反向引用必须判非法`)
+  }
+})
+
+test('RE2 空分支预检：首尾单竖线、组内相邻竖线、双竖线全部判 invalid，转义/字符类/引用块不误伤', () => {
+  for (const pattern of ['(^/admin$|)', '|^/admin$', '^/admin$|', '(|/a)', '(/a|)', 'a||b', 'foo(|)bar']) {
+    assert.equal(compileJSRegex(pattern).valid, false, `空分支正则 ${pattern} 必须判 invalid`)
+  }
+  for (const pattern of ['\\|', '[|]', '(foo|bar)', '\\Q||\\E', '(?:)', '^/admin$|/login$']) {
+    assert.equal(compileJSRegex(pattern).valid, true, `合法正则 ${pattern} 不得误拒`)
+  }
+})

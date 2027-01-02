@@ -16,8 +16,9 @@ func TestMigrateThreatSharedBlacklistOwnership(t *testing.T) {
 
 	// 启动链已执行迁移：与威胁情报共享的手动黑名单名单带场景归属（禁删门与快捷弹框场景标签的依据），
 	// 且归属不改变名单条目本身。
-	// 预置名单在场景应用或首次播种时才建行；模拟早期版本建出的无场景归属存量行。
-	if _, err := DB.Exec(`INSERT INTO security_ip_lists (name, category, entries, scenario_key) VALUES (?, '黑名单', '[]', '')`, DefaultManualBlacklistListSeedName); err != nil {
+	// 预置名单在场景应用或首次播种时才建行；模拟早期版本建出的无场景归属存量行
+	//（带 [默认规则] 预置描述前缀的历史播种行才会被迁移认领；空描述同名行属用户自建，不认领）。
+	if _, err := DB.Exec(`INSERT INTO security_ip_lists (name, description, category, entries, scenario_key) VALUES (?, '[默认规则] 手动维护的拒绝 IP/网段', '黑名单', '[]', '')`, DefaultManualBlacklistListSeedName); err != nil {
 		t.Fatalf("seed manual blacklist row: %v", err)
 	}
 	if err := migrateThreatSharedBlacklistOwnership(); err != nil {

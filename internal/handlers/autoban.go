@@ -67,9 +67,61 @@ func (h *Handlers) UpdateAutobanConfig(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, models.APIResponse{Code: 400, Message: apimsg.ErrMsg(err)})
 		return
 	}
-	if err := services.SetAutobanConfig(req); err != nil {
+	// 持久化与引擎下发收敛：十列、托管策略 enabled/ip_acl_enabled、场景意图与站点绑定
+	// 写入同一事务；启停或观察档变化时按事务视图下发 Caddy（ApplyConfigFromTx），
+	// 下发失败（含 4xx 拒绝与 5xx/传输失败）整体回滚事务并持久化失败横幅，绝不返 200 假成功。
+	h.caddyOpMu.Lock()
+	tx, err := beginCaddyWriteTx(c)
+	if err != nil {
+		h.caddyOpMu.Unlock()
 		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "security.autoBanConfigSaveFailed", err))
 		return
+	}
+	prev, err := services.WriteAutobanConfigTx(tx, req)
+	if err != nil {
+		_ = tx.Rollback()
+		h.caddyOpMu.Unlock()
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "security.autoBanConfigSaveFailed", err))
+		return
+	}
+	runtimeChanged := prev.Enabled != req.Enabled || prev.DryRun != req.DryRun
+	f := txApplyFinish{Resource: "自动封禁"}
+	var reloadNote *txApplyNote
+	if runtimeChanged && h.caddyService != nil {
+		var applyErr error
+		reloadNote, applyErr = h.applyFromTxNote(c, tx, reloadDetailFor(f), false)
+		if applyErr != nil {
+			_ = tx.Rollback()
+			if services.IsConfigRejected(applyErr) {
+				h.caddyService.RollbackIPListProjectionsToCommittedInLock()
+				h.recordCaddyApplyResult(applyErr)
+				h.caddyOpMu.Unlock()
+				c.JSON(http.StatusBadRequest, apimsg.Envelope(400, "security.caddyValidationFailedNotSaved", f.Resource, services.RedactCaddyAdminEndpoint(applyErr.Error())))
+				return
+			}
+			// 非配置拒绝（传输/5xx）：/load 失败时 Caddy 可能已部分应用或未确认，按已提交视图恢复运行配置。
+			if restoreErr := h.caddyService.RestoreRuntimeToCommittedInLock(services.ReloadAuditMeta{Detail: services.AuditTextDetail("audit.autoReloadAfterConfigChange")}); restoreErr != nil {
+				services.Logf("error", "自动封禁保存下发失败后恢复已提交运行配置失败: %v", restoreErr)
+			}
+			h.recordCaddyApplyResult(applyErr)
+			h.caddyOpMu.Unlock()
+			c.JSON(http.StatusInternalServerError, internalErrorKeyed(securityErrLogTag, http.StatusInternalServerError, "caddy.configApplyFailedNotSaved", applyErr, services.RedactCaddyAdminEndpoint(applyErr.Error())))
+			return
+		}
+	}
+	if err := commitTx(tx); err != nil {
+		recovery := h.recoverCommittedViewAfterCommitFailure(tx)
+		joined := errors.Join(err, recovery.err())
+		reloadNote.auditReload()
+		h.recordPostCommitRestoreFailure(commitSaveFailedSubject, err, recovery.runtime, recovery.db)
+		h.caddyOpMu.Unlock()
+		c.JSON(http.StatusInternalServerError, securityErrKeyed(http.StatusInternalServerError, "security.autoBanConfigSaveFailed", joined))
+		return
+	}
+	h.caddyOpMu.Unlock()
+	reloadNote.finalize()
+	if err := services.ReconcileAutobanConfigSaved(prev, req, reloadNote != nil); err != nil {
+		services.Logf("error", "自动封禁保存提交后收敛重载失败: %v", err)
 	}
 	// 启用与调度是同一字段的两面（保存即联动调度启停），只产出一个状态位并
 	// 括注联动关系——旧文案「启用：开；调度：开启」两个同义布尔易被误读为

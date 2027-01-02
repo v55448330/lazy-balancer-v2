@@ -191,6 +191,22 @@ export const toV6BigInt = (address: string): bigint | null => {
   return out
 }
 
+/** 裸地址（非 CIDR）数值相等：同一 IPv6 的大写/非压缩写法落到同一 128 位值；
+ *  CIDR、非法地址或跨地址族均返回 false。用于快捷名单精确项判定与移除过滤，
+ *  与引擎 netip 二进制匹配语义一致。 */
+export const sameBareIpAddress = (left: string, right: string): boolean => {
+  const a = left.trim()
+  const b = right.trim()
+  if (!a || !b || a.includes('/') || b.includes('/')) return false
+  const v6a = toV6BigInt(a)
+  const v6b = toV6BigInt(b)
+  if (v6a !== null && v6b !== null) return v6a === v6b
+  if (v6a !== null || v6b !== null) return false
+  const v4a = toV4Long(a)
+  const v4b = toV4Long(b)
+  return v4a >= 0 && v4b >= 0 && v4a === v4b
+}
+
 /** 严格 IPv4 判据（写侧预校验：拒前导零）。 */
 export const isValidV4 = (value: string): boolean => parseIPv4Octets(value, { allowLeadingZeros: false }) !== null
 

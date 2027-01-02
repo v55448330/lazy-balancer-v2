@@ -167,6 +167,7 @@
             <el-text v-if="rule.upstreams.length > MAX_UPSTREAM_ROWS" type="warning" size="small">{{ t('common.app.rules.paths.overUpstreamLimit', { n: rule.upstreams.length, max: MAX_UPSTREAM_ROWS }) }}</el-text>
             <el-text v-else-if="rule.upstreams.length >= MAX_UPSTREAM_ROWS" type="info" size="small">{{ t('common.app.rules.paths.maxUpstreamsNote', { n: MAX_UPSTREAM_ROWS }) }}</el-text>
           </div>
+          <FormNote v-if="dynamicDns && customUpstreamStaticNote" :text="customUpstreamStaticNote" />
         </div>
       </el-card>
     </div>
@@ -191,9 +192,17 @@ import {
 } from '@/utils/pathRulesEditor'
 import { useI18n } from 'vue-i18n'
 
-const { t } = useI18n()
+const { t, te } = useI18n()
+
+withDefaults(defineProps<{ dynamicDns?: boolean }>(), { dynamicDns: false })
 
 const pathRules = defineModel<PathRule[]>({ required: true })
+
+// 规则级动态上游开启时，自定义路径上游仍按静态地址转发（后端渲染同口径）。
+const customUpstreamStaticNote = computed(() => {
+  const key = 'common.app.rules.paths.customUpstreamStaticPoolHint'
+  return te(key) ? t(key) : ''
+})
 
 const normalizeOrder = (): void => {
   pathRules.value.forEach((rule, index) => { rule.sort_order = index })

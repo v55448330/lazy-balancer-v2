@@ -40,6 +40,7 @@ func fullBackupTablesMinusShared(omit ...string) map[string][]map[string]any {
 		tables[table] = []map[string]any{}
 	}
 	tables["users"] = []map[string]any{{"id": 1, "username": "backup-admin", "password_hash": "hash", "role": "admin", "is_enabled": 1}}
+	tables["security_scenario_state"] = []map[string]any{{"id": 1, "state": "{}", "updated_by": 0, "updated_at": ""}}
 	return tables
 }
 

@@ -16,9 +16,145 @@ interface RegexPreviewCompile {
   valid: boolean
 }
 
+// hasUnsupportedRe2Syntax 词法扫描跳过字符类（含 POSIX [:...:]）、\Q...\E 引用块与反斜杠
+// 转义对，只在裸位置拒绝 RE2 不支持的 lookaround / 反向引用；\\1、\\k< 是字面反斜杠加字符，不误判。
+function hasUnsupportedRe2Syntax(pattern: string): boolean {
+  let inClass = false
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i]
+    if (ch === '\\') {
+      const next = pattern[i + 1]
+      if (next === undefined) return false
+      if (!inClass && next === 'Q') {
+        const end = pattern.indexOf('\\E', i + 2)
+        if (end === -1) return false
+        i = end + 1
+        continue
+      }
+      if (!inClass && next >= '1' && next <= '9') return true
+      if (!inClass && next === 'k' && pattern[i + 2] === '<') return true
+      i++
+      continue
+    }
+    if (ch === '[') {
+      if (inClass && pattern[i + 1] === ':') {
+        const posixEnd = pattern.indexOf(':]', i + 2)
+        if (posixEnd !== -1) { i = posixEnd + 1; continue }
+      }
+      inClass = true
+      continue
+    }
+    if (ch === ']' && inClass) { inClass = false; continue }
+    if (!inClass && ch === '(' && pattern[i + 1] === '?') {
+      const c3 = pattern[i + 2]
+      const c4 = pattern[i + 3]
+      if (c3 === '=' || c3 === '!') return true
+      if (c3 === '<' && (c4 === '=' || c4 === '!')) return true
+    }
+  }
+  return false
+}
+
+// skipRegexGroupHeaderEnd 返回组头最后一个字符下标；selfClosed=true 表示 (?i) 纯旗标组（自身是完整原子）。
+function skipRegexGroupHeaderEnd(pattern: string, openIdx: number): { next: number; selfClosed: boolean } {
+  const n = pattern.length
+  if (openIdx + 1 >= n || pattern[openIdx + 1] !== '?') return { next: openIdx, selfClosed: false }
+  let j = openIdx + 2
+  if (j >= n) return { next: openIdx, selfClosed: false }
+  if (pattern[j] === ':') return { next: j, selfClosed: false }
+  if (pattern[j] === 'P' && pattern[j + 1] === '<') {
+    const end = pattern.indexOf('>', j + 2)
+    return end >= 0 ? { next: j + 2 + end, selfClosed: false } : { next: openIdx, selfClosed: false }
+  }
+  if (pattern[j] === '<' && pattern[j + 1] !== '=' && pattern[j + 1] !== '!') {
+    const end = pattern.indexOf('>', j + 1)
+    return end >= 0 ? { next: j + 1 + end, selfClosed: false } : { next: openIdx, selfClosed: false }
+  }
+  while (j < n && 'imsU-'.includes(pattern[j])) j++
+  if (pattern[j] === ':') return { next: j, selfClosed: false }
+  if (pattern[j] === ')') return { next: j, selfClosed: true }
+  return { next: openIdx, selfClosed: false }
+}
+
+// hasEmptyRegexBranch 拒绝 RE2 空分支（与后端 hasEmptyRegexAlternative 同口径）：
+// 跳过转义、[] 字符类与 \Q...\E 引用块后，检测连续 ||、模式首 |、模式尾 |、组内 (| / |)
+// 以及 (?i: 等组头后的空首分支；空组 (?:) 本身不误伤（scoreHint 等用法依赖它收尾反斜杠）。
+function hasEmptyRegexBranch(pattern: string): boolean {
+  type AltLevel = { hasContent: boolean; lastPipe: boolean }
+  const stack: AltLevel[] = [{ hasContent: false, lastPipe: false }]
+  let escaped = false, inClass = false, inQuote = false
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i]
+    const top = stack[stack.length - 1]
+    if (inQuote) {
+      if (c === '\\' && pattern[i + 1] === 'E') { inQuote = false; i++ }
+      top.hasContent = true
+      top.lastPipe = false
+      continue
+    }
+    if (escaped) {
+      escaped = false
+      top.hasContent = true
+      top.lastPipe = false
+      continue
+    }
+    if (c === '\\') {
+      if (!inClass && pattern[i + 1] === 'Q') {
+        inQuote = true
+        i++
+        top.hasContent = true
+        top.lastPipe = false
+        continue
+      }
+      escaped = true
+      continue
+    }
+    if (inClass) {
+      if (c === ']') {
+        inClass = false
+        top.hasContent = true
+        top.lastPipe = false
+      }
+      continue
+    }
+    if (c === '[') { inClass = true; continue }
+    if (c === '(') {
+      const hdr = skipRegexGroupHeaderEnd(pattern, i)
+      if (hdr.selfClosed) {
+        top.hasContent = true
+        top.lastPipe = false
+      } else {
+        stack.push({ hasContent: false, lastPipe: false })
+      }
+      i = hdr.next
+    } else if (c === ')') {
+      if (stack.length > 1) {
+        if (top.lastPipe) return true
+        stack.pop()
+        const parent = stack[stack.length - 1]
+        parent.hasContent = true
+        parent.lastPipe = false
+      } else {
+        top.hasContent = true
+        top.lastPipe = false
+      }
+    } else if (c === '|') {
+      if (!top.hasContent || top.lastPipe) return true
+      top.lastPipe = true
+    } else {
+      top.hasContent = true
+      top.lastPipe = false
+    }
+  }
+  for (const lv of stack) {
+    if (lv.lastPipe) return true
+  }
+  return false
+}
+
 export function compileJSRegex(pattern: string): RegexPreviewCompile {
   // 合法性以后端 RE2(coraza)为准。
-  if (/\(\?<?[=!]/.test(pattern) || /\\[1-9]/.test(pattern) || /\\k</.test(pattern)) {
+  if (hasUnsupportedRe2Syntax(pattern) || hasEmptyRegexBranch(pattern)) {
     return { re: null, valid: false }
   }
   // lead 捕获含取反 '-'——白名单 {i,m,s,U,-} 真正生效（此前捕获组不含 '-'，

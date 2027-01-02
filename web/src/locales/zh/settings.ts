@@ -1106,6 +1106,8 @@ export default {
         "resetKeyBtn": "重置备份恢复密钥",
         "resetKeyConfirm": "确定重置备份恢复密钥？原节点本机仍可凭设备密钥正常解密并恢复自己上传的备份；其它节点恢复重置前已上传的历史备份需使用重置前的旧恢复密钥。新恢复密钥用于跨节点解密重置后上传的新备份，且只显示这一次。",
         "recoveryKeyFetchFailed": "恢复密钥读取未成功，可稍后重试或查看密钥重置选项。",
+        "resetPendingRetainedNote": "恢复密钥轮换结果未确认（云端可能已生效新公钥）。本机已安全暂存本次私钥以防丢失，建议立即取回并离线保存。",
+        "resetRetryFetchBtn": "立即取回恢复密钥",
         "restoreEmpty": "云端暂无备份",
         "restoreLoadFailed": "云端备份历史读取失败，暂无法确认是否有备份"
       },

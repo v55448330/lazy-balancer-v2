@@ -66,6 +66,10 @@ func syncRulePacks(ctx context.Context) (RulePackSyncResult, error) {
 		installed[info.PackID] = info.Version
 	}
 	for _, pack := range packs {
+		if err := CheckRulePackMinLBVersion(pack.MinLBVersion, CurrentCloudAgentIdentity().LBVersion); err != nil {
+			// 目标节点 LB 版本低于规则包最低兼容版本时跳过该包，避免单个高版本包下载/安装失败中断整批同步。
+			continue
+		}
 		if installed[pack.ID] == pack.Version {
 			out.Unchanged = append(out.Unchanged, pack.ID)
 			continue
@@ -544,8 +548,22 @@ func policyRulePackIncludeLines(policyID int, policyName string, store caddyConf
 	if err := resolveRulePackIPListRefs(store, selections); err != nil {
 		return nil, fmt.Errorf("策略 %q 的规则包选择不可用: %w", policyName, err)
 	}
+	// 从节点缺包兜底：本地缺某引用包时记录告警并跳过该 selection，保留策略其余
+	// 防护与整份 Caddy 配置收敛（不因单包缺失冻结全部规则/证书下发）；主节点自身
+	// 配置错误绝不静默跳过（is_master 读取失败也按主节点严格口径处理）。
+	isSlave := false
+	if len(selections) > 0 {
+		var slaveCount int
+		if err := store.QueryRow(`SELECT COUNT(*) FROM global_config WHERE id=1 AND NOT (` + db.MasterRoleConditionSQL + `)`).Scan(&slaveCount); err == nil {
+			isSlave = slaveCount > 0
+		}
+	}
 	var lines []string
 	for _, selection := range selections {
+		if isSlave && !localRulePackInstalledForSelection(selection) {
+			Logf("warn", "从节点本地缺少规则包 %s（引用版本 %q），已跳过该包的规则引用，策略其余防护继续生效（待规则包同步收敛后自动补齐）", selection.PackID, selection.Version)
+			continue
+		}
 		emitted, err := entitlement.RulePackIncludes(selection)
 		if err != nil {
 			return nil, fmt.Errorf("策略 %q 的商业规则包 %s 无法渲染: %w", policyName, selection.PackID, err)

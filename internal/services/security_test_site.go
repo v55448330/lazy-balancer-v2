@@ -739,92 +739,101 @@ func siteTestConditionHit(cond models.CustomRuleCondition, req CustomRuleSampleR
 	return siteTestTextHit(cond.Operator, cond.Pattern, vals, cond.Negate)
 }
 
-var siteTestRefHostRe = regexp.MustCompile(`(?i)^(?:https?://)?([^/:]+)`)
+var (
+	siteTestRefRawRe  = regexp.MustCompile("(?sm)" + customRuleRefRawRegex)
+	siteTestRefHostRe = regexp.MustCompile("(?sm)" + customRuleRefHostRegex)
+)
 
-func siteTestHostOnlyPart(raw string) (string, bool) {
-	m := siteTestRefHostRe.FindStringSubmatch(strings.TrimSpace(raw))
-	if len(m) < 2 {
-		return "", false
+// siteTestRefFieldArgs 复刻 Coraza tx.GetField 对预提取 SecRule 变量的取值序列：
+// REQUEST_HEADERS:<名> 依次给出各独立头值，并在重复头（≥2 个值）后追加 ", " 拼接值
+// （transaction.go 的 requestHeadersJoined）；其余单值字段按单元素返回。
+func siteTestRefFieldArgs(target, headerName string, req CustomRuleSampleRequest, body siteTestBody, bodyPhase bool) []string {
+	switch target {
+	case "headers", "user_agent":
+		vals := siteTestTextValues(target, headerName, req, body, bodyPhase)
+		if len(vals) >= 2 {
+			out := make([]string, 0, len(vals)+1)
+			out = append(out, vals...)
+			return append(out, strings.Join(vals, ", "))
+		}
+		return vals
+	case "method":
+		return []string{strings.ToUpper(strings.TrimSpace(req.Method))}
+	case "client_ip":
+		if clientIP := req.ClientIP; clientIP != "" {
+			return []string{clientIP}
+		}
+		return nil
+	default:
+		return siteTestTextValues(target, headerName, req, body, bodyPhase)
 	}
-	return strings.ToLower(m[1]), true
 }
 
-func siteTestFirstHeaderValue(req CustomRuleSampleRequest, name string) string {
-	vals := siteTestHeaderValues(req, name)
-	if len(vals) == 0 {
-		return ""
-	}
-	return vals[0]
-}
-
-// siteTestRefConditionHit 字段引用条件的模拟判定：与引擎预提取 tx 变量 + @streq/@contains/@beginsWith
-// 同一取值与主机归一口径，再复用 siteTestTextHit 的按值翻转语义（negate 对多值左值的翻转一致）。
-func siteTestRefConditionHit(cond models.CustomRuleCondition, req CustomRuleSampleRequest, body siteTestBody, clientIP string, bodyPhase bool) bool {
-	var rightRaw string
+func siteTestRefRightFieldArgs(cond models.CustomRuleCondition, req CustomRuleSampleRequest, body siteTestBody, bodyPhase bool) []string {
 	switch cond.RefTarget {
 	case "request_host":
-		rightRaw = siteTestFirstHeaderValue(req, "Host")
+		return siteTestRefFieldArgs("headers", "Host", req, body, bodyPhase)
 	case "referer":
-		rightRaw = siteTestFirstHeaderValue(req, "Referer")
+		return siteTestRefFieldArgs("headers", "Referer", req, body, bodyPhase)
 	case "origin":
-		rightRaw = siteTestFirstHeaderValue(req, "Origin")
-	case "method":
-		rightRaw = strings.ToUpper(strings.TrimSpace(req.Method))
-	case "client_ip":
-		rightRaw = clientIP
-	case "uri":
-		vals := siteTestTextValues("uri", "", req, body, bodyPhase)
-		if len(vals) > 0 {
-			rightRaw = vals[0]
-		}
+		return siteTestRefFieldArgs("headers", "Origin", req, body, bodyPhase)
 	case "user_agent":
-		rightRaw = siteTestFirstHeaderValue(req, "User-Agent")
+		return siteTestRefFieldArgs("user_agent", "", req, body, bodyPhase)
 	case "header":
-		rightRaw = siteTestFirstHeaderValue(req, cond.RefHeaderName)
+		return siteTestRefFieldArgs("headers", cond.RefHeaderName, req, body, bodyPhase)
+	case "method":
+		return siteTestRefFieldArgs("method", "", req, body, bodyPhase)
+	case "client_ip":
+		return siteTestRefFieldArgs("client_ip", "", req, body, bodyPhase)
+	case "uri":
+		return siteTestRefFieldArgs("uri", "", req, body, bodyPhase)
 	}
+	return nil
+}
+
+// siteTestRefLastCapture 复刻 customRuleRefPreExtractDirectives 的 SecRule 逐值匹配 +
+// capture + setvar:tx.key=%{TX.1} 语义：规则对每个命中的变量取值依次执行非阻断 setvar，
+// 后写覆盖先写，因此最后一个匹配项的捕获组 1 生效；无匹配时保持预置值（或键不存在）。
+func siteTestRefLastCapture(args []string, hostOnly bool, preset string) (string, bool) {
+	re := siteTestRefRawRe
+	if hostOnly {
+		re = siteTestRefHostRe
+	}
+	val, found := preset, false
+	for _, arg := range args {
+		if hostOnly {
+			arg = strings.ToLower(arg) // t:lowercase 在算子求值前执行
+		}
+		m := re.FindStringSubmatch(arg)
+		if len(m) >= 2 {
+			val, found = m[1], true
+		}
+	}
+	return val, found
+}
+
+// siteTestRefConditionHit 字段引用条件的模拟判定：左右 TX 值均按引擎预提取规则的
+// 最后捕获覆盖语义求值，再按主规则读取目标（TX 键或原变量）交给 siteTestTextHit。
+func siteTestRefConditionHit(cond models.CustomRuleCondition, req CustomRuleSampleRequest, body siteTestBody, clientIP string, bodyPhase bool) bool {
+	reqForClient := req
+	reqForClient.ClientIP = clientIP
+	rightArgs := siteTestRefRightFieldArgs(cond, reqForClient, body, bodyPhase)
+	rightVal, _ := siteTestRefLastCapture(rightArgs, cond.RefHostOnly, "")
 
 	var leftVals []string
-	switch cond.Target {
-	case "method":
-		leftVals = []string{strings.ToUpper(strings.TrimSpace(req.Method))}
-	case "client_ip":
-		if clientIP != "" {
-			leftVals = []string{clientIP}
+	switch {
+	case cond.TreatMissingAsEmpty:
+		// 预置 SecAction 恒先写空串键，再由捕获规则最后一次命中覆盖；键恒存在（1 个值）。
+		txVal, _ := siteTestRefLastCapture(siteTestRefFieldArgs(cond.Target, cond.HeaderName, reqForClient, body, bodyPhase), cond.RefHostOnly, "")
+		leftVals = []string{txVal}
+	case cond.RefHostOnly:
+		// 预提取左值 TX 键仅在正则捕获命中时写入；未写入时 TX:<key> 零取值，
+		// 主规则连否定算子也不求值（siteTestTextHit 空切片返回 false）。
+		if txVal, ok := siteTestRefLastCapture(siteTestRefFieldArgs(cond.Target, cond.HeaderName, reqForClient, body, bodyPhase), true, ""); ok {
+			leftVals = []string{txVal}
 		}
 	default:
-		leftVals = siteTestTextValues(cond.Target, cond.HeaderName, req, body, bodyPhase)
-	}
-
-	rightVal := rightRaw
-	if cond.RefHostOnly {
-		h, ok := siteTestHostOnlyPart(rightRaw)
-		if !ok {
-			h = ""
-		}
-		rightVal = h
-	}
-	if cond.TreatMissingAsEmpty {
-		// 引擎预置 TX 变量为空串、捕获命中才覆盖：缺失源字段得 [""]，
-		// RefHostOnly 下只写入归一成功的主机部分，使 !@streq 等否定比较对缺失值命中。
-		txVal := ""
-		for _, lv := range leftVals {
-			if cond.RefHostOnly {
-				if lh, okL := siteTestHostOnlyPart(lv); okL {
-					txVal = lh
-				}
-			} else {
-				txVal = lv
-			}
-		}
-		leftVals = []string{txVal}
-	} else if cond.RefHostOnly {
-		normed := make([]string, 0, len(leftVals))
-		for _, lv := range leftVals {
-			if lh, okL := siteTestHostOnlyPart(lv); okL {
-				normed = append(normed, lh)
-			}
-		}
-		leftVals = normed
+		leftVals = siteTestRefFieldArgs(cond.Target, cond.HeaderName, reqForClient, body, bodyPhase)
 	}
 	return siteTestTextHit(cond.Operator, rightVal, leftVals, cond.Negate)
 }

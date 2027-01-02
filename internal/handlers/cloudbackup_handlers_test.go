@@ -87,7 +87,7 @@ func TestCloudBackup_settingsRoundTripAndGates(t *testing.T) {
 	for name, tc := range map[string]struct{ body, key string }{
 		"频率不在三档": {`{"enabled":false,"frequency":"hourly","time":"03:00","day":1,"keep":7,"sections":["rules"]}`, "backup.autoBackupFrequencyInvalid"},
 		"日期越界":   {`{"enabled":false,"frequency":"weekly","time":"03:00","day":8,"keep":7,"sections":["rules"]}`, "backup.autoBackupDayOutOfRange"},
-		"保留份数越界": {`{"enabled":false,"frequency":"daily","time":"03:00","day":1,"keep":31,"sections":["rules"]}`, "backup.autoBackupKeepOutOfRange"},
+		"保留份数越界": {`{"enabled":false,"frequency":"daily","time":"03:00","day":1,"keep":91,"sections":["rules"]}`, "backup.autoBackupKeepOutOfRange"},
 		"未知分类":   {`{"enabled":false,"frequency":"daily","time":"03:00","day":1,"keep":7,"sections":["nope"]}`, "backup.autoBackupUnknownSection"},
 		"范围为空":   {`{"enabled":false,"frequency":"daily","time":"03:00","day":1,"keep":7,"sections":[]}`, "backup.autoBackupScopeRequired"},
 		"缺字段":    {`{"enabled":true,"frequency":"daily"}`, "backup.autoBackupRequiredFieldsMissing"},

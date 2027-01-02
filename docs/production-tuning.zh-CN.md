@@ -95,7 +95,7 @@ Transport 的 2 分钟），>0 时渲染为 reverse_proxy transport 的
 |---|---|
 | `least_conn` | 上游处理时长不均时的默认推荐 |
 | `weighted_round_robin` | 异构机器按权重分流 |
-| `ip_hash` | 需会话粘性但上游无共享存储 |
+| `ip_hash` | 需会话粘性但上游无共享存储（HTTP 规则开启受信代理时自动按已校验访客真实 IP 分发，关闭时按直连来源 IP；TCP/L4 `ip_hash` 行为不变。另外开启动态解析的主规则下，路径自定义上游池按静态地址转发，仅留空回退主池时使用动态解析） |
 | `cookie` | 显式会话保持（Set-Cookie，注意仅 HTTP 规则支持） |
 
 ### 2.4 健康检查（主动）

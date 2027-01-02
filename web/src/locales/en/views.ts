@@ -1346,7 +1346,7 @@ export default {
         'title': 'First available',
       },
       'ipHash': {
-        'desc': 'Assign consistently by client IP',
+        'desc': 'Assign consistently by client IP (uses verified visitor IP when trusted proxy is enabled)',
         'title': 'IP hash',
       },
       'leastConn': {
@@ -1396,6 +1396,10 @@ export default {
     'windowHours': '{count} hours',
   },
   'trigDetail': {
+    'hitsTitle': 'Matched Rules',
+    'hitsSummary': '{types} distinct rules, {total} total hits',
+    'hitCount': 'Hits: {count}',
+    'sampleLabel': 'Matched sample',
     'actionBlock': 'Block',
     'actionLabel': 'Action',
     'actionLog': 'Log only',

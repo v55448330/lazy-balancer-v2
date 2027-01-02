@@ -477,6 +477,7 @@ export default {
      "trigger4xx": "4xx surge",
      "trigger4xxCount": "4xx count",
      "triggerSession": "Multi-UA",
+     "triggerPathRule": "Path rule {id}",
      "liveButton": "Live challenges",
      "liveTitle": "Live challenge monitor",
      "liveAuto": "Auto refresh",
@@ -755,6 +756,7 @@ export default {
         "lMinReq": "Min requests",
         "lWinSec": "Window",
         "winSecFmt": "{n}s",
+        "winMinFmt": "{n} min",
         "timesUnit": "times",
         "followBase": "Scale default",
         "uaOnShort": "Multi-UA on",
@@ -989,7 +991,7 @@ export default {
      "fpNote": "Checked categories are no longer blocked: their rules are excluded from Web attack protection. Check only traffic you have confirmed is normal business.",
      "sfNote": "Checked categories are blocked: requests hitting these paths are rejected. All are checked by default.",
       "attack_types": "Nothing selected = all attack types enabled; selected types only.",
-      "protected_extensions": "Empty = protect common static asset types.",
+      "protected_extensions": "Leave empty to use the default protected set.",
       "allowed_origins": "Allowed external origin hosts (*. wildcards supported) shared by all sites with hotlink protection on; each site's own host is always allowed.",
       "csrf_allowed_origins": "Allowed external Origin values (*. wildcards supported) on all enabled sites; each site's own Origin is always allowed.",
       "csrf_exempt_paths": "Path prefixes exempt from CSRF checks (for callbacks without Origin); must start with /, up to 8 entries.",
@@ -1004,7 +1006,7 @@ export default {
       "entries": "Each entry = path prefixes (1-8 starting with /) + methods (empty = all) + window seconds & count + action; empty status codes count all statuses. Up to 50 entries.",
       "entriesPrefixInvalid": "Each rate limit rule requires 1-8 path prefixes starting with /",
       "entriesCodesInvalid": "Status codes must be integers between 400 and 499",
-      "login_paths": "Empty = protect /login; up to 8 prefixes.",
+      "login_paths": "Leave empty to use the default protected set; up to 8 prefixes.",
       "status_codes": "4xx status codes to monitor (400–499, select at least 1; recommended sets vary by level).",
       "window_sec": "Statistics window in seconds.",
       "max_requests": "Maximum requests/attempts within the window.",
@@ -1486,6 +1488,9 @@ export default {
      }
    },
    "policies": {
+    "refTargetFallback": "This match target does not support field references; switched back to a literal value",
+    "refTargetUnsupported": "The current match target does not support field references",
+    "refOperatorInvalid": "Field references only support equals, contains and starts with",
     "action": {
      "bindRules": "Bind Rules",
      "disable": "Disable",

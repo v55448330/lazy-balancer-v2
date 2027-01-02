@@ -103,12 +103,12 @@
           <template #icon><el-icon><Calendar /></el-icon></template>
           <template #actions>
             <template v-if="dailyDraftDirty">
-              <el-button size="small" type="primary" :loading="savingDaily" @click="saveDailyDraft">{{ t('app.notification.rules.save') }}</el-button>
+              <el-button size="small" type="primary" :loading="savingDaily" :disabled="!rulesWriteReady" @click="saveDailyDraft">{{ t('app.notification.rules.save') }}</el-button>
               <el-button size="small" @click="cancelDailyDraft">{{ t('app.notification.rules.cancel') }}</el-button>
             </template>
-            <el-button size="small" link type="primary" @click="openDailyTpl">{{ t('app.notification.daily.editTemplate') }}</el-button>
-            <el-button size="small" link type="primary" :loading="testingDaily" @click="testDaily">{{ t('app.notification.daily.testSend') }}</el-button>
-            <el-switch v-model="dailyRule.enabled" @change="toggleRule(dailyRule)" />
+            <el-button size="small" link type="primary" :disabled="!rulesWriteReady" @click="openDailyTpl">{{ t('app.notification.daily.editTemplate') }}</el-button>
+            <el-button size="small" link type="primary" :loading="testingDaily" :disabled="!rulesWriteReady" @click="testDaily">{{ t('app.notification.daily.testSend') }}</el-button>
+            <el-switch v-model="dailyRule.enabled" :disabled="!rulesWriteReady" @change="toggleRule(dailyRule)" />
           </template>
           <div v-if="dailyDraft" class="daily-body">
             <div class="daily-field">
@@ -156,7 +156,7 @@
           <template #icon><el-icon><Bell /></el-icon></template>
           <template #actions>
             <template v-if="anyRuleDirty">
-              <el-button size="small" type="primary" :loading="savingAllRules" @click="saveAllRuleDrafts">{{ t('app.notification.rules.save') }}</el-button>
+              <el-button size="small" type="primary" :loading="savingAllRules" :disabled="!rulesWriteReady" @click="saveAllRuleDrafts">{{ t('app.notification.rules.save') }}</el-button>
               <el-button size="small" @click="cancelAllRuleDrafts">{{ t('app.notification.rules.cancel') }}</el-button>
             </template>
             <div v-if="isAdmin" class="user-pick">
@@ -182,7 +182,7 @@
               </div>
             </template>
           </el-alert>
-          <el-table class="ds-table" :data="eventRules" v-loading="loading" stripe>
+          <el-table class="ds-table" :data="visibleEventRules" v-loading="loading" stripe>
             <el-table-column :label="t('app.notification.rules.trigger')" width="90">
               <template #default="{ row }">
                 <span class="rule-name-text">{{ eventGroup(row.title) }}</span>
@@ -261,13 +261,13 @@
               <template #default="{ row }">{{ formatDate(row.updated_at) || '—' }}</template>
             </el-table-column>
             <el-table-column :label="t('app.notification.rules.enabled')" width="65">
-              <template #default="{ row }"><el-switch v-model="row.enabled" @change="toggleRule(asRule(row))" /></template>
+              <template #default="{ row }"><el-switch v-model="row.enabled" :disabled="!rulesWriteReady" @change="toggleRule(asRule(row))" /></template>
             </el-table-column>
             <el-table-column :label="t('app.notification.rules.actions')" width="150" fixed="right">
               <template #default="{ row }">
                 <div class="row-actions">
-                <el-button size="small" link type="primary" @click="editTemplate(asRule(row))">{{ t('app.notification.daily.editTemplate') }}</el-button>
-                <el-button size="small" link type="primary" :loading="testingRuleId === row.id" @click="testRule(asRule(row))">{{ t('app.notification.rules.test') }}</el-button>
+                <el-button size="small" link type="primary" :disabled="!rulesWriteReady" @click="editTemplate(asRule(row))">{{ t('app.notification.daily.editTemplate') }}</el-button>
+                <el-button size="small" link type="primary" :loading="testingRuleId === row.id" :disabled="!rulesWriteReady" @click="testRule(asRule(row))">{{ t('app.notification.rules.test') }}</el-button>
                 </div>
               </template>
             </el-table-column>
@@ -419,7 +419,7 @@ import {
   dailyBodyTplKey, effectiveDailyMode, parseStyleConfig, planDailyChannelStyle,
   type DailyRenderMode,
 } from '@/utils/channelStyle'
-import { overviewDeliveryStats } from '@/utils/notificationOverview'
+import { countActiveNotificationRules, overviewDeliveryStats } from '@/utils/notificationOverview'
 import { createLatestReadSession } from '@/utils/viewAsyncState'
 import { renderDailySamples } from '@/utils/dailySamples'
 import {
@@ -702,8 +702,15 @@ const retryOverview = (): void => {
 const asRule = (row: unknown): Rule => row as Rule
 const loading = ref(false)
 const rules = ref<Rule[]>([])
+// 已落地规则数据的属主：只有它等于当前视角属主时才渲染事件行与日报卡，切用户加载失败不残留上一位属主数据。
+const loadedRulesOwnerUserId = ref<number | null>(null)
+const rulesOwnerUserId = computed<number>(() =>
+  isAdmin.value && rulesUserId.value > 0 ? rulesUserId.value : (authStore.user?.id ?? 0))
+const rulesOwnerMatches = computed<boolean>(() =>
+  loadedRulesOwnerUserId.value !== null && loadedRulesOwnerUserId.value === rulesOwnerUserId.value)
 const eventRules = computed(() => rules.value.filter(r => r.trigger === 'event'))
-const dailyRule = computed(() => rules.value.find(r => r.trigger === 'daily') ?? null)
+const visibleEventRules = computed(() => (rulesOwnerMatches.value ? eventRules.value : []))
+const dailyRule = computed(() => (rulesOwnerMatches.value ? (rules.value.find(r => r.trigger === 'daily') ?? null) : null))
 const testingRuleId = ref<string | null>(null)
 // 大模块（2026-11-21 约定）：模块勾选=整组项目入/出 items
 const dailyModules = ref<Array<{ id: string; label: string; emoji: string; items: string[] }>>([])
@@ -959,13 +966,12 @@ const tplByteLength = computed(() => utf8ByteLength(tplText.value))
 // 响应」晚到覆盖当前视角（发送至选项串视角、规则卡伪脏、取消把草稿裁成 []）。
 // 写入由规则读取会话的 onSuccess 消费；null=取数失败不写入，全量通道集合保持原样
 // （可能仍是上一位用户的；集合为空时发送至选项才退化为 rules 端点的启用通道集）。
-const fetchChannels = async (): Promise<NotificationChannel[] | null> => {
+const fetchChannels = async (forUserId?: number): Promise<NotificationChannel[] | null> => {
   try {
-    // 管理员视角：rulesUserId 未初始化时按本人（与规则 GET 的 uid 口径一致），
-    // 避免无 user_id 时管理员的「全部用户通道」串入发送至选项。
+    // 管理员视角：显式传入本次 rules 请求的目标属主时按同一属主取通道，避免在途切用户串通道集合。
     let url = '/notification/channels'
     if (isAdmin.value) {
-      const uid = rulesUserId.value > 0 ? rulesUserId.value : authStore.user?.id
+      const uid = forUserId !== undefined ? (forUserId > 0 ? forUserId : authStore.user?.id) : (rulesUserId.value > 0 ? rulesUserId.value : authStore.user?.id)
       if (!uid) return null
       url = `/notification/channels?user_id=${uid}`
     }
@@ -988,10 +994,13 @@ const channelsLoadError = ref(false)
 // 写操作闸：通道读取失败时不得按展示集合发写请求。返回 true=已拦截（提示后
 // 直接返回），写入方在确认框之前调用。
 const guardChannelsLoadError = (): boolean => {
-  if (!channelsLoadError.value) return false
-  toast.error(t('app.notification.rules.channelsLoadFailed'))
+  // 规则+通道统一写闸：通道读取失败、当前视角规则读取失败、或表格数据属主与目标属主不一致均拦截写请求。
+  if (!channelsLoadError.value && !rulesLoadError.value && rulesOwnerMatches.value) return false
+  toast.error(t(channelsLoadError.value ? 'app.notification.rules.channelsLoadFailed' : 'app.notification.rules.rulesLoadFailed'))
   return true
 }
+const rulesWriteReady = computed<boolean>(() =>
+  rulesOwnerMatches.value && !rulesLoadError.value && !channelsLoadError.value)
 // 强制播种的意图跨会话粘滞：带强制标志的会话被作废时（切用户的强制刷新在
 // 途，保存后刷新/回到规则页的非强制刷新后发先至），胜出会话必须继承——否则
 // 落地的 seedDrafts(false) 会按规则 id 保留上一位用户的行内草稿，点保存即写
@@ -1001,12 +1010,14 @@ let reseedArmed = true
 let draftsOwnerUserId = 0
 const fetchRules = (reseedDrafts: boolean): Promise<void> => {
   if (reseedDrafts) reseedArmed = true
+  // 目标属主与请求 URL 在发起前捕获，后续通道读取、草稿播种与属主登记都按同一属主记账。
+  const targetOwner = rulesOwnerUserId.value
+  const rulesUrl = isAdmin.value && targetOwner > 0 ? `/notification/rules?user_id=${targetOwner}` : '/notification/rules'
   return rulesReadSession.run(
     async () => {
       // 默认当前用户；管理员可选其他用户（规则/通道按用户区分，概览才全平台）
-      const rulesUrl = isAdmin.value && rulesUserId.value > 0 ? `/notification/rules?user_id=${rulesUserId.value}` : '/notification/rules'
       const res = await request.get<{ code: number; data?: { rules: Rule[]; channels?: RuleChannel[]; catalog?: CatalogEvent[]; daily_items?: { id: string; label: string }[]; daily_modules?: { id: string; label: string; emoji: string; items: string[] }[]; attack_thresholds?: { info_at: number; warn_at: number; critical_at: number } } }>(rulesUrl, { silent: true })
-      const channels = await fetchChannels()
+      const channels = await fetchChannels(targetOwner)
       return { res, channels }
     },
     {
@@ -1014,6 +1025,7 @@ const fetchRules = (reseedDrafts: boolean): Promise<void> => {
       onSuccess: (payload) => {
         rulesLoadError.value = false
         rules.value = payload.res.data?.rules ?? []
+        loadedRulesOwnerUserId.value = targetOwner
         userChannels.value = payload.res.data?.channels ?? []
         eventCatalog.value = payload.res.data?.catalog ?? []
         dailyModules.value = payload.res.data?.daily_modules ?? []
@@ -1033,7 +1045,7 @@ const fetchRules = (reseedDrafts: boolean): Promise<void> => {
           channelsLoadError.value = true
         }
         seedDailyTplDrafts()
-        const owner = rulesOwnerUserId.value
+        const owner = targetOwner
         seedDrafts(reseedArmed || owner !== draftsOwnerUserId)
         // 消费「写操作改变订阅态」的待同步行：只套用到登记时的同一属主（管理员
         // 切换代管视角时整表已重建，不套到另一个用户的同名规则行）。
@@ -1045,7 +1057,7 @@ const fetchRules = (reseedDrafts: boolean): Promise<void> => {
         draftsOwnerUserId = owner
         if (!isAdmin.value) {
           const chs = userChannels.value
-          overviewStats.value = { channels: chs.length, rules: rules.value.filter(r => r.enabled).length, deliveries: overviewStats.value.deliveries, successRate: overviewStats.value.successRate }
+          overviewStats.value = { channels: chs.length, rules: countActiveNotificationRules(rules.value), deliveries: overviewStats.value.deliveries, successRate: overviewStats.value.successRate }
           const counts = new Map<string, number>()
           for (const ch of chs) counts.set(ch.type, (counts.get(ch.type) ?? 0) + 1)
           channelDist.value = [...counts.entries()].map(([type, count]) => ({ type, count }))
@@ -1070,6 +1082,7 @@ const toggleRule = async (rule: Rule): Promise<void> => {
   const confirmText = rule.enabled ? t('app.notification.rules.enableConfirm') : t('app.notification.rules.disableConfirm')
   try { await ElMessageBox.confirm(confirmText, t('app.notification.rules.confirmTitle'), { type: 'warning' }) }
   catch { rule.enabled = !rule.enabled; return }
+  if (guardChannelsLoadError()) { rule.enabled = !rule.enabled; return }
   try {
     // 组开关整组启用/停用会改变订阅态而草稿不动：该行草稿没有未保存改动时，刷新
     // 落地后按新订阅态重建——否则该行立刻显示「有未保存改动」，再点保存会把刚启用
@@ -1158,8 +1171,6 @@ const reseedRuleDraft = (ruleID: string): void => {
 // 「有未保存改动」、事件摘要「不投递」，再点保存会把刚启用/物化的事件退订。按属主
 // 登记，不套用到管理员切换视角后另一个用户的同名规则行。
 const pendingReseed = { owner: 0, ruleIDs: new Set<string>() }
-const rulesOwnerUserId = computed<number>(() =>
-  isAdmin.value && rulesUserId.value > 0 ? rulesUserId.value : (authStore.user?.id ?? 0))
 const armRuleDraftReseed = (rule: Rule): void => {
   if (ruleDraftDirty(rule)) return
   pendingReseed.owner = rulesOwnerUserId.value
@@ -1211,7 +1222,7 @@ const dailyDraftDirty = computed<boolean>(() => {
 })
 
 // 事件规则卡头统一保存/取消：存在任一行草稿脏时显示，保存所有脏行。
-const anyRuleDirty = computed<boolean>(() => eventRules.value.some(r => ruleDraftDirty(asRule(r))))
+const anyRuleDirty = computed<boolean>(() => rulesOwnerMatches.value && eventRules.value.some(r => ruleDraftDirty(asRule(r))))
 const saveAllRuleDrafts = async (): Promise<void> => {
   const dirty = eventRules.value.map(asRule).filter(r => ruleDraftDirty(r))
   if (!dirty.length || savingAllRules.value) return
@@ -1227,6 +1238,7 @@ const saveAllRuleDrafts = async (): Promise<void> => {
       t('app.notification.rules.confirmTitle'), { type: 'warning' })
   }
   catch { return }
+  if (guardChannelsLoadError()) return
   savingAllRules.value = true
   try {
     for (const rule of dirty) {
@@ -1268,6 +1280,7 @@ const saveDailyDraft = async (): Promise<void> => {
   if (d.items.length === 0) { toast.warning(t('app.notification.daily.itemsRequired')); return }
   try { await ElMessageBox.confirm(t('app.notification.daily.saveDailyConfirm'), t('app.notification.rules.confirmTitle'), { type: 'warning' }) }
   catch { return }
+  if (guardChannelsLoadError()) return
   savingDaily.value = true
   try {
     await request.post(ruleWriteUrl(r.id), { items: d.items, channel_ids: d.channel_ids, send_time: d.send_time })
@@ -1288,8 +1301,10 @@ const cancelDailyDraft = (): void => {
 // 写操作需确认，失败回滚本地格式（select 经 :model-value 单向绑定随回滚复位）
 const saveDailyFormat = async (rule: Rule | null, channelType: string, format: string): Promise<void> => {
   if (!rule) return
+  if (guardChannelsLoadError()) return
   try { await ElMessageBox.confirm(t('app.notification.daily.formatSaveConfirm'), t('app.notification.rules.confirmTitle'), { type: 'warning' }) }
   catch { return }
+  if (guardChannelsLoadError()) return
   const formats: Record<string, string> = { ...(rule.formats || {}) }
   if (format === 'auto') delete formats[channelType]
   else formats[channelType] = format
@@ -1317,8 +1332,10 @@ const autoDailyFormat = (typ: string): string => {
 // 日报测试发送：与定时日报同管线，落投递行（结果见投递记录）；写操作需确认
 const testDaily = async (): Promise<void> => {
   if (testingDaily.value) return
+  if (guardChannelsLoadError()) return
   try { await ElMessageBox.confirm(t('app.notification.daily.testConfirm'), t('app.notification.rules.confirmTitle'), { type: 'warning' }) }
   catch { return }
+  if (guardChannelsLoadError()) return
   testingDaily.value = true
   try {
     const dailyTestUrl = isAdmin.value && rulesUserId.value > 0 && rulesUserId.value !== authStore.user?.id
@@ -1672,6 +1689,7 @@ const saveDailyTplFromDialog = async (): Promise<void> => {
   let saved = 0
   try {
     for (const { ch, style } of plans) {
+      if (guardChannelsLoadError()) return
       await request.put(`/notification/channels/${ch.id}`, { style_config: style })
       const full = dailyFullChannels.value.find(c => c.id === ch.id)
       if (full) full.style_config = JSON.stringify(style)
@@ -1728,6 +1746,7 @@ const saveTemplate = async (): Promise<void> => {
   // 保存写库需确认（取消不执行）
   try { await ElMessageBox.confirm(t('app.notification.rules.saveTplConfirm'), t('app.notification.rules.confirmTitle'), { type: 'warning' }) }
   catch { return }
+  if (guardChannelsLoadError()) return
   savingTpl.value = true
   try {
     // 每通道模板部分更新（不动启用态/级别/时间/通道选择——通道选择已前移到表格内联）。
@@ -1765,8 +1784,10 @@ const saveTemplate = async (): Promise<void> => {
 const testRule = async (rule: Rule): Promise<void> => {
   // 按规则选定通道+每通道模板渲染发送（后端 TestRuleDelivery；不落投递行）；真实发送需确认
   if (testingRuleId.value !== null) return
+  if (guardChannelsLoadError()) return
   try { await ElMessageBox.confirm(t('app.notification.rules.testConfirm'), t('app.notification.rules.confirmTitle'), { type: 'warning' }) }
   catch { return }
+  if (guardChannelsLoadError()) return
   testingRuleId.value = rule.id
   try {
     const base = ruleWriteUrl(rule.id)

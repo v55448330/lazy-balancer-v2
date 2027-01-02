@@ -25,9 +25,11 @@ test('云备份恢复密钥 409 大小写修复且不再静默吞掉', () => {
 test('首次开启云备份保存成功后自动触发密钥向导，409 打开已存在提示与重置入口', () => {
   const src = panel()
   const save = section(src, 'const saveSettings = async', 'const runNow = async')
-  assert.match(save, /const wasEnabled = form\.value\.enabled/)
+  assert.match(save, /const wasEnabled = status\.value\?\.enabled === true/, '初值必须取服务端已保存状态而非已被开关改写的表单属性')
+  assert.match(save, /const willEnable = form\.value\.enabled === true/)
   assert.ok(save.indexOf('const wasEnabled') < save.indexOf('request.put'), '保存前必须捕获 enabled 初值')
-  assert.match(save, /if \(!wasEnabled && form\.value\.enabled\) await promptInitialRecoveryKey\(\)/)
+  assert.ok(save.indexOf('const willEnable') < save.indexOf('request.put'), '保存前必须捕获本次提交目标态')
+  assert.match(save, /if \(!wasEnabled && willEnable\) await promptInitialRecoveryKey\(\)/)
 
   const prompt = section(src, 'const promptInitialRecoveryKey = async', 'const closeKeyWizard')
   assert.match(prompt, /request\.get<APIResponse<\{ recovery_key: string \}>>\('\/settings\/cloud-backup\/recovery-key', \{ silent: true \}\)/)

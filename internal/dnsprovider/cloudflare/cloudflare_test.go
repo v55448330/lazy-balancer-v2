@@ -964,7 +964,7 @@ func TestProvider_createRecordReuseSkipsEmptyID(t *testing.T) {
 	}
 	p := newCloudflareTestProvider(t, "cf-token", s)
 
-	id, err := p.createRecord(t.Context(), "z123", "_acme-challenge.example.com", "val-1")
+	id, _, err := p.createRecord(t.Context(), "z123", "_acme-challenge.example.com", "val-1")
 	if err != nil {
 		t.Fatalf("createRecord: %v", err)
 	}

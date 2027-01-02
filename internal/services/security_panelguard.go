@@ -38,6 +38,17 @@ func CurrentPanelGuardSnapshot() PanelGuardSnapshot {
 	if err != nil {
 		return PanelGuardSnapshot{}
 	}
+	entries := panelGuardAllowedAddressesFromIntent(intent)
+	enabled := scenarioEffectiveEnabled(intent)[models.SecurityScenarioAdminProtect]
+	return PanelGuardSnapshot{
+		Enabled: enabled && len(entries) > 0,
+		Observe: scenarioObservationModeFor(intent, models.SecurityScenarioAdminProtect),
+		Entries: entries,
+	}
+}
+
+// panelGuardAllowedAddressesFromIntent 解析意图里的面板允许地址（去空白、去重）。
+func panelGuardAllowedAddressesFromIntent(intent models.SecurityScenarioIntent) []string {
 	seen := map[string]bool{}
 	entries := make([]string, 0, 8)
 	addEntry := func(v string) {
@@ -59,12 +70,14 @@ func CurrentPanelGuardSnapshot() PanelGuardSnapshot {
 			}
 		}
 	}
-	enabled := scenarioEffectiveEnabled(intent)[models.SecurityScenarioAdminProtect]
-	return PanelGuardSnapshot{
-		Enabled: enabled && len(entries) > 0,
-		Observe: scenarioObservationModeFor(intent, models.SecurityScenarioAdminProtect),
-		Entries: entries,
-	}
+	return entries
+}
+
+// panelGuardEnabledForIntent 面板守卫真实生效开关（与 CurrentPanelGuardSnapshot.Enabled 同一谓词）：
+// 场景意图开关开启且允许地址非空。卡片 enabled 直接复用该谓词，杜绝守卫已撤而卡片报启用。
+func panelGuardEnabledForIntent(intent models.SecurityScenarioIntent) bool {
+	return scenarioEffectiveEnabled(intent)[models.SecurityScenarioAdminProtect] &&
+		len(panelGuardAllowedAddressesFromIntent(intent)) > 0
 }
 
 // InvalidatePanelGuardCache 兼容钩子：守卫无缓存，保留空实现让调用点不必区分

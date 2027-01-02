@@ -696,6 +696,10 @@ type ClusterSnapshot struct {
 	SecurityCRSVersion       []ClusterSecurityCRSVersion       `json:"security_crs_version,omitempty"`
 	SecurityIP2RegionVersion []ClusterSecurityIP2RegionVersion `json:"security_ip2region_version,omitempty"`
 	WafFiles                 *ClusterWafFilesRef               `json:"waf_files,omitempty"`
+	// RulePacks 为主端已安装且被 security_policies.rule_pack_refs 引用的 .lbpack
+	// 密文包引用（仅 PackID/Version/SHA256/Size，不含包体；包体走按需机器端点拉取）。
+	// 加性可选字段：nil/空时 canonical 与既有快照逐字节一致，不 bump 快照 schema。
+	RulePacks []ClusterRulePackRef `json:"rule_packs,omitempty"`
 	// 威胁情报库源行（v2.3.x）：随 security 节同步（多行状态机表，
 	// 开关/计数/版本全量镜像）。
 	SecurityThreatSources json.RawMessage `json:"security_threat_sources,omitempty"`
@@ -765,6 +769,15 @@ type ThreatFileEntry struct {
 	Name    string `json:"name"` // 源名（ustc/firehol1/et_compromised）
 	Sha256  string `json:"sha256"`
 	Content []byte `json:"content,omitempty"` // .fast 二进制内容
+}
+
+// ClusterRulePackRef 是快照携带的商业规则包密文包引用：从端比对本地已安装包的
+// 版本与文件 SHA-256，缺失或不一致时向主端按需端点拉取密文包体并验签安装。
+type ClusterRulePackRef struct {
+	PackID  string `json:"pack_id"`
+	Version string `json:"version"`
+	Sha256  string `json:"sha256"`
+	Size    int64  `json:"size"`
 }
 
 // ClusterSecurityCRSVersion 是 CRS 与 IP2Region 共用的规则库版本行形态：

@@ -247,7 +247,7 @@ func (h *Handlers) UpdateUser(c *gin.Context) {
 
 	changed := []string{}
 	// profileChanged 仅供 auth.user_updated 事件：只含角色/显示名变更摘要
-	// （用户名/密码有各自事件，不并入本事件，避免双发/混淆）。
+	// （用户名无独立目录事件、密码由密码事件族承载，均不并入本事件避免混发）。
 	profileChanged := []string{}
 	sets := make([]string, 0, 5)
 	args := make([]any, 0, 5)
@@ -360,6 +360,18 @@ func (h *Handlers) UpdateUser(c *gin.Context) {
 	// 级别判定消费结构化 roleChanged（userUpdatedEventLevel），不反解中文摘要
 	// ——「角色：a→b」整串与「角色」比较恒假，改角色的警告通知会被降为 info，
 	// 只订阅警告及以上的用户收不到权限变更。
+	if passwordHash != "" {
+		// PUT /users/:id 的密码分支属重置/改密语义，与 reset-password、PATCH /users/me
+		// 同样发密码安全事件（不并入 user_updated）。旧 Web 会话已由 passwordResetColumns
+		// 递增 password_version 失效；API Key 按认证底线不吊销。
+		if c.GetString("role") == "admin" {
+			notify.Publish(notify.Event{Type: notify.EvtPasswordReset,
+				Fields: map[string]string{"1": c.GetString("username"), "2": user.Username}})
+		} else {
+			notify.Publish(notify.Event{Type: notify.EvtPasswordChanged,
+				Fields: map[string]string{"1": user.Username}})
+		}
+	}
 	if len(profileChanged) > 0 {
 		notify.Publish(notify.Event{Type: notify.EvtUserUpdated, Level: userUpdatedEventLevel(roleChanged),
 			Fields: map[string]string{

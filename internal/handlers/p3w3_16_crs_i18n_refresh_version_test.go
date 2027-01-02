@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"lazy-balancer-v2/internal/db"
+	"lazy-balancer-v2/internal/entitlement"
 	"lazy-balancer-v2/internal/services"
 )
 
@@ -30,6 +31,13 @@ func TestCRSI18nRefreshVersionAlignment(t *testing.T) {
 		db.DB, db.MetricsDB, db.AuditDB = oldDB, oldMetricsDB, oldAuditDB
 		db.SetDB(oldDB)
 	})
+
+	// 按 CloudOutboundAllowed 在线契约，后台云端拉取要求云开关已确认开启且持有云端凭据。
+	if _, err := db.DB.Exec(`INSERT INTO lazysoft_crowd_state (id, cloud_opt_in, cloud_consent_version) VALUES (1, 1, ?) ON CONFLICT(id) DO UPDATE SET cloud_opt_in=1, cloud_consent_version=excluded.cloud_consent_version`, services.CloudConsentTextVersion); err != nil {
+		t.Fatalf("enable cloud opt-in for online test: %v", err)
+	}
+	entitlement.SetProvider(&recordingEntitlement{fingerprint: "fp:crs-test", token: "crs-online-test-token"})
+	t.Cleanup(func() { entitlement.SetProvider(entitledEntitlementForTests{}) })
 
 	installedVer := "v4.29.0"
 	if _, err := db.DB.Exec(`INSERT INTO security_crs_version (id, version) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET version = excluded.version`, installedVer); err != nil {

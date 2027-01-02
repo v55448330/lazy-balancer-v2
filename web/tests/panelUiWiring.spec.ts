@@ -305,7 +305,7 @@ test('IP 快捷弹框全流程使用 trim 后的地址（无裸 props.ip 消费�
     /props\.ip(?!\.trim\()/,
     '地址只允许经 trimmedIp 归一后消费，禁止直接读 props.ip',
   )
-  assert.match(text, /entry !== trimmedIp\.value/)
+  assert.match(text, /entryMatchesIp\(entry\.value, trimmedIp\.value\)/)
 })
 
 test('拦截页删除重入守卫（确认前占位、finally 释放）', () => {

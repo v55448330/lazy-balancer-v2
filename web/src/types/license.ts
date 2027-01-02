@@ -183,7 +183,7 @@ export interface LicenseOverview {
   cloud_opt_in: boolean
   /** 此刻能否操作云服务开关：授权含 cloud_mgmt 且持有云端凭据；离线授权节点为 false，界面据此置灰。 */
   cloud_opt_in_available?: boolean
-  /** 云功能此刻是否不受云服务开关阻拦（离线授权节点没有可用开关，恒为 true）。 */
+  /** 当前能否向云端发起云服务请求（在线节点云服务有效开启时为 true；云服务关闭、确认过期或离线无凭据节点为 false，云备份/众包/远控据此提示不可用）。 */
   cloud_services_usable?: boolean
   /** 当前云服务隐私确认文本版本：开启云服务的请求与确认框必须携带它，界面不得写死。 */
   consent_text_version?: string

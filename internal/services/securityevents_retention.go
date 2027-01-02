@@ -286,10 +286,26 @@ func securityEventsRetentionCleanup(ctx context.Context) (SecurityEventsRetentio
 		// 年龄裁剪同样分批执行（与 count 裁剪同口径）：大表单条 DELETE 长时间持
 		// 指标库写锁，阻塞摄取 tick。
 		for {
-			res, err := database.Exec(`DELETE FROM security_events WHERE id IN (SELECT id FROM security_events WHERE event_time < datetime('now', printf('-%d days', ?)) ORDER BY id ASC LIMIT ?)`, days, securityEventsRetentionDeleteBatch)
+			dbTx, berr := database.Begin()
+			if berr != nil {
+				Logf("warn", "security events retention: age-based cleanup failed: %v", berr)
+				return result, berr
+			}
+			if _, cerr := dbTx.Exec(`DELETE FROM security_event_hits WHERE event_id IN (SELECT id FROM security_events WHERE event_time < datetime('now', printf('-%d days', ?)) ORDER BY id ASC LIMIT ?)`, days, securityEventsRetentionDeleteBatch); cerr != nil {
+				_ = dbTx.Rollback()
+				Logf("warn", "security events retention: age-based cleanup failed: %v", cerr)
+				return result, cerr
+			}
+			res, err := dbTx.Exec(`DELETE FROM security_events WHERE id IN (SELECT id FROM security_events WHERE event_time < datetime('now', printf('-%d days', ?)) ORDER BY id ASC LIMIT ?)`, days, securityEventsRetentionDeleteBatch)
 			if err != nil {
+				_ = dbTx.Rollback()
 				Logf("warn", "security events retention: age-based cleanup failed: %v", err)
 				return result, err
+			}
+			if cerr := dbTx.Commit(); cerr != nil {
+				_ = dbTx.Rollback()
+				Logf("warn", "security events retention: age-based cleanup failed: %v", cerr)
+				return result, cerr
 			}
 			affected, _ := res.RowsAffected()
 			result.Events += int(affected)
@@ -329,10 +345,26 @@ func securityEventsRetentionCleanup(ctx context.Context) (SecurityEventsRetentio
 				// event_time 的行，按 id 删会先删「最早插入」而非「最旧事件」，
 				// 即先丢新事件、留住补采的旧事件。与上方年龄裁剪同一时间口径
 				// （idx_security_events_time 支撑排序）。
-				res, err := database.Exec(`DELETE FROM security_events WHERE id IN (SELECT id FROM security_events ORDER BY event_time ASC, id ASC LIMIT ?)`, batch)
+				dbTx, berr := database.Begin()
+				if berr != nil {
+					Logf("warn", "security events retention: count-based cleanup failed: %v", berr)
+					return result, berr
+				}
+				if _, herr := dbTx.Exec(`DELETE FROM security_event_hits WHERE event_id IN (SELECT id FROM security_events ORDER BY event_time ASC, id ASC LIMIT ?)`, batch); herr != nil {
+					_ = dbTx.Rollback()
+					Logf("warn", "security events retention: count-based cleanup failed: %v", herr)
+					return result, herr
+				}
+				res, err := dbTx.Exec(`DELETE FROM security_events WHERE id IN (SELECT id FROM security_events ORDER BY event_time ASC, id ASC LIMIT ?)`, batch)
 				if err != nil {
+					_ = dbTx.Rollback()
 					Logf("warn", "security events retention: count-based cleanup failed: %v", err)
 					return result, err
+				}
+				if cerr := dbTx.Commit(); cerr != nil {
+					_ = dbTx.Rollback()
+					Logf("warn", "security events retention: count-based cleanup failed: %v", cerr)
+					return result, cerr
 				}
 				affected, _ := res.RowsAffected()
 				if affected == 0 {

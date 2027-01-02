@@ -376,10 +376,12 @@ func (a loginAuth) Next(from []byte, more bool) ([]byte, error) {
 	if !more {
 		return nil, nil
 	}
+	// Exchange 等变体提示为 "User Name:"（含空格/制表符），折叠大小写并去空白后匹配。
+	prompt := strings.NewReplacer(" ", "", "\t", "").Replace(strings.ToLower(string(from)))
 	switch {
-	case strings.Contains(strings.ToLower(string(from)), "username"):
+	case strings.Contains(prompt, "username"):
 		return []byte(a.user), nil
-	case strings.Contains(strings.ToLower(string(from)), "password"):
+	case strings.Contains(prompt, "password"):
 		return []byte(a.pass), nil
 	}
 	return nil, fmt.Errorf("unexpected AUTH LOGIN challenge: %q", from)

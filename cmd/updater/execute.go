@@ -97,7 +97,14 @@ func execute(ctx context.Context, requestPath, publicKeyB64 string, deps depende
 	transition := func(stage, state, errorKey string) error {
 		status.Stage, status.State, status.ErrorKey, status.HelperRequired = stage, state, errorKey, false
 		status.CurrentVersion, status.TargetVersion = request.CurrentVersion, request.Manifest.Version
-		return deps.writeStatus(jobDir, status)
+		var writeErr error
+		for range 3 {
+			if writeErr = deps.writeStatus(jobDir, status); writeErr == nil {
+				return nil
+			}
+			time.Sleep(15 * time.Millisecond)
+		}
+		return writeErr
 	}
 	if err := transition(appupgrade.StageVerifying, appupgrade.StateRunning, ""); err != nil {
 		return err
@@ -139,6 +146,7 @@ func execute(ctx context.Context, requestPath, publicKeyB64 string, deps depende
 	}
 
 	if err := transition(appupgrade.StagePulling, appupgrade.StateRunning, ""); err != nil {
+		_ = transition(appupgrade.StageFailed, appupgrade.StateFailed, appupgrade.ErrorStorage)
 		return err
 	}
 	archive := filepath.Join(jobDir, "image.tar")
@@ -166,6 +174,7 @@ func execute(ctx context.Context, requestPath, publicKeyB64 string, deps depende
 	spec.HostConfig["AutoRemove"] = false
 
 	if err := transition(appupgrade.StageStopping, appupgrade.StateRunning, ""); err != nil {
+		_ = transition(appupgrade.StageFailed, appupgrade.StateFailed, appupgrade.ErrorStorage)
 		return err
 	}
 	if err := stopOriginalWithReadback(ctx, deps, request.ContainerName, spec.ID); err != nil {

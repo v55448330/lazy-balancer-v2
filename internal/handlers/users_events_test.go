@@ -118,9 +118,9 @@ func TestUpdateUser_publishesProfileChangeOnly(t *testing.T) {
 	if got := delta(t, `{"display_name":""}`); got != 0 {
 		t.Fatalf("无变更提交发布 %d 条事件, want 0", got)
 	}
-	// 纯改密：由密码事件族承载，不并入 user_updated。
-	if got := delta(t, `{"password":"StrongPass123!"}`); got != 0 {
-		t.Fatalf("纯改密发布 %d 条事件, want 0（避免双发）", got)
+	// 纯改密：由密码事件族承载（password_reset，1 条），不并入 user_updated。
+	if got := delta(t, `{"password":"StrongPass123!"}`); got != 1 {
+		t.Fatalf("纯改密发布 %d 条事件, want 1（password_reset，不双发 user_updated）", got)
 	}
 }
 

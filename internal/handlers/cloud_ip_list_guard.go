@@ -246,6 +246,7 @@ func (host cloudCommandHost) SyncIPListTarget(payload json.RawMessage) (any, err
 	}
 
 	var previousValues []string
+	var previousEntries []models.IPListEntry
 	if found {
 		rc, rcErr := loadCloudIPListRefContext()
 		if rcErr != nil {
@@ -255,6 +256,7 @@ func (host cloudCommandHost) SyncIPListTarget(payload json.RawMessage) (any, err
 		for _, e := range active {
 			if e.Value != "" {
 				previousValues = append(previousValues, e.Value)
+				previousEntries = append(previousEntries, e)
 			}
 		}
 		switch {
@@ -267,21 +269,25 @@ func (host cloudCommandHost) SyncIPListTarget(payload json.RawMessage) (any, err
 		}
 	}
 
-	merged := make([]string, 0, len(previousValues)+len(cleaned))
+	// append 保留旧条目完整结构体（Remark / CreatedAt / ExpiresAt 原样不动），
+	// 只有本次新增的地址构造新 IPListEntry；计数口径与原先一致。
+	entryObjs := make([]models.IPListEntry, 0, len(previousEntries)+len(cleaned))
+	seenMerged := make(map[string]bool, len(previousEntries)+len(cleaned))
 	if req.WriteMode == "append" {
-		merged = append(merged, previousValues...)
-	}
-	seenMerged := make(map[string]bool, len(merged)+len(cleaned))
-	for _, v := range merged {
-		seenMerged[v] = true
+		for _, e := range previousEntries {
+			if !seenMerged[e.Value] {
+				seenMerged[e.Value] = true
+				entryObjs = append(entryObjs, e)
+			}
+		}
 	}
 	for _, v := range cleaned {
 		if !seenMerged[v] {
 			seenMerged[v] = true
-			merged = append(merged, v)
+			entryObjs = append(entryObjs, models.IPListEntry{Value: v})
 		}
 	}
-	if len(merged) > ipListMaxEntries {
+	if len(entryObjs) > ipListMaxEntries {
 		return nil, errors.New("ip_list_entries_too_many")
 	}
 	previousSet := make(map[string]bool, len(previousValues))
@@ -289,15 +295,10 @@ func (host cloudCommandHost) SyncIPListTarget(payload json.RawMessage) (any, err
 		previousSet[v] = true
 	}
 	added := 0
-	for _, v := range merged {
-		if !previousSet[v] {
+	for _, e := range entryObjs {
+		if !previousSet[e.Value] {
 			added++
 		}
-	}
-
-	entryObjs := make([]models.IPListEntry, len(merged))
-	for i, v := range merged {
-		entryObjs[i] = models.IPListEntry{Value: v}
 	}
 	entriesJSON, err := json.Marshal(entryObjs)
 	if err != nil {
@@ -349,7 +350,7 @@ func (host cloudCommandHost) SyncIPListTarget(payload json.RawMessage) (any, err
 		"list_name":      row.Name,
 		"write_mode":     req.WriteMode,
 		"previous_count": len(previousValues),
-		"current_count":  len(merged),
+		"current_count":  len(entryObjs),
 		"added":          added,
 		"updated":        true,
 		"target_class":   targetClass,

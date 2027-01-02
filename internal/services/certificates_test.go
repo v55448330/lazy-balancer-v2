@@ -1290,7 +1290,8 @@ func TestCertificateService_waitingCALogsScanAndIterationFailures(t *testing.T) 
 		realDB := db.DB
 		fake := sql.OpenDB(&fakeIterErrConnector{failNeedle: "FROM cert_jobs"})
 		db.DB = fake
-		t.Cleanup(func() { db.DB = realDB; _ = fake.Close() })
+		db.SetDB(fake)
+		t.Cleanup(func() { db.DB = realDB; db.SetDB(realDB); _ = fake.Close() })
 		resetCertificateServiceForTest(t)
 
 		if _, _, err := NewCertificateService().requeueWaitingCAJobs(); err == nil {
@@ -2674,7 +2675,8 @@ func TestCertificateService_rescanLogsScanAndIterationFailures(t *testing.T) {
 		realDB := db.DB
 		fake := sql.OpenDB(&fakeIterErrConnector{failNeedle: "FROM cert_jobs"})
 		db.DB = fake
-		t.Cleanup(func() { db.DB = realDB; _ = fake.Close() })
+		db.SetDB(fake)
+		t.Cleanup(func() { db.DB = realDB; db.SetDB(realDB); _ = fake.Close() })
 		resetCertificateServiceForTest(t)
 
 		if _, err := NewCertificateService().rescanDroppedDeploymentRetries(); err == nil {

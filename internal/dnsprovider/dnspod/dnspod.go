@@ -131,7 +131,7 @@ func (p *Provider) Present(ctx context.Context, zone, tokenFQDN, value string, t
 	if err != nil {
 		return err
 	}
-	recordID, err := p.createRecord(ctx, zone, domainID, subDomain, value, ttl)
+	recordID, created, err := p.createRecord(ctx, zone, domainID, subDomain, value, ttl)
 	if errors.Is(err, errStaleDomainID) {
 		// 缓存的 zone→domain_id 可能陈旧（域名被移出
 		// 账户/删除后重建，新 ID 与缓存不符），Record.Create 报「域名不存在」类
@@ -143,7 +143,7 @@ func (p *Provider) Present(ctx context.Context, zone, tokenFQDN, value string, t
 		if resolveErr != nil {
 			return resolveErr
 		}
-		recordID, err = p.createRecord(ctx, zone, freshID, subDomain, value, ttl)
+		recordID, created, err = p.createRecord(ctx, zone, freshID, subDomain, value, ttl)
 		if err == nil {
 			// 自愈重试成功后回写 domainID=freshID（与
 			// cleanUp deleteOne 的回写对称）——否则 ownership 回滚删除
@@ -158,6 +158,11 @@ func (p *Provider) Present(ctx context.Context, zone, tokenFQDN, value string, t
 	if p.ownership != nil {
 		record := ownership.Record{Provider: "dnspod", Zone: zone, FQDN: tokenFQDN, Value: value, RecordID: recordID, Account: p.account}
 		if err := p.ownership.Add(record); err != nil {
+			if !created {
+				// 复用的既有 TXT 仍被并发在途签发共享：不删远端记录、不填内存
+				// 兜底表（避免后续 cleanUp 误删共享 TXT），只上报本地账本错误。
+				return err
+			}
 			rollbackErr := p.deleteRecord(ctx, domainID, recordID)
 			if rollbackErr != nil {
 				// ownership.Add 失败且回滚删除亦失败——TXT 已落
@@ -944,20 +949,21 @@ func (p *Provider) getDomainID(ctx context.Context, zone string) (string, error)
 // ID——并发/重试双签发不再产生重复 TXT，重复创建会让同名多值记录越积越多，
 // 且重试路径的重复创建会在 ownership 之外留下无追踪 TXT。复用与创建共用
 // Present 的登记路径，与 cloudflare 侧 createRecord 同构）。
-func (p *Provider) createRecord(ctx context.Context, zone, domainID, subDomain, value string, ttl int) (string, error) {
+// 返回值第二项 created：true=本次新建；false=复用既有同名同值记录。
+func (p *Provider) createRecord(ctx context.Context, zone, domainID, subDomain, value string, ttl int) (string, bool, error) {
 	// 复用扫描走进程内缓存的 zone→domain_id（Present 刚解析过，零额外
 	// Domain.List 往返）；缓存陈旧时 Record.List 报「域名不存在」并标记
 	// errStaleDomainID，由 Present 的自愈路径作废缓存重试（与 cloudflare
 	// 侧 listRecordsByName 的 errStaleZoneID 同构）。
 	existing, err := p.listChallengeRecords(ctx, zone, subDomain)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	for _, record := range existing {
 		// 内容精确匹配；空记录 ID 的畸形条目不参与复用（登记空 ID 会让
 		// 后续清理永久失败）。
 		if record.value == value && record.recordID != "" {
-			return record.recordID, nil
+			return record.recordID, false, nil
 		}
 	}
 	params := url.Values{}
@@ -975,7 +981,7 @@ func (p *Provider) createRecord(ctx context.Context, zone, domainID, subDomain, 
 		} `json:"record"`
 	}
 	if err := p.apiCall(ctx, "Record.Create", params, &result); err != nil {
-		return "", err
+		return "", false, err
 	}
 	if result.Status.Code.String() != "1" {
 		err := fmt.Errorf("Record.Create failed: %s", p.sanitizeMessage(result.Status.Message))
@@ -983,12 +989,12 @@ func (p *Provider) createRecord(ctx context.Context, zone, domainID, subDomain, 
 			// 标记「域名不存在」类错误，供 Present 作废缓存重试。
 			err = errors.Join(err, errStaleDomainID)
 		}
-		return "", err
+		return "", false, err
 	}
 	if string(result.Record.ID) == "" {
-		return "", fmt.Errorf("Record.Create returned no record ID")
+		return "", false, fmt.Errorf("Record.Create returned no record ID")
 	}
-	return string(result.Record.ID), nil
+	return string(result.Record.ID), true, nil
 }
 
 func (p *Provider) deleteRecord(ctx context.Context, domainID, recordID string) error {

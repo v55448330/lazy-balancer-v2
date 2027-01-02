@@ -67,9 +67,12 @@ func TestCertJobsActive_nilDBSkipsWithoutMaskingQueryErrors(t *testing.T) {
 		t.Fatal("non-terminal certificate job was not reported active")
 	}
 
-	// Given/When：DB 尚未装配的启动窗口。
+	// Given/When：DB 尚未装配的启动窗口（同步原子句柄 db.SetDB 供读取 GetDB 的代码感知）。
+	origDB, origCur := db.DB, db.GetDB()
+	t.Cleanup(func() { db.DB = origDB; db.SetDB(origCur) })
 	database := db.DB
 	db.DB = nil
+	db.SetDB(nil)
 
 	// Then：按无活处理并静默跳过，不得 nil dereference。
 	if certJobsActive() {
@@ -79,6 +82,7 @@ func TestCertJobsActive_nilDBSkipsWithoutMaskingQueryErrors(t *testing.T) {
 
 	// 回归：普通查询错误仍维持「宁扫勿漏」，不被 nil 守卫吞掉。
 	db.DB = database
+	db.SetDB(database)
 	if err := database.Close(); err != nil {
 		t.Fatalf("close test database: %v", err)
 	}

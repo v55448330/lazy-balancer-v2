@@ -220,6 +220,13 @@ const saving = ref(false)
 // 静默覆盖（口径与 BasicSettings/策略向导一致）。
 const formFrozen = computed(() => isReadOnly.value || saving.value)
 
+// 服务端已保存的访问日志格式基线：开关关闭动作会把可见 access_log_format 清成空串，
+// 关闭清空语义必须按这份已保存基线判定（handleSave 传基线、显示草稿只管编辑器回填）。
+const savedAccessLogFormat = ref('')
+const syncSavedAccessLogFormat = (): void => {
+  savedAccessLogFormat.value = settings.value.access_log_format ?? ''
+}
+
 const onAccessLogJsonToggle = (enabled: string | number | boolean): void => {
   if (formFrozen.value) return
   settings.value.access_log_format = accessLogFormatOnToggle(enabled === true)
@@ -251,9 +258,18 @@ const formTracker = useSettingsFormTracker('caddy')
 const formSnapshot = (): string => JSON.stringify(CADDY_CONFIG_KEYS.map((key) => settings.value[key]))
 const dirty = computed(() => formTracker.isDirty(formSnapshot()))
 watch(dirty, (value) => formTracker.setDirty(value), { immediate: true })
-watch(() => props.revision, () => formTracker.markSaved(formSnapshot()))
+watch(() => props.revision, () => {
+  formTracker.markSaved(formSnapshot())
+  syncSavedAccessLogFormat()
+})
+watch(() => props.configLoaded, (loaded) => {
+  if (loaded) syncSavedAccessLogFormat()
+})
 onMounted(() => {
-  if (props.configLoaded) formTracker.initSaved(formSnapshot())
+  if (props.configLoaded) {
+    formTracker.initSaved(formSnapshot())
+    syncSavedAccessLogFormat()
+  }
 })
 defineExpose({ dirty })
 
@@ -315,7 +331,7 @@ const handleSave = async (): Promise<void> => {
     // 兄弟卡片未保存的编辑（basic 键）连带提交；只发 caddy 键。
     // 载荷组装单源：关闭自定义 JSON 时剔除格式键（后端跨字段门会以 400 拒绝
     // 「json=false + 非空格式」，而清空入口又随开关隐藏）。
-    const { payload: caddyPayload, accessLogFormatCleared } = buildCaddyConfigPayload(settings.value, CADDY_CONFIG_KEYS)
+    const { payload: caddyPayload, accessLogFormatCleared } = buildCaddyConfigPayload(settings.value, CADDY_CONFIG_KEYS, savedAccessLogFormat.value)
     // el-input-number 清空回写 null，而后端 *int 把 null 当「未提供」静默跳过，
     // 界面仍提示保存成功。与 ProxyTimeoutFields 的 `value ?? 0` 同口径归一，
     // 请求体不得携带 null。
@@ -362,6 +378,7 @@ const handleSave = async (): Promise<void> => {
     // 等待父级回填后再由 finally 解冻，避免迟到的 /config 覆盖在途编辑；
     // onSave 为必填回调（Settings.vue 三卡统一接线）。
     await props.onSave()
+    savedAccessLogFormat.value = 'access_log_format' in payload ? String(payload.access_log_format ?? '') : ''
   } catch (error: unknown) {
     if (error === 'cancel' || error === 'close') return
     // Error toast is already shown by the global axios interceptor.

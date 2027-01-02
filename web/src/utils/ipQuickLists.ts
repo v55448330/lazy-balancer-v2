@@ -1,5 +1,13 @@
 import { createIpMatcher, parseIPList, parseRefIds } from './securityStages.ts'
 import { ipListCategoryKey } from './ipListCategoryLabel.ts'
+import { sameBareIpAddress } from './ipAddress.ts'
+
+/** 内联名单按目标裸 IP 过滤移除：大小写/压缩等价项一并移除，CIDR 网段与其它地址保留；
+ *  found 表示重读列表里原先确有该裸地址（false 时调用方走幂等处理，不重复 PUT）。 */
+export const planInlineIpRemoval = (entries: readonly string[], ip: string): { found: boolean; remaining: string[] } => ({
+  found: entries.some((entry) => sameBareIpAddress(entry, ip)),
+  remaining: entries.filter((entry) => !sameBareIpAddress(entry, ip)),
+})
 
 export type IpQuickSide = 'deny' | 'trust'
 
@@ -101,7 +109,6 @@ export const buildIpQuickModel = (
   // 输入每次击键都重建整表模型，逐条 entryMatchesIp 会把同一 IP 重复解析
   // 多条名单（内置威胁名单数万条时是主线程卡顿源）。
   const matchesIp = createIpMatcher(ip)
-  const ipLower = ip.toLowerCase()
   // 名单级单次遍历 + 记忆化：候选侧每名单每击键最多全扫一次，exact 折进同一趟遍历。
   const listScanCache = new Map<number, { matchedEntry: string | null; exact: boolean }>()
   const scanList = (listId: number): { matchedEntry: string | null; exact: boolean } => {
@@ -112,7 +119,7 @@ export const buildIpQuickModel = (
     let exact = false
     for (const entry of listEntries) {
       if (matchedEntry === null && matchesIp(entry)) matchedEntry = entry
-      if (!exact && entry.toLowerCase() === ipLower) exact = true
+      if (!exact && sameBareIpAddress(entry, ip)) exact = true
       if (matchedEntry !== null && exact) break
     }
     const scan = { matchedEntry, exact }
@@ -147,7 +154,7 @@ export const buildIpQuickModel = (
           name: policy.name,
           policyId: policy.id,
           entryCount: inline.length,
-          exact: inline.some((e) => e.toLowerCase() === ipLower),
+          exact: inline.some((e) => sameBareIpAddress(e, ip)),
           matchedEntry: inlineHit,
           policies: [{ id: policy.id, name: policy.name }],
         })

@@ -318,6 +318,17 @@ func (s *SyncService) applySnapshot(ctx context.Context, snapshot models.Cluster
 			return errors.Join(fmt.Errorf("写入同步 DNS 所有权状态: %w", err), s.restoreSnapshotArtifacts(previous, snapshot))
 		}
 	}
+	// 商业规则包先落包再提交策略与重载：包拉取/验签/安装失败时整份快照事务回滚，
+	// applied_version 不推进、last_sync_error 由 Pull 如实落库，下一轮继续重试；
+	// ClusterLicense 已在事务前应用，此处 provider 已具备安装规则包所需的授权与密钥。
+	rulePacksChanged := false
+	if switches.Security {
+		var rpErr error
+		rulePacksChanged, rpErr = s.syncRulePacksForSnapshot(ctx, snapshot.RulePacks)
+		if rpErr != nil {
+			return errors.Join(fmt.Errorf("同步商业规则包失败（快照策略未提交）: %w", rpErr), s.restoreSnapshotArtifacts(previous, snapshot))
+		}
+	}
 	syncErrorStored := ""
 	if licenseConflict {
 		syncErrorStored = encodeSyncError(i18n.T("cluster.licenseRevisionAhead"), models.SyncErrorCodeLicenseRevisionConflict)
@@ -541,7 +552,7 @@ func (s *SyncService) applySnapshot(ctx context.Context, snapshot models.Cluster
 	// last_good 兼容：渲染未变则既有 last_good 仍是当前运行配置的准确
 	// 快照，无需重写。
 	renderInputsChanged := !(skip.skip("users") && skip.skip("rules") && skip.skip("security"))
-	mustReload := renderInputsChanged || crsChanged || xdbChanged || threatChanged || certsChanged || brandingWritten || reloadCompensation || commitUncertainRetry || ip2RegionChanged
+	mustReload := renderInputsChanged || crsChanged || xdbChanged || threatChanged || certsChanged || brandingWritten || reloadCompensation || commitUncertainRetry || ip2RegionChanged || rulePacksChanged
 	var reloadErr error
 	if mustReload {
 		// defer 释放：panic（gin.Recovery 恢复）后包级锁不得泄漏——否则后续

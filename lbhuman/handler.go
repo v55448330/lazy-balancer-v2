@@ -2,6 +2,7 @@ package lbhuman
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -261,11 +262,22 @@ func (h *HumanHandler) ServeHTTP(w http.ResponseWriter, r *http.Request, next ca
 	}
 	sw := &statusCapture{ResponseWriter: w, status: 0}
 	err := next.ServeHTTP(sw, r)
+	// 下游返回 error 时 Caddy server 层在本包装器之外写状态（如阶段 3 WAF 的
+	// HandlerError 403），sw.status 仍为 0——统一终态：已写状态优先，未写则
+	// HandlerError 取 StatusCode、普通错误归 500（与 lbreqmon 同口径）。
+	status := sw.status
+	if status == 0 && err != nil {
+		status = http.StatusInternalServerError
+		var handlerErr caddyhttp.HandlerError
+		if errors.As(err, &handlerErr) && handlerErr.StatusCode != 0 {
+			status = handlerErr.StatusCode
+		}
+	}
 	uaFp := uaHash(r.UserAgent())
 	if h.allowsCCHost(r.Host) {
-		ccRecord(key, h.CCWindowSec, sw.status >= 400 && sw.status < 500, uaFp)
+		ccRecord(key, h.CCWindowSec, status >= 400 && status < 500, uaFp)
 	}
-	h.recordPathRuleResponses(r, ip, sw.status)
+	h.recordPathRuleResponses(r, ip, status)
 	return err
 }
 

@@ -138,11 +138,11 @@ func TestRuntimePatrol_stepsKeepOwnCadence(t *testing.T) {
 // 每个子步骤带独立超时：漂移检查卡住（Caddy 不可达）时，参数刷新仍按节奏执行。
 func TestRuntimePatrol_tickRunsBothStepsWithIndependentTimeouts(t *testing.T) {
 	clock := freezeRuntimePatrolClock(t)
-	var refreshed int
+	var refreshed atomic.Int32
 	done := make(chan struct{}, 1)
 	oldRefresh := runtimePatrolRefresh
 	runtimePatrolRefresh = func() {
-		refreshed++
+		refreshed.Add(1)
 		select {
 		case done <- struct{}{}:
 		default:
@@ -154,8 +154,8 @@ func TestRuntimePatrol_tickRunsBothStepsWithIndependentTimeouts(t *testing.T) {
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	oldWatch := runtimePatrolWatchdog
-	var watchEntered int
-	runtimePatrolWatchdog = func(context.Context) error { watchEntered++; <-release; return nil }
+	var watchEntered atomic.Int32
+	runtimePatrolWatchdog = func(context.Context) error { watchEntered.Add(1); <-release; return nil }
 	t.Cleanup(func() { runtimePatrolWatchdog = oldWatch })
 
 	// 把子步骤的超时压短，用例才能在合理时间内跑完。
@@ -174,10 +174,10 @@ func TestRuntimePatrol_tickRunsBothStepsWithIndependentTimeouts(t *testing.T) {
 			t.Fatalf("第 %d 个节拍：漂移检查卡住时参数刷新未执行（子步骤没有独立超时）", i)
 		}
 	}
-	if refreshed != 3 {
-		t.Fatalf("参数刷新执行 %d 次, want 3", refreshed)
+	if got := refreshed.Load(); got != 3 {
+		t.Fatalf("参数刷新执行 %d 次, want 3", got)
 	}
-	if watchEntered == 0 {
+	if watchEntered.Load() == 0 {
 		t.Fatal("漂移检查从未执行（合并后丢了看门狗）")
 	}
 }

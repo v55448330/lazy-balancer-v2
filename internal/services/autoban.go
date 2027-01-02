@@ -585,116 +585,127 @@ var autobanConfigReplaceMu sync.RWMutex
 // 建议——停用期无喂入，陈旧计数不得在重新启用后立即封禁（见下方调用点注释）。
 // Escalation 缺省（空串=旧客户端/旧调用方未携带该字段）归一为 off——保持
 // 固定时长现行行为；显式非法值仍由 ValidateAutobanConfig 响亮拒绝。
-func SetAutobanConfig(cfg AutobanConfig) error {
+func normalizeAutobanConfigForSave(cfg AutobanConfig) (AutobanConfig, error) {
 	cfg.Escalation = AutobanEscalationOrOff(cfg.Escalation)
 	cfg.CountingMode = AutobanCountingModeOrClassic(cfg.CountingMode)
 	cfg.SuspicionMultiplier = AutobanSuspicionMultiplierOrDefault(cfg.SuspicionMultiplier)
 	cfg.ConfirmFloorRatio = AutobanConfirmFloorRatioOrDefault(cfg.ConfirmFloorRatio)
 	if err := ValidateAutobanConfig(cfg); err != nil {
+		return cfg, err
+	}
+	return cfg, nil
+}
+
+func SetAutobanConfig(cfg AutobanConfig) error {
+	cfg, err := normalizeAutobanConfigForSave(cfg)
+	if err != nil {
 		return err
 	}
-	// 读旧值→写→内存收敛必须原子（见 autobanConfigReplaceMu）：中间态对外
-	// 不可见；禁用收尾（全量重载）在释放写锁后执行。
+	// 读旧值→写全部持久化面必须原子（见 autobanConfigReplaceMu）；库写入持 CaddyOpLock
+	// （锁序 autobanConfigReplaceMu → CaddyOpLock），重载与禁用收尾在释放两把锁后执行。
 	autobanConfigReplaceMu.Lock()
-	prev, err := GetAutobanConfig()
-	if err != nil {
+	database := db.GetDB()
+	if database == nil {
 		autobanConfigReplaceMu.Unlock()
-		return fmt.Errorf("读取自动封禁配置失败: %w", err)
+		return errors.New("数据库未初始化")
 	}
-	en, dry := 0, 0
+	CaddyOpLock.Lock()
+	beforeAutobanConfigWrite()
+	prev, writeErr := func() (AutobanConfig, error) {
+		tx, err := database.Begin()
+		if err != nil {
+			return AutobanConfig{}, err
+		}
+		defer tx.Rollback()
+		prev, err := WriteAutobanConfigTx(tx, cfg)
+		if err != nil {
+			return AutobanConfig{}, err
+		}
+		if err := tx.Commit(); err != nil {
+			return AutobanConfig{}, err
+		}
+		return prev, nil
+	}()
+	CaddyOpLock.Unlock()
+	if writeErr != nil {
+		autobanConfigReplaceMu.Unlock()
+		return writeErr
+	}
+	return finishAutobanConfigRuntimeLocked(prev, cfg, false)
+}
+
+// WriteAutobanConfigTx 在调用方提供的事务内一次性写入自动封禁全部持久化面：
+// global_config 十列、托管策略 enabled 与 ip_acl_enabled（观察档=!DryRun）、
+// 场景意图（Enabled[autoban] 与 ModeOverrides[autoban] 处置档）与启停翻转时的站点绑定。
+// 不写内存计数桶/调度、不触发重载；任何一步失败由调用方 Rollback 即整体回滚。
+func WriteAutobanConfigTx(tx *sql.Tx, cfg AutobanConfig) (AutobanConfig, error) {
+	cfg, err := normalizeAutobanConfigForSave(cfg)
+	if err != nil {
+		return AutobanConfig{}, err
+	}
+	prev, err := ReadAutobanConfigFrom(context.Background(), tx)
+	if err != nil {
+		return AutobanConfig{}, fmt.Errorf("读取自动封禁配置失败: %w", err)
+	}
+	en, dry, acl := 0, 0, 0
 	if cfg.Enabled {
 		en = 1
 	}
 	if cfg.DryRun {
 		dry = 1
 	}
-	// 关停竞态守卫：GetAutobanConfig 的快照不外泄，写入前重新快照一次并
-	// 用局部变量到底——两次取值之间的 db.Close 不得把 nil 交给 Exec。
-	database := db.GetDB()
-	if database == nil {
-		autobanConfigReplaceMu.Unlock()
-		return errors.New("数据库未初始化")
+	if !cfg.DryRun {
+		acl = 1
 	}
-	beforeAutobanConfigWrite()
-	tx, err := database.Begin()
-	if err != nil {
-		autobanConfigReplaceMu.Unlock()
-		return err
-	}
-	defer tx.Rollback()
 	if _, err := tx.Exec(`UPDATE global_config SET autoban_enabled=?, autoban_threshold=?, autoban_window_minutes=?, autoban_duration=?, autoban_scope=?, autoban_dry_run=?, autoban_escalation=?, autoban_counting_mode=?, autoban_suspicion_multiplier=?, autoban_confirm_floor_ratio=? WHERE id=1`,
 		en, cfg.Threshold, cfg.WindowMinutes, cfg.Duration, cfg.Scope, dry, cfg.Escalation,
 		cfg.CountingMode, cfg.SuspicionMultiplier, cfg.ConfirmFloorRatio); err != nil {
-		autobanConfigReplaceMu.Unlock()
-		return err
+		return AutobanConfig{}, err
 	}
-	if _, err := tx.Exec(`UPDATE security_policies SET enabled=? WHERE COALESCE(scenario_key,'')=?`, en, models.SecurityScenarioAutoban); err != nil {
-		autobanConfigReplaceMu.Unlock()
-		return err
+	if _, err := tx.Exec(`UPDATE security_policies SET enabled=?, ip_acl_enabled=? WHERE COALESCE(scenario_key,'')=?`, en, acl, models.SecurityScenarioAutoban); err != nil {
+		return AutobanConfig{}, err
 	}
-	if err := tx.Commit(); err != nil {
-		autobanConfigReplaceMu.Unlock()
-		return err
-	}
-	// 运行期收敛（清桶/重算 Reached/调度联动）与备份导入提交后
-	// 共用同一单源——十列有第二条写入路径（导入/还原的通用
-	// `UPDATE global_config`），各自内联判断会让不变量在导入面静默失效。
-	// 本函数已持写锁，走锁内动作体；返回的收尾（禁用收尾全量重载）在
-	// 解锁后执行。
-	deferred := reconcileAutobanRuntimeLocked(prev, cfg)
-	toggled := prev.Enabled != cfg.Enabled
-	autobanConfigReplaceMu.Unlock()
-	if deferred != nil {
-		deferred()
-	}
-	if toggled {
-		// 与场景防护页开关双向写穿（事件页↔场景页最终一致），并触发引擎
-		// 配置下发（即使名单无增删，启停位与策略绑定变化也须进 Caddy）。
-		// 均在释放 autobanConfigReplaceMu 后执行（内含 CaddyOpLock / 强制重载）。
-		if err := syncAutobanScenarioSwitchFromConfig(cfg.Enabled); err != nil {
-			return fmt.Errorf("同步自动封禁场景开关状态失败: %w", err)
-		}
-		applyAutobanToggleReload()
-	}
-	return nil
-}
 
-// syncAutobanScenarioSwitchFromConfig 把事件页 SetAutobanConfig 的启用位写穿到
-// 场景意图与既有托管行的站点绑定（与 ApplySecurityScenarios 的 autoban 分支
-// 同口径：关闭=解绑托管行并写意图 false，开启=意图 true 并按站点生效开关绑定
-// 既有托管行；不新建策略行、不改动其它场景参数）。
-func syncAutobanScenarioSwitchFromConfig(enabled bool) error {
-	database := db.GetDB()
-	if database == nil {
-		return errors.New("数据库未初始化")
-	}
-	intent, _, err := loadSecurityScenarioIntent()
+	intent, _, err := loadSecurityScenarioIntentFrom(context.Background(), tx)
 	if err != nil {
-		return err
+		return AutobanConfig{}, err
 	}
+	beforeJSON := scenarioIntentJSON(intent)
 	if intent.Enabled == nil {
 		intent.Enabled = map[string]bool{}
 	}
-	intent.Enabled[models.SecurityScenarioAutoban] = enabled
-	if err := SaveSecurityScenarioIntent(intent, 1); err != nil {
-		return err
+	intent.Enabled[models.SecurityScenarioAutoban] = cfg.Enabled
+	// 场景意图处置档与 global_config.autoban_dry_run 单源对齐（主链 Apply 按
+	// scenarioObservationModeFor 回写 dry_run，反向亦须保持同一不变量）。
+	if scenarioObservationModeFor(intent, models.SecurityScenarioAutoban) != cfg.DryRun {
+		if intent.ModeOverrides == nil {
+			intent.ModeOverrides = map[string]string{}
+		}
+		if scenarioObservationMode(intent) == cfg.DryRun {
+			delete(intent.ModeOverrides, models.SecurityScenarioAutoban)
+		} else if cfg.DryRun {
+			intent.ModeOverrides[models.SecurityScenarioAutoban] = scenarioModeDetection
+		} else {
+			intent.ModeOverrides[models.SecurityScenarioAutoban] = models.SecurityScenarioModeBlocking
+		}
 	}
+	if beforeJSON != scenarioIntentJSON(intent) {
+		if err := saveSecurityScenarioIntentTx(tx, intent, 1); err != nil {
+			return AutobanConfig{}, err
+		}
+	}
+	if prev.Enabled != cfg.Enabled {
+		if err := syncAutobanScenarioBindingsTx(tx, intent, cfg.Enabled); err != nil {
+			return AutobanConfig{}, err
+		}
+	}
+	return prev, nil
+}
 
-	CaddyOpLock.Lock()
-	defer CaddyOpLock.Unlock()
-	tx, err := database.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	en := 0
-	if enabled {
-		en = 1
-	}
-	if _, err := tx.Exec(`UPDATE security_policies SET enabled=? WHERE COALESCE(scenario_key,'')=?`, en, models.SecurityScenarioAutoban); err != nil {
-		return err
-	}
+// syncAutobanScenarioBindingsTx 在事务内按启停位同步托管行的站点绑定（不新建策略行）。
+// autoban 是 GlobalOnly 场景：与 planScenarioApply 主链一致按全局生效开关判定 siteOn，
+// 忽略 intent.Sites 残留的单站 autoban=false 覆盖，叠加 scope.excluded 与 TCP 门。
+func syncAutobanScenarioBindingsTx(tx *sql.Tx, intent models.SecurityScenarioIntent, enabled bool) error {
 	type abRow struct {
 		id int64
 		pt string
@@ -742,10 +753,8 @@ func syncAutobanScenarioSwitchFromConfig(enabled bool) error {
 	}
 
 	excluded := scopeExcludedSet(intent)
-	effective := scenarioEffectiveEnabled(intent)
 	for _, site := range sites {
-		siteEff := scenarioSiteEnabledFor(intent, site.caddyID, effective)
-		siteOn := enabled && !site.isTCP && !excluded[site.caddyID] && siteEff[models.SecurityScenarioAutoban]
+		siteOn := enabled && !site.isTCP && !excluded[site.caddyID]
 		for _, row := range rows {
 			if siteOn {
 				rank := scenarioStageRankBase(row.pt) + 1
@@ -762,28 +771,50 @@ func syncAutobanScenarioSwitchFromConfig(enabled bool) error {
 			}
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
-// applyAutobanToggleReload 在自动封禁启停位翻转后应用引擎配置：优先走场景强制
+func finishAutobanConfigRuntimeLocked(prev, next AutobanConfig, appliedInTx bool) error {
+	effect := autobanConfigReplaceEffectsOf(prev, next)
+	deferred := reconcileAutobanRuntimeLocked(prev, next)
+	autobanConfigReplaceMu.Unlock()
+	if deferred != nil {
+		deferred()
+	}
+	if !appliedInTx && (effect.loopToggled || effect.dryRunChanged) {
+		return applyAutobanToggleReload()
+	}
+	return nil
+}
+
+// ReconcileAutobanConfigSaved 在外部事务已提交自动封禁写入后做内存/调度收敛。
+// appliedInTx=true 表示事务视图已在提交前下发 Caddy，跳过重复的启停全量重载。
+func ReconcileAutobanConfigSaved(prev, next AutobanConfig, appliedInTx bool) error {
+	autobanConfigReplaceMu.Lock()
+	return finishAutobanConfigRuntimeLocked(prev, next, appliedInTx)
+}
+
+// applyAutobanToggleReload 在自动封禁启停位或观察档翻转后应用引擎配置：优先走场景强制
 // 重载回调（自取 CaddyOpLock 的 GenerateAndApplyConfigForce 变体，调用方不得持
-// 锁）；未装配场景回调时，仅在自动封禁名单仍被启用策略/引用面消费（复用名单
-// 收敛同一资格门——无引用零 /load 契约不破）时回退 autoban 全量重载强制 flush。
-func applyAutobanToggleReload() {
+// 锁），重载失败原样上抛 error 不再吞错；未装配场景回调时，仅在自动封禁名单仍被
+// 启用策略/引用面消费时回退 autoban 全量重载强制 flush。
+func applyAutobanToggleReload() error {
 	if securityScenarioReloader != nil {
 		if err := securityScenarioReloader(); err != nil {
-			Logf("error", "自动封禁启停后应用 Caddy 配置失败: %v", err)
+			Logf("error", "自动封禁配置变更后应用 Caddy 配置失败: %v", err)
+			return err
 		}
-		return
+		return nil
 	}
 	listID, err := ensureAutobanPresetListID()
 	if err != nil || !autobanListHotPathEligible(listID) {
-		return
+		return err
 	}
 	autobanMu.Lock()
 	autobanReloadPending = true
 	autobanMu.Unlock()
 	autobanFlushPendingReload(true)
+	return nil
 }
 
 // autobanConfigReplaceEffects 是「十列配置已被替换」后的运行期收敛判定。
@@ -815,6 +846,8 @@ type autobanConfigReplaceEffects struct {
 	disableFlushTransition bool
 	// loopToggled：启用态翻转 → 调度随之启停。
 	loopToggled bool
+	// dryRunChanged：观察/执法档翻转 → ACL 与场景处置档已同事务更新，须触发引擎下发。
+	dryRunChanged bool
 }
 
 func autobanConfigReplaceEffectsOf(old, new AutobanConfig) autobanConfigReplaceEffects {
@@ -828,6 +861,7 @@ func autobanConfigReplaceEffectsOf(old, new AutobanConfig) autobanConfigReplaceE
 		disableFlush:           !new.Enabled,
 		disableFlushTransition: old.Enabled && !new.Enabled,
 		loopToggled:            old.Enabled != new.Enabled,
+		dryRunChanged:          old.DryRun != new.DryRun,
 	}
 	effect.resetCounters = effect.windowChanged || effect.scopeChanged || effect.countingParamsChanged
 	return effect

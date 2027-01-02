@@ -1,9 +1,9 @@
 package services
 
-// REST API 调用统计（内存环形+当日聚合）：API 接入页「接入统计」REST 列
-// 与 MCP 列对称的数据源（今日调用/错误率/最近调用；趋势按内存记录按日聚合，
-// 覆盖窗口=环形容量，标注为「最近记录窗口」）。MCP 路由不记入（已有专属
-// 统计），采集点在 apiKeyAuth 身份解析成功之后。
+// REST API 调用统计（内存最近调用环+按日聚合）：API 接入页「接入统计」REST 列
+// 与 MCP 列对称的数据源（今日调用/错误率/最近调用；趋势与今日调用同源取按日聚合，
+// 覆盖近 7 个自然日、无调用日补 0；最近调用列表取最近 200 条内存环）。MCP 路由
+// 不记入（已有专属统计），采集点在 apiKeyAuth 身份解析成功之后。
 //
 // 请求级回写：入环时分配单调 token，中间件保存并传给 RecordRESTAPICallStatus
 // ——并发下环形尾不一定是当前请求，按尾回写会把状态码记到别人的记录上。
@@ -62,8 +62,8 @@ func RecordRESTAPICallStart(keyName, method, path, ip string) APICallToken {
 		// 都完成回写仍未结束」的长尾请求会丢状态码；不得据此认为错误率恒精确）。
 		apiCallRing = apiCallRing[len(apiCallRing)-apiCallRingSize:]
 	}
-	// 当日聚合只保留今日+昨日：日期键按天累积（长期运行下无界增长），
-	// 新日期首次出现时顺手清理更早的键；趋势面由环形窗口承载，不受影响。
+	// 当日聚合只保留近 7 个自然日（固定 ≤7 个日期键，内存有界），供今日卡片与
+	// 7 天趋势共同消费；新日期首次出现时顺手清理窗口外旧键。
 	if _, seen := apiCallDay[date]; !seen {
 		pruneAPICallDayLocked(now)
 	}
@@ -73,12 +73,12 @@ func RecordRESTAPICallStart(keyName, method, path, ip string) APICallToken {
 	return APICallToken(rec.Token)
 }
 
-// pruneAPICallDayLocked 删除早于「昨日」的日期键（保留今日与昨日）。
+// pruneAPICallDayLocked 删除早于「近 7 个自然日窗口首日」（今日-6 天）的日期键。
 // 调用方必须持 apiCallMu（后缀 Locked 的契约；测试同样在锁内调用）。
 func pruneAPICallDayLocked(now time.Time) {
-	yesterday := now.AddDate(0, 0, -1).Format("2006-01-02")
+	cutoff := now.AddDate(0, 0, -6).Format("2006-01-02")
 	for d := range apiCallDay {
-		if d < yesterday {
+		if d < cutoff {
 			delete(apiCallDay, d)
 		}
 	}
@@ -107,8 +107,8 @@ type RecentAPICall struct {
 	Status  int    `json:"status"`
 }
 
-// GetRESTCallOverview 汇总当日计数+7 日趋势（内存窗口聚合，超出窗口的
-// 日期不产出）+最近调用（最新在前，上限 50）。
+// GetRESTCallOverview 汇总当日计数+7 日趋势（与今日调用同一按日聚合源，近 7 个
+// 自然日升序、无调用日补 0）+最近调用（最近 200 条内存环尾部倒序，上限 50）。
 func GetRESTCallOverview() RESTCallOverview {
 	apiCallMu.Lock()
 	defer apiCallMu.Unlock()
@@ -120,17 +120,11 @@ func GetRESTCallOverview() RESTCallOverview {
 	if c[0] > 0 {
 		out.ErrorRate = float64(c[1]) / float64(c[0])
 	}
-	// 趋势：内存窗口内按日聚合（升序；环形可能不满 7 天——如实呈现）。
-	// 归桶按配置时区换算（r.At 可能携带改时区前创建时的旧时区位置，直接
-	// Format 会按旧基准分桶）。
-	perDay := map[string]int64{}
-	for _, r := range apiCallRing {
-		perDay[r.At.In(CurrentLocation()).Format("2006-01-02")]++
-	}
-	out.Trend = []RESTCallTrendPoint{}
+	// 趋势：直接取 apiCallDay 按日计数（与 TodayCalls 同源同值，不受 200 条环裁剪影响）。
+	out.Trend = make([]RESTCallTrendPoint, 0, 7)
 	for i := 6; i >= 0; i-- {
 		d := now.AddDate(0, 0, -i).Format("2006-01-02")
-		out.Trend = append(out.Trend, RESTCallTrendPoint{Date: d, Calls: perDay[d]})
+		out.Trend = append(out.Trend, RESTCallTrendPoint{Date: d, Calls: apiCallDay[d][0]})
 	}
 	// 最近调用（环形尾部倒序，上限 50）
 	n := len(apiCallRing)
@@ -147,7 +141,7 @@ func GetRESTCallOverview() RESTCallOverview {
 			Method: r.Method, Path: r.Path, IP: r.IP, Status: r.Status,
 		})
 	}
-	out.TrendNote = "memory-window"
+	out.TrendNote = "7d-daily-aggregate"
 	return out
 }
 

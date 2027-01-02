@@ -211,6 +211,9 @@ type configImportSession struct {
 	// 仅此情形才允许清理「消失规则」与「失效证书任务」——users-only 等
 	// 分类导入必须对 live 的 cert_jobs/证书文件零触碰。
 	replaceRuleArtifacts bool
+	// rulesReplaced 仅标记 lb_rules 被替换：规则仍在但无材料文件清理只在规则
+	// 本身被替换时运行；仅替换 cert_jobs 且 lb_rules 缺席时不得删存活规则证书文件。
+	rulesReplaced bool
 	// wafSnapshot 是导入落盘前的 WAF 文件快照（CRS 整树/xdb/威胁名单）。
 	// 落盘发生在事务提交之前：abort 回滚数据库后必须把文件同批回退，
 	// commit 成功则丢弃。nil=本次导入未写任何 WAF 文件。
@@ -437,6 +440,16 @@ func (h *Handlers) beginConfigImportWithPrelock(c *gin.Context, ctx context.Cont
 		engine.PauseScheduling()
 		resumeEngine = func() { engine.ResumeScheduling() }
 	}
+	// 导入屏障 hold 先于一切排空建立：立即阻止泵新起补扫/到期子步骤，并让
+	// 写前门在排空窗口内即拒绝写入；会话结束由 recovery.finish 配对释放，
+	// 建会话失败/panic 由下方回滚分支与 panic defer 释放。
+	services.BeginConfigImportHold()
+	holdEstablished = true
+	recovery.hold = true
+	recovery.manager = services.GetCAQueueManager()
+	if recovery.manager != nil {
+		recovery.wasActive = recovery.manager.IsActive()
+	}
 	cancelImportInFlightRuns()
 	if engine != nil {
 		drainCtx, cancel := context.WithTimeout(context.Background(), importInFlightDrainTimeout)
@@ -445,6 +458,9 @@ func (h *Handlers) beginConfigImportWithPrelock(c *gin.Context, ctx context.Cont
 		if !drained {
 			drainDetail := fmt.Sprintf("在途任务未排空（等待上限 %s），%s未执行（配置未修改）", importInFlightDrainTimeout, action)
 			failImportBegin(c, action, drainDetail, errImportTaskDrainIncomplete)
+			recovery.hold = false
+			holdEstablished = false
+			services.EndConfigImportHold()
 			// 与 close 同序：先恢复本代暂停，再允许下一代导入进入。
 			resumeEngine()
 			releaseSession()
@@ -454,24 +470,28 @@ func (h *Handlers) beginConfigImportWithPrelock(c *gin.Context, ctx context.Cont
 	// 证书签发泵的补扫子步骤不是引擎在途 Run（泵常驻、子步骤自有 goroutine
 	// 收尾）——WaitInFlightRuns 覆盖不到；导入 begin 前有界等待其在途落定，
 	// 避免其写点落在导入事务之后（last-writer-wins：requeueWaitingCAJobs 的
-	// 孤儿 disabled 分支可把导入后已绑定规则的同行误置 disabled）。超时由
-	// helper 留痕后继续：随后 BeginConfigImportHold 粘性屏障会拦住下一拍补扫
-	// 启动（certIssuanceRescanStep 的 hold 门）。
-	services.WaitCertIssuanceRescanIdle(importInFlightDrainTimeout)
+	// 孤儿 disabled 分支可把导入后已绑定规则的同行误置 disabled）。上方已先持有
+	// 导入屏障：新补扫不再启动，写前门在屏障期间拒绝写入；helper 超时已取消
+	// 在途补扫派生 ctx，此处仍 fail-closed 中止导入（与 WaitInFlightRuns 失败一致
+	// 返回 409 可重试），不让未排空旧轮进入导入事务。
+	if !services.WaitCertIssuanceRescanIdle(importInFlightDrainTimeout) {
+		drainDetail := fmt.Sprintf("在途证书补扫未排空（等待上限 %s），%s未执行（配置未修改）", importInFlightDrainTimeout, action)
+		failImportBegin(c, action, drainDetail, errImportTaskDrainIncomplete)
+		recovery.hold = false
+		holdEstablished = false
+		services.EndConfigImportHold()
+		resumeEngine()
+		releaseSession()
+		return nil, errImportTaskDrainIncomplete
+	}
 	// CA 队列 PauseAndDrain 必须先于 caddyOpMu——在途
 	// 证书部署需要 CaddyOpLock（部署临界区入口即取锁，
 	// certissuer.go deployIssuedCertificate/快速路径）；旧顺序「先持锁再排空」
 	// 形成自锁：部署 worker 等锁、导入等排空，30s 后必然 409。与上方任务引擎
 	// 「先排空再取锁」铁律同序。排空在 WAF 预锁之前，避免持 WAF 锁阻塞更新任务。
-	recovery.manager = services.GetCAQueueManager()
+	// CA 队列 PauseAndDrain 在上方已建立的导入屏障 hold 内进行（hold 期间
+	// Start/Resume 只登记意图，导入结束由 recovery.finish 统一兑现）。
 	if recovery.manager != nil {
-		recovery.wasActive = recovery.manager.IsActive()
-		// 屏障先于排空建立（粘性 hold）：排空完成后常驻 cert-issuance 的
-		// 有界重拉/角色对账仍可能经 StartACME 重开队列——hold 期间 Start/
-		// Resume 只登记意图，导入结束由 recovery.finish 统一兑现。
-		recovery.hold = true
-		services.BeginConfigImportHold()
-		holdEstablished = true
 		// 排空结果必须被消费——未完全排空（30s 超时仍有执行中任务）
 		// 不得继续导入。
 		if !recovery.manager.PauseAndDrain() {
@@ -1059,12 +1079,14 @@ func (session *configImportSession) collectPostCommitCleanup() (*importArtifactC
 			}
 		}
 	}
-	withoutMaterial, err := rulesWithoutUsableCertMaterial(ctx, session.tx)
-	if err != nil {
-		services.Logf("error", "导入清理：判定无证书材料规则失败（跳过材料清理）: %v", err)
-		services.RecordAuditLog("system", "清理失败", "证书产物", services.AuditRawDetail(fmt.Sprintf("导入后清理无材料规则证书文件失败（判定集）：%v", err)) /* audit-detail raw */, "")
-	} else {
-		plan.withoutMaterial = withoutMaterial
+	if session.rulesReplaced {
+		withoutMaterial, err := rulesWithoutUsableCertMaterial(ctx, session.tx)
+		if err != nil {
+			services.Logf("error", "导入清理：判定无证书材料规则失败（跳过材料清理）: %v", err)
+			services.RecordAuditLog("system", "清理失败", "证书产物", services.AuditRawDetail(fmt.Sprintf("导入后清理无材料规则证书文件失败（判定集）：%v", err)) /* audit-detail raw */, "")
+		} else {
+			plan.withoutMaterial = withoutMaterial
+		}
 	}
 	return plan, nil
 }

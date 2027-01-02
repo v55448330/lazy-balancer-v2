@@ -64,7 +64,7 @@ func TestProvider_SDKErrorRedactsEchoedSecret(t *testing.T) {
 			t.Fatalf("new provider: %v", err)
 		}
 		provider.client.WithHttpTransport(&sdkEchoTransport{action: "CreateRecord", body: echoBody})
-		_, err = provider.createRecord(context.Background(), "example.com", "_acme-challenge", "value", 60)
+		_, _, err = provider.createRecord(context.Background(), "example.com", "_acme-challenge", "value", 60)
 		if err == nil {
 			t.Fatal("回声错误体必须导致失败")
 		}
@@ -126,7 +126,7 @@ func TestProvider_SDKErrorRedactsEchoedSecret(t *testing.T) {
 			t.Fatalf("new provider: %v", err)
 		}
 		provider.client.WithHttpTransport(&sdkEchoTransport{action: "CreateRecord", body: variantBody})
-		_, err = provider.createRecord(context.Background(), "example.com", "_acme-challenge", "value", 60)
+		_, _, err = provider.createRecord(context.Background(), "example.com", "_acme-challenge", "value", 60)
 		if err == nil {
 			t.Fatal("回声错误体必须导致失败")
 		}

@@ -188,6 +188,20 @@
         </template>
       </div>
 
+      <section v-if="row?.hits && row.hits.length > 0" class="dialog-panel trg-hits-panel">
+        <DialogSectionHeader :title="t('common.app.views.trigDetail.hitsTitle')" />
+        <div>{{ t('common.app.views.trigDetail.hitsSummary', { types: row.hits.length, total: hitsTotalCount }) }}</div>
+        <div class="trg-hit-list">
+          <div v-for="hit in row.hits" :key="hit.rule_id" class="trg-hit-item">
+            <div class="trg-hit-meta">
+              <code>{{ hit.rule_id }}</code>
+              <span>{{ t('common.app.views.trigDetail.hitCount', { count: hit.hit_count }) }}</span>
+            </div>
+            <div>{{ hit.rule_msg }}</div>
+            <div v-if="hit.sample_data" class="trg-hit-sample"><span>{{ t('common.app.views.trigDetail.sampleLabel') }}</span><span>{{ hit.sample_data }}</span></div>
+          </div>
+        </div>
+      </section>
       <!-- 处置指引（纯文本说明块，§27.36）：信任名单误报豁免提示（命中系统名单时）+ IP 处置统一在快捷弹框（约定） -->
       <FormNote block>
         <p v-if="memberSystemTip">{{ memberSystemTip }}</p>
@@ -245,6 +259,14 @@ interface TriggerRow {
   duration_us?: number
   precheck_us?: number
   cc_evidence?: string | CCTriggerEvidence | null
+  hits?: TriggerHitItem[]
+}
+
+interface TriggerHitItem {
+  rule_id: string
+  rule_msg: string
+  sample_data: string
+  hit_count: number
 }
 
 interface CCTriggerThresholds {
@@ -279,6 +301,7 @@ const emit = defineEmits<{ (e: 'update:modelValue', v: boolean): void }>()
 
 // 词条键 common.app.views.trigDetail.*（母本由批次 D 集成落 locales views.ts）
 const { t } = useI18n()
+const hitsTotalCount = computed(() => (props.row?.hits ?? []).reduce((sum, h) => sum + (h.hit_count > 0 ? h.hit_count : 1), 0))
 
 type Kind = 'acl' | 'geo' | 'crawler' | 'trust' | 'waf-crs' | 'waf-custom' | 'body' | 'human' | 'other'
 
@@ -1060,4 +1083,9 @@ watch(() => props.modelValue, (v) => {
 .crs-snippet-toggle-file { color: var(--el-text-color-secondary); }
 .crs-snippet-body { margin-top: 8px; border: 1px solid var(--el-border-color-lighter); padding: 8px; max-height: 260px; overflow: auto; background: var(--el-fill-color-light); }
 .crs-snippet-empty { font-size: var(--fs-note); color: var(--el-text-color-secondary); }
+.trg-hit-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.trg-hit-item { border-top: 1px solid var(--el-border-color-lighter); padding-top: 8px; overflow-wrap: anywhere; min-width: 0; }
+.trg-hit-meta { display: flex; justify-content: space-between; gap: 8px; color: var(--el-text-color-secondary); font-size: var(--fs-note); flex-wrap: wrap; }
+.trg-hit-sample { display: flex; gap: 8px; margin-top: 4px; font-size: var(--fs-note); color: var(--el-text-color-secondary); min-width: 0; }
+.trg-hit-sample span:last-child { overflow-wrap: anywhere; min-width: 0; }
 </style>

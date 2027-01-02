@@ -111,6 +111,18 @@ func (h *Handlers) PullClusterSnapshot(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, clusterErrorKeyedResponse(http.StatusInternalServerError, "cluster.syncFailed", err, err.Error()))
 		return
 	}
+	// 快照事务已提交但后置副作用（如 Caddy 重载/渲染）失败时 applySnapshot 写补偿
+	// 标记并返回 nil，Pull 按后台语义保留标记。手动同步不得把半生效报成普通成功。
+	if postErr := h.syncService.PostApplySyncMarkerError(c.Request.Context()); postErr != nil {
+		recordAudit(c, "手动同步", "集群同步", services.FormatAuditDetail(
+			services.AuditTextPart("audit.appliedVersion", strconv.Itoa(result.AppliedVersion)),
+			services.AuditRawPart(postErr.Error()),
+			services.AuditResultPart("partial"),
+		))
+		services.ResumeSyncIfUserEnabled(h.syncService.Resume)
+		c.JSON(http.StatusBadGateway, clusterErrorKeyedResponse(http.StatusBadGateway, "caddy.configReloadFailed", postErr, postErr.Error()))
+		return
+	}
 	if result.Changed {
 		recordAudit(c, "手动同步", "集群同步", services.FormatAuditDetail(services.AuditTextPart("audit.appliedVersion", strconv.Itoa(result.AppliedVersion)), services.AuditResultPart("success")))
 	} else {
@@ -238,6 +250,17 @@ func (h *Handlers) GetClusterWafFiles(c *gin.Context) {
 		return
 	}
 	if !h.requireMaster(c) {
+		return
+	}
+	// ?kind=rulepacks：复用同一集群机器端点与鉴权/限流链路，按需下发已安装规则包
+	// 密文包体（从端核验快照引用 SHA-256 后交 entitlement.InstallRulePack 安装）。
+	if c.Query("kind") == "rulepacks" {
+		body := services.BuildClusterRulePackBundleResponse()
+		if body == nil {
+			c.JSON(http.StatusNotFound, apimsg.Envelope(404, "cluster.masterHasNoSecurityData"))
+			return
+		}
+		c.Data(http.StatusOK, "application/json; charset=utf-8", body)
 		return
 	}
 	body := services.BuildWafFileBundleResponse()

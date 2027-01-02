@@ -256,7 +256,8 @@ func ParseChannelStyle(raw string) ChannelStyle {
 }
 
 // MergeStyleIntoTarget 把样式键合并进 target JSON（读侧合并——sender 按着
-// target 内可选键消费；target 原有键优先，避免重绑/编辑覆盖目标本体）。
+// target 内可选键消费；样式键以已校验的 style_config 为准——target 只承载目标本体，
+// 仅未出现在 style_config 中的存量 target 样式键原样保留，保证展示与实际发送一致）。
 func MergeStyleIntoTarget(targetJSON, styleJSON string) string {
 	var target map[string]any
 	if err := json.Unmarshal([]byte(targetJSON), &target); err != nil || target == nil {
@@ -272,9 +273,7 @@ func MergeStyleIntoTarget(targetJSON, styleJSON string) string {
 		// 缺它则「不含日报变量的存量日报模板」在投递路径上认不出来。
 		"daily_mode", "msg_type", "daily_format", "method", "headers"} {
 		if v, ok := style[k]; ok {
-			if _, exists := target[k]; !exists {
-				target[k] = v
-			}
+			target[k] = v
 		}
 	}
 	merged, err := json.Marshal(target)

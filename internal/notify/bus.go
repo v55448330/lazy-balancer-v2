@@ -184,40 +184,51 @@ func dispatch(evt Event) {
 		log.Printf("WARN: notify 库未装配，事件 %s 丢弃", evt.Type)
 		return
 	}
-	userIDs, err := subscribersFor(evt.Type, evt.Level)
+	// 通道投递与 MCP 推送候选分开取：通道 pending 行要求用户至少有一条启用
+	// 通道（subscribersFor）；显式订阅用户的 MCP 推送不要求启用通道行
+	// （subscribersForPush，停用账号与显式空选仍排除）。
+	channelUserIDs, err := subscribersFor(evt.Type, evt.Level)
 	if err != nil {
 		log.Printf("WARN: notify 查询订阅者失败（事件 %s 本轮未投递）: %v", evt.Type, err)
 		return
 	}
-	// 订阅通道选择批查：读失败 fail-closed（本轮未投递，与 subscribersFor 失败
-	// 同口径）——吞掉返回空 map 会把显式 '[]'（不投递）与部分选定用户 fail-open
-	// 放大成「全部通道投递 + MCP 推送」。
-	selections, err := subscriptionChannelSelectionsFor(evt.Type, userIDs)
+	pushUserIDs, err := subscribersForPush(evt.Type, evt.Level)
+	if err != nil {
+		log.Printf("WARN: notify 查询推送订阅者失败（事件 %s 本轮未投递）: %v", evt.Type, err)
+		return
+	}
+	// 订阅通道选择批查（取两者并集）：读失败 fail-closed（本轮未投递，与
+	// subscribersFor 失败同口径）——吞掉返回空 map 会把显式 '[]'（不投递）
+	// 与部分选定用户 fail-open 放大成「全部通道投递 + MCP 推送」。
+	selQueryIDs := make([]int64, 0, len(channelUserIDs)+len(pushUserIDs))
+	selQueryIDs = append(selQueryIDs, channelUserIDs...)
+	selQueryIDs = append(selQueryIDs, pushUserIDs...)
+	selections, err := subscriptionChannelSelectionsFor(evt.Type, selQueryIDs)
 	if err != nil {
 		log.Printf("WARN: notify 查询订阅通道选择失败（事件 %s 本轮未投递）: %v", evt.Type, err)
 		return
 	}
-	for _, uid := range userIDs {
+	for _, uid := range channelUserIDs {
 		// 显式 '[]'=不投递：不得先落 pending 再由投递 Daemon 判 dead——那些
 		// 注定失败的行会稀释概览成功率分母（约定「全不选=不订阅」）。
-		sel := selections[uid]
-		if !sel.explicitEmpty {
-			insertDeliveryPending(uid, evt)
+		if selections[uid].explicitEmpty {
+			continue
 		}
-		// MCP 实时推送与通道投递同源过滤：显式空选接收通道（channel_ids='[]'，
-		// 约定「全不选=不订阅」）的用户不再收推送——旧实现无条件推送，
-		// 用户关掉全部通道后仍被 MCP 会话打扰。
-		//
-		// 过滤模型限制（P3 记录，非缺陷）：MCP 不是通道行，选择面里只有「显式
-		// 空选」这一态可判定。以下形态仍会推送，属模型边界：
-		//   ① 订阅行的 channel_ids 为空串/未设置 = 「未选择=全部通道」，MCP 视同
-		//      在列（MCP 会话本身不落 notification_channels，无法逐通道核对）；
-		//   ② 账号下所有通道都被停用（行仍在但 enabled=0）——投递 Daemon 侧会
-		//      按启用通道裁掉全部投递，但本处只看选择面，MCP 推送仍到达；
-		//   ③ 事件级最小级别/模板过滤不作用于推送管道（推送载荷即目录原始
-		//      标题/正文），模板定制只影响通道投递。
-		// 需要「完全不收」时用显式空选（②口径的根治）或关闭 MCP 实时推送开关
-		// （notify.mcp_enabled，mcpserver 侧整体短路）。
+		insertDeliveryPending(uid, evt)
+	}
+	// MCP 实时推送过滤模型：显式空选接收通道（channel_ids='[]'，约定「全不选
+	// =不订阅」）的用户不收推送。MCP 不是 notification_channels 通道行，选择
+	// 面与订阅语义边界如下：
+	//   ① 订阅行的 channel_ids 为空串/未设置 = 「未选择=全部通道」，MCP 视同
+	//      在列（MCP 会话本身不落 notification_channels，无法逐通道核对）；
+	//   ② 显式订阅用户（enabled=1、级别达标）名下无通道或所有通道被停用
+	//      （enabled=0）时仍收 MCP 推送；仅按 DefaultSub 默认兜底（无显式行）
+	//      且名下无启用通道的用户按 §8.5 裁定不推送；
+	//   ③ 订阅 min_level 对推送候选生效（仅订阅达标用户进入本循环）；模板
+	//      定制只影响通道投递（推送载荷即目录标题/正文）。
+	// 需要「完全不收」时用显式空选（channel_ids='[]'）或关闭 MCP 实时推送开关
+	// （notify.mcp_enabled，mcpserver 侧整体短路）。
+	for _, uid := range pushUserIDs {
 		if selections[uid].explicitEmpty {
 			continue
 		}

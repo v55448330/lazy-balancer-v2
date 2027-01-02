@@ -68,10 +68,11 @@ func migrateTrustSourcesOwnership() error {
 	if moved, _ := result.RowsAffected(); moved > 0 {
 		log.Printf("启动迁移：信任名单行归属迁移 %d 行（listLinkage→trustSources）", moved)
 	}
-	// 内置信任名单行同样归属场景（禁删门的依据）：存量行由早期版本建出时未带
-	// 归属，幂等回填；须同时命中预置类别（内网）与预置描述标识（空描述或 [默认规则] 前缀），
-	// 不能只凭同名就把管理员自建的普通名单（如「自定义」类别）认领成场景托管。
-	listResult, err := DB.Exec(`UPDATE security_ip_lists SET scenario_key=? WHERE name=? AND COALESCE(scenario_key,'')='' AND category=? AND (COALESCE(description,'')='' OR description LIKE '[默认规则]%')`,
+	// 历史预置信任名单行（早期版本播种、带 [默认规则] 预置描述前缀、未写
+	// scenario_key）回填归属（禁删门的依据）；场景 Apply 新建行本就显式写
+	// scenario_key，不依赖此处回填。绝不认领 description 为空或非预置描述的
+	// scenario_key='' 行：那些是管理员自建同名普通名单，认领后会被永久禁删。
+	listResult, err := DB.Exec(`UPDATE security_ip_lists SET scenario_key=? WHERE name=? AND COALESCE(scenario_key,'')='' AND COALESCE(system,0)=0 AND category=? AND description LIKE '[默认规则]%'`,
 		models.SecurityScenarioTrustSources, DefaultTrustListSeedName, "内网")
 	if err != nil {
 		return err
@@ -87,7 +88,10 @@ func migrateTrustSourcesOwnership() error {
 // 弹框黑名单候选显示「场景」标签。已合并清空的旧额外地址名单解除场景归属与分类，
 // 不再出现在快捷黑名单候选；尚有未合并条目的行不动。幂等，可重复执行。
 func migrateThreatSharedBlacklistOwnership() error {
-	if _, err := DB.Exec(`UPDATE security_ip_lists SET scenario_key=? WHERE name=? AND (COALESCE(scenario_key,'')='listLinkage' OR (COALESCE(scenario_key,'')='' AND category=? AND (COALESCE(description,'')='' OR description LIKE '[默认规则]%')))`,
+	// 只认领显式存量场景归属（listLinkage）或带 [默认规则] 预置描述前缀的历史
+	// 播种行；空描述/自定义描述的 scenario_key='' 行可能是管理员在场景 Apply
+	// 播种前自建的同名普通名单，必须保留用户归属（不被禁删门误锁）。
+	if _, err := DB.Exec(`UPDATE security_ip_lists SET scenario_key=? WHERE name=? AND (COALESCE(scenario_key,'')='listLinkage' OR (COALESCE(scenario_key,'')='' AND COALESCE(system,0)=0 AND category=? AND description LIKE '[默认规则]%'))`,
 		models.SecurityScenarioThreatIntel, DefaultManualBlacklistListSeedName, "黑名单"); err != nil {
 		return err
 	}

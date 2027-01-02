@@ -355,9 +355,19 @@ func validateChannelTarget(typ, raw string) error {
 		if u, _ := m["url"].(string); !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
 			return errors.New("webhook 通道需要 http(s) URL")
 		}
+		for k := range m {
+			if k != "url" {
+				return errors.New("webhook 通道 target 仅允许 url 键，method/headers/模板须写入 style_config 校验")
+			}
+		}
 	case channelTypeEmail:
 		if e, _ := m["email"].(string); !strings.Contains(e, "@") {
 			return errors.New("邮件通道需要收件邮箱")
+		}
+		for k := range m {
+			if k != "email" {
+				return errors.New("邮件通道 target 仅允许 email 键，模板须写入 style_config 校验")
+			}
 		}
 	case channelTypeQQ:
 		if o, _ := m["openid"].(string); o == "" {

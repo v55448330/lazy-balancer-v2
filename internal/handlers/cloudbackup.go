@@ -144,8 +144,15 @@ func cloudBackupUnavailableKey() string {
 	return "license.cloudServicesOff"
 }
 
+// 云备份保留份数范围 1–90（与云端硬上限、前端 keep-max 及导入校验一致）；
+// 本地自动备份保持 1–30（autoBackupKeepMax）不变。
+const (
+	cloudBackupKeepMin = 1
+	cloudBackupKeepMax = 90
+)
+
 // UpdateCloudBackupSettings PUT /settings/cloud-backup（admin，主节点）：整体替换云备份计划。
-// 字段与校验口径同本地自动备份（PUT /settings/auto-backup）——两个页签是同一份表单。
+// 字段口径同本地自动备份（PUT /settings/auto-backup），仅保留份数上限为 1–90（本地 1–30）。
 func (h *Handlers) UpdateCloudBackupSettings(c *gin.Context) {
 	// 计划列在 global_config 全量替换范围内：导入窗口内的提交会被导入静默覆盖，
 	// 与同族写者同口径 409 fast-fail。
@@ -155,7 +162,7 @@ func (h *Handlers) UpdateCloudBackupSettings(c *gin.Context) {
 	if !requireMasterNode(c) {
 		return
 	}
-	req, ok := bindBackupPlanRequest(c)
+	req, ok := bindBackupPlanRequest(c, cloudBackupKeepMin, cloudBackupKeepMax)
 	if !ok {
 		return
 	}

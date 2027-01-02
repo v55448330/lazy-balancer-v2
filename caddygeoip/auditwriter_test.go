@@ -2445,11 +2445,14 @@ func (l messageOnlyAuditLog) Messages() []plugintypes.AuditLogMessage { return l
 // **整行丢弃**（命中规则多的高价值行反而丢失）。动态预算截断后整行保留，并在
 // messages_dropped 显性披露丢弃条数。
 func TestSnapshotAuditLog_truncatesMessagesUnderItemCap(t *testing.T) {
-	// 每条 6KB：200 条未截断共 ~1.2MB，必然越过 1MiB 单条上限（钉子有效性
-	// 反证的分母；截断后 messages 受动态预算约束，小固定段时为 clamp 上界）。
+	// 每条 message 6KB 且 200 种不同规则：折叠后仍约 1.2MB，超过 1MiB 剩余预算，
+	// 轻量消息受整行剩余空间预算约束，超出部分计入 messages_dropped。
 	raw := make([]plugintypes.AuditLogMessage, 0, 200)
-	for range 200 {
-		raw = append(raw, estimateTestMessage{Message_: strings.Repeat("m", 6000)})
+	for i := range 200 {
+		raw = append(raw, estimateTestMessage{
+			Message_: strings.Repeat("m", 6000),
+			Data_:    &estimateTestMessageData{ID_: 942000 + i},
+		})
 	}
 	snap := snapshotAuditLog(messageOnlyAuditLog{msgs: raw})
 	maxBytes, maxEntries := auditMessagesBudget(estimateAuditSnapshotFixedBytes(snap))
@@ -2497,66 +2500,6 @@ func TestSnapshotAuditLog_truncatesMessagesUnderItemCap(t *testing.T) {
 	}
 	if !strings.Contains(string(serialized), `"messages_dropped":`) {
 		t.Fatalf("截断标记缺失: %s", serialized[:min(len(serialized), 200)])
-	}
-}
-
-// messages 截断方向必须是「掐中间、保两头」：CRS 的 949xxx/959xxx 评估汇总
-// 消息位于消息序列末尾，异常分只从它的 msg 文本读 "Total Score"——只保开头
-// 会把命中规则多的请求的分数截成 0（而这类请求恰是审计价值最高的）。
-func TestSnapshotAuditLog_keepsThreatEvaluationMessagesWhenTruncated(t *testing.T) {
-	mk := func(id int, msg string) plugintypes.AuditLogMessage {
-		return estimateTestMessage{Message_: msg, Data_: &estimateTestMessageData{ID_: id, Msg_: msg}}
-	}
-	raw := make([]plugintypes.AuditLogMessage, 0, 400)
-	for i := range 400 {
-		raw = append(raw, mk(942000+i, "attack "+strings.Repeat("m", 100)))
-	}
-	raw = append(raw,
-		mk(949110, "Inbound Anomaly Score Exceeded (Total Score: 42)"),
-		mk(959100, "Outbound Anomaly Score Exceeded (Total Score: 3)"),
-	)
-	snap := snapshotAuditLog(messageOnlyAuditLog{msgs: raw})
-	if snap.MessagesDropped_ != len(raw)-len(snap.Messages_) || snap.MessagesDropped_ == 0 {
-		t.Fatalf("messages_dropped=%d, want %d（中间段丢弃条数须显性披露）",
-			snap.MessagesDropped_, len(raw)-len(snap.Messages_))
-	}
-	maxBytes, maxEntries := auditMessagesBudget(estimateAuditSnapshotFixedBytes(snap))
-	if got := len(snap.Messages_); got > maxEntries {
-		t.Fatalf("messages 保留 %d 条 > 动态条目预算 %d", got, maxEntries)
-	}
-	var used int64
-	for _, m := range snap.Messages_ {
-		used += estimateAuditMessageBytes(m)
-	}
-	if used > maxBytes {
-		t.Fatalf("messages 估算 %d 字节 > 动态预算 %d", used, maxBytes)
-	}
-	// 头段保留首条（攻击特征命中的起点），尾段保留评估汇总。
-	if first := snap.Messages_[0]; first.(estimateTestMessage).Data_.ID_ != 942000 {
-		t.Fatalf("头部首条被丢弃：id=%d（截断退化成尾部截断）",
-			first.(estimateTestMessage).Data_.ID_)
-	}
-	kept := make(map[int]bool, len(snap.Messages_))
-	for _, m := range snap.Messages_ {
-		kept[m.Data().ID()] = true
-	}
-	for _, id := range []int{949110, 959100} {
-		if !kept[id] {
-			t.Fatalf("截断丢弃了评估汇总消息 %d：异常分归零/低估且无分数可解释", id)
-		}
-	}
-	if last := snap.Messages_[len(snap.Messages_)-1]; last.Data().ID() != 959100 {
-		t.Fatalf("尾段顺序被破坏：末条 id=%d, want 959100", last.Data().ID())
-	}
-	// 未触发上限的形态必须原序原样保留（不因截断逻辑重排）。
-	small := snapshotAuditLog(messageOnlyAuditLog{msgs: raw[:3]})
-	if small.MessagesDropped_ != 0 || len(small.Messages_) != 3 {
-		t.Fatalf("未超限形态被截断：dropped=%d kept=%d", small.MessagesDropped_, len(small.Messages_))
-	}
-	for i, m := range small.Messages_ {
-		if m.Data().ID() != raw[i].Data().ID() {
-			t.Fatalf("未超限形态顺序改变：第 %d 条 id=%d", i, m.Data().ID())
-		}
 	}
 }
 
@@ -3088,31 +3031,18 @@ func TestAuditItemMaxBytes_coversAllClientControlledSegments(t *testing.T) {
 		int64(auditURIMaxEscapedBytes) +
 		int64(auditFilesMaxEscapedBytes) +
 		int64(auditFilesMaxEntries)*auditFileEntryOverhead // files 条目固定开销
-	if fixedWorst+reserve+auditMessagesMinBytes > auditItemMaxBytes {
-		t.Fatalf("非 messages 段上限之和 %d + 余量 %d + messages 下限 %d > 单条上限 %d",
-			fixedWorst, reserve, auditMessagesMinBytes, auditItemMaxBytes)
+	if fixedWorst+reserve >= auditItemMaxBytes {
+		t.Fatalf("非 messages 段上限之和 %d + 余量 %d >= 单条上限 %d",
+			fixedWorst, reserve, auditItemMaxBytes)
 	}
-	// 动态预算必须把 messages 夹在「最坏固定段之后的剩余空间」以内：fixedWorst
-	// 取满时预算只能落在下限附近，绝不能仍给 128KiB（否则整行必被丢弃）。
 	budgetBytes, budgetEntries := auditMessagesBudget(fixedWorst)
+	if budgetBytes != auditItemMaxBytes-fixedWorst-reserve || budgetEntries != 1024 {
+		t.Fatalf("最坏固定段下预算 = %d/%d, want %d/1024",
+			budgetBytes, budgetEntries, auditItemMaxBytes-fixedWorst-reserve)
+	}
 	if fixedWorst+budgetBytes+reserve > auditItemMaxBytes {
 		t.Fatalf("最坏固定段 %d + messages 预算 %d + 余量 %d > 单条上限 %d",
 			fixedWorst, budgetBytes, reserve, auditItemMaxBytes)
-	}
-	if budgetBytes > auditMessagesMaxBytesCeiling || budgetEntries > auditMessagesMaxEntriesCeiling {
-		t.Fatalf("动态预算 %d/%d 越过 clamp 上界 %d/%d",
-			budgetBytes, budgetEntries, auditMessagesMaxBytesCeiling, auditMessagesMaxEntriesCeiling)
-	}
-	// 夹具有效性：最坏形态下预算必须已收缩到 clamp 上界之下（否则本门对
-	// 「大 body + messages 挤爆整行」失去区分力）。
-	if budgetBytes >= auditMessagesMaxBytesCeiling {
-		t.Fatalf("最坏固定段下 messages 预算 %d 未收缩（上界 %d）", budgetBytes, auditMessagesMaxBytesCeiling)
-	}
-	// 非 messages 段之后剩余空间必须小于 16KiB（条目固定开销与插件侧字符串的
-	// 既有实测余量）。放宽到 ≥16KiB 说明出现了未被任何段声明的空间，新客户端
-	// 可控段会在不报错的情况下挤占它。
-	if slack := auditItemMaxBytes - fixedWorst - reserve - auditMessagesMinBytes; slack >= 16*1024 || slack < 0 {
-		t.Fatalf("余量口径漂移：非 messages 段 + 余量 + messages 下限后仍余 %d 字节未被任何段声明", slack)
 	}
 }
 

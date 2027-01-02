@@ -359,6 +359,15 @@ const saveIfDirty = async (): Promise<boolean> => {
   if (props.sceneEnabled === false) return true
   if (isReadOnly.value) return true
   if (saving.value) return false
+  // 读取未成功或后端声明降级（config_unavailable）时开关状态不可信：无暂存改动则不动
+  // /admin-tls，有暂存改动则拒绝静默丢弃并提示不可信原因。
+  if (!adminTlsLoaded.value || adminTlsUnavailable.value) {
+    if (adminTlsDirty.value || stagedAdminTlsCert.value) {
+      toast.warning(t('app.settings.basic.tls.readFailUntrusted'))
+      return false
+    }
+    return true
+  }
   const tlsPending = adminTlsDirty.value
   const tlsStaged = adminTlsSendsStagedCert({ mode: adminTls.value.mode, hasStagedCert: stagedAdminTlsCert.value !== null })
   if (tlsPending && adminTls.value.enabled && adminTls.value.mode === 'upload' && !stagedAdminTlsCert.value && !adminTlsHasCert.value) {
@@ -402,7 +411,11 @@ const saveIfDirty = async (): Promise<boolean> => {
   }
 }
 
-defineExpose({ saveIfDirty, currentDesiredEnabled: (): boolean => adminTls.value.enabled })
+defineExpose({
+  saveIfDirty,
+  currentDesiredEnabled: (): boolean => adminTls.value.enabled,
+  tlsStateTrusted: (): boolean => adminTlsLoaded.value && !adminTlsUnavailable.value,
+})
 </script>
 
 <style scoped>

@@ -65,9 +65,9 @@ const (
 	versionTableSlotSuccessSQL = `next_update=IIF(auto_update=1 AND (` + slotSuccessGateSQL + `), ?, next_update)`
 	// threatSlotSuccessSQL 威胁源族（security_threat_sources）成功落的
 	// next_update 赋值片段。
-	threatSlotSuccessSQL = `next_update=IIF(` + slotSuccessGateSQL + `, ?, next_update)`
-	// threatSlotAdvanceSQL 威胁源族失败落（仅 auto 推进）。
-	threatSlotAdvanceSQL = `next_update=IIF(` + slotAdvanceGateSQL + `, ?, next_update)`
+	threatSlotSuccessSQL = `next_update=IIF(update_enabled=1 AND (` + slotSuccessGateSQL + `), ?, next_update)`
+	// threatSlotAdvanceSQL 威胁源族失败落（仅 auto 推进，源已关闭时不推进）。
+	threatSlotAdvanceSQL = `next_update=IIF(update_enabled=1 AND (` + slotAdvanceGateSQL + `), ?, next_update)`
 	// versionTableSlotAdvanceSQL 版本表族失败/取消落（仅 auto_update 开推进）。
 	versionTableSlotAdvanceSQL = `next_update=IIF(auto_update=1, ?, next_update)`
 	// noopSlotAssignSQL 是「排程不可读」时写路径的 next_update 赋值片段：

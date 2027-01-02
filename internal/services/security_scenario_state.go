@@ -4,6 +4,7 @@ package services
 // 口。零值语义在此收敛（读出补默认），调用方拿到即完整意图。
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -13,6 +14,10 @@ import (
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
 )
+
+type scenarioIntentQuerier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
 
 // LoadSecurityScenarioIntent 读取场景防护用户意图：无行（行被清空/未播种）
 // 返回默认意图；JSON 损坏记 WARN 并回落默认意图（不得 panic——意图损坏只应
@@ -26,8 +31,14 @@ func LoadSecurityScenarioIntent() (models.SecurityScenarioIntent, error) {
 // 空行 updated_at 为空，应用写回意图时总会带上时间戳。场景页据此区分「存量
 // 部署从未用过场景页」（开关按现状初始化）与「全新实例」（推荐组合）。
 func loadSecurityScenarioIntent() (models.SecurityScenarioIntent, bool, error) {
+	return loadSecurityScenarioIntentFrom(context.Background(), db.DB)
+}
+
+// loadSecurityScenarioIntentFrom 从指定查询器（库句柄或事务）读取场景意图，
+// 供事务内联动写入读取同事务视图，避免读写跨连接快照分叉。
+func loadSecurityScenarioIntentFrom(ctx context.Context, q scenarioIntentQuerier) (models.SecurityScenarioIntent, bool, error) {
 	var raw, updatedAt string
-	err := db.DB.QueryRow(`SELECT state, COALESCE(updated_at,'') FROM security_scenario_state WHERE id=1`).Scan(&raw, &updatedAt)
+	err := q.QueryRowContext(ctx, `SELECT state, COALESCE(updated_at,'') FROM security_scenario_state WHERE id=1`).Scan(&raw, &updatedAt)
 	switch {
 	case err == sql.ErrNoRows:
 		return models.DefaultSecurityScenarioIntent(), true, nil
@@ -49,6 +60,11 @@ func loadSecurityScenarioIntent() (models.SecurityScenarioIntent, bool, error) {
 		}
 		if !hasVer {
 			intent = migrateScenarioIntentSplitCards(intent)
+		}
+		// CSRF 旧默认 {GET,HEAD} 迁移只在存量旧版 JSON（无 intent_version 或版本号低于当前）读入时
+		// 做一次内存迁移；已带当前版本戳的存储意图与用户运行时提交均不改写。
+		if !hasVer || intent.IntentVersion < securityScenarioIntentVersionCurrent {
+			normalizeLegacyCSRFMethods(&intent)
 		}
 		intent = mergeCCAndErrorRateLimitIntent(intent)
 	}
@@ -347,14 +363,6 @@ func migrateScenarioIntentSplitCards(intent models.SecurityScenarioIntent) model
 // 业务语义校验（强度/模式取值门归场景应用层），本层只负责原子落库与审计列
 // （updated_by/updated_at 同语句重写，单行表写即 bump 集群版本）。
 func SaveSecurityScenarioIntent(intent models.SecurityScenarioIntent, updatedBy int64) error {
-	intent = mergeCCAndErrorRateLimitIntent(intent.Normalized())
-	if intent.IntentVersion < 3 {
-		intent.IntentVersion = 3
-	}
-	payload, err := json.Marshal(intent)
-	if err != nil {
-		return fmt.Errorf("序列化场景防护意图: %w", err)
-	}
 	tx, err := db.DB.Begin()
 	if err != nil {
 		return fmt.Errorf("开启场景防护意图事务: %w", err)
@@ -365,14 +373,31 @@ func SaveSecurityScenarioIntent(intent models.SecurityScenarioIntent, updatedBy 
 			_ = tx.Rollback()
 		}
 	}()
-	if _, err := tx.Exec(`INSERT INTO security_scenario_state (id,state,updated_by,updated_at) VALUES (1,?,?,datetime('now'))
-		ON CONFLICT(id) DO UPDATE SET state=excluded.state, updated_by=excluded.updated_by, updated_at=excluded.updated_at`,
-		string(payload), updatedBy); err != nil {
-		return fmt.Errorf("写入场景防护意图: %w", err)
+	if err := saveSecurityScenarioIntentTx(tx, intent, updatedBy); err != nil {
+		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("提交场景防护意图事务: %w", err)
 	}
 	committed = true
+	return nil
+}
+
+// saveSecurityScenarioIntentTx 在调用方事务内写入意图，供自动封禁启停等跨表
+// 原子写入复用；不自行 Begin/Commit。
+func saveSecurityScenarioIntentTx(tx *sql.Tx, intent models.SecurityScenarioIntent, updatedBy int64) error {
+	intent = mergeCCAndErrorRateLimitIntent(intent.Normalized())
+	if intent.IntentVersion < 3 {
+		intent.IntentVersion = 3
+	}
+	payload, err := json.Marshal(intent)
+	if err != nil {
+		return fmt.Errorf("序列化场景防护意图: %w", err)
+	}
+	if _, err := tx.Exec(`INSERT INTO security_scenario_state (id,state,updated_by,updated_at) VALUES (1,?,?,datetime('now'))
+		ON CONFLICT(id) DO UPDATE SET state=excluded.state, updated_by=excluded.updated_by, updated_at=excluded.updated_at`,
+		string(payload), updatedBy); err != nil {
+		return fmt.Errorf("写入场景防护意图: %w", err)
+	}
 	return nil
 }

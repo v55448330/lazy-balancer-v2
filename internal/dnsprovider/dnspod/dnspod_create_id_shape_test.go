@@ -66,7 +66,7 @@ func TestProvider_createRecord_idShapes(t *testing.T) {
 			var removes []string
 			provider := createIDShapeProvider(t, tc.idToken, &removes)
 
-			id, err := provider.createRecord(t.Context(), "example.com", "9", "_acme-challenge", "shape-value", 600)
+			id, _, err := provider.createRecord(t.Context(), "example.com", "9", "_acme-challenge", "shape-value", 600)
 
 			if tc.wantDecode {
 				// 非数字 token 必须整响应解码失败：不得读成字面串 "null"

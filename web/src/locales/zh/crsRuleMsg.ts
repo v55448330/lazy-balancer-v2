@@ -296,3 +296,9 @@ export const CRS_RULE_MSG_ZH: Record<string, string> = {
   "sqlite SQL Information Leakage": "sqlite SQL 信息泄露",
   "webadmin.php file manager": "webadmin.php 文件管理器",
 }
+
+// 中文宏标题剥离/兜底文案（集中放 locale，crsRuleMsg.ts 仅中文分支引用）。
+export const CRS_RULE_MSG_FALLBACK_ZH = {
+  anomalyDetail: '异常评分明细',
+  generic: '安全规则',
+} as const

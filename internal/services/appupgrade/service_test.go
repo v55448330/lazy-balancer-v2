@@ -291,3 +291,187 @@ func TestNewService_acceptsAnyValidContainerName(t *testing.T) {
 		}
 	}
 }
+
+func setStatusUpdatedAtForTest(t *testing.T, jobDir string, status Status, at time.Time) {
+	t.Helper()
+	status.UpdatedAt = at.UTC().Format(time.RFC3339)
+	raw, err := json.Marshal(status)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(jobDir, "status.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// 守护进程已死（心跳过期）且 running 状态长时间未推进：面板读状态/预检须对账为 failed，
+// 释放 upgrade.active 占用，允许重新预检并创建新计划。
+func TestServiceStaleRunningReleasesPreflightLock(t *testing.T) {
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := newComposeServiceForTest(t, private.Public().(ed25519.PublicKey))
+	manifest := signedManifestForTest(t, private)
+	plan, err := service.CreatePlan(manifest, []byte("backup-before"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Activate(plan.ID); err != nil {
+		t.Fatal(err)
+	}
+	jobDir := filepath.Join(service.Root(), "jobs", plan.ID)
+	running := plan.Status
+	running.State, running.Stage = StateRunning, StagePulling
+	setStatusUpdatedAtForTest(t, jobDir, running, time.Now().Add(-40*time.Minute))
+	if err := os.WriteFile(GuardianHeartbeatPath(service.root), []byte(time.Now().Add(-15*time.Minute).UTC().Format(time.RFC3339Nano)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := service.Status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.State != StateFailed || st.Stage != StageFailed || st.ErrorKey == "" {
+		t.Fatalf("stale running status was not converged on Status(): %+v", st)
+	}
+	// 心跳恢复新鲜后再次预检：不得再报 upgrade.active。
+	if err := os.WriteFile(GuardianHeartbeatPath(service.root), []byte(time.Now().UTC().Format(time.RFC3339Nano)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	report, err := service.Preflight(manifest)
+	if err != nil {
+		t.Fatalf("preflight after stale recovery must not stay locked: %v", err)
+	}
+	if !report.Ready {
+		t.Fatalf("preflight report not ready after recovery: %+v", report)
+	}
+}
+
+// 健康在途升级（守护心跳新鲜）不得被服务侧对账误判为中断。
+func TestServiceRunningWithFreshHeartbeatNotConverged(t *testing.T) {
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := newComposeServiceForTest(t, private.Public().(ed25519.PublicKey))
+	plan, err := service.CreatePlan(signedManifestForTest(t, private), []byte("backup"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobDir := filepath.Join(service.Root(), "jobs", plan.ID)
+	running := plan.Status
+	running.State, running.Stage = StateRunning, StagePulling
+	setStatusUpdatedAtForTest(t, jobDir, running, time.Now().Add(-40*time.Minute))
+	st, err := service.Status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.State != StateRunning {
+		t.Fatalf("live running upgrade with fresh guardian heartbeat was killed: %+v", st)
+	}
+}
+
+func countBackupFiles(t *testing.T, root string) int {
+	t.Helper()
+	entries, err := filepath.Glob(filepath.Join(root, "jobs", "*", "backup.lbbak"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(entries)
+}
+
+// 连续 6 次升级计划进入终态后，backup.lbbak 有界保留（至多最近 2 份），status/request 仍留痕。
+func TestTerminalUpgradesBoundRetainedBackups(t *testing.T) {
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := newComposeServiceForTest(t, private.Public().(ed25519.PublicKey))
+	manifest := signedManifestForTest(t, private)
+
+	for i := range 6 {
+		plan, err := service.CreatePlan(manifest, []byte(strings.Repeat("b", 1024*1024)+string(rune('a'+i))))
+		if err != nil {
+			t.Fatalf("CreatePlan #%d: %v", i, err)
+		}
+		jobDir := filepath.Join(service.Root(), "jobs", plan.ID)
+		switch i % 3 {
+		case 0:
+			if err := service.MarkFailed(plan.ID, ErrorUpdaterUnavailable); err != nil {
+				t.Fatal(err)
+			}
+		case 1:
+			st := plan.Status
+			st.State, st.Stage = StateRolledBack, StageRolledBack
+			if err := WriteStatus(jobDir, st); err != nil {
+				t.Fatal(err)
+			}
+		case 2:
+			st := plan.Status
+			st.State, st.Stage = StateCompleted, StageCompleted
+			if err := WriteStatus(jobDir, st); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if n := countBackupFiles(t, service.Root()); n > 2 {
+		t.Fatalf("retained backup.lbbak count=%d after 6 terminal upgrades, want <= 2", n)
+	}
+	// 每个 job 目录的 status.json / request.json 仍保留可追溯。
+	entries, err := os.ReadDir(filepath.Join(service.Root(), "jobs"))
+	if err != nil || len(entries) != 6 {
+		t.Fatalf("job dirs=%d err=%v, want 6 retained job dirs", len(entries), err)
+	}
+	for _, entry := range entries {
+		if _, err := ReadStatus(filepath.Join(service.Root(), "jobs", entry.Name())); err != nil {
+			t.Fatalf("status.json must remain readable: %v", err)
+		}
+	}
+}
+
+// 有界清理绝不删除处于 running / 回滚保护窗口内（非终态）计划的 backup.lbbak，
+// 即便它比所有终态计划都旧。
+func TestBackupRetentionNeverDeletesInFlightRollbackBackup(t *testing.T) {
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := newComposeServiceForTest(t, private.Public().(ed25519.PublicKey))
+	activeDir := filepath.Join(service.Root(), "jobs", strings.Repeat("0", 31)+"a")
+	if err := os.MkdirAll(activeDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(activeDir, "backup.lbbak"), []byte("rollback-safety-net"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteStatus(activeDir, Status{
+		ID: strings.Repeat("0", 31) + "a", State: StateRunning, Stage: StageRollingBack,
+		UpdatedAt: time.Now().Add(-2 * time.Hour).UTC().Format(time.RFC3339),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 5 {
+		id := strings.Repeat("0", 31) + string(rune('1'+i))
+		dir := filepath.Join(service.Root(), "jobs", id)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "backup.lbbak"), []byte("terminal-backup"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := WriteStatus(dir, Status{ID: id, State: StateCompleted, Stage: StageCompleted}); err != nil {
+			t.Fatal(err)
+		}
+		// 在 prune 内按 UpdatedAt 排序前，确保终态时间戳均新于在途计划。
+		st, _ := ReadStatus(dir)
+		setStatusUpdatedAtForTest(t, dir, st, time.Now().Add(-time.Duration(10-i)*time.Minute))
+	}
+	pruneJobBackups(service.root)
+	if _, err := os.Stat(filepath.Join(activeDir, "backup.lbbak")); err != nil {
+		t.Fatalf("in-flight rollback backup.lbbak was deleted: %v", err)
+	}
+	if n := countBackupFiles(t, service.Root()); n > 3 {
+		t.Fatalf("total backups including protected active one=%d, want <= 3 (1 active + 2 terminal)", n)
+	}
+}

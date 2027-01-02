@@ -1221,38 +1221,49 @@ func (h *Handlers) GetDeliveryStats(c *gin.Context) {
 	}})
 }
 
-// countActiveRuleCards 统计「活跃规则」= 启用中的规则卡数（scoped=按 user_id 收窄，
+// countActiveRuleCards 统计「活跃规则」= 规则页启用中的规则卡数（scoped=按 user_id 收窄，
 // scopeArgs 同概览口径；全平台=false）：
-//   - 事件组卡：组内存在启用订阅行（同一用户多条启用行只算一张卡）；
+//   - 事件组卡：与 GetNotificationRules 的 rule.Enabled 同口径——组内存在启用订阅行，或整组
+//     无任何显式订阅行（含模板-only 行）且组内带目录默认订阅事件；显式全停用组不计入；
 //   - 日报卡：日报启用（无配置行=默认启用）。
 //
-// 与 GetNotificationRules 的卡片启用态同口径（配置态：停用账号的规则卡照常计入，
-// 与其规则页一致——投递是否暂停由停用确认文案与投递记录原因表达，不靠概览数字表达）。
+// 口径=配置态：停用账号的规则卡照常计入（与其规则页一致，不靠概览数字表达投递暂停）。
 func countActiveRuleCards(scoped bool, scopeArgs []any) (int, error) {
 	catalogGroups := map[string]string{}
+	allGroups := map[string]bool{}
+	defaultSubGroups := map[string]bool{}
 	for _, e := range notify.CatalogExport() {
 		catalogGroups[e.ID] = e.Group
+		allGroups[e.Group] = true
+		if e.DefaultSubscribed {
+			defaultSubGroups[e.Group] = true
+		}
 	}
 	subScope := ""
 	if scoped {
-		subScope = " AND user_id=?"
+		subScope = " WHERE user_id=?"
 	}
-	rows, err := db.DB.Query(`SELECT user_id, event_type FROM notification_subscriptions
-		WHERE COALESCE(enabled,1)=1`+subScope, scopeArgs...)
+	rows, err := db.DB.Query(`SELECT user_id, event_type, COALESCE(enabled,1) FROM notification_subscriptions`+subScope, scopeArgs...)
 	if err != nil {
 		return 0, err
 	}
-	eventCards := map[string]struct{}{}
+	hasSubGroup := map[string]bool{}
+	groupEnabled := map[string]bool{}
 	for rows.Next() {
 		var uid int64
 		var ev string
-		if err := rows.Scan(&uid, &ev); err != nil {
+		var enabled int
+		if err := rows.Scan(&uid, &ev, &enabled); err != nil {
 			rows.Close()
 			return 0, err
 		}
 		// 日报目标通道行等非目录事件不占事件规则卡（日报卡单独计）。
 		if group, ok := catalogGroups[ev]; ok {
-			eventCards[strconv.FormatInt(uid, 10)+"/"+group] = struct{}{}
+			key := strconv.FormatInt(uid, 10) + "/" + group
+			hasSubGroup[key] = true
+			if enabled != 0 {
+				groupEnabled[key] = true
+			}
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -1260,6 +1271,40 @@ func countActiveRuleCards(scoped bool, scopeArgs []any) (int, error) {
 		return 0, err
 	}
 	rows.Close()
+
+	userScope := ""
+	if scoped {
+		userScope = " WHERE id=?"
+	}
+	urows, err := db.DB.Query(`SELECT id FROM users`+userScope, scopeArgs...)
+	if err != nil {
+		return 0, err
+	}
+	var uids []int64
+	for urows.Next() {
+		var id int64
+		if err := urows.Scan(&id); err != nil {
+			urows.Close()
+			return 0, err
+		}
+		uids = append(uids, id)
+	}
+	if err := urows.Err(); err != nil {
+		urows.Close()
+		return 0, err
+	}
+	urows.Close()
+
+	eventCards := 0
+	for _, uid := range uids {
+		prefix := strconv.FormatInt(uid, 10) + "/"
+		for group := range allGroups {
+			key := prefix + group
+			if groupEnabled[key] || (!hasSubGroup[key] && defaultSubGroups[group]) {
+				eventCards++
+			}
+		}
+	}
 
 	dailyScope := ""
 	if scoped {
@@ -1271,5 +1316,5 @@ func countActiveRuleCards(scoped bool, scopeArgs []any) (int, error) {
 		WHERE COALESCE(json_extract(nd.config,'$.enabled'),1)=1`+dailyScope, scopeArgs...).Scan(&dailyCards); err != nil {
 		return 0, err
 	}
-	return len(eventCards) + dailyCards, nil
+	return eventCards + dailyCards, nil
 }

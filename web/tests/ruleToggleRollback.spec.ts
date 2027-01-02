@@ -50,7 +50,7 @@ test('启停请求目标钉死：启用发往 POST /rules/:id/enable，停用发
   // 分支端点静态映射（code() 已剥注释）
   assert.match(
     toggleSrc,
-    /if \((?:rule\.enabled|nextEnabled)\) \{\s*await request\.post<APIResponse>\(`\/rules\/\$\{rule\.caddy_id\}\/enable`\)\s*\} else \{\s*await request\.post<APIResponse>\(`\/rules\/\$\{rule\.caddy_id\}\/disable`\)\s*\}/,
+    /if \((?:rule\.enabled|nextEnabled)\) \{\s*(?:const \w+ = )?await request\.post<[^`]+>\(`\/rules\/\$\{rule\.caddy_id\}\/enable`\)[\s\S]*?\} else \{\s*(?:const \w+ = )?await request\.post<[^`]+>\(`\/rules\/\$\{rule\.caddy_id\}\/disable`\)\s*\}/,
     '启用分支必须 POST /enable、else 分支必须 POST /disable，不得互换',
   )
 

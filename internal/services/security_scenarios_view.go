@@ -404,8 +404,22 @@ func scenarioScaleEffectiveForCC(intent models.SecurityScenarioIntent) ([]Securi
 			profiles[i] = prof
 		}
 	}
+	// 等待室队列值取真实渲染 QueueConfig（含强度倍率与显式 max_active/capacity/ttl_minutes 覆盖），
+	// 非法参数显式上抛错误，绝不拿未缩放静态基准顶替。
+	waitStrength, errWS := SecurityScenarioStrengthFor(intent, models.SecurityScenarioWaitingRoom)
+	if errWS != nil {
+		return nil, errWS
+	}
+	queueRows, errWQ := scenarioInjectWaitingRoom(append([]models.SecurityPolicy(nil), rows...), waitStrength, intent)
+	if errWQ != nil {
+		return nil, errWQ
+	}
 	out := make([]SecurityScenarioScaleEffective, 0, len(rows))
 	for i, p := range rows {
+		var qc scenarioQueueConfig
+		if errQ := json.Unmarshal(queueRows[i].QueueConfig, &qc); errQ != nil || qc.MaxActive < 1 || qc.Capacity < 1 {
+			return nil, &ValidationError{Key: "security.scenarioParamInvalid", Args: []any{models.SecurityScenarioWaitingRoom}}
+		}
 		out = append(out, SecurityScenarioScaleEffective{
 			Window: p.CCRPSWindow, MinRequests: p.CCMinRequests,
 			RPSLimit:        p.CCRPSLimit,
@@ -415,9 +429,9 @@ func scenarioScaleEffectiveForCC(intent models.SecurityScenarioIntent) ([]Securi
 			Count4xx:        p.CC4xxCount,
 			UAThreshold:     p.CCSessionUAThreshold,
 			SessionAnomaly:  p.CCSessionAnomaly,
-			MaxActive:       profiles[i].MaxActive,
-			QueueCapacity:   profiles[i].QueueCapacity,
-			QueueTTLMinutes: profiles[i].QueueTTLMinutes,
+			MaxActive:       qc.MaxActive,
+			QueueCapacity:   qc.Capacity,
+			QueueTTLMinutes: qc.TTLMinutes,
 		})
 	}
 	return out, nil
@@ -465,7 +479,7 @@ func scenarioEnabledFromFacts(state *scenarioCurrentState, inScope []*scenarioSi
 		return state != nil && state.trustedProxy.Enabled
 	}
 	if key == models.SecurityScenarioAdminProtect {
-		return state != nil && !state.neverWrittenIntent && scenarioEffectiveEnabled(state.intent)[models.SecurityScenarioAdminProtect]
+		return state != nil && !state.neverWrittenIntent && panelGuardEnabledForIntent(state.intent)
 	}
 	if key == models.SecurityScenarioFalsePositive {
 		// 误报优化的排除写进 webAttack 行，规则 ID 随所选类别变化（categories:[] 时甚至 0 条排除），
@@ -727,6 +741,7 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 	}
 	viewIntent.Params = copyIntentParamsMap(intent.Params)
 	normalizeScenarioLevelParamOverrides(&viewIntent)
+	fillScenarioDisplayDefaultLists(&viewIntent)
 	virtualPatchAvailable := RulePackFeatureEnabled()
 	if !virtualPatchAvailable {
 		viewIntent.Enabled[models.SecurityScenarioVirtualPatch] = false
@@ -886,6 +901,46 @@ func GetSecurityScenarioView() (*SecurityScenarioView, error) {
 		Sites:          sites,
 		Conflicts:      buildScenarioConflicts(state, inScope, intent, effective),
 	}, nil
+}
+
+// fillScenarioDisplayDefaultLists 视图展示投影：csrf/hotlink/loginProtect 三处列表键在模板中
+// 空集或未设都回落默认全集（8A 语义），因此下发给弹框初值与卡片摘要的 view.Intent.Params 同步补齐
+// 默认列表，保证 UI 显示的清单与引擎实际保护清单一致；非空显式值原样保留，不影响 LevelParamKeys 自定义判定。
+func fillScenarioDisplayDefaultLists(viewIntent *models.SecurityScenarioIntent) {
+	if viewIntent == nil || viewIntent.Params == nil {
+		return
+	}
+	for _, spec := range []struct{ key, field string }{
+		{models.SecurityScenarioCSRF, "methods"},
+		{models.SecurityScenarioHotlink, "protected_extensions"},
+		{models.SecurityScenarioLoginProtect, "login_paths"},
+	} {
+		rawDef, ok := SecurityScenarioDefaultParams(spec.key)
+		if !ok {
+			continue
+		}
+		var defMap map[string]json.RawMessage
+		if json.Unmarshal(rawDef, &defMap) != nil || len(defMap[spec.field]) == 0 {
+			continue
+		}
+		m := map[string]json.RawMessage{}
+		if raw, okP := viewIntent.Params[spec.key]; okP && len(raw) > 0 {
+			_ = json.Unmarshal(raw, &m)
+		}
+		needDefault := true
+		if rawF, hasF := m[spec.field]; hasF && len(rawF) > 0 && string(rawF) != "null" {
+			var arr []string
+			if json.Unmarshal(rawF, &arr) == nil && len(arr) > 0 {
+				needDefault = false
+			}
+		}
+		if needDefault {
+			m[spec.field] = append(json.RawMessage(nil), defMap[spec.field]...)
+			if b, errM := json.Marshal(m); errM == nil {
+				viewIntent.Params[spec.key] = b
+			}
+		}
+	}
 }
 
 // scenarioCurrentDefaultsJSON 依赖全局现状的当前值（与 default_params 分开：default_params 是静态目录源）。

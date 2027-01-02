@@ -4558,10 +4558,16 @@ func generateHTTPRouteObjects(rule SingleRuleConfig, securityCtx ...*securityPol
 			// 空数组与 nil 统一回退主上游——DB 中 upstreams_json="[]"
 			// 的存量路径规则此前因 `upstreams == nil` 不成立而走 buildHTTPHandleChain
 			// 硬失败（预校验特判放行、全量渲染失败的不对称），修复后两者语义一致。
+			chainRule := rule
 			if len(upstreams) == 0 {
 				upstreams = rule.Upstreams
+			} else {
+				// 路径显式自定义上游池是独立静态池：仅 upstreams 回退主池时继承
+				// 规则级 DynamicDNS；否则父开关会把静态地址误发成 DNS A 查询并
+				// 改写 WRR 为 random（多上游路径池还会误撞单上游校验 400）。
+				chainRule.DynamicDNS = rule.DynamicDNS && len(upstreams) == 0
 			}
-			handle, handleErr := buildHTTPHandleChain(rule, upstreams, ctx)
+			handle, handleErr := buildHTTPHandleChain(chainRule, upstreams, ctx)
 			if handleErr != nil {
 				return nil, nil, handleErr
 			}
@@ -5040,6 +5046,29 @@ var lbInternalControlHeaders = []string{
 	"X-Lb-Security-Timing-Start-Ns",
 }
 
+// httpTrustedProxyEnabled 返回本次渲染所用 store（批量/事务路径取 ctx.store，
+// 单规则预检路径回退已提交库 db.DB）的全局受信代理开关。读失败按未启用处理，
+// 与 mergeTrustedProxyServerFields 未注入 trusted_proxies 时的 fail-closed 口径一致。
+func httpTrustedProxyEnabled(ctx *securityPolicyContext) bool {
+	// 先判具体句柄非 nil 再进接口调用：把 typed-nil *sql.DB 装进 caddyConfigStore
+	// 接口后 store != nil 会误判为真并在 database/sql 内部 nil 解引用。
+	if ctx != nil && ctx.store != nil {
+		var enabled bool
+		if err := ctx.store.QueryRow(`SELECT COALESCE(trusted_proxy_enabled,0) FROM global_config WHERE id = 1`).Scan(&enabled); err != nil {
+			return false
+		}
+		return enabled
+	}
+	if db.DB == nil {
+		return false
+	}
+	var enabled bool
+	if err := db.DB.QueryRow(`SELECT COALESCE(trusted_proxy_enabled,0) FROM global_config WHERE id = 1`).Scan(&enabled); err != nil {
+		return false
+	}
+	return enabled
+}
+
 func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, securityCtx ...*securityPolicyContext) ([]interface{}, error) {
 	var ctx *securityPolicyContext
 	if len(securityCtx) > 0 {
@@ -5485,7 +5514,14 @@ func buildHTTPHandleChain(rule SingleRuleConfig, upstreams []UpstreamConfig, sec
 		proxyConfig["upstreams"] = upstreamList
 	}
 	if rule.Strategy != "" {
-		selectionPolicy := map[string]interface{}{"policy": rule.Strategy}
+		policyName := rule.Strategy
+		// HTTP ip_hash 在受信代理开启时改按 client_ip（引擎已校验的真实访客 IP）哈希：
+		// Caddy ip_hash 读 socket RemoteAddr（CDN 回源连接 IP），而 client_ip_hash 读
+		// ClientIPVarKey。仅 HTTP reverse_proxy 有此模块映射，layer4 无 client_ip_hash。
+		if policyName == "ip_hash" && httpTrustedProxyEnabled(ctx) {
+			policyName = "client_ip_hash"
+		}
+		selectionPolicy := map[string]interface{}{"policy": policyName}
 		if rule.Strategy == "cookie" {
 			selectionPolicy["name"] = "lb_sticky"
 		}

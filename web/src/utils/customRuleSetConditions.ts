@@ -21,6 +21,76 @@ interface SetConditionLike {
 export const isSetConditionTarget = (target: string): boolean =>
   (SET_CONDITION_TARGETS as readonly string[]).includes(target)
 
+// 与后端 customRuleRefAllowedLeftTarget 白名单一致：只有这些左侧目标支持「引用字段」值来源。
+// args（请求参数）/ body（请求体）不在白名单内，不得提供引用字段入口。
+export const CUSTOM_RULE_REF_ALLOWED_LEFT_TARGETS = ['method', 'client_ip', 'uri', 'headers', 'user_agent'] as const
+// 后端 customRuleRefOperators 仅支持这三个字面比较算子（不支持 regex、不支持取反）。
+export const CUSTOM_RULE_REF_OPERATORS = ['equals', 'contains', 'starts_with'] as const
+
+export const isCustomRuleRefLeftTargetAllowed = (target: string): boolean =>
+  (CUSTOM_RULE_REF_ALLOWED_LEFT_TARGETS as readonly string[]).includes(target)
+
+interface CustomRuleConditionDraft {
+  target: string
+  operator: string
+  pattern: string
+  ref_target?: string
+  ref_header_name?: string
+  ref_host_only?: boolean
+  header_name?: string
+  ip_list_ids?: number[]
+  negate?: boolean
+}
+
+export const canCustomRuleRefHostOnly = (target: string, refTarget: string | undefined): boolean =>
+  target === 'headers' && (refTarget === 'request_host' || refTarget === 'referer' || refTarget === 'origin')
+
+/** 左侧目标切换归一（与后端白名单同源）：
+ *  - 引用模式下目标仍在白名单：保留 ref_target、清 ip_list_ids、运算符收敛到引用三算子、清 negate；
+ *  - 引用模式下目标不在白名单（如 args/body）：清 ref_target 回退固定值来源并标记 refFallback 供界面说明；
+ *  - 固定值模式：method/client_ip 落 in 并清 pattern，其余文本目标清 ip_list_ids 与集合算子。 */
+export const applyConditionTargetChange = (cond: CustomRuleConditionDraft): { refFallback: boolean } => {
+  if (cond.target !== 'headers') cond.header_name = undefined
+  let refFallback = false
+  if (cond.ref_target) {
+    if (isCustomRuleRefLeftTargetAllowed(cond.target)) {
+      cond.ip_list_ids = undefined
+      cond.negate = false
+      if (!(CUSTOM_RULE_REF_OPERATORS as readonly string[]).includes(cond.operator)) cond.operator = 'equals'
+      cond.pattern = ''
+      if (!canCustomRuleRefHostOnly(cond.target, cond.ref_target)) cond.ref_host_only = undefined
+      return { refFallback: false }
+    }
+    cond.ref_target = undefined
+    cond.ref_header_name = undefined
+    cond.ref_host_only = undefined
+    refFallback = true
+  }
+  if (isSetConditionTarget(cond.target)) {
+    cond.operator = 'in'
+    cond.negate = false
+    cond.pattern = ''
+    if (cond.target === 'client_ip' && !cond.ip_list_ids) cond.ip_list_ids = []
+  } else {
+    cond.ip_list_ids = undefined
+    if (cond.operator === 'in' || cond.operator === 'not_in') { cond.operator = 'contains'; cond.negate = false; cond.pattern = '' }
+  }
+  return { refFallback }
+}
+
+type CustomRuleRefConditionError = 'refTargetUnsupported' | 'refOperatorInvalid'
+
+/** 引用字段模式保存前校验（与后端 validateCustomRuleRefCondition 同口径）：null=合法。 */
+export const validateCustomRuleRefCondition = (
+  cond: Pick<CustomRuleConditionDraft, 'target' | 'operator' | 'negate'>,
+): { error: CustomRuleRefConditionError } | null => {
+  if (!isCustomRuleRefLeftTargetAllowed(cond.target)) return { error: 'refTargetUnsupported' }
+  if (!(CUSTOM_RULE_REF_OPERATORS as readonly string[]).includes(cond.operator) || cond.negate === true) {
+    return { error: 'refOperatorInvalid' }
+  }
+  return null
+}
+
 
 /** 从存储值读出已选方法（只认固定选项，历史/带外值不显示为已选）。顺序固定。 */
 export const conditionMethods = (pattern: string): string[] => {

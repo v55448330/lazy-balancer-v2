@@ -132,7 +132,7 @@ test('请求频次保护（登录/集群/MCP）保持原命名——不属阶段
   //（runtime-config-refresh，2026-12-24）。旧 ID 是 task_loop_prefs 主键：改名/合并必须有
   // 偏好迁移，否则用户显式停止的调度设置会丢。
   assert.match(repoCode('internal/services/taskengine_wire_runtime.go'), /ID:\s+"runtime-config-refresh",[\s\S]*?RunTicker\(rc\.Ctx, runtimePatrolTickInterval,/, '运行态巡检必须在役且承载清扫节拍')
-  assert.match(repoCode('internal/services/taskengine_runtime_patrol.go'), /runtimePatrolSweepFlush\(ctx\)/, '清扫子步骤必须在巡检节拍体里真实执行')
+  assert.match(repoCode('internal/services/taskengine_runtime_patrol.go'), /runtimePatrolSweepFlush\(stepCtx\)/, '清扫子步骤必须在巡检节拍体里真实执行并接收超时派生 stepCtx')
   const prefs = repoCode('internal/services/task_loop_prefs.go')
   for (const oldID of ['ratelimit-bucket-sweep', 'apikey-usage-flusher', 'surface-sweep']) {
     assert.match(prefs, new RegExp(`"${oldID}":\\s+"runtime-config-refresh"`), `${oldID} 的旧 ID 必须登记偏好迁移（落库主键）`)

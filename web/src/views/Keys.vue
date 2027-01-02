@@ -587,8 +587,8 @@ interface CreateAPIKeyResponse {
 const authStore = useAuthStore()
 // MCP 调用统计（管理员）：/notification/mcp/stats，统计卡单次拉取
 const mcpStats = ref<McpStats | null>(null)
-// REST 调用统计（内存环形采集：今日调用/错误率/最近调用）
-const restOverview = ref<{ today_calls: number; error_rate: number; recent_calls: { time: string; key_name: string; method: string; path: string; ip: string; status: number }[]; trend: { date: string; calls: number }[] } | null>(null)
+// REST 调用统计（近 7 日按日聚合：今日调用/错误率/趋势；最近 200 条内存环：最近调用）
+const restOverview = ref<{ today_calls: number; error_rate: number; trend_note?: string; recent_calls: { time: string; key_name: string; method: string; path: string; ip: string; status: number }[]; trend: { date: string; calls: number }[] } | null>(null)
 const fetchMcpStats = async (): Promise<void> => {
   if (!isAdmin.value) return
   try {

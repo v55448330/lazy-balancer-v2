@@ -317,6 +317,7 @@
               <span class="cc-legend-item">{{ t('app.security.overview.cc.trigger4xx') }} {{ fmtStatNum(humanStats.cc_triggers['4xx_ratio']) }}</span>
               <span class="cc-legend-item">{{ t('app.security.overview.cc.trigger4xxCount') }} {{ fmtStatNum(humanStats.cc_triggers['4xx_count']) }}</span>
               <span class="cc-legend-item">{{ t('app.security.overview.cc.triggerSession') }} {{ fmtStatNum(humanStats.cc_triggers.session_anomaly) }}</span>
+              <span v-for="item in ccPathTriggerItems" :key="item.key" class="cc-legend-item">{{ t('app.security.overview.cc.triggerPathRule', { id: item.id }) }} {{ fmtStatNum(item.value) }}</span>
             </div>
           </div>
         </SectionCard>
@@ -726,6 +727,15 @@ const ccPct = (n: number): number => {
 // 人机事件丢失合计（队列满丢弃 + 投递失败 + 停机预算内未投递）：>0 时 CC 卡
 // 显性披露对账警示，分项计数随文案逐项展示。
 const humanEventsLost = computed(() => humanStats.value.events_dropped + humanStats.value.events_deliver_failed + humanStats.value.events_shutdown_lost)
+// 分路径限流触发分布：cc_triggers 为开放映射（内置四键 + path:<规则 id>），
+// path:* 键按规则 id 字典序稳定排序，标签用词条展示规则 id，数值走 fmtStatNum。
+interface PathTriggerItem { key: string; id: string; value: number }
+const pathTriggerItemsFrom = (triggers?: Record<string, number>): PathTriggerItem[] => {
+  if (!triggers) return []
+  return Object.keys(triggers).filter(k => k.startsWith('path:')).sort()
+    .map(key => ({ key, id: key.slice('path:'.length), value: triggers[key] ?? 0 }))
+}
+const ccPathTriggerItems = computed(() => pathTriggerItemsFrom(humanStats.value.cc_triggers))
 const fetchHumanStats = async (): Promise<void> => {
   try {
     const res = await request.get<APIResponse<{ challenges: number; passes: number; fails: number; cc_triggers: { rps_spike: number; '4xx_ratio': number; session_anomaly: number; [trigger: string]: number }; queue_waiting: number; queue_admitted_total: number; queue_rejected_total: number; events_dropped: number; events_deliver_failed: number; events_shutdown_lost: number }>>('/security/human/stats', { silent: true })
@@ -883,8 +893,8 @@ const fetchCrawlerLib = async () => {
   }
 }
 
-// Lazy 威胁库 stat：与「规则集」页同一口径（同步失败 / 未安装 / 已关闭 / 正常），
-// 数据只来自 /license 快照——未授权时如实显示「已关闭」，不假装是普通内置库。
+// Lazy 威胁库 stat：本地生效口径（同步失败 / 已关闭 / 正常 / 未安装），数据来自 /license 快照——
+// 未授权时如实显示「已关闭」，已安装授权内容在云服务出站开关关闭时仍在本地生效。
 const lazyLibrary = ref<LicenseOverview | null>(null)
 const lazyLibraryError = ref(false)
 const fetchLazyLibrary = async () => {
@@ -899,9 +909,7 @@ const fetchLazyLibrary = async () => {
 const lazyLicensed = computed(() => licenseFeatureEnabled(lazyLibrary.value, 'commercial_waf') || licenseFeatureEnabled(lazyLibrary.value, 'commercial_ip'))
 const lazyInstalled = computed(() => (lazyLibrary.value?.rule_packs.length ?? 0) > 0 || Boolean(lazyLibrary.value?.ip_feed.synced_at))
 const lazyContentFailed = computed(() => Boolean(lazyLibrary.value?.managed_defense?.rule_packs?.error_code || lazyLibrary.value?.managed_defense?.ip_feed?.error_code))
-// 云服务关闭（在线节点）时内容保留但不再生效：与规则集页同口径显示「已关闭」。
-const lazyCloudOff = computed(() => lazyLibrary.value?.cloud_services_usable === false)
-const lazyStatus = computed(() => lazyContentFailed.value ? 'failed' : !lazyLicensed.value || lazyCloudOff.value ? 'disabled' : lazyInstalled.value ? 'idle' : 'not-installed')
+const lazyStatus = computed(() => lazyContentFailed.value ? 'failed' : !lazyLicensed.value ? 'disabled' : lazyInstalled.value ? 'idle' : 'not-installed')
 const lazyVersion = computed(() => lazyInstalled.value
   ? (managedLibraryContentDate(lazyLibrary.value) || compactManagedVersion(lazyLibrary.value?.managed_defense?.policy_version || ''))
   : '')

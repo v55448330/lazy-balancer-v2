@@ -296,11 +296,19 @@ test('安全总览「防护运行状态」的库列表包含 专业版威胁库�
   assert.equal(lazyRow(card), true, '防护运行状态必须列出五个库，专业版威胁库在列')
   // 判别自检：只有四个库的旧卡片必须被同一判据判红。
   assert.equal(lazyRow(card.replace(/<div class="lib-row">[\s\S]*?libStatus\.lazy[\s\S]*?<\/div>\n/, '')), false)
-  // 状态口径与规则集页同一套键（同步失败 / 已关闭 / 正常 / 未安装），数据只来自 /license 快照。
-  const status = section(overview, 'const lazyCloudOff = computed', 'const authStore = useAuthStore()')
-  // 云服务关闭（在线节点）时内容保留但不再生效：与规则集页同口径显示「已关闭」。
-  assert.match(status, /const lazyCloudOff = computed\(\(\) => lazyLibrary\.value\?\.cloud_services_usable === false\)/)
-  assert.match(status, /lazyContentFailed\.value \? 'failed' : !lazyLicensed\.value \|\| lazyCloudOff\.value \? 'disabled' : lazyInstalled\.value \? 'idle' : 'not-installed'/)
+  // 状态反映本地授权与内容真实生效（同步失败 / 已关闭 / 正常 / 未安装），不受云服务出站开关影响。
+  const status = section(overview, 'const lazyStatus = computed', 'const authStore = useAuthStore()')
+  const exprMatch = status.match(/const lazyStatus = computed\(\(\) => (.+)\)/)
+  assert.ok(exprMatch, 'lazyStatus computed 存在')
+  const evalLazyStatus = new Function('lazyContentFailed', 'lazyLicensed', 'lazyInstalled', 'lazyCloudOff', `return (${exprMatch[1]})`) as (
+    failed: { value: boolean }, licensed: { value: boolean }, installed: { value: boolean }, cloudOff: { value: boolean },
+  ) => string
+  const cloudClosed = { value: true }
+  assert.equal(evalLazyStatus({ value: false }, { value: true }, { value: true }, cloudClosed), 'idle', '云服务关闭但本地已安装授权内容在生效时必须显示正常而非已关闭')
+  assert.equal(evalLazyStatus({ value: false }, { value: true }, { value: false }, cloudClosed), 'not-installed', '云服务关闭但有授权未安装内容时显示未安装')
+  assert.equal(evalLazyStatus({ value: true }, { value: true }, { value: true }, cloudClosed), 'failed', '有授权但内容加载失败时优先显示失败')
+  assert.equal(evalLazyStatus({ value: false }, { value: false }, { value: false }, { value: false }), 'disabled', '无本地授权时显示已关闭')
+  assert.doesNotMatch(status, /lazyCloudOff|cloud_services_usable/, 'Lazy 库状态不得再绑定云服务出站开关字段')
   assert.match(overview, /request\.get<APIResponse<LicenseOverview>>\('\/license', \{ silent: true \}\)/)
   assert.match(overview, /fetchLazyLibrary\(\),/, '随其余库一起刷新')
   for (const locale of ['zh', 'en'] as const) {

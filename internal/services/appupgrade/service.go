@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
@@ -190,6 +191,8 @@ func (s *Service) CreatePlan(manifest Manifest, backup []byte) (Plan, error) {
 	}
 	id := hex.EncodeToString(idBytes)
 	jobDir := filepath.Join(s.root, "jobs", id)
+	// 顺手回收历史终态升级遗留的旧备份（仅留最近若干份），不触碰非终态计划。
+	pruneJobBackups(s.root)
 	if err := os.MkdirAll(jobDir, 0o700); err != nil {
 		return Plan{}, errorf(ErrorStorage, err)
 	}
@@ -300,7 +303,38 @@ func (s *Service) statusLocked() (Status, error) {
 	if err != nil || id == "" {
 		return Status{}, err
 	}
-	return ReadStatus(filepath.Join(s.root, "jobs", id))
+	status, err := ReadStatus(filepath.Join(s.root, "jobs", id))
+	if err != nil || !activeStatus(status) {
+		return status, err
+	}
+	return s.reconcileStaleStatusLocked(status), nil
+}
+
+// staleActiveAfter 主容器侧收敛非终态状态的最小停留时长：远大于单次状态推进间隔与
+// maxUpgradeRequestAge，避免长拉镜像途中被提前回收；且必须同时满足守护心跳非新鲜。
+const staleActiveAfter = 20 * time.Minute
+
+// reconcileStaleStatusLocked 对账守护已不在续写心跳、且长时间未推进状态的滞留计划。
+// 主容器与更新器的进程锁不在同一命名空间，故用共享心跳存活 + UpdatedAt 双重判据；
+// 守护存活（心跳新鲜）时交由守护侧持宿主锁对账，这里绝不误杀在途升级。
+func (s *Service) reconcileStaleStatusLocked(status Status) Status {
+	if at, err := time.Parse(time.RFC3339, strings.TrimSpace(status.UpdatedAt)); err == nil && time.Since(at) < staleActiveAfter {
+		return status
+	}
+	if hbState, _ := GuardianHeartbeatState(s.root, time.Now()); hbState == HeartbeatFresh {
+		return status
+	}
+	failed := status
+	failed.State, failed.Stage, failed.ErrorKey, failed.HelperRequired = StateFailed, StageFailed, ErrorUpdaterUnavailable, false
+	jobDir := filepath.Join(s.root, "jobs", status.ID)
+	if err := WriteStatus(jobDir, failed); err != nil {
+		return status
+	}
+	updated, err := ReadStatus(jobDir)
+	if err != nil {
+		return failed
+	}
+	return updated
 }
 
 func (s *Service) currentIDLocked() (string, error) { return readCurrentID(s.root) }
@@ -375,11 +409,80 @@ func WriteStatus(jobDir string, status Status) error {
 	if err != nil {
 		return errorf(ErrorStorage, err)
 	}
-	return writeAtomic(filepath.Join(jobDir, "status.json"), raw)
+	// 瞬态写盘抖动有界重试；atomicfile 每次均走独立临时文件 + rename，重试不破坏原子性。
+	path := filepath.Join(jobDir, "status.json")
+	var writeErr error
+	for range 3 {
+		if writeErr = writeAtomic(path, raw); writeErr == nil {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	if writeErr != nil {
+		return writeErr
+	}
+	// 终态落盘后按有界保留回收旧整库备份（保留 status.json/request.json 供追溯）。
+	if filepath.Base(filepath.Dir(jobDir)) == "jobs" {
+		switch status.State {
+		case StateCompleted, StateFailed, StateRolledBack, StateCanceled:
+			pruneJobBackups(filepath.Dir(filepath.Dir(jobDir)))
+		}
+	}
+	return nil
 }
 
 func activeStatus(status Status) bool {
 	return status.State == StateQueued || status.State == StateRunning
+}
+
+// keepTerminalJobBackups 终态计划最多保留的整库备份份数（最近 N 份回滚/排障兜底）。
+const keepTerminalJobBackups = 2
+
+// pruneJobBackups 只清理终态计划里超额的 backup.lbbak；queued/running
+// （含回滚保护窗口）目录一律跳过，状态与请求 JSON 不删。
+func pruneJobBackups(root string) {
+	jobsDir := filepath.Join(root, "jobs")
+	entries, err := os.ReadDir(jobsDir)
+	if err != nil {
+		return
+	}
+	type terminalBackup struct {
+		path      string
+		updatedAt time.Time
+		name      string
+	}
+	var items []terminalBackup
+	for _, entry := range entries {
+		if !entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
+			continue
+		}
+		jobDir := filepath.Join(jobsDir, entry.Name())
+		status, err := ReadStatus(jobDir)
+		if err != nil || activeStatus(status) {
+			continue
+		}
+		switch status.State {
+		case StateCompleted, StateFailed, StateRolledBack, StateCanceled:
+		default:
+			continue
+		}
+		backupPath := filepath.Join(jobDir, "backup.lbbak")
+		info, statErr := os.Lstat(backupPath)
+		if statErr != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		at, _ := time.Parse(time.RFC3339, status.UpdatedAt)
+		items = append(items, terminalBackup{path: backupPath, updatedAt: at, name: entry.Name()})
+	}
+	sort.Slice(items, func(i, j int) bool {
+		if !items[i].updatedAt.Equal(items[j].updatedAt) {
+			return items[i].updatedAt.After(items[j].updatedAt)
+		}
+		return items[i].name > items[j].name
+	})
+	for i := keepTerminalJobBackups; i < len(items); i++ {
+		_ = os.Remove(items[i].path)
+	}
 }
 
 func checkWritableSpace(root string, required int64) error {

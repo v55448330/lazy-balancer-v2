@@ -1549,7 +1549,13 @@ const confirmSettings = async (): Promise<void> => {
   Object.assign(params, scenarioCommitLevelParams(levelKeys, levelDraft, currentLevelDefaults.value))
   if (props.entry.key === 'cc') Object.assign(params, ccAccurateCommitParams(levelDraft, ccSaveCount4xx))
   if (props.entry.key === 'adminProtect' && panelTlsRef.value) {
-    params.panel_tls_enabled = panelTlsRef.value.currentDesiredEnabled()
+    // 面板 HTTPS 状态可信加载才写入显式意图参数；降级/读取失败/慢响应在途时省略该键，
+    // 后端 PanelTLSEnabled==nil 分支保持 curTLS 不变（不持久化被污染的 false）。
+    if (panelTlsRef.value.tlsStateTrusted?.() === true) {
+      params.panel_tls_enabled = panelTlsRef.value.currentDesiredEnabled()
+    } else {
+      delete params.panel_tls_enabled
+    }
     if (props.sceneEnabled !== false) {
       const tlsOk = await panelTlsRef.value.saveIfDirty()
       if (!tlsOk) return

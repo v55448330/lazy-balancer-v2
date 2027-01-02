@@ -367,7 +367,7 @@ test('通知中心全源码接线：REST 端点全量 + 预览防抖 + 模板单
   assert.match(nc, /request\.get<[^>]*>\('\/notification\/delivery-trend'/, '投递趋势端点')
   assert.match(nc, /request\.get<[^>]*>\('\/notification\/admin\/overview'/, '全平台总览端点')
   // 规则/通道读写：列表 + 每规则 POST（ruleWriteUrl）+ 通道 PUT
-  assert.match(nc, /const rulesUrl = isAdmin\.value && rulesUserId\.value > 0 \? `\/notification\/rules\?user_id=\$\{rulesUserId\.value\}` : '\/notification\/rules'/, '规则端点与用户筛选参数')
+  assert.match(nc, /const rulesUrl = isAdmin\.value && targetOwner > 0 \? `\/notification\/rules\?user_id=\$\{targetOwner\}` : '\/notification\/rules'/, '规则端点与用户筛选参数（按会话发起前捕获的目标属主 targetOwner 拼接）')
   assert.match(nc, /const ruleWriteUrl = \(ruleId: string\): string =>/, '规则写端点单源（含用户筛选参数）')
   assert.match(nc, /request\.post\(ruleWriteUrl\(/, '规则部分更新必须走 ruleWriteUrl')
   // 日报测试/预览（管理员代管视角携带 ?user_id）

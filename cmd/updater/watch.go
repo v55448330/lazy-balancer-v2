@@ -33,13 +33,58 @@ type watchDeps struct {
 	//（apply 自己已写终态的 job 不动）。没有它，一个不可读的请求会让守护容器
 	// 每 10 秒静默重试同一个坏 job，用户看到的是永远不动的进度条。
 	persistAbandonedFailure func(jobDir string, applyErr error)
+	// reconcileStale 每轮在领取新 job 前对账无执行者持有的滞留状态（生产=持宿主锁核验后落 failed）。
+	reconcileStale func(upgradeRoot string)
 }
 
-// persistAbandonedFailure 是 persistAbandonedFailure 的生产实现。
+// reconcileStaleRunning 对账 current 指向的滞留 running（或超时滞留 queued）job：
+// 只有非阻塞拿到宿主锁才说明没有任何 execute 在跑（execute 全程持锁，进程死亡内核释放锁），
+// 持锁期间复读状态确认仍非终态后才落 failed——绝不误杀仍在执行的健康升级。
+func reconcileStaleRunning(upgradeRoot, lockPath string) error {
+	id, ok := claimableJobID(upgradeRoot)
+	if !ok {
+		return nil
+	}
+	jobDir := filepath.Join(upgradeRoot, "jobs", id)
+	status, err := appupgrade.ReadStatus(jobDir)
+	if err != nil || status.ID != id || !staleReconcilableState(status, time.Now()) {
+		return nil
+	}
+	unlock, lockErr := acquireHostLock(lockPath)
+	if lockErr != nil {
+		// 锁被在途 execute 持有（errUpdaterActive）或锁文件不可用：保守不动状态。
+		return nil
+	}
+	defer unlock()
+	status, err = appupgrade.ReadStatus(jobDir)
+	if err != nil || status.ID != id || !staleReconcilableState(status, time.Now()) {
+		return nil
+	}
+	status.State, status.Stage, status.ErrorKey, status.HelperRequired = appupgrade.StateFailed, appupgrade.StageFailed, appupgrade.ErrorUpdaterUnavailable, false
+	return appupgrade.WriteStatus(jobDir, status)
+}
+
+func staleReconcilableState(status appupgrade.Status, now time.Time) bool {
+	if status.State == appupgrade.StateRunning {
+		return true
+	}
+	if status.State == appupgrade.StateQueued {
+		at, err := time.Parse(time.RFC3339, strings.TrimSpace(status.UpdatedAt))
+		return err != nil || now.Sub(at) > 15*time.Minute
+	}
+	return false
+}
+
+// persistAbandonedFailure 在 apply 返回错误后收敛磁盘上仍非终态的 job（含卡在 running
+// 但终态写盘失败的 job）；apply 已写终态（completed/rolled_back/failed）的不改写。
 func persistAbandonedFailure(jobDir string, applyErr error) {
 	status, err := appupgrade.ReadStatus(jobDir)
-	if err != nil || status.Stage != appupgrade.StageAwaitingUpdater || status.State != appupgrade.StateQueued {
-		return // apply 已推进/已写终态，或 job 目录本身不可读：不改写
+	if err != nil {
+		return
+	}
+	switch status.State {
+	case appupgrade.StateCompleted, appupgrade.StateFailed, appupgrade.StateRolledBack, appupgrade.StateCanceled:
+		return
 	}
 	key := appupgrade.ErrorUpdaterUnavailable
 	var uerr *appupgrade.Error
@@ -47,8 +92,6 @@ func persistAbandonedFailure(jobDir string, applyErr error) {
 		key = uerr.Key
 	}
 	status.Stage, status.State, status.ErrorKey, status.HelperRequired = appupgrade.StageFailed, appupgrade.StateFailed, key, false
-	status.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
-	status.Events = append(status.Events, appupgrade.StatusEvent{Stage: appupgrade.StageFailed, State: appupgrade.StateFailed, ErrorKey: key, CreatedAt: status.UpdatedAt})
 	_ = appupgrade.WriteStatus(jobDir, status)
 }
 
@@ -85,6 +128,12 @@ func watchLoop(ctx context.Context, upgradeRoot string, deps watchDeps) {
 		// 心跳每轮都写、先于一切：它是主节点判定「守护容器在」的唯一信号，
 		// 哪怕这一轮的 apply 要跑几分钟，循环开头的那次心跳已经落盘。
 		_ = deps.writeHeartbeat(upgradeRoot, time.Now())
+		if deps.reconcileStale != nil {
+			deps.reconcileStale(upgradeRoot)
+			if ctx.Err() != nil {
+				return
+			}
+		}
 		if jobDir, ok := deps.claimable(upgradeRoot); ok && jobDir != "" {
 			if err := deps.apply(ctx, jobDir); err != nil {
 				deps.persistAbandonedFailure(jobDir, err)
@@ -160,6 +209,7 @@ func runWatchArgs(args []string, publicKey string, cfg updaterConfig, ctx contex
 		},
 		writeHeartbeat:          writeGuardianHeartbeat,
 		persistAbandonedFailure: persistAbandonedFailure,
+		reconcileStale:          func(root string) { _ = reconcileStaleRunning(root, hostLockPath) },
 		after: func(ctx context.Context) bool {
 			select {
 			case <-ctx.Done():

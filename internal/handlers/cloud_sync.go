@@ -15,6 +15,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"lazy-balancer-v2/internal/apimsg"
 	"lazy-balancer-v2/internal/db"
 	"lazy-balancer-v2/internal/models"
 	"lazy-balancer-v2/internal/services"
@@ -173,23 +174,54 @@ func (host cloudCommandHost) SyncIPLists(payload json.RawMessage) (any, error) {
 		work = append(work, pending{key: list.key, name: list.name, entriesJSON: string(raw), count: len(entries)})
 	}
 
-	result := map[string]any{}
-	for _, item := range work {
+	// 两份名单在同一个 SQL 事务内更新并全程持 caddyOpMu（与面板名单写互斥）：
+	// 先确保系统名单行存在（BEGIN 前用 db.DB 写，避免与外层未提交事务抢锁），
+	// 再在单事务内复用面板的校验与 allow 清空守卫，最后统一渲染下发一次并提交。
+	// 任意一份名单被拒（含白名单 409 守卫）都回滚整笔事务，黑名单不会半提交，Caddy 零下发。
+	host.h.caddyOpMu.Lock()
+	defer host.h.caddyOpMu.Unlock()
+	ids := make([]int64, len(work))
+	for i, item := range work {
 		id, err := ensureCloudManagedList(item.name)
 		if err != nil {
 			return nil, err
 		}
-		// 面板的名单写入口要求 entries 是「JSON 数组的 JSON 字符串」。
-		encoded, _ := json.Marshal(item.entriesJSON)
-		status, envelope := host.h.cloudCall(context.Background(), http.MethodPut,
-			"/api/v1/security/ip-lists/"+strconv.FormatInt(id, 10),
-			gin.Params{{Key: "id", Value: strconv.FormatInt(id, 10)}},
-			map[string]any{"entries": json.RawMessage(encoded)}, host.h.UpdateIPList)
-		if status >= http.StatusBadRequest {
-			return nil, fmt.Errorf("%s: %w", item.name, cloudFailure(envelope, errors.New("名单写入失败")))
+		ids[i] = id
+	}
+
+	ctx := context.Background()
+	c, resp := newCloudBatchGinContext(ctx, nil)
+	tx, err := beginCaddyWriteTx(c)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	result := map[string]any{}
+	for i, item := range work {
+		id := ids[i]
+		entriesJSON := item.entriesJSON
+		_, ok := updateIPListTx(c, tx, id, strconv.FormatInt(id, 10), models.UpdateIPListRequest{Entries: &entriesJSON})
+		if !ok {
+			return nil, fmt.Errorf("%s: %w", item.name, cloudStepError(resp))
 		}
 		result[item.key+"_id"] = id
 		result[item.key+"_count"] = item.count
+	}
+
+	resp.body.Reset()
+	resp.status = 0
+	host.h.finishTxApply(c, tx, txApplyFinish{
+		Resource:    "IP 地址列表",
+		AuditAction: "更新",
+		AuditDetail: "云端同步黑白名单",
+		SuccessMsg:  apimsg.T("security.ipListUpdated"),
+		MessageKey:  "security.ipListUpdated",
+	})
+	if resp.status >= http.StatusBadRequest {
+		var envelope cloudEnvelope
+		_ = json.Unmarshal(resp.body.Bytes(), &envelope)
+		return nil, cloudFailure(envelope, errors.New("名单写入失败"))
 	}
 	return result, nil
 }

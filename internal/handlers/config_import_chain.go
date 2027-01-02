@@ -485,7 +485,13 @@ func (ch *importValidationChain) validateTLSShape() error {
 }
 
 func (ch *importValidationChain) validateCertJobs() error {
-	warnings, err := validateV2BackupCertJobs(ch.backup.Tables)
+	// 走带 querier/ctx 的单源实现：lb_rules 缺席而 cert_jobs 携带时需按 ch.deps.DB
+	// 读取 live 规则集做导入后不变量校验（预览与导入同源，锁内再由 revalidate 用 tx 复核）。
+	q := certJobRowQueryer(db.DB)
+	if ch.deps.DB != nil {
+		q = ch.deps.DB
+	}
+	warnings, err := validateV2BackupCertJobsWithQuerier(ch.ctx, ch.backup.Tables, q)
 	if err != nil {
 		return err
 	}

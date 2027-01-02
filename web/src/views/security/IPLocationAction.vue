@@ -207,7 +207,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useTrustAssociation } from '@/composables/useTrustAssociation'
 import type { IpListOption } from '@/composables/useIpListAdd'
 import { entryMatchesIp, invalidateSharedEntriesCache, ensureSharedEntriesMissing, sharedEntriesCache, subscribeSharedEntriesCache, parseIPList, parseRefIds } from '@/utils/securityStages'
-import { buildIpQuickModel, isIpQuickWritableList, type IpQuickPolicy, type IpQuickList, type IpQuickSide, type IpQuickSource } from '@/utils/ipQuickLists'
+import { buildIpQuickModel, isIpQuickWritableList, planInlineIpRemoval, type IpQuickPolicy, type IpQuickList, type IpQuickSide, type IpQuickSource } from '@/utils/ipQuickLists'
 import { popperViewportSafe } from '@/utils/popper'
 import { activateOnce } from '@/utils/keyboardActivate'
 import { formatDate } from '@/utils/date'
@@ -399,9 +399,14 @@ const removeSource = async (side: IpQuickSide, source: IpQuickSource): Promise<v
     const latest = detail.data?.policy
     if (!latest) throw new Error(t('app.security.ipLocation.inlineRemove.policyLoadFailed'))
     const field = side === 'trust' ? 'ip_whitelist' : 'ip_acl_list'
-    const remaining = parseIPList(latest[field]).filter((entry) => entry !== trimmedIp.value)
-    const res = await request.put(`/security/policies/${source.policyId}`, { [field]: JSON.stringify(remaining) })
-    showSaveResult(res as unknown as { message?: string }, t('app.security.ipLocation.inlineRemove.removedToast', { name: source.name, ip: trimmedIp.value }))
+    const plan = planInlineIpRemoval(parseIPList(latest[field]), trimmedIp.value)
+    if (plan.found) {
+      const res = await request.put(`/security/policies/${source.policyId}`, { [field]: JSON.stringify(plan.remaining) })
+      showSaveResult(res as unknown as { message?: string }, t('app.security.ipLocation.inlineRemove.removedToast', { name: source.name, ip: trimmedIp.value }))
+    } else {
+      // 重读后目标已不在列表（并发移除）：幂等成功并刷新视图，不发空 PUT
+      showSaveResult(undefined, t('app.security.ipLocation.inlineRemove.removedToast', { name: source.name, ip: trimmedIp.value }))
+    }
     await refreshAfterWrite()
   } catch {
     // 取消或失败由既有确认框/全局请求拦截器处理。
